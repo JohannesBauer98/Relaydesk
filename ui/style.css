@@ -771,3 +771,46 @@ dialog .between + h3 {
     margin-left: 53px;
   }
 }
+.events {
+  margin: 0 3% 30px;
+  overflow-wrap: anywhere;
+}
+#filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 12px;
+  align-items: end;
+  margin: 18px 0;
+}
+#filters label,
+#filters input {
+  min-width: 0;
+  width: 100%;
+}
+#history .between {
+  margin: 18px 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.events details {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.events summary {
+  cursor: pointer;
+}
+.events summary small,
+.events summary > span:not(.tag) {
+  display: block;
+  margin: 4px 0 0 18px;
+}
+.events summary b {
+  margin-right: 6px;
+  color: var(--purple);
+}
+.events dl {
+  margin: 16px 0;
+}
+.row[hidden] {
+  display: none;
+}

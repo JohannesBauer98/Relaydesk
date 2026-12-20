@@ -171,6 +171,52 @@ class TestModel(unittest.TestCase):
                 self.post.return_value = reply
                 model.step(**self.args)
 
+    def test_trace_metadata_only(self):
+        trace = []
+
+        def record(phase, fields):
+            trace.append((phase, fields))
+
+        result = response(message("RESULT: private-result"))
+        self.post.return_value = httpx.Response(
+            200,
+            request=result.request,
+            json={
+                **result.json(),
+                "id": "resp_case",
+                "usage": {
+                    "input_tokens": 11,
+                    "output_tokens": 4,
+                    "total_tokens": 15,
+                    "other": "secret",
+                },
+            },
+        )
+        model.step(**self.args, trace=record)
+        self.assertNotIn("http_status", trace[0][1])
+        self.assertEqual(trace[1][1]["total_tokens"], 15)
+        self.assertEqual(trace[1][1]["response_id"], "resp_case")
+        self.post.side_effect = httpx.ReadTimeout("secret")
+        with self.assertRaises(model.ModelError):
+            model.step(**self.args, trace=record)
+        self.assertEqual(trace[-1][1]["failure"], "timeout")
+        with self.assertRaises(model.ModelError):
+            model.step(**dict(self.args, image="bad"), trace=record)
+        self.assertEqual(
+            [phase for phase, _ in trace],
+            ["requested", "completed", "requested", "failed"],
+        )
+        for value in [
+            "secret",
+            "private-result",
+            "api_key",
+            "instructions",
+            "user_input",
+            "feedback",
+            "image",
+        ]:
+            self.assertNotIn(self.args.get(value, value), str(trace))
+
     def test_reject_before_network(self):
         for change in (
             {"history": [[]] * model.MAX_STEPS},

@@ -46,7 +46,7 @@ def check(encoded, password):
 
 def member(request: Request):
     with pool.connection() as c:
-        return one(
+        user = one(
             c,
             f"""SELECT {USER} FROM users WHERE enabled AND id=(
           SELECT user_id FROM sessions WHERE digest=%s AND expires>now())""",
@@ -54,6 +54,8 @@ def member(request: Request):
             code=401,
             detail="Sign in required",
         )
+    request.state.actor = user["username"]
+    return user
 
 
 def operator(u=Depends(member)):
@@ -71,7 +73,7 @@ def admin(u=Depends(member)):
 def issue_session(c, response: Response, user_id: int):
     sid = token()
     c.execute(
-        "INSERT INTO sessions VALUES(%s,%s,now()+interval '8 hours')",
+        "INSERT INTO sessions(digest,user_id,expires) VALUES(%s,%s,now()+interval '8 hours')",
         (digest(sid), user_id),
     )
     response.set_cookie(
@@ -169,6 +171,7 @@ def edit(uid: int, data: EditUser, u=Depends(admin)):
     if uid == u["id"]:
         raise HTTPException(409, "Cannot change your own role or access")
     with pool.connection() as c:
+        before = one(c, "SELECT role,enabled FROM users WHERE id=%s FOR UPDATE", uid)
         row = one(
             c,
             f"UPDATE users SET role=%s,enabled=%s WHERE id=%s RETURNING {USER}",
@@ -182,5 +185,8 @@ def edit(uid: int, data: EditUser, u=Depends(admin)):
             u["username"],
             f"user.{data.role}." + ("enabled" if data.enabled else "disabled"),
             row["username"],
+            before=before,
+            after=data.model_dump(),
+            user_id=uid,
         )
         return row

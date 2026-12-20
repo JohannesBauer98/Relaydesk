@@ -46,6 +46,7 @@ def migrate():
                 (hasher.hash(password),),
             )
             audit(c, "system", "bootstrap", "admin")
+        audit(c, "system", "schema.applied", "database")
 
 
 if __name__ == "__main__":

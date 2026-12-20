@@ -4,7 +4,7 @@ import re
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from .worker import KEYS, Stop, computer
+from .worker import KEYS, Stop, computer, reported
 
 GOOGLE = {
     "www.google.com",
@@ -71,8 +71,8 @@ def reject_optional(page, lease):
     )
     for button in reject.all():
         if button.is_visible():
-            lease.check()
-            button.click(timeout=3500)
+            with reported(lease, browser="reject_optional"):
+                button.click(timeout=3500)
             return True
     return False
 
@@ -211,8 +211,8 @@ def browser(options, job, lease):
             page.on("filechooser", lambda chooser: chooser.set_files([]))
             page.on("download", lambda download: download.cancel())
             page.set_default_timeout(5000)
-            lease.check()
-            page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            with reported(lease, browser="navigate"):
+                page.goto(url, wait_until="domcontentloaded", timeout=20000)
             if job["kind"] == "google":
                 return google(
                     page, lease, options.headless, options.reject_optional_cookies

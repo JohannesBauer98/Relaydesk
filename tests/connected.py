@@ -43,6 +43,140 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def test_trace(self):
+        from tests.test_model import call, png, response
+        from server import model
+
+        def create(path, **body):
+            r = self.admin.post("/api/" + path, json=body)
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()
+
+        agent = create("agents", name="Trace agent", platform="linux", mode="browser")
+        skill = create(
+            "skills", name="Trace skill", instructions="secret-task", kind="computer"
+        )
+        flow = create(
+            "workflows",
+            name="Trace flow",
+            skill_id=skill["id"],
+            agent_ids=[agent["id"]],
+            require_approval=False,
+            timeout=60,
+        )
+
+        def post(path, **body):
+            return self.admin.post(
+                "/api/agent/" + path,
+                headers={"Authorization": "Bearer " + agent["token"]},
+                json=body,
+            )
+
+        with (
+            patch("server.queueing.KEY", "fake"),
+            patch("server.worker.KEY", "fake"),
+            patch.object(model.httpx, "post") as send,
+        ):
+            run = self.admin.post(
+                f"/api/workflows/{flow['id']}/run", json={"input": "private-input"}
+            ).json()
+            rid = run["id"]
+            job = post("claim", platform="linux", mode="browser").json()["job"]
+            auth = dict(id=rid, lease=job["lease"])
+            for phase in ["started", "completed"]:
+                self.assertEqual(
+                    post("action", **auth, browser="navigate", phase=phase).status_code,
+                    200,
+                )
+            result = response(call({"type": "type", "text": "private-text"}))
+            result.headers["x-request-id"] = "req_123"
+            send.return_value = result
+            step = post("step", **auth, image=png(), feedback="private-feedback")
+            self.assertEqual(step.status_code, 200, step.text)
+            report = dict(**auth, step=1, index=1)
+            for phase, status in [
+                ("completed", 409),
+                ("started", 200),
+                ("started", 409),
+                ("completed", 200),
+            ]:
+                self.assertEqual(
+                    post("action", **report, phase=phase).status_code, status
+                )
+            send.return_value = response(code=429)
+            self.assertEqual(
+                post("step", **auth, image=png(), feedback="").status_code, 502
+            )
+            self.assertEqual(post("action", **report, phase="started").status_code, 409)
+        timeline = self.admin.get(f"/api/runs/{rid}/events")
+        events = timeline.json()
+        self.assertEqual(
+            [e["action"] for e in events],
+            [
+                "run.queued",
+                "run.started",
+                "action.started",
+                "action.completed",
+                "openai.requested",
+                "openai.completed",
+                "run.step",
+                "action.started",
+                "action.completed",
+                "openai.requested",
+                "openai.failed",
+                "run.model_failed",
+            ],
+        )
+        self.assertEqual(events[4]["request_id"], step.headers["x-request-id"])
+        self.assertEqual(events[5]["details"]["openai_request_id"], "req_123")
+        self.assertEqual(events[-2]["details"]["http_status"], 429)
+        url = f"/api/audit?run_id={rid}&action=openai.&workflow_id={flow['id']}&agent_id={agent['id']}"
+        self.assertEqual(len(self.admin.get(url).json()), 4)
+        self.assertEqual(len(self.admin.get(url + "&q=req_123&export=json").json()), 1)
+        csv = self.admin.get(url + "&export=csv")
+        self.assertIn("openai.failed", csv.text)
+        for value in [
+            "secret-task",
+            "private-input",
+            "private-text",
+            "private-feedback",
+            png(),
+            agent["token"],
+            job["lease"],
+        ]:
+            self.assertNotIn(value, timeline.text + csv.text)
+
+        # A late response remains attributable but cannot release a decision.
+        with (
+            patch("server.queueing.KEY", "fake"),
+            patch("server.worker.KEY", "fake"),
+            patch.object(model.httpx, "post") as send,
+        ):
+            late = self.admin.post(
+                f"/api/workflows/{flow['id']}/run", json={"input": "cancel"}
+            ).json()["id"]
+            job = post("claim", platform="linux", mode="browser").json()["job"]
+
+            def cancel(*args, **kwargs):
+                self.assertEqual(
+                    self.admin.post(f"/api/runs/{late}/cancel", json={}).status_code,
+                    200,
+                )
+                return result
+
+            send.side_effect = cancel
+            self.assertEqual(
+                post(
+                    "step", id=late, lease=job["lease"], image=png(), feedback=""
+                ).status_code,
+                409,
+            )
+            events = self.admin.get(f"/api/runs/{late}/events").json()
+            self.assertEqual(
+                [e["action"] for e in events][-3:],
+                ["openai.requested", "run.cancelled", "openai.completed"],
+            )
+
     def test_sso(self):
         issuer = "https://issuer.example"
         config = {

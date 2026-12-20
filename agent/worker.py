@@ -5,6 +5,7 @@ import json
 import re
 import threading
 import time
+from contextlib import contextmanager
 from urllib import error, parse, request
 
 
@@ -108,11 +109,16 @@ class Api:
 class Lease:
     def __init__(self, api, job, stop_file):
         self.api = api
+        self.tracing = job.get("trace_actions", False)
         self.auth = {"id": job["id"], "lease": job["lease"]}
         self.deadline = time.monotonic() + job["timeout"]
         self.stop_file = stop_file
         self.halt = threading.Event()
         self.thread = threading.Thread(target=self.monitor, daemon=True)
+
+    def report(self, phase, **fields):
+        if self.tracing:
+            self.api.post("action", {**self.auth, "phase": phase, **fields})
 
     def check(self):
         if self.halt.is_set():
@@ -200,9 +206,23 @@ def validate(action, width, height):
                 raise Stop("Scroll out of bounds.")
 
 
+@contextmanager
+def reported(lease, **fields):
+    lease.check()
+    lease.report("started", **fields)
+    try:
+        # A cancellation may arrive while the start receipt is in flight.
+        lease.check()
+        yield
+    except Exception:
+        lease.report("failed", **fields)
+        raise
+    lease.report("completed", **fields)
+
+
 def computer(target, lease):
     feedback = ""
-    for _ in range(30):
+    for number in range(1, 31):
         lease.check()
         image, width, height = target.capture()
         if not image or len(image) > 6 * 1024 * 1024 or max(width, height) > 4096:
@@ -224,12 +244,13 @@ def computer(target, lease):
             raise Stop("Invalid action count.")
         for action in actions:
             validate(action, width, height)
-        for action in actions:
-            lease.check()
-            if action["type"] == "wait":
-                lease.halt.wait(1)
-            elif action["type"] != "screenshot":
-                target.act(action)
+        for index, action in enumerate(actions, 1):
+            with reported(lease, step=number, index=index):
+                if action["type"] == "wait":
+                    lease.halt.wait(1)
+                    lease.check()
+                elif action["type"] != "screenshot":
+                    target.act(action)
         feedback = "Completed: " + ", ".join(a["type"] for a in actions)
         lease.halt.wait(0.35)
     raise Stop("Local step limit reached.")

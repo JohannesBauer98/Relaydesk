@@ -154,6 +154,37 @@ class DriverTests(unittest.TestCase):
             call("step", {"id": 1, "lease": "secret", "image": "cG5n", "feedback": ""}),
         )
 
+    def test_stop_after_start_receipt(self):
+        api = Mock()
+        lease = Lease(
+            api,
+            {"id": 1, "lease": "mock", "timeout": 60, "trace_actions": True},
+            Mock(),
+        )
+        lease.stop_file.exists.return_value = False
+
+        def respond(endpoint, data):
+            if endpoint == "step":
+                return {
+                    "actions": [{"type": "type", "text": "private-text"}],
+                    "result": None,
+                }
+            if data["phase"] == "started":
+                lease.halt.set()
+            return {"ok": True}
+
+        api.post.side_effect = respond
+        target = Mock()
+        target.capture.return_value = (b"png", 20, 20)
+        with self.assertRaises(Stop):
+            computer(target, lease)
+        target.act.assert_not_called()
+        self.assertEqual(
+            [x.args[1]["phase"] for x in api.post.call_args_list[1:]],
+            ["started", "failed"],
+        )
+        self.assertNotIn("private-text", str(api.post.call_args_list))
+
     def test_whole_batch_checked_before_acting(self):
         target = Mock()
         target.capture.return_value = (b"png", 20, 20)
