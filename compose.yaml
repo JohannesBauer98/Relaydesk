@@ -22,6 +22,9 @@ services:
       - ${RELAYDESK_CONFIG:-.relaydesk}/database.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
+    environment:
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
   app:
     build: .
     restart: unless-stopped
@@ -29,8 +32,6 @@ services:
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
     environment:
-      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
-      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
       SSO_ISSUER: "${SSO_ISSUER:-}"
       SSO_CLIENT_ID: "${SSO_CLIENT_ID:-}"

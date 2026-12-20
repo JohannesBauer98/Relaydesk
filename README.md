@@ -123,13 +123,12 @@ Keep `.env`, `.relaydesk/`, database backups and resolved Compose configuration 
 
 Computer Use requires a server-side model key, even for a queue check. Keep workers stopped during the queue check to avoid sending screenshots or incurring charges.
 
-Set `OPENAI_API_KEY` in the protected server `.env` file or inject it through your deployment environment. Check model access and budget first. Recreate the application from the server directory.
+**This step calls OpenAI and can incur charges.** Verify project access and budget first. When upgrading an existing deployment, follow the [one-time migration instructions](docs/operations.md#openai-settings).
 
-```sh
-docker compose up -d --no-deps --force-recreate --wait app
-```
+1. As an admin, open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-1. Check **Settings → OpenAI**. A configured key confirms that a value is present. The first successful run verifies access.
+   ![Changing the default model and replacing a masked sample key](docs/images/openai-dialog.png)
+
 2. Under **Computers → Add computer**, register `Docs 01` with its actual operating system. Save the one-time token privately.
 3. Under **Skills → Create skill**, name the skill `Read a document title` and enter these instructions.
 

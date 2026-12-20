@@ -17,7 +17,9 @@ const state = {
   runs: [],
   audit: [],
   skills: [],
-  model: "example",
+  model: "gpt-6.2-sol",
+  openai_models: ["gpt-6.2-sol", "gpt-6-luna"],
+  openai_revision: 1,
   openai_configured: false,
   sso_enabled: true,
   mailboxes: ["finance", "support"].map((id) => ({
@@ -80,6 +82,20 @@ async function api(route, req) {
         ? [trace]
         : [trace, { ...trace, id: 13, action: "run.step", details: {} }],
     );
+  }
+  if (url === "settings/openai") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "PUT");
+    assert.equal(body.revision, state.openai_revision);
+    if (body.api_key === "sample-rejected")
+      return route.fulfill({ status: 422, json: { detail: "Check the API key" } });
+    if (state.openai_configured) assert.ok(!("api_key" in body));
+    else assert.equal(body.api_key, "sample-secret-1234");
+    state.openai_configured = true;
+    state.openai_key_suffix = "1234";
+    state.model = body.model;
+    state.openai_revision++;
+    return ok({});
   }
   if (url === "state")
     return ok({
@@ -720,6 +736,7 @@ async function smoke(browser) {
   await click("approve:1");
   await submit();
   await p.waitForSelector("text=Approved");
+  state.openai_configured = false; // Exercise initial key setup below.
   await p.setViewportSize({ width: 375, height: 815 });
   for (const page of [
     "users",
@@ -738,6 +755,23 @@ async function smoke(browser) {
       assert.equal(await p.locator('[data-action="password"]').count(), 1);
       assert.ok((await p.innerText("main")).includes("Single sign-on"));
       assert.ok((await p.innerText("main")).includes("MAIL_PROVIDER"));
+      await click("openai");
+      await field("api_key", "sample-rejected");
+      await submit();
+      await p.waitForSelector('dialog [role=alert]:text("Check the API key")');
+      await field("api_key", "sample-secret-1234");
+      await submit();
+      await p.waitForSelector('text=Key configured');
+      await click("openai");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      assert.match(await p.innerText("dialog"), /1234/);
+      await p.click("#replace-key");
+      await field("api_key", "sample-discarded");
+      await p.click("#replace-key");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      await p.selectOption("[name=model]", "gpt-6-luna");
+      await submit();
+      await p.waitForSelector("text=Model · gpt-6-luna");
     }
     assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   }
@@ -788,6 +822,7 @@ async function smoke(browser) {
       await p.locator('[data-action="password"]').count(),
       Number(role === "operator"),
     );
+    assert.equal(await p.locator('[data-action="openai"]').count(), 0);
     assert.match(await p.innerText("main"), /Microsoft Graph/);
   }
   await click("logout");

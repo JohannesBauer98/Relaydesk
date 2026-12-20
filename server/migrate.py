@@ -6,6 +6,7 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from .openai_settings import initialize
 from .db import audit, hasher
 
 
@@ -46,6 +47,7 @@ def migrate():
             sql.SQL("ALTER ROLE rd_app PASSWORD {}").format(sql.Literal(password))
         )
         c.execute("""
+            GRANT SELECT, UPDATE ON openai_settings TO rd_app;
             GRANT USAGE ON SCHEMA public TO rd_app;
             GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO rd_app;
             GRANT SELECT, INSERT ON audit,pool TO rd_app;
@@ -53,6 +55,7 @@ def migrate():
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
+        initialize(c)
         for name in ("sso.sql", "triggers.sql", "power.sql"):
             c.execute(Path(__file__).with_name(name).read_text())
         if not c.execute("SELECT id FROM users LIMIT 1").fetchone():

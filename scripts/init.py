@@ -1,5 +1,6 @@
 """Generate per-installation secrets once. No overwrites, no passwords on stdout."""
 
+import base64
 import os
 import secrets
 from pathlib import Path
@@ -29,4 +30,10 @@ runtime = root / "runtime.env"
 if not runtime.exists():
     with runtime.open("x") as f:
         f.write("APP_DB_PASSWORD=" + secrets.token_urlsafe(36) + "\n")
+if not any(
+    line.startswith("OPENAI_STORAGE_KEY=") for line in runtime.read_text().splitlines()
+):
+    storage_key = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode()
+    with runtime.open("a") as f:
+        f.write(f"\nOPENAI_STORAGE_KEY={storage_key}\n")
 print(f"Configuration ready. First login: admin, BOOTSTRAP_PASSWORD in {app}")

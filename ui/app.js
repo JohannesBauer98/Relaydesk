@@ -559,12 +559,8 @@ function listPage() {
               "cpu",
               "OpenAI",
               `Model · ${state.model}`,
-              onOff(state.openai_configured, "Key configured", "Key missing"),
-            ) +
-            row(
-              "lock-keyhole",
-              "Server configuration",
-              "Set OPENAI_API_KEY on the server and recreate the app container. Keep API keys out of workflow inputs, skills and worker settings.",
+              onOff(state.openai_configured, "Key configured", "Key missing") +
+                (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
             row("shield-check", "Permissions", roleHelp),
         )
@@ -1271,6 +1267,48 @@ function userForm(user) {
     },
   );
 }
+function openaiForm() {
+  const { model, openai_models, openai_revision, openai_configured, openai_key_suffix } = state;
+  form(
+    "OpenAI settings",
+    select("model", "Default model", openai_models.map(m => [m, m]), model) +
+      `<small>Applies to new runs across all workflows. Existing runs keep their model.</small>
+       <hr>
+       ${openai_configured ? `<div class="between">
+         <div><h3>API key</h3><small>•••• •••• ${esc(openai_key_suffix)}</small></div>
+         <button type="button" id="replace-key">Replace key</button>
+       </div>` : ""}
+       <label id="key-field" ${openai_configured ? "hidden" : ""}>
+         ${openai_configured ? "New API key" : "API key"}
+         <input name="api_key" type="password" placeholder="sk-…" autocomplete="off"
+           spellcheck="false" minlength="12" maxlength="512" required ${openai_configured ? "disabled" : ""}>
+       </label>
+       ${note("Saving checks model access with OpenAI. Relaydesk encrypts your key on the server and never sends it to workers.")}`,
+    "Save changes",
+    async data => {
+      const submit = dlg.querySelector("[type=submit]");
+      submit.textContent = "Checking access…";
+      try {
+        await api("/settings/openai", { ...data, revision: openai_revision }, "PUT");
+      } finally {
+        submit.textContent = "Save changes";
+      }
+      closeModal();
+      await sync(true);
+      toast("OpenAI settings saved");
+    },
+  );
+  const input = $("#key-field input");
+  const toggle = $("#replace-key");
+  if (toggle) toggle.onclick = () => {
+    input.value = "";
+    input.disabled = !input.disabled;
+    $("#key-field").hidden = input.disabled;
+    toggle.textContent = input.disabled ? "Replace key" : "Keep current key";
+    if (!input.disabled) input.focus();
+  };
+}
+
 function passwordForm() {
   form(
     "Change password",
@@ -1930,7 +1968,7 @@ function launchForm(f) {
     return modal(
       "OpenAI key required",
       note(
-        "Ask an administrator to set OPENAI_API_KEY in the server configuration and recreate the app container.",
+        "Ask an administrator to add an API key in Settings → OpenAI.",
       ),
     );
   }
@@ -2176,6 +2214,9 @@ function action(a, k) {
       return userForm();
     case "edit":
       return userForm(find("users", k));
+    case "openai":
+      if (admin()) return openaiForm();
+      return;
     case "password":
       return passwordForm();
     case "skill":

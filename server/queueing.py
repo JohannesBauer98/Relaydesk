@@ -5,7 +5,8 @@ from typing import Annotated
 from fastapi import HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from .db import KEY, RUN, audit, one
+from . import openai_settings
+from .db import RUN, audit, one
 
 
 class Run(BaseModel):
@@ -25,12 +26,14 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         raise HTTPException(409, "Workflow disabled")
     if flow["kind"] != "computer":
         raise HTTPException(409, "Retired skill")
-    if not KEY:
-        raise HTTPException(409, "Configure OPENAI_API_KEY and recreate the app")
+    settings = openai_settings.summary(c, False)
+    if not settings["openai_configured"]:
+        raise HTTPException(409, "Configure OpenAI in Settings")
+    model = settings["model"]
     row = c.execute(
-        f"""INSERT INTO runs(workflow_id,input,source,actor,request_id)
-            VALUES(%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
-        (wid, data.input, source, actor, request_id),
+        f"""INSERT INTO runs(workflow_id,input,source,actor,request_id,openai_model)
+            VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
+        (wid, data.input, source, actor, request_id, model),
     ).fetchone()
     if row:
         audit(c, actor, "run.queued", row["id"], workflow_id=wid, source=source)
