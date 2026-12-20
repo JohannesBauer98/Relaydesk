@@ -231,7 +231,7 @@ p {
 }
 .editor {
   display: grid;
-  grid-template-columns: minmax(320px, 1fr) minmax(320px, 35%);
+  grid-template-columns: minmax(310px, 36%) minmax(320px, 1fr);
   border-top: 1px solid var(--line);
   min-height: calc(100vh - 174px);
 }
@@ -770,4 +770,123 @@ dialog .between + h3 {
   .setup .row > button {
     margin-left: 53px;
   }
+}
+
+.flow-list {
+  margin: 0 3% 30px;
+}
+.flow-tabs {
+  display: flex;
+  padding: 4px;
+  background: #f3f4f8;
+  border-radius: 10px;
+}
+.flow-tabs button {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  color: var(--muted);
+}
+.flow-tabs [aria-pressed="true"] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 5px #21233722;
+}
+#flow-search {
+  width: min(250px, 100%);
+  margin: 0;
+}
+.flow-table {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+  margin-top: 16px;
+}
+.flow-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1.15fr 0.85fr 82px 222px;
+  gap: 14px;
+  align-items: center;
+  padding: 19px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.flow-row[hidden] {
+  display: none;
+}
+.flow-row a {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+.flow-row a:hover {
+  color: var(--purple);
+  text-decoration: underline;
+}
+.flow-row small {
+  display: block;
+  margin-top: 4px;
+}
+.flow-row .buttons {
+  justify-content: flex-start;
+}
+.flow-head {
+  background: #fafafd;
+  border: 0;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 13px;
+  padding-block: 13px;
+}
+#no-flows {
+  padding: 24px;
+}
+button.danger {
+  color: #b3293f;
+}
+button.delete-confirm {
+  background: #b3293f;
+  color: white;
+}
+.trigger-intro {
+  margin-bottom: 20px;
+}
+@media (max-width: 1120px) {
+  .flow-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .flow-head {
+    display: none;
+  }
+  .flow-row > :nth-child(3)::before {
+    content: "Last run · ";
+    color: var(--muted);
+  }
+  .flow-row > :last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 560px) {
+  .flow-row {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+  .flow-tabs button {
+    padding-inline: 8px;
+  }
+}
+
+.flow-row .buttons button {
+  padding: 8px 10px;
+}
+.flow-row .buttons .bare {
+  padding: 8px;
+}
+.trigger {
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+}
+.trigger .tag {
+  margin-left: auto;
 }

@@ -20,7 +20,7 @@
 | Manual runs | Enter a task parameter, start a run, watch its status and request cancellation. |
 | Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
-| Email | Monitor one Microsoft 365 or IMAP inbox. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
+| Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
@@ -131,7 +131,7 @@ This walkthrough first tests job routing without opening a browser or calling Op
 3. Choose **Run** and enter `queue test`. In **Runs**, verify the job is **Queued** with no assigned computer. Select **Cancel run** and confirm cancellation. Check **Audit log** for the events.
 4. Pause the test workflow. **Confirm there are no queued test jobs before starting an agent.** An eligible worker can claim queued jobs immediately.
 
-Admins can open **Computers → Details** to edit the name or operating system, rotate credentials, disable access or delete the computer. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Recreate those workflows with another computer. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
+Admins can open **Computers → Details** to edit the name or operating system, rotate credentials, disable access or delete the computer. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Edit those workflows to assign another computer and resume them. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
 
 ### 2. Connect a browser worker
 
@@ -198,7 +198,9 @@ For a model-free browser test, use **Google search** with a public query. The qu
 
 ## Configure triggers
 
-Manual submission is available on every active workflow. Each successful trigger can start a new billable run for an OpenAI skill. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → Details → Trigger**. All four routes use the same skill, computer pool, timeout and review policy.
+Search by workflow, skill, trigger or mailbox and filter by active or paused status. Select a workflow name to manage triggers. Admins can choose **Edit** to change the name, skill, pool, timeout or review policy while keeping all triggers. The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
+
+Manual submission is available on every active workflow. Each successful trigger can start a new billable run for an OpenAI skill. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → workflow name → Triggers**. All four routes use the same skill, computer pool, timeout and review policy.
 
 **To test delivery without executing actions**, stop the worker and resume `Test routing`. Configure a trigger and confirm that a queued run appears with the expected source and input. Remove the trigger and pause the workflow to cancel queued jobs before reconnecting the worker.
 
@@ -237,7 +239,7 @@ After server downtime, Relaydesk queues at most one overdue slot per workflow. I
 
 ### Email
 
-Follow the [Microsoft Graph or IMAP setup guide](docs/mail.md). Configure a dedicated inbox on the server and wait for a successful check under **Settings**. Choose **Add email rule**, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
+Follow the [Microsoft Graph or IMAP setup guide](docs/mail.md). Configure one or more dedicated inboxes on the server and wait for a successful check under **Settings**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
 
 For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `asyncio`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 

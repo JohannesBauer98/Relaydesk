@@ -38,6 +38,7 @@ class Schedule(Trigger):
 
 
 class Email(Trigger):
+    mailbox: str | None = Field(default=None, max_length=64)
     sender: str = Field(min_length=3, max_length=254)
     subject: str = Field(default="", max_length=180)
     input_mode: Literal["fixed", "subject"]
@@ -103,15 +104,18 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
             c.execute("DELETE FROM email_rules WHERE workflow_id=%s", (wid,))
             audit(c, u["username"], "email.removed", wid)
             return {"enabled": False}
-        if not mail.provider():
-            raise HTTPException(409, "Configure a mailbox on the server first")
+        try:
+            accounts = mail.accounts()
+        except mail.MailError as exc:
+            raise HTTPException(409, str(exc)) from None
+        mailbox = data.mailbox or mail.identity()
+        if mailbox not in accounts:
+            raise HTTPException(409, "Select a configured mailbox")
         if not c.execute(
-            "SELECT checked_at FROM mail_feed WHERE mailbox=%s AND checked_at IS NOT NULL",
-            (mail.identity(),),
+            "SELECT 1 FROM mail_feed WHERE mailbox=%s AND checked_at IS NOT NULL",
+            (mailbox,),
         ).fetchone():
-            raise HTTPException(
-                409, "Wait for the first successful mailbox check. See Settings."
-            )
+            raise HTTPException(409, "Wait for the first successful mailbox check")
         if not re.fullmatch(r"[^\s,;<>@]+@[^\s,;<>@]+", data.sender):
             raise HTTPException(422, "Enter one exact sender address")
         if data.input_mode == "fixed":
@@ -123,7 +127,7 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
              input_mode=excluded.input_mode,input=excluded.input,armed_at=clock_timestamp(),error=NULL""",
             (
                 wid,
-                mail.identity(),
+                mailbox,
                 data.sender.casefold(),
                 data.subject,
                 data.input_mode,
@@ -191,17 +195,31 @@ def dispatch_schedules():
 
 
 def mail_status(c):
-    provider = mail.provider()
-    status = {"mail_provider": provider, "mail_checked_at": None, "mail_error": None}
-    if not provider:
-        if os.getenv("MAIL_PROVIDER", "").strip():
-            status["mail_error"] = "Incomplete or unsupported mailbox configuration"
+    status = dict(
+        mail_provider=mail.provider(),
+        mail_checked_at=None,
+        mail_error=None,
+        mailboxes=[],
+    )
+    try:
+        accounts = mail.accounts()
+    except mail.MailError as exc:
+        status["mail_error"] = str(exc)
         return status
-    record = c.execute(
-        "SELECT checked_at,error FROM mail_feed WHERE mailbox=%s", (mail.identity(),)
-    ).fetchone()
-    if record:
-        status.update(mail_checked_at=record["checked_at"], mail_error=record["error"])
+    if not mail.provider() and os.getenv("MAIL_PROVIDER", "").strip():
+        status["mail_error"] = "Incomplete or unsupported mailbox configuration"
+    for key, settings in accounts.items():
+        record = c.execute(
+            "SELECT checked_at,error FROM mail_feed WHERE mailbox=%s", (key,)
+        ).fetchone() or dict(checked_at=None, error=None)
+        if settings is None:
+            status.update(
+                mail_checked_at=record["checked_at"], mail_error=record["error"]
+            )
+        with mail.account(settings):
+            status["mailboxes"].append(
+                dict(id=key, label=mail.label(), provider=mail.provider(), **record)
+            )
     return status
 
 
@@ -250,29 +268,27 @@ def deliver(c, identity, messages):
 
 
 def poll_mail():
-    if not mail.provider():
-        return
-    identity = mail.identity()
+    for identity, settings in mail.accounts().items():
+        with mail.account(settings):
+            poll_inbox(identity)
+
+
+def poll_inbox(identity):
     marker = token()
     # Claim the inbox for a bounded period, with no transaction open during
     # network requests. Expired pollers cannot commit a stale cursor.
     with pool.connection() as c:
+        c.execute(
+            "INSERT INTO mail_feed(mailbox) VALUES(%s) ON CONFLICT DO NOTHING",
+            (identity,),
+        )
         row = c.execute(
-            """UPDATE mail_feed SET lease=%s,next_at=now()+interval '3 minutes',
-            cursor=CASE WHEN mailbox=%s THEN cursor END,
-            checked_at=CASE WHEN mailbox=%s THEN checked_at END,
-            error=CASE WHEN mailbox=%s THEN error END,mailbox=%s
-            WHERE next_at<=now() OR mailbox IS DISTINCT FROM %s
-            RETURNING cursor,error""",
-            (marker, identity, identity, identity, identity, identity),
+            """UPDATE mail_feed SET lease=%s,next_at=now()+interval '3 minutes'
+               WHERE mailbox=%s AND next_at<=now() RETURNING cursor,error""",
+            (marker, identity),
         ).fetchone()
         if not row:
             return
-        c.execute(
-            """UPDATE email_rules SET error='Mailbox changed. Review and save the rule again.'
-                  WHERE mailbox<>%s AND error IS NULL""",
-            (identity,),
-        )
     try:
         messages, cursor = mail.fetch(row["cursor"])
         with pool.connection() as c:
@@ -284,11 +300,11 @@ def poll_mail():
             delay = 5 if cursor.get("more") else 60
             c.execute(
                 """UPDATE mail_feed SET cursor=%s,checked_at=now(),error=NULL,lease=NULL,
-                next_at=now()+%s*interval '1 second'""",
-                (Jsonb(cursor), delay),
+                next_at=now()+%s*interval '1 second' WHERE lease=%s""",
+                (Jsonb(cursor), delay, marker),
             )
             if row["error"]:
-                audit(c, "system", "mail.recovered", "inbox")
+                audit(c, "system", "mail.recovered", identity)
     except Exception as exc:
         # Never log message contents, provider payloads or credentials.
         logger.warning("Inbox poll failed (%s)", type(exc).__name__)
@@ -306,4 +322,4 @@ def poll_mail():
                 (reason, delay, marker),
             )
             if changed.rowcount and not row["error"]:
-                audit(c, "system", "mail.failed", "inbox")
+                audit(c, "system", "mail.failed", identity)

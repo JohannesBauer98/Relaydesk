@@ -19,6 +19,11 @@ ALTER TABLE skills ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT ''
 CREATE TABLE IF NOT EXISTS workflows(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, skill_id int REFERENCES skills NOT NULL,
  enabled boolean DEFAULT true NOT NULL, salt text, require_approval boolean NOT NULL, timeout int NOT NULL);
+-- Deleted workflow identities retain run history without retaining the skill.
+ALTER TABLE workflows ALTER COLUMN skill_id DROP NOT NULL;
+ALTER TABLE workflows ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE workflows DROP CONSTRAINT IF EXISTS workflows_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS live_workflow_names ON workflows(name) WHERE deleted_at IS NULL;
 CREATE TABLE IF NOT EXISTS pool(
  workflow_id int REFERENCES workflows, agent_id int REFERENCES agents, PRIMARY KEY(workflow_id,agent_id));
 CREATE INDEX IF NOT EXISTS pool_by_agent ON pool(agent_id, workflow_id);
@@ -29,6 +34,7 @@ CREATE TABLE IF NOT EXISTS runs(
  started_at timestamptz, finished_at timestamptz, expires timestamptz, deadline timestamptz,
  lease text, history jsonb NOT NULL DEFAULT '[]', step_token text, steps int NOT NULL DEFAULT 0,
  request_id text, UNIQUE(workflow_id,request_id));
+CREATE INDEX IF NOT EXISTS workflow_activity ON runs(workflow_id,created_at);
 CREATE INDEX IF NOT EXISTS queue ON runs(workflow_id,id) WHERE status='queued';
 CREATE INDEX IF NOT EXISTS expired ON runs(expires) WHERE status='running';
 CREATE UNIQUE INDEX IF NOT EXISTS one_job ON runs(agent_id) WHERE status='running';

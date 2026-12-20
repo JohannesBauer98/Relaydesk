@@ -31,8 +31,8 @@ def migrate():
         c.execute("""
             GRANT USAGE ON SCHEMA public TO rd_app;
             GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO rd_app;
-            GRANT SELECT, INSERT ON audit TO rd_app;
-            GRANT SELECT, INSERT, DELETE ON pool TO rd_app;
+            GRANT SELECT, INSERT ON audit,pool TO rd_app;
+            GRANT DELETE ON pool TO rd_app;
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
