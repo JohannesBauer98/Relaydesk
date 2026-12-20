@@ -89,7 +89,7 @@ The check limits Relaydesk's launcher, capture and input. An approved applicatio
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → View**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 

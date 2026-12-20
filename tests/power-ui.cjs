@@ -49,6 +49,7 @@ async function test(browser) {
     await click("viewHost:" + host.id);
     await page.locator("dialog").getByText("Wake-on-LAN").waitFor();
     await click("close");
+    await click("editComputer:" + worker.id);
     await click("power:" + worker.id);
     await page.selectOption("[name=host_id]", String(host.id));
     await page.waitForSelector("text=Send Wake-on-LAN");
@@ -68,6 +69,7 @@ async function test(browser) {
     await post("agent/finish", {id:job.id,lease:job.lease,result:"Loopback complete",error:""},worker.token);
     await page.waitForSelector("text=Loopback complete");
     await page.click('nav [href="#agents"]');
+    await click("editComputer:" + worker.id);
     await click("power:" + worker.id);
     await click("unlink:" + worker.id);
     await submit();
