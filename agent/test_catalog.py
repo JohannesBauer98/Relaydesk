@@ -51,6 +51,32 @@ class CatalogTests(unittest.TestCase):
                 catalog.discover(), {"Editor": str(self.root / "Editor.app")}
             )
 
+    @patch("sys.platform", "darwin")
+    def test_manual_macos_bundles(self):
+        info = {"CFBundlePackageType": "APPL", "CFBundleExecutable": "Reader",
+                "CFBundleIdentifier": "example.Reader",
+                "LSApplicationCategoryType": "public.app-category.productivity"}
+        file = self.binary("Reader.app/Contents/Info.plist", plistlib.dumps(info))
+        self.binary("Reader.app/Contents/MacOS/Reader", b"fixture")
+        path = self.root / "Reader.app"
+        with patch.object(catalog, "signed_bundle", return_value=True) as verify:
+            self.assertTrue(catalog.trusted_bundle(path))
+            verify.return_value = False
+            self.assertFalse(catalog.trusted_bundle(path))
+            verify.reset_mock()
+            for fields in [{"CFBundleIdentifier": "example.Password"},
+                           {"LSApplicationCategoryType": "public.app-category.developer-tools"}]:
+                file.write_bytes(plistlib.dumps(dict(info, **fields)))
+                self.assertFalse(catalog.trusted_bundle(path))
+            verify.assert_not_called()
+        requested = ["/Applications/Reader.app", "/tmp/Reader.app", "/Applications/../Reader.app"]
+        with patch.object(Path, "glob", return_value=[Path(requested[0])]), patch.object(
+            catalog, "trusted_bundle", return_value=True
+        ):
+            apps, checked = catalog.manual_bundles({}, requested)
+            self.assertEqual(apps, {"Reader": requested[0]})
+            self.assertEqual(list(filter(checked.get, requested)), requested[:1])
+
     @patch("sys.platform", "win32")
     def test_windows_binary(self):
         app = self.binary("notepad.exe", b"MZ")
