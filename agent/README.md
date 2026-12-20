@@ -138,6 +138,17 @@ The older `--app` option on macOS and Windows still confines input and capture t
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
 - Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. Keyboard shortcuts, clipboard, drag, scripts and unrestricted shell execution are not supported.
 
+## Readiness after a wake or resume
+
+Install the current worker inside each power-managed guest and arrange for it to start in the intended user session. Keep it polling between jobs. The Host Agent manages power separately. A VM can be running while the worker is still waiting for a usable session.
+
+Each claim poll reports one readiness value. Managed workers must report `ready` before receiving a lease. An older worker that omits this field can still serve unmanaged computers. The readiness check does not capture screenshots, launch applications, enter credentials or send window titles and executable paths.
+
+- **Locked** means the interactive session appears locked or inactive. Unlock the dedicated session locally. Windows requires an active session and the default input desktop. A disconnected Remote Desktop session can block readiness. Linux X11 requires `/usr/bin/loginctl show-session self` to report `Active=yes` and `LockedHint=no`. Use a desktop environment that updates the lock hint and test lock and resume locally.
+- **App missing** means an approved target is unavailable. With `--app`, put the approved window in front before the poll. With `--desktop` or `--desktop-app`, check that all selected targets remain installed. The launcher can start an approved app after claim.
+- **Unavailable** can indicate missing dependencies, denied macOS permissions, an inaccessible display or a failed session query. Check the installation and the active user. Browser mode checks that Playwright imports and, for headed Linux, that a display variable is set. Chrome starts only after claim. Verify Chrome and skill-specific URLs separately.
+- **Ready** is a point-in-time check. An app can still lose focus, need sign-in or fail to launch. Test an attended wake, lock and recovery before relying on automation. Existing runtime checks remain in effect.
+
 ## Interruptions and recovery
 
 Create `~/.relaydesk-stop` (PowerShell `New-Item "$HOME\.relaydesk-stop" -ItemType File`, POSIX `touch ~/.relaydesk-stop`) to stop local work before the next action. Override with `--stop-file PATH`. Remove it manually when ready to restart. Ctrl+C terminates the worker. The console can also cancel a run. Heartbeats normally check every eight seconds. Network failures terminate further actions when detected. Pending I/O may take time to return. A hard shutdown may leave a lease until the console marks it uncertain. Always check for partial effects before retrying.

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from . import auth, control, events, skill_files, sso, triggers, worker
+from . import auth, control, events, power, skill_files, sso, triggers, worker
 from .db import audit, cleanup, pool, request_id
 
 
@@ -33,6 +33,7 @@ async def lifespan(app):
         asyncio.create_task(periodic(fn, interval))
         for fn, interval in (
             (cleanup, 5),
+            (power.expire, 5),
             (triggers.dispatch_schedules, 3),
             (triggers.poll_mail, 5),
         )
@@ -150,6 +151,7 @@ for router in (
     auth.router,
     control.router,
     events.router,
+    power.router,
     worker.router,
     triggers.router,
     sso.router,

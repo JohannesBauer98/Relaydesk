@@ -8,11 +8,12 @@ from pathlib import Path
 
 from PIL import Image, ImageGrab
 
-from .desktop import Window
+from .desktop import AppMissing, Locked, Window
 from .worker import Stop
 
 u = c.WinDLL("user32", use_last_error=True)
 kernel = c.WinDLL("kernel32", use_last_error=True)
+wts = c.WinDLL("wtsapi32", use_last_error=True)
 
 
 def bind(fn, result, *args):
@@ -22,6 +23,27 @@ def bind(fn, result, *args):
 
 
 foreground = bind(u.GetForegroundWindow, w.HWND)
+input_desktop = bind(u.OpenInputDesktop, w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
+close_desktop = bind(u.CloseDesktop, w.BOOL, w.HANDLE)
+object_info = bind(
+    u.GetUserObjectInformationW,
+    w.BOOL,
+    w.HANDLE,
+    c.c_int,
+    c.c_void_p,
+    w.DWORD,
+    c.POINTER(w.DWORD),
+)
+session_info = bind(
+    wts.WTSQuerySessionInformationW,
+    w.BOOL,
+    w.HANDLE,
+    w.DWORD,
+    c.c_int,
+    c.POINTER(c.c_void_p),
+    c.POINTER(w.DWORD),
+)
+free_session = bind(wts.WTSFreeMemory, None, c.c_void_p)
 get_pid = bind(u.GetWindowThreadProcessId, w.DWORD, w.HWND, c.POINTER(w.DWORD))
 open_process = bind(kernel.OpenProcess, w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
 image_name = bind(
@@ -103,6 +125,36 @@ class Windows:
         self.exe = exe.casefold()
         u.SetProcessDPIAware()
 
+    def check_session(self):
+        # OpenInputDesktop alone can succeed in a disconnected RDP session.
+        info, size = c.c_void_p(), w.DWORD()
+        # Current server, WTS_CURRENT_SESSION, WTSConnectState.
+        if not session_info(None, 0xFFFFFFFF, 8, c.byref(info), c.byref(size)):
+            raise Stop("Cannot determine Windows session state.")
+        try:
+            if not info or size.value != c.sizeof(c.c_int):
+                raise Stop("Invalid Windows session state.")
+            if c.cast(info, c.POINTER(c.c_int))[0] != 0:  # WTSActive
+                raise Locked("No active Windows session.")
+        finally:
+            free_session(info)
+        handle = input_desktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
+        if not handle:
+            raise Locked("No accessible input desktop.")
+        try:
+            name = c.create_unicode_buffer(256)
+            if not object_info(handle, 2, name, c.sizeof(name), c.byref(size)):
+                raise Stop("Cannot identify Windows input desktop.")
+            if name.value.casefold() != "default":
+                raise Locked("No unlocked interactive session.")
+        finally:
+            close_desktop(handle)
+
+    def check_apps(self, targets):
+        self.check_session()
+        if not all(Path(target).is_file() for target in targets):
+            raise AppMissing("Approved application unavailable.")
+
     def screen(self):
         image = ImageGrab.grab()
         return image, image.size
@@ -139,7 +191,7 @@ class Windows:
     def verify(self, hwnd):
         pid = w.DWORD()
         if not hwnd or not get_pid(hwnd, c.byref(pid)):
-            raise Stop("No interactive foreground window.")
+            raise AppMissing("No interactive foreground window.")
         process = open_process(0x1000, False, pid.value)
         if not process:
             raise Stop("Cannot identify the foreground application.")
@@ -155,13 +207,18 @@ class Windows:
                 ).casefold()
                 != self.exe
             ):
-                raise Stop("The approved Windows application must remain in front.")
+                raise AppMissing(
+                    "The approved Windows application must remain in front."
+                )
         finally:
             close_handle(process)
         return pid.value
 
     def current(self):
+        self.check_session()
         hwnd = foreground()
+        if not hwnd or not visible(hwnd) or minimized(hwnd):
+            raise AppMissing("No visible foreground window.")
         pid = self.verify(hwnd)
         pos, rect = w.POINT(), w.RECT()
         if not (client_rect(hwnd, c.byref(rect)) and to_screen(hwnd, c.byref(pos))):

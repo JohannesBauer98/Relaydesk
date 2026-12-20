@@ -23,3 +23,7 @@ export TEST_URL="http://$(compose port app 8787)"
 python3 -m unittest -v tests.integration.Persistence
 python3 -m unittest -v tests.integration.Timer
 compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.connected
+python3 -m unittest -v tests.power_integration
+if [ "${RELAYDESK_TEST_UI:-}" = 1 ]; then
+  node tests/power-ui.cjs
+fi

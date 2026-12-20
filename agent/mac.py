@@ -9,7 +9,7 @@ import Quartz as Q
 from AppKit import NSWorkspace
 from PIL import Image
 
-from .desktop import Window
+from .desktop import AppMissing, Locked, Window
 from .worker import Stop
 
 KEY_CODES = {
@@ -58,19 +58,39 @@ class Mac:
             or []
         )
 
-    def current(self):
-        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+    def check_session(self):
         session = Q.CGSessionCopyCurrentDictionary()
-        if not session or session.get("CGSSessionScreenIsLocked", False):
-            raise Stop("No unlocked interactive session.")
+        if (
+            not session
+            or not session.get(Q.kCGSessionOnConsoleKey)
+            or session.get("CGSSessionScreenIsLocked", False)
+        ):
+            raise Locked("No unlocked interactive session.")
+
+    def check_apps(self, targets):
+        self.check_session()
+        workspace = NSWorkspace.sharedWorkspace()
+        for target in targets:
+            path = Path(target)
+            if not path.is_absolute():
+                url = workspace.URLForApplicationWithBundleIdentifier_(target)
+                if not url:
+                    raise AppMissing("Approved application unavailable.")
+                path = Path(url.path())
+            if not path.is_dir():
+                raise AppMissing("Approved application unavailable.")
+
+    def current(self):
+        self.check_session()
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if not app:
-            raise Stop("No foreground application.")
+            raise AppMissing("No foreground application.")
         if Path(self.bundle).is_absolute():
             url = app.bundleURL()
             if not url or url.path() != self.bundle:
                 raise Stop("Unexpected foreground application path.")
         elif app.bundleIdentifier() != self.bundle:
-            raise Stop("The approved macOS app must remain in front.")
+            raise AppMissing("The approved macOS app must remain in front.")
         pid = app.processIdentifier()
         for info in self.windows():
             if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0:
@@ -80,7 +100,7 @@ class Mac:
                     info["kCGWindowNumber"],
                     *(int(rect[k]) for k in ("X", "Y", "Width", "Height")),
                 )
-        raise Stop("No approved window visible.")
+        raise AppMissing("No approved window visible.")
 
     def check_point(self, x, y, win):
         for info in self.windows():

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from . import skill_files, sso, triggers
+from . import power, skill_files, sso, triggers
 from .auth import COOKIE, admin, member, operator
 from .db import (
     AGENT,
@@ -149,6 +149,7 @@ def state(request: Request, u=Depends(member)):
             openai_configured=bool(KEY),
             model=MODEL,
             sso_enabled=sso.enabled(),
+            **power.state(c, privileged),
             **triggers.mail_status(c),
         )
 
@@ -234,6 +235,7 @@ def delete_agent(aid: int, u=Depends(admin)):
             aid,
         )
         revoke(c, aid, actor)
+        c.execute("DELETE FROM power WHERE agent_id=%s", (aid,))
         flows = c.execute(
             """SELECT id FROM workflows JOIN pool ON workflow_id=id
                WHERE agent_id=%s ORDER BY id FOR UPDATE OF workflows""",

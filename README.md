@@ -21,6 +21,7 @@
 | Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
+| [Power management](docs/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
 | Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
@@ -201,6 +202,14 @@ For a model-free browser test, use **Google search** with a public query. The qu
 Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
+
+## Optional power management
+
+Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
+
+![Worker and host configuration with sample data](docs/images/power-after.png)
+
+The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azure, EC2, Tart, libvirt, Wake-on-LAN, Redfish and IPMI. Automated tests use simulated provider responses. Qualify each OS, CLI and management API before deployment. See [policy behavior and upgrade notes](docs/operations.md#power-management).
 
 ## Configure triggers
 

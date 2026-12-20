@@ -1077,3 +1077,11 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   .app-entry button { padding: 8px; }
   .app-initial { display: none; }
 }
+.group-title {
+  margin: 0 3% 10px;
+}
+.power-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0 12px;
+}

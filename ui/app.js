@@ -38,9 +38,10 @@ const logo = () => `<div class="flex logo">${icon("waypoints")}Relaydesk</div>`;
 // Index cross-references once per response, independent of pool size.
 const indexes = new WeakMap();
 function find(list, key) {
+  const column = list === "power" ? "agent_id" : "id";
   const rows = state[list];
   if (!indexes.has(rows))
-    indexes.set(rows, new Map(rows.map((row) => [row.id, row])));
+    indexes.set(rows, new Map(rows.map((row) => [row[column], row])));
   return indexes.get(rows).get(key);
 }
 const nameOf = (list, key) => find(list, key)?.name ?? `#${key}`;
@@ -70,16 +71,20 @@ const statusName = (s) =>
   ({ pending: "Pending approval", uncertain: "Check outcome" })[s] ??
   s.charAt(0).toUpperCase() + s.slice(1);
 const statusTag = (s) => tag(statusName(s), statusColors[s]);
-const online = (a) =>
-  !a.enabled
-    ? "Disabled"
-    : !a.online
-      ? "Offline"
-      : a.busy
-        ? "Busy"
-        : "Available";
-const computerStatus = (a) =>
-  tag(online(a), !a.enabled || !a.online ? "" : a.busy ? "blue" : "green");
+const powerFor = (a) => state.power && find("power", a.id);
+function online(a) {
+  if (!a.enabled) return "Disabled";
+  if (a.busy && a.online) return "Busy";
+  const power = powerFor(a);
+  if (powerLabel(power)) return powerLabel(power);
+  if (a.online) return "Available";
+  return ["off", "suspended", "transitioning"].includes(power?.status)
+    ? powerState(power.status) : "Offline";
+}
+function computerStatus(a) {
+  const label = online(a);
+  return tag(label, label === "Busy" ? "blue" : label === "Available" ? "green" : "");
+}
 const esc = (v) =>
   String(v ?? "")
     .replaceAll("&", "&amp;")
@@ -462,10 +467,11 @@ function listPage() {
     case "agents": {
       const bar = head(
         "Each computer runs one skill at a time.",
-        admin() ? btn("agent", "Add computer", "plus", "primary") : "",
+        admin() ? btn("host", "Add host", "server") + btn("agent", "Add computer", "plus", "primary") : "",
       );
       return (
         bar +
+        (admin() ? '<h2 class="group-title">Workers</h2>' : "") +
         (state.agents.length
           ? list(
               state.agents
@@ -475,9 +481,12 @@ function listPage() {
                     a.name,
                     joined([
                       platforms[a.platform],
+                      ...(admin() && powerFor(a) ? [nameOf("hosts", powerFor(a).host_id) + " / " + powerFor(a).target] : []),
                       "Last seen " + fmt(a.last_seen),
                     ]),
-                    computerStatus(a) + btn("device:" + a.id, "Details"),
+                    computerStatus(a) +
+                      (admin() && state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
+                      btn("device:" + a.id, "Details"),
                     "blue",
                   ),
                 )
@@ -487,7 +496,7 @@ function listPage() {
               "monitor",
               "No computers registered",
               "Create a registration to get a worker token.",
-            ))
+            )) + hostList()
       );
     }
     case "skills": {
@@ -1114,7 +1123,7 @@ function runDetail(r) {
         actions +
         (admin() ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
-    `<section class="run"><article><div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
+    `<section class="run"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
  ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
  ${r.status === "pending" ? note(reviewHelp) : ""}
@@ -1191,6 +1200,196 @@ function pairing(a) {
   return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
   <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. The worker detects supported installed apps at startup. Skills can open and switch between them. Run ${esc(py)} -m agent --list-desktop-apps to preview the list locally.</p>${textBlock(command + " --desktop")}
   <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
+}
+const providers = {
+  parallels: "Parallels Desktop", hyperv: "Hyper-V", proxmox: "Proxmox VE",
+  vsphere: "VMware vSphere", azure: "Microsoft Azure", aws: "AWS EC2",
+  wol: "Wake-on-LAN", redfish: "Redfish", ipmi: "IPMI", tart: "Tart", libvirt: "libvirt",
+};
+const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
+const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
+const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
+function hostList() {
+  if (!admin()) return "";
+  const hosts = state.hosts || [];
+  return '<h2 class="group-title">Host agents</h2>' +
+    (hosts.length ? list(hosts.map((h) => row(
+      "server", h.name,
+      joined([
+        ...new Set(h.targets.map((t) => powerProvider(t.provider))),
+        h.targets.length + (h.targets.length === 1 ? " target" : " targets"),
+        "Last seen " + fmt(h.last_seen),
+      ]),
+      hostTag(h) + btn("manageHost:" + h.id, "Manage"),
+    )).join("")) : empty("server", "No hosts connected",
+      "Add a host to start virtual machines or wake physical computers on demand."));
+}
+const numericField = (name, title, min, max, value) =>
+  `<label>${esc(title)}<input name="${name}" type="number" min="${min}" max="${max}" value="${esc(value)}" required></label>`;
+const hostExample = (provider) => {
+  const uuid = "00000000-0000-4000-8000-000000000001";
+  const config = {
+    parallels: { uuid }, hyperv: { uuid }, libvirt: { uuid },
+    redfish: {host: "bmc.example.com", system: "System.Embedded.1", credentials_env: "BMC_LOGIN"},
+    ipmi: {host: "ipmi.example.com", username: "relaydesk", password_env: "BMC_PASSWORD"},
+    wol: { mac: "02:00:00:00:00:01", broadcast: "192.168.1.255" },
+    azure: { subscription: uuid, group: "workers", name: "office" },
+    aws: { region: "eu-central-1", instance: "i-0123456789abcdef0" },
+    tart: { name: "office" },
+    proxmox: { host: "pve.example.org", node: "node1", vmid: "101", token_env: "PVE_TOKEN" },
+    vsphere: { host: "vcenter.example.org", vm: "vm-123", credentials_env: "VCENTER_AUTH" },
+  }[provider];
+  return JSON.stringify({ targets: { office: { provider, ...config } } }, null, 2);
+};
+function hostSetup(token, provider = "parallels") {
+  const body =
+    '<hr><h3>Set up the host</h3><p>On an always-on computer, save the token in host.token with access restricted to the host agent (chmod 600 host.token on macOS and Linux). Keep provider credentials on the host.</p>' +
+    select("example", "Provider example", Object.entries(providers), provider) +
+    '<p>Replace the sample values in host.json. Add a unique key per target. See docs/providers.md for prerequisites.</p>' +
+    '<pre id="host-example"></pre>' +
+    '<p>Run from the project directory. Use an HTTPS server URL for remote hosts.</p>' +
+    textBlock(`python3 -m host --url ${location.origin} --token-file host.token --config host.json`) +
+    '<p>Once connected, open Power management on a worker to assign its target.</p>';
+  if (token) secret("Connect host agent", "Host token", token, body);
+  else modal("Host setup", body);
+  const example = dlg.querySelector("[name=example]");
+  example.onchange = () => $("#host-example").textContent = hostExample(example.value);
+  example.onchange();
+}
+function hostForm(h) {
+  form(h ? "Manage host" : "Add host",
+    (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
+      nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
+    '<div class="power-fields">' +
+    numericField("max_starts", "Concurrent starts", 1, 100, h?.max_starts ?? 1) +
+    numericField("max_running", "Running machines", 1, 1000, h?.max_running ?? 1) +
+    "</div>" +
+    (h ? '<hr><h3>Approved targets</h3>' +
+      (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
+        tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") +
+      `<div class="buttons">${btn("hostSetup", "Setup guide")}${btn("enableHost:" + h.id, h.enabled ? "Disable host" : "Enable host")}${btn("rotateHost:" + h.id, "Rotate token", "refresh-cw")}</div>` :
+      note("The provider selection opens a setup example after registration. You can combine providers in the local host configuration.")),
+    h ? "Save limits" : "Create host token",
+    async (d) => {
+      const limits = {max_starts: Number(d.max_starts), max_running: Number(d.max_running)};
+      if (limits.max_starts > limits.max_running)
+        throw new Error("Concurrent starts cannot exceed running machines.");
+      if (h) {
+        await api(`/hosts/${h.id}/limits`, limits);
+        return done("Host limits saved");
+      }
+      hostSetup((await api("/hosts", {name: d.name, ...limits})).token, d.example);
+    });
+}
+function changeHost(h, rotate) {
+  const title = rotate ? "Rotate host token" : h.enabled ? "Disable host" : "Enable host";
+  form(title, note(h.name + (rotate
+    ? " will lose access until you install the new token."
+    : h.enabled ? " will no longer receive power requests." : " will be able to manage linked computers again.")),
+    title, async () => {
+      if (rotate) return hostSetup((await api(`/hosts/${h.id}/rotate`, {})).token);
+      await api(`/hosts/${h.id}/enabled`, {enabled: !h.enabled});
+      done(h.enabled ? "Host disabled" : "Host enabled");
+    });
+}
+const powerState = (status) => ({
+  off: "Powered off", suspended: "Suspended", running: "Running",
+  transitioning: "Changing power state",
+})[status] || "Unknown";
+function powerLabel(p) {
+  if (!p) return "";
+  const phase = {
+    starting: "Starting", stopping: "Stopping", failed: "Power request failed",
+    timeout: "Power request timed out", offline: "Host offline",
+  }[p.phase];
+  return phase || ({
+    locked: "Desktop locked", unavailable: "Worker unavailable", app_missing: "App missing",
+  })[p.readiness] || (p.phase === "waiting" ? "Waiting for worker" : "");
+}
+function preparingRun(r) {
+  if (r.status !== "queued") return "";
+  const p = state.power?.find((item) => item.run_id === r.id);
+  if (!p) return "";
+  return '<h2>Preparing computer</h2>' +
+    row("monitor", nameOf("agents", p.agent_id), powerState(p.status),
+      tag(powerLabel(p) || "Waiting for worker", "blue"), "blue") + "<hr>";
+}
+function powerForm(a) {
+  const current = powerFor(a);
+  const unlink = current ? btn("unlink:" + a.id, "Unlink target") : "";
+  const assigned = new Set((state.power || [])
+    .filter((p) => p.agent_id !== a.id)
+    .map((p) => p.host_id + "/" + p.target));
+  const hosts = (state.hosts || [])
+    .filter((h) => h.enabled)
+    .map((h) => ({
+      ...h,
+      targets: h.targets.filter((t) => !assigned.has(h.id + "/" + t.key)),
+    }))
+    .filter((h) => h.targets.length);
+  if (!hosts.length || (current && !hosts.some((h) =>
+      h.id === current.host_id && h.targets.some((t) => t.key === current.target))))
+    return modal("Power management",
+      note(current ? "The linked target is unavailable. Check the host configuration or unlink this computer." :
+        "No approved targets are available. Connect an enabled host with an unassigned target."),
+      unlink || btn("host", "Add host", "server", "primary"));
+  // Never preselect an arbitrary machine when multiple hosts or targets match.
+  const choices = (items, prompt) => items.length > 1 ? [["", prompt], ...items] : items;
+  form("Power management",
+    row("monitor", a.name, platforms[a.platform], computerStatus(a), "blue") +
+    select("host_id", "Host agent", choices(hosts.map((h) => [h.id, joined([h.name, hostStatus(h)])]), "Choose a host"), current?.host_id) +
+    '<div id="power-target"></div><div id="power-options"></div>' +
+    (unlink ? '<div class="buttons">' + unlink + "</div>" : ""),
+    "Save settings", async (d) => {
+      await api(`/agents/${a.id}/power`, {
+        host_id: Number(d.host_id), target: d.target,
+        auto_start: !!d.auto_start, auto_resume: !!d.auto_resume,
+        idle_action: d.idle_action || "none", idle_minutes: Number(d.idle_minutes || 10),
+        startup_timeout: Number(d.startup_timeout),
+      });
+      done("Power settings saved");
+    });
+  const host = dlg.querySelector("[name=host_id]");
+  function targets() {
+    const h = hosts.find((item) => item.id === Number(host.value));
+    $("#power-options").replaceChildren();
+    $("#power-target").replaceChildren();
+    if (!h) return;
+    $("#power-target").innerHTML = select("target", "Approved target",
+      choices(h.targets.map((t) => [t.key, joined([t.key, powerProvider(t.provider), powerState(t.status)])]), "Choose a target"),
+      current?.host_id === h.id ? current.target : "");
+    const target = dlg.querySelector("[name=target]");
+    function options() {
+      const t = h.targets.find((item) => item.key === target.value);
+      if (!t) return $("#power-options").replaceChildren();
+      const saved = current?.host_id === h.id && current.target === t.key ? current : null;
+      const supports = (action) => t.actions.includes(action);
+      const idle = [["none", "Keep running"]];
+      if (supports("suspend")) idle.push(["suspend", "Suspend"]);
+      if (supports("shutdown")) idle.push(["shutdown", t.provider === "azure" ? "Deallocate" : t.provider === "aws" ? "Stop instance" : "Shut down"]);
+      $("#power-options").innerHTML =
+        (supports("resume") ? check("auto_resume", "Resume when a job is waiting", saved?.auto_resume ?? true) : "") +
+        (supports("start") || supports("wake") ? check("auto_start",
+          supports("wake") ? "Send Wake-on-LAN when a job is waiting" : "Start if powered off",
+          saved?.auto_start ?? false) : "") +
+        numericField("startup_timeout", "Wait for worker readiness (seconds)", 30, 3600, saved?.startup_timeout ?? 180) +
+        (idle.length > 1 ? '<div class="power-fields">' +
+          select("idle_action", "After the last job", idle, saved?.idle_action) +
+          numericField("idle_minutes", "Idle time (minutes)", 1, 1440, saved?.idle_minutes ?? 10) + "</div>" +
+          note("Use dedicated machines. Starting a cloud VM may incur charges. Idle actions can interrupt other users.") :
+          note("This target does not support idle power actions."));
+      const action = dlg.querySelector("[name=idle_action]");
+      if (action) {
+        const minutes = dlg.querySelector("[name=idle_minutes]");
+        action.onchange = () => minutes.disabled = action.value === "none";
+        action.onchange();
+      }
+    }
+    target.onchange = options;
+    options();
+  }
+  host.onchange = targets;
+  targets();
 }
 function agentForm(agent) {
   form(
@@ -1716,6 +1915,22 @@ function action(a, k) {
         `<p>${esc(joined([kindName(s), s.description].filter(Boolean)))}</p>${textBlock(s.instructions)}`,
       );
     }
+    case "host":
+      return hostForm();
+    case "hostSetup":
+      return hostSetup();
+    case "manageHost":
+      return hostForm(find("hosts", k));
+    case "enableHost":
+    case "rotateHost":
+      return changeHost(find("hosts", k), a === "rotateHost");
+    case "power":
+      return powerForm(find("agents", k));
+    case "unlink":
+      return form("Unlink target", note("Stop managing power for " + nameOf("agents", k) + "? The worker stays registered."), "Unlink target", async () => {
+        await api(`/agents/${k}/power`, {host_id: null});
+        done("Target unlinked");
+      });
     case "agent":
       return agentForm();
     case "editcomputer":
