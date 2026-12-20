@@ -53,15 +53,20 @@ class Desktop:
             win = self.window
             x = win.x + action["x"] * win.width // self.size[0]
             y = win.y + action["y"] * win.height // self.size[1]
-            self.driver.move(x, y)
-            self.check()
-            self.driver.check_point(x, y, win)
-            if kind == "scroll":
-                self.driver.scroll(action["scroll_x"], action["scroll_y"])
-            elif kind in ("click", "double_click"):
-                self.driver.click(
-                    x, y, action.get("button") == "right", kind == "double_click"
-                )
+            self.point(action, x, y)
+
+    def point(self, action, x, y):
+        kind = action["type"]
+        win = self.window
+        self.driver.move(x, y)
+        self.check()
+        self.driver.check_point(x, y, win)
+        if kind == "scroll":
+            self.driver.scroll(action["scroll_x"], action["scroll_y"])
+        elif kind in ("click", "double_click"):
+            self.driver.click(
+                x, y, action.get("button") == "right", kind == "double_click"
+            )
 
 
 def desktop(app, lease):

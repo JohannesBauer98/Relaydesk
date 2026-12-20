@@ -31,6 +31,7 @@ class Finish(Lease):
 
 
 class Step(Lease):
+    multi_app: bool = False
     image: str = Field(max_length=model.MAX_IMAGE_CHARS)
     feedback: str = Field(max_length=1000)
 
@@ -54,9 +55,7 @@ def claim(data: Poll, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        if data.platform != agent["platform"] or (
-            data.platform == "linux" and data.mode == "desktop"
-        ):
+        if data.platform != agent["platform"]:
             raise HTTPException(403, "Agent registration mismatch")
         if c.execute(
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
@@ -164,6 +163,7 @@ def decide(data: Step, request: Request):
             user_input=job["input"],
             image=data.image,
             feedback=data.feedback,
+            multi_app=data.multi_app,
             history=job["history"],
         )
     except model.ModelError as exc:

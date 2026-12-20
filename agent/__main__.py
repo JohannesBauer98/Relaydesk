@@ -43,7 +43,25 @@ def main():
     parser.add_argument(
         "--stop-file", type=Path, default=Path.home() / ".relaydesk-stop"
     )
+    parser.add_argument(
+        "--desktop-app",
+        action="append",
+        metavar="NAME=TARGET",
+        help="Approve a desktop app locally. Repeat for each allowed app.",
+    )
     opts = parser.parse_args()
+    if opts.desktop_app:
+        from .workspace import approved_apps
+
+        if opts.app or opts.mode == "browser" or opts.start_url or opts.headless:
+            parser.error(
+                "Use --desktop-app separately from browser and single-window options."
+            )
+        try:
+            opts.desktop_app = approved_apps(opts.desktop_app)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        opts.mode = "desktop"
     if opts.mode is None:
         opts.mode = "desktop" if opts.app else "browser"
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
@@ -58,7 +76,11 @@ def main():
     )
     if not platform:
         parser.error("Unsupported platform.")
-    if opts.mode == "desktop" and (not opts.app or platform == "linux"):
+    if (
+        opts.mode == "desktop"
+        and not opts.desktop_app
+        and (not opts.app or platform == "linux")
+    ):
         parser.error("Desktop mode requires --app on macOS or Windows.")
     try:
         api = Api(opts.url, token)

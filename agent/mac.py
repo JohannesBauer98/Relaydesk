@@ -37,6 +37,16 @@ class Mac:
             )
         self.bundle = bundle
 
+    def activate(self, bundle):
+        self.bundle = bundle
+        subprocess.run(
+            ["/usr/bin/open", "-b", bundle], check=True, timeout=6, capture_output=True
+        )
+
+    def screen(self):
+        bounds = Q.CGDisplayBounds(Q.CGMainDisplayID())
+        return self.capture(None), (int(bounds.size.width), int(bounds.size.height))
+
     def windows(self):
         return (
             Q.CGWindowListCopyWindowInfo(
@@ -75,15 +85,14 @@ class Mac:
         raise Stop("Target point may be obscured.")
 
     def capture(self, handle):
-        # Fixed system binary; capture only the specified window, excluding shadows.
+        # Capture the primary display only when the local launcher is enabled.
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "window.png"
             subprocess.run(
                 [
                     "/usr/sbin/screencapture",
                     "-x",
-                    "-o",
-                    f"-l{int(handle)}",
+                    *(["-m"] if handle is None else ["-o", f"-l{int(handle)}"]),
                     str(target),
                 ],
                 check=True,

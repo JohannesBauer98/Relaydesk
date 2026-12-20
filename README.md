@@ -22,7 +22,7 @@
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Monitor one Microsoft 365 or IMAP inbox. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
-| OpenAI computer use | Use instructions and screenshots to operate a browser page or an approved foreground window. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
+| OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between locally approved desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
@@ -60,7 +60,7 @@ sequenceDiagram
     A->>R: Poll for work
     R-->>A: Job, input and temporary lease
     loop Until a result, stop or timeout
-        A->>T: Capture the allowed page or window
+        A->>T: Capture the configured page, window or desktop
         A->>R: Send screenshot and feedback
         R->>M: Request the next decision
         M-->>R: Proposed actions or final answer
@@ -135,12 +135,12 @@ Admins can open **Computers → Details** to edit the name or operating system, 
 
 ### 2. Connect a browser worker
 
-Install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
+For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-apps). For this browser example, install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
 
 | Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS and Windows | Experimental. Requires a dedicated, unlocked session and a pre-opened approved application. Native control has not been validated end to end. |
+| Native desktop | macOS, Windows and Linux X11 | Experimental. [Approve apps locally](agent/README.md#approved-desktop-apps) to enable launching and switching. The entire screen is sent to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 

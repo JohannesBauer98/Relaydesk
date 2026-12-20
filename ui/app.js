@@ -859,8 +859,17 @@ function pairing(a) {
     a.platform === "windows"
       ? ".relaydesk\\agent.token"
       : ".relaydesk/agent.token";
-  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Install the worker and Chrome using agent/README.md. Save the token in ${esc(tokenPath)} with access limited to the worker account. Replace the example URL with your approved HTTPS page for Computer Use.</p>${textBlock(`${py} -m agent --url ${location.origin} --token-file ${tokenPath} --start-url https://example.com/`)}
- <p>Use the server’s HTTPS origin for remote computers.${a.platform === "linux" ? "" : " For a dedicated native session, see the worker guide for local app permissions."}</p>`;
+  const command = `${py} -m agent --url ${location.origin} --token-file ${tokenPath}`;
+  const apps = {
+    macos:
+      "--desktop-app Editor=com.apple.TextEdit --desktop-app Calculator=com.apple.calculator",
+    linux:
+      "--desktop-app Editor=/usr/bin/mousepad --desktop-app Calculator=/usr/bin/galculator",
+    windows: String.raw`--desktop-app "Editor=C:\Program Files\Notepad++\notepad++.exe" --desktop-app "Reader=C:\Program Files\SumatraPDF\SumatraPDF.exe"`,
+  };
+  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
+  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. Replace these examples with trusted local apps that skills may open and switch between.</p>${textBlock(command + " " + apps[a.platform])}
+  <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
 }
 function agentForm(agent) {
   form(
@@ -940,7 +949,9 @@ function skillActions(s) {
   if (!admin()) return view;
   const used = state.workflows.some((w) => w.skill_id === s.id);
   return `<div class="buttons">${view}${btn("editSkill:" + s.id, "Edit")}${
-    used ? "<small>In use</small>" : btn("deleteSkill:" + s.id, "Delete", "", "red")
+    used
+      ? "<small>In use</small>"
+      : btn("deleteSkill:" + s.id, "Delete", "", "red")
   }</div>`;
 }
 
@@ -1274,7 +1285,9 @@ function action(a, k) {
       const s = find("skills", k);
       return form(
         "Delete skill",
-        note(`Delete “${s.name}” and its SKILL.md file? This cannot be undone.`),
+        note(
+          `Delete “${s.name}” and its SKILL.md file? This cannot be undone.`,
+        ),
         "Delete skill",
         async () => {
           await api("/skills/" + k, {}, "DELETE");

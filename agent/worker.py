@@ -201,6 +201,7 @@ def validate(action, width, height):
 
 
 def computer(target, lease):
+    multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
     for _ in range(30):
         lease.check()
@@ -212,6 +213,7 @@ def computer(target, lease):
             "step",
             {
                 **lease.auth,
+                **({"multi_app": True} if multi_app else {}),
                 "image": base64.b64encode(image).decode("ascii"),
                 "feedback": feedback,
             },
@@ -224,6 +226,8 @@ def computer(target, lease):
             raise Stop("Invalid action count.")
         for action in actions:
             validate(action, width, height)
+        if multi_app:
+            actions = actions[:1]
         for action in actions:
             lease.check()
             if action["type"] == "wait":
@@ -246,6 +250,10 @@ def handle(api, options, job):
                 from .browser import browser
 
                 result = browser(options, job, lease)
+            elif job["kind"] == "computer" and options.desktop_app:
+                from .workspace import workspace
+
+                result = workspace(options.desktop_app, lease)
             elif job["kind"] == "computer":
                 from .desktop import desktop
 

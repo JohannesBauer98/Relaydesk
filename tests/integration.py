@@ -161,6 +161,8 @@ class EndToEnd(unittest.TestCase):
         run_path = f"workflows/{spare_flow['id']}/run"
         active = admin(run_path, {"input": "active"}, 202)
         waiting = admin(run_path, {"input": "waiting"}, 202)
+        desktop = dict(platform="linux", mode="desktop")
+        self.assertIsNone(public("agent/claim", desktop, 200, bearer)["job"])
         job = public("agent/claim", dict(platform="linux"), 200, bearer)["job"]
         self.assertEqual(job["id"], active["id"])
         admin(computer_path, {}, method="DELETE")

@@ -1,0 +1,123 @@
+"""Dedicated local X11 session with EWMH window manager and xdotool."""
+
+import os
+import re
+import subprocess
+from Xlib.display import Display
+
+from PIL import ImageGrab
+
+from .desktop import Window
+from .worker import Stop
+
+
+def xdo(*args, text=None):
+    return subprocess.run(
+        ["/usr/bin/xdotool", *map(str, args)],
+        input=text,
+        capture_output=True,
+        text=True,
+        timeout=4,
+        check=True,
+    ).stdout.strip()
+
+
+class Linux:
+    def __init__(self, _):
+        if (
+            os.getenv("WAYLAND_DISPLAY")
+            or os.getenv("XDG_SESSION_TYPE") == "wayland"
+            or not re.fullmatch(r":\d+(?:\.\d+)?", os.getenv("DISPLAY", ""))
+        ):
+            raise Stop("Use an isolated local X11 session.")
+        self.display = Display()
+        self.windows = {}
+
+    def identity(self, handle):
+        pid = int(xdo("getwindowpid", handle))
+        if os.readlink(f"/proc/{pid}/exe") != self.exe:
+            raise Stop("Unexpected foreground application.")
+        return pid
+
+    def activate(self, exe):
+        self.exe = exe
+        if exe in self.windows:
+            handle = self.windows[exe]
+            self.identity(handle)
+            xdo("windowactivate", handle)
+        else:
+            subprocess.Popen(
+                [exe],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+
+    def current(self):
+        try:
+            handle = int(xdo("getactivewindow"))
+            pid = self.identity(handle)
+            window = self.display.create_resource_object("window", handle)
+            rect = window.get_geometry()
+            pos = self.display.screen().root.translate_coords(window, 0, 0)
+            focus = self.display.get_input_focus().focus
+            for _ in range(32):
+                if focus == window:
+                    break
+                if (
+                    not hasattr(focus, "query_tree")
+                    or focus == self.display.screen().root
+                ):
+                    raise Stop("Unexpected keyboard focus.")
+                focus = focus.query_tree().parent
+            else:
+                raise Stop("Cannot verify keyboard focus.")
+            self.windows[self.exe] = handle
+            return Window(pid, handle, pos.x, pos.y, rect.width, rect.height)
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+            raise Stop("Cannot verify X11 foreground window.") from None
+
+    def screen(self):
+        image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+        return image, image.size
+
+    def check_point(self, x, y, win):
+        window = self.display.screen().root
+        for _ in range(32):
+            pointer = window.query_pointer()
+            if (pointer.root_x, pointer.root_y) != (x, y) or not pointer.child:
+                break
+            window = pointer.child
+            if window.id == win.handle:
+                return
+        raise Stop("Target point may be obscured.")
+
+    def move(self, x, y):
+        xdo("mousemove", x, y)
+
+    def click(self, x, y, right, double):
+        xdo("click", "--repeat", 2 if double else 1, 3 if right else 1)
+
+    def scroll(self, dx, dy):
+        for delta, negative, positive in ((dx, 6, 7), (dy, 4, 5)):
+            if delta:
+                xdo(
+                    "click",
+                    "--repeat",
+                    min(12, max(1, abs(delta) // 100)),
+                    negative if delta < 0 else positive,
+                )
+
+    def key(self, name):
+        key = {
+            "Enter": "Return",
+            "Backspace": "BackSpace",
+            "PageUp": "Page_Up",
+            "PageDown": "Page_Down",
+            "Space": "space",
+        }.get(name, name.removeprefix("Arrow"))
+        xdo("key", key)
+
+    def type_text(self, text):
+        xdo("type", "--file", "-", text=text)

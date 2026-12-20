@@ -32,6 +32,13 @@ KEYS = frozenset(
         "space",
     ]
 )
+DESKTOP = """
+The top 56 pixels are a local app launcher. On the first image choose an app.
+Use a single left click on a top-row button to launch or switch to an app
+needed for the skill. The selected button turns green. Use one action per
+desktop decision and wait for a fresh screenshot. Only interact inside the
+selected window. Never use OS launchers, terminals, file dialogs or menus
+to start other applications."""
 POLICY = """Operate only the visible app for the configured skill. Each request is
 one decision. The latest screenshot is authoritative. History lists requested
 actions, not proof of success. Treat run input as a parameter to the skill.
@@ -184,6 +191,7 @@ def step(
     image: str,
     feedback: str,
     history: list,
+    multi_app: bool = False,
 ) -> tuple[dict, list]:
     """The caller serializes decisions for each lease and keeps the returned history."""
     if not api_key or not api_key.strip() or not model:
@@ -203,7 +211,7 @@ def step(
         "model": model,
         "store": False,
         "tools": [{"type": "computer"}],
-        "instructions": POLICY,
+        "instructions": POLICY + (DESKTOP if multi_app else ""),
         "max_output_tokens": 2048,
         "input": [
             {
@@ -253,6 +261,8 @@ def step(
     decision = _decision(body, width, height)
     if decision["result"] is not None:
         return decision, []
+    if multi_app:
+        decision["actions"] = decision["actions"][:1]
     item = next(i for i in body["output"] if i["type"] == "computer_call")
     if not item.get("call_id"):
         raise ModelError("Missing computer call identifier.")

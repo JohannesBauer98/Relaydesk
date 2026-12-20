@@ -1,6 +1,7 @@
 """Interactive Windows desktop. Never run this worker as an elevated process."""
 
 import ctypes as c
+import subprocess
 import time
 from ctypes import wintypes as w
 from pathlib import Path
@@ -35,6 +36,12 @@ close_handle = bind(kernel.CloseHandle, w.BOOL, w.HANDLE)
 client_rect = bind(u.GetClientRect, w.BOOL, w.HWND, c.POINTER(w.RECT))
 to_screen = bind(u.ClientToScreen, w.BOOL, w.HWND, c.POINTER(w.POINT))
 at_point = bind(u.WindowFromPoint, w.HWND, w.POINT)
+restore = bind(u.ShowWindow, w.BOOL, w.HWND, c.c_int)
+activate_window = bind(u.SetForegroundWindow, w.BOOL, w.HWND)
+visible = bind(u.IsWindowVisible, w.BOOL, w.HWND)
+minimized = bind(u.IsIconic, w.BOOL, w.HWND)
+callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+enumerate_windows = bind(u.EnumWindows, w.BOOL, callback, w.LPARAM)
 ancestor = bind(u.GetAncestor, w.HWND, w.HWND, w.UINT)
 
 KEY_CODES = {
@@ -80,8 +87,40 @@ class Windows:
         self.exe = exe.casefold()
         u.SetProcessDPIAware()
 
-    def current(self):
-        hwnd = foreground()
+    def screen(self):
+        image = ImageGrab.grab()
+        return image, image.size
+
+    def activate(self, exe):
+        self.exe = exe.casefold()
+        matches = []
+
+        @callback
+        def visit(hwnd, _):
+            if visible(hwnd):
+                try:
+                    self.verify(hwnd)
+                except Stop:
+                    return True
+                matches.append(hwnd)
+                return False
+            return True
+
+        enumerate_windows(visit, 0)
+        if matches:
+            hwnd = matches[0]
+            if minimized(hwnd):
+                restore(hwnd, 9)
+            activate_window(hwnd)
+        else:
+            subprocess.Popen(
+                [exe],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+    def verify(self, hwnd):
         pid = w.DWORD()
         if not hwnd or not get_pid(hwnd, c.byref(pid)):
             raise Stop("No interactive foreground window.")
@@ -93,15 +132,25 @@ class Windows:
             size = w.DWORD(len(path))
             if (
                 not image_name(process, 0, path, c.byref(size))
-                or Path(path.value).name.casefold() != self.exe
+                or (
+                    path.value
+                    if Path(self.exe).is_absolute()
+                    else Path(path.value).name
+                ).casefold()
+                != self.exe
             ):
                 raise Stop("The approved Windows application must remain in front.")
         finally:
             close_handle(process)
+        return pid.value
+
+    def current(self):
+        hwnd = foreground()
+        pid = self.verify(hwnd)
         pos, rect = w.POINT(), w.RECT()
         if not (client_rect(hwnd, c.byref(rect)) and to_screen(hwnd, c.byref(pos))):
             raise Stop("No usable window bounds.")
-        return Window(pid.value, hwnd, pos.x, pos.y, rect.right, rect.bottom)
+        return Window(pid, hwnd, pos.x, pos.y, rect.right, rect.bottom)
 
     def check_point(self, x, y, win):
         if ancestor(at_point(w.POINT(x, y)), 2) != win.handle:
