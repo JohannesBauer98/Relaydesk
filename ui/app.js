@@ -1564,10 +1564,10 @@ function managedSummary(a) {
   return `<hr><div class="between"><h3>Browser and desktop</h3>
     ${btn("desktopApps:" + a.id, "Manage apps", "shield-check")}</div>
     <p>Use worker settings for browser jobs. For desktop jobs, list approved apps in each workflow.</p>` +
-    details([["Desktop", status], ["Approved apps", a.approved_apps.length + " of " + (a.desktop_apps.length + Object.keys(a.manual_apps || {}).length)]]);
+    details([["Desktop", status], ["Approved apps", String(a.approved_apps.length)]]);
 }
 
-function macAppPath(input) {
+function localAppPath(input, platform) {
   let path = input.trim();
   if (/^file:\/\/(localhost)?\//i.test(path)) {
     if (/[?#]/.test(path)) return "";
@@ -1577,9 +1577,13 @@ function macAppPath(input) {
       return "";
     }
   }
+  if (/[\x00-\x1f\x7f]/.test(path)) return "";
+  if (platform === "windows") {
+    return path.replace(/^\/(?=[a-z]:\/)/i, "").replaceAll("/", "\\");
+  }
+  if (platform === "linux") return path;
   path = path.replace(/\/$/, "");
-  return /^\/(System\/)?Applications\/[^/.][^/]*\.app$/.test(path) &&
-    !/[\x00-\x1f\x7f]/.test(path) ? path : "";
+  return /^\/(System\/)?Applications\/[^/.][^/]*\.app$/.test(path) ? path : "";
 }
 
 function manualStatus(status) {
@@ -1598,30 +1602,33 @@ function refreshManualStatus() {
   }
 }
 
-function bindManualApps(a, manual) {
+function bindManualApps(a, selected, catalog) {
   const list = $("#manual-apps");
   const input = $("#app-link");
   const error = $("#app-link-error");
   const renderList = () => {
-    list.innerHTML = [...manual].map(path =>
+    list.innerHTML = [...selected].map(path =>
       `<div class="app-entry" data-path="${esc(path)}">
         <span class="app-initial">${esc(appName(path)[0])}</span>
         <div><strong>${esc(appName(path))}</strong><code>${esc(path)}</code>
-        <small>${manualStatus(a.manual_apps[path])}</small></div>
+        <small>${a.approved_apps.includes(path) ? "Approved" : catalog.has(path) ? "Save to approve" : manualStatus(a.manual_apps?.[path])}</small></div>
         <button type="button" class="bare danger" aria-label="Remove ${esc(appName(path))}">${icon("trash-2")}</button>
       </div>`).join("");
     refreshManualStatus();
     lucide.createIcons();
   };
   const add = () => {
-    const path = macAppPath(input.value);
-    const same = p => p.toLowerCase() === path.toLowerCase();
-    if (!path) error.textContent = "Paste a local .app path or file link directly under /Applications or /System/Applications.";
-    else if (a.desktop_apps.some(same)) error.textContent = "This app is already in the list below.";
-    else if ([...manual].some(same)) error.textContent = "This app has already been added.";
-    else if (manual.size >= 32) error.textContent = "You can add up to 32 apps.";
+    const value = localAppPath(input.value, a.platform);
+    const same = path => a.platform === "linux" ? path === value : path.toLowerCase() === value.toLowerCase();
+    const path = a.desktop_apps.find(same) || value;
+    if (!value) error.textContent = "Paste a local app path or file link.";
+    else if ([...selected].some(same)) error.textContent = "This app has already been added.";
+    else if (!catalog.has(path) && !a.manual_apps)
+      error.textContent = "This worker has not reported that app. Check the installation path.";
+    else if (!catalog.has(path) && [...selected].filter(p => !catalog.has(p)).length >= 32)
+      error.textContent = "This Mac already has 32 custom apps.";
     else {
-      manual.add(path);
+      selected.add(path);
       input.value = "";
       error.textContent = "";
       renderList();
@@ -1639,7 +1646,7 @@ function bindManualApps(a, manual) {
   list.onclick = e => {
     const button = e.target.closest("button");
     if (button) {
-      manual.delete(button.closest("[data-path]").dataset.path);
+      selected.delete(button.closest("[data-path]").dataset.path);
       renderList();
     }
   };
@@ -1648,33 +1655,37 @@ function bindManualApps(a, manual) {
 
 function desktopApps(a) {
   if (!a.desktop_apps) return toast("Refresh the computer details.");
-  const approved = new Set(a.approved_apps);
-  const manual = new Set(Object.keys(a.manual_apps || {}));
+  const catalog = new Set(a.desktop_apps);
+  const selected = new Set([...a.approved_apps, ...Object.keys(a.manual_apps || {})]);
+  const example = {
+    macos: "file:///Applications/Microsoft%20Excel.app",
+    windows: "file:///C:/Windows/System32/notepad.exe",
+    linux: "file:///usr/bin/evince",
+  }[a.platform];
   form("Desktop apps · " + a.name,
-    `<p>Allow apps on this computer, then select a subset in each workflow. Browser jobs keep their separate Chrome profile.</p>
-    ${a.manual_apps ? `<div class="manual-app-section">
-      <label for="app-link">App path or file link</label>
+    `<p>Add the apps this computer may use. Each workflow can use a subset.</p>
+    <div class="manual-app-section">
+      <label for="app-link">Local app URL</label>
       <div class="app-link-row"><input id="app-link" maxlength="3072" autocomplete="off" spellcheck="false"
-        placeholder="/Applications/Microsoft Excel.app">
+        placeholder="${example}" aria-describedby="app-link-help app-link-error">
         <button type="button" id="add-app-link">${icon("plus")}Add app</button></div>
-      <small>In Finder, select the app and press ⌥⌘C. The Mac checks it after you save.</small>
+      <small id="app-link-help">${a.platform === "macos"
+        ? "Paste a file:// link or copy the app’s path in Finder with ⌥⌘C."
+        : "Paste a file:// link or the full installation path on this computer."}</small>
       <div id="app-link-error" role="status"></div>
-      <div id="manual-apps" data-agent="${a.id}"></div></div>
-      <h3>Detected apps</h3>` : ""}
-    <div class="app-permissions">${a.desktop_apps.map(path =>
-      `<label class="check"><input type="checkbox" name="path" value="${esc(path)}" ${approved.has(path) ? "checked" : ""}>
-      <span>${esc(appName(path))}<small>${esc(path)}</small></span></label>`
-    ).join("") || note("No supported apps detected. Restart the worker after installing apps.")}</div>` +
+      <div id="manual-apps" data-agent="${a.id}"></div></div>` +
     note("Desktop apps can access signed-in accounts and files. Only the selected window and app launcher are sent to OpenAI."),
-    "Save app access", async (_, fields) => {
-      if ($("#app-link")?.value.trim()) throw new Error("Add the app or clear the path before saving.");
-      const result = await api("/agents/" + a.id + "/apps",
-        {paths: fields.getAll("path"), manual: [...manual]}, "PUT");
+    "Save app access", async () => {
+      if ($("#app-link").value.trim()) throw new Error("Add the app or clear the URL before saving.");
+      const result = await api("/agents/" + a.id + "/apps", {
+        paths: [...selected].filter(path => catalog.has(path)),
+        manual: [...selected].filter(path => !catalog.has(path)),
+      }, "PUT");
       done(Object.values(result.manual_apps || {}).includes("pending")
         ? "Saved. The Mac will check the added apps." : "App access updated");
     },
   );
-  if (a.manual_apps) bindManualApps(a, manual);
+  bindManualApps(a, selected, catalog);
 }
 
 function agentDetail(a) {

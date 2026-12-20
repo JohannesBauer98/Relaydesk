@@ -123,7 +123,7 @@ def approve_apps(aid: int, data: AppGrants, u=Depends(admin)):
                 raise HTTPException(422, "Use a top-level application bundle in Applications.")
         catalog = set(agent["desktop_apps"] or [])
         if catalog.intersection(data.manual):
-            raise HTTPException(422, "Select existing apps from the list.")
+            raise HTTPException(422, "The app inventory changed. Reopen Manage apps and add the URL again.")
         manual = None if previous is None else {
             path: previous.get(path, "pending") for path in data.manual
         }
@@ -131,7 +131,7 @@ def approve_apps(aid: int, data: AppGrants, u=Depends(admin)):
             path for path, status in (manual or {}).items() if status == "approved"
         })
         if not set(data.paths).issubset(catalog):
-            raise HTTPException(422, "Select detected apps only. Refresh the computer details.")
+            raise HTTPException(422, "The worker no longer reports this app. Refresh the computer details.")
         if c.execute("SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)).fetchone():
             raise HTTPException(409, "Stop the active run before changing app access.")
         c.execute(

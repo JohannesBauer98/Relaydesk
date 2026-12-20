@@ -1366,24 +1366,6 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   margin: 10px 0 0;
 }
 
-.app-permissions {
-  margin-top: 16px;
-  max-height: 42vh;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.app-permissions .check {
-  margin: 0;
-  padding: 10px 14px;
-  overflow-wrap: anywhere;
-}
-.app-permissions .check + .check {
-  border-top: 1px solid var(--line);
-}
-.app-permissions .check:has(:checked) {
-  background: #f5f3ff;
-}
 .approved-choices > small {
   margin: 14px 0 8px;
 }
@@ -1414,7 +1396,7 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   margin-top: 8px;
 }
 #manual-apps {
-  max-height: 24vh;
+  max-height: 32vh;
   overflow: auto;
 }
 #manual-apps .app-entry {
@@ -1422,7 +1404,4 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   background: white;
   padding: 10px;
   border-radius: 8px;
-}
-.manual-app-section ~ .app-permissions {
-  max-height: 28vh;
 }

@@ -193,8 +193,13 @@ async function managedApps(browser) {
   await p.route("**/*", mock);
   await p.goto(origin + "/#agents");
   await p.click('[data-action="device:1"]');
-  assert.match(await p.innerText("dialog"), /1 of 4/);
+  assert.doesNotMatch(await p.innerText("dialog"), /1 of 4/);
   await p.click('[data-action="desktopApps:1"]');
+  assert.doesNotMatch(await p.innerText("dialog"), /Detected apps|Google Chrome|TextEdit/);
+  assert.equal(await p.locator("dialog input[type=checkbox]").count(), 0);
+  assert.deepEqual(await p.locator("#manual-apps code").allTextContents(), [paths[0]]);
+  await p.click("#manual-apps button");
+  assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
   for (const bad of ["https://example.com/Example.app", "file://host/Applications/Other.app",
                      "/Applications/../Other.app", "file:///Applications/a%2Fb.app", "file:///Applications/%ZZ.app"]) {
     await p.fill("#app-link", bad);
@@ -215,7 +220,14 @@ async function managedApps(browser) {
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
   await p.setViewportSize({width:1360,height:900});
-  await p.locator(".app-permissions input").nth(2).check();
+  for (const path of [paths[0], paths[2]]) {
+    await p.fill("#app-link", "file://" + path);
+    await p.click("#add-app-link");
+  }
+  await p.fill("#app-link", paths[2]);
+  await p.click("#add-app-link");
+  assert.match(await p.innerText("#app-link-error"), /already/);
+  await p.fill("#app-link", "");
   await p.click("dialog button[type=submit]");
   await p.waitForSelector("dialog", {state:"hidden"});
   assert.deepEqual(state.agents[0].approved_apps, [paths[0], paths[2]]);
@@ -227,6 +239,25 @@ async function managedApps(browser) {
   assert.equal(await p.locator("[data-pick]").count(), 1);
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.click("dialog form [data-action=close]");
+  for (const [platform, path, url] of [
+    ["windows", "C:\\Windows\\System32\\notepad.exe", "file:///C:/Windows/System32/notepad.exe"],
+    ["linux", "/usr/bin/evince", "file:///usr/bin/evince"],
+  ]) {
+    Object.assign(state.agents[0], {platform, desktop_apps:[path], manual_apps:null, approved_apps:[]});
+    await p.goto(origin + "/#agents");
+    await p.reload();
+    await p.click('[data-action="device:1"]');
+    await p.click('[data-action="desktopApps:1"]');
+    assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
+    await p.fill("#app-link", "file:///tmp/other");
+    await p.click("#add-app-link");
+    assert.match(await p.innerText("#app-link-error"), /not reported/);
+    await p.fill("#app-link", url);
+    await p.click("#add-app-link");
+    assert.equal(await p.innerText("#manual-apps code"), path);
+    await p.click("dialog form [data-action=close]");
+  }
   await p.close();
   me = null;
   Object.assign(state, {agents: [], skills: [], openai_configured: false});
