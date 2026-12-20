@@ -529,7 +529,9 @@ function listPage() {
     case "audit":
       return (
         head(
-          "Newest first. Filter by local time or expand an event for UTC and request details.",
+          "Times are shown in your local time zone.",
+          btn("onlyAI", "OpenAI requests") +
+            `<details id="audit-export"><summary class="button">${icon("download")}Export page${icon("chevron-down")}</summary><div></div></details>`,
         ) + eventPanel()
       );
     case "settings":
@@ -929,6 +931,7 @@ function workflow(f) {
 let eventView = null,
   runQuery = "";
 function resetEvents() {
+  clearTimeout(eventView?.timer);
   eventView = null;
   runQuery = "";
 }
@@ -941,29 +944,113 @@ function eventPanel(run) {
     eventView = { key, run: run?.id, params };
     void loadEvents(eventView);
   }
-  const fields = [
-    ["q", "Search events or IDs"],
-    ["action", "Event prefix"],
-    ["actor", "Actor"],
-    ["outcome", "Outcome"],
-    ["run_id", "Run ID", "number"],
-    ["workflow_id", "Workflow ID", "number"],
-    ["agent_id", "Computer ID", "number"],
-    ["since", "From", "datetime-local"],
-    ["until", "Until", "datetime-local"],
+  const history = '<div id="history" aria-live="polite"></div>';
+  if (run) return `<article class="events"><h2>Timeline</h2>${history}</article>`;
+  const actors = new Set([
+    "system",
+    ...state.users.map((u) => u.username),
+    ...state.agents.map((a) => "agent:" + a.id),
+  ]);
+  const outcomes = [
+    "succeeded", "failed", "started", "requested", "skipped", "cancelled",
+    "uncertain", "rejected", "pending", "queued", "approved",
   ];
-  const form = run
-    ? ""
-    : `<form id="filters">${fields.map(([name, label, type = "text"]) => `<label>${label}<input name="${name}" type="${type}" maxlength="200"></label>`).join("")}<div class="buttons"><button class="primary">Apply</button>${btn("clearEvents", "Clear")}</div></form>`;
-  return `<article class="events"><h2>${run ? "Timeline" : "Event history"}</h2>${form}<div id="history" aria-live="polite"></div></article>`;
+  return `<article class="events audit">
+    <div class="flex"><h2>Event history</h2><span id="event-count"></span></div>
+    <form id="filters" autocomplete="off">
+      <div class="audit-bar">
+        <label>${icon("search")}<input type="search" name="q" maxlength="200" placeholder="Search events or IDs" aria-label="Search events or IDs"></label>
+        <label>${icon("calendar")}<select name="range" aria-label="Time range">
+          <option value="">All time</option><option value="24">Last 24 hours</option>
+          <option value="168">Last 7 days</option><option value="720">Last 30 days</option>
+          <option value="custom">Custom range</option></select>${icon("chevron-down")}</label>
+        <label>${icon("user-round")}<input name="actor" list="actors" maxlength="200" placeholder="Actor" aria-label="Actor"><datalist id="actors">${[...actors].map(a => `<option value="${esc(a)}"></option>`).join("")}</datalist>${icon("chevron-down")}</label>
+        <label>${icon("circle-check")}<select name="outcome" aria-label="Outcome">
+          <option value="">Outcome</option>${outcomes.map(o => `<option value="${o}">${statusName(o)}</option>`).join("")}</select>${icon("chevron-down")}</label>
+        <button type="button" class="primary" aria-expanded="false" aria-controls="advanced">${icon("sliders-horizontal")}More filters</button>
+      </div>
+      <div id="dates" hidden>
+        <label>From<input type="datetime-local" name="since"></label>
+        <label>Until (exclusive)<input type="datetime-local" name="until"></label>
+      </div>
+      <div id="advanced" hidden>
+        <label>Event prefix<input name="action" maxlength="200"></label>
+        ${["run_id","workflow_id","agent_id"].map(k => `<label>${filterLabels[k]}<input name="${k}" type="number" min="1"></label>`).join("")}
+      </div>
+      <div id="chips"></div>
+    </form>${history}</article>`;
+}
+const filterLabels = {
+  q: "Search", actor: "Actor", action: "Event prefix",
+  run_id: "Run ID", workflow_id: "Workflow ID", agent_id: "Computer ID",
+  outcome: "Outcome", since: "From", until: "Until",
+};
+
+function bindFilters(form, v) {
+  const fields = form.elements;
+  for (const [name, value] of v.params) {
+    if (fields.namedItem(name)) fields.namedItem(name).value = value;
+  }
+  fields.range.value = v.range || "";
+  const more = form.querySelector("[aria-controls]");
+  more.onclick = () => {
+    const panel = $("#advanced");
+    panel.hidden = !panel.hidden;
+    more.setAttribute("aria-expanded", String(!panel.hidden));
+  };
+  function chips() {
+    $("#dates").hidden = v.range !== "custom";
+    const items = Object.entries(filterLabels).filter(([k]) => v.params.has(k));
+    $("#chips").innerHTML = items.map(([k, label]) => {
+      const value = v.params.get(k);
+      const display = k === "since" || k === "until" ? value.replace("T", " ") : value;
+      const text = label + ": " + (k === "outcome" ? statusName(value) : display);
+      return `<button type="button" data-remove="${k}" aria-label="Remove ${esc(text)}"><span>${esc(text)}</span> ×</button>`;
+    }).join("") + (items.length || v.range ? btn("clearEvents", "Clear all", "", "bare") : "");
+    $('[data-action="onlyAI"]').textContent = v.params.get("action") === "openai." ? "All events" : "OpenAI requests";
+  }
+  chips();
+  function update(delay) {
+    clearTimeout(v.timer);
+    v.range = fields.range.value;
+    if (v.range !== "custom") fields.since.value = fields.until.value = "";
+    v.params = new URLSearchParams([...new FormData(form)].filter(([k, val]) => k !== "range" && val));
+    chips();
+    v.version = null;
+    v.rows = null;
+    fields.until.setCustomValidity(fields.since.value && fields.until.value && fields.since.value >= fields.until.value
+      ? "Until must be later than From." : "");
+    v.invalid = !form.checkValidity();
+    v.error = v.invalid ? "Check the filter values and time range." : null;
+    paintEvents();
+    if (!v.error) v.timer = setTimeout(() => loadEvents(v), delay);
+  }
+  $("#chips").onclick = (e) => {
+    const key = e.target.closest("[data-remove]")?.dataset.remove;
+    if (!key) return;
+    fields.namedItem(key).value = "";
+    update(0);
+    ($("#chips button") || fields.q).focus();
+  };
+  form.oninput = (e) => update(e.target.tagName === "SELECT" ? 0 : 300);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    update(0);
+  };
 }
 async function loadEvents(v) {
+  if (v.invalid) return;
+  clearTimeout(v.timer);
   const version = Symbol();
   v.version = version;
   const params = new URLSearchParams(v.params);
+  // Keep the relative time boundary fixed while paging through older results.
+  if (Number(v.range) && !params.has("before"))
+    v.start = new Date(Date.now() - Number(v.range) * 3600000).toISOString();
   for (const key of ["since", "until"])
     if (params.has(key))
       params.set(key, new Date(params.get(key)).toISOString());
+  if (Number(v.range)) params.set("since", v.start);
   try {
     const rows = await api(
       v.run ? "/runs/" + v.run + "/events" : "/audit?" + params,
@@ -993,10 +1080,16 @@ function eventRow(e) {
     d.total_tokens != null ? `${d.total_tokens} tokens` : "",
     d.actions?.join(", "),
   ].filter(Boolean);
-  return `<details data-event="${e.id}"><summary><b>${esc(label)}</b> ${e.outcome ? statusTag(e.outcome) : ""}
+  const heading = page === "audit"
+    ? `<b>${esc(label)}</b><span>${e.outcome ? statusTag(e.outcome) : "—"}</span>
+       <span>${esc(e.actor)}</span><span>${e.run_id ? "#" + esc(e.run_id) : "—"}</span>
+       <time>${fmt(e.created_at)}</time>${icon("chevron-right")}`
+    : `<b>${esc(label)}</b> ${e.outcome ? statusTag(e.outcome) : ""}
  <small>${esc(joined(["#" + e.id, fmt(e.created_at), e.actor, e.run_id ? "Run #" + e.run_id : e.target]))}</small>
- ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}</summary>
+ ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}`;
+  return `<details data-event="${e.id}"><summary>${heading}</summary>
  ${details([
+   ...(page === "audit" ? [["Event ID", e.id]] : []),
    ["Recorded (UTC)", new Date(e.created_at).toISOString()],
    ["Target", e.target],
    ...(e.workflow_id ? [["Workflow ID", e.workflow_id]] : []),
@@ -1016,6 +1109,12 @@ function paintEvents() {
   const el = $("#history"),
     v = eventView;
   if (!el || !v) return;
+  if (!v.run) {
+    $("#event-count").textContent = v.rows && !v.error ? v.rows.length + (v.rows.length === 1 ? " event" : " events") : "";
+    const menu = $("#audit-export");
+    menu.hidden = !v.rows?.length || !!v.error;
+    if (menu.hidden) menu.open = false;
+  }
   if (v.error) {
     el.innerHTML = note(v.error);
     return;
@@ -1030,14 +1129,14 @@ function paintEvents() {
   const rows = v.rows,
     ai = rows.filter((e) => e.action.startsWith("openai."));
   const requests = ai.filter((e) => e.action === "openai.requested").length;
-  let controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
+  const controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
   if (!v.run && rows.length) {
     const params = new URLSearchParams(v.applied);
     params.set("before", String(rows[0].id + 1));
-    controls += ["csv", "json"]
+    $("#audit-export div").innerHTML = ["csv", "json"]
       .map(
         (f) =>
-          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">Export page · ${f.toUpperCase()}</a>`,
+          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">${f.toUpperCase()}</a>`,
       )
       .join("");
   }
@@ -1050,11 +1149,14 @@ function paintEvents() {
         )
       : "";
   el.innerHTML =
-    `<div class="between"><small>${v.run ? requests + " OpenAI requests" : rows.length + " events on this page"}</small><div class="buttons">${controls}</div></div>` +
+    (v.run
+      ? `<div class="between"><small>${requests} OpenAI requests</small><div class="buttons">${controls}</div></div>`
+      : rows.length ? `<div class="audit-header">Event<span>Outcome</span><span>Actor</span><span>Run</span><span>Local time ↓</span></div>` : "") +
     caution +
     (events.map(eventRow).join("") || note("No matching events recorded.")) +
     (!v.run && rows.length === 200 ? btn("older", "Older events") : "") +
     (!v.run && v.params.has("before") ? btn("newest", "Newest events") : "");
+  if (!v.run) lucide.createIcons();
   el.querySelectorAll("details").forEach(
     (d) => (d.open = open.has(d.dataset.event)),
   );
@@ -1062,20 +1164,7 @@ function paintEvents() {
 function bindEvents() {
   const v = eventView,
     form = $("#filters");
-  if (form && v) {
-    for (const [name, value] of v.params) {
-      const input = form.elements.namedItem(name);
-      if (input) input.value = value;
-    }
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      v.params = new URLSearchParams(
-        [...new FormData(form)].filter(([, value]) => value),
-      );
-      v.ai = v.params.get("action") === "openai.";
-      void loadEvents(v);
-    };
-  }
+  if (form && v) bindFilters(form, v);
   paintEvents();
   const field = $("#run-search");
   if (field) {
@@ -1910,10 +1999,13 @@ function action(a, k) {
         paintEvents();
         return;
       }
-      $("#filters").elements.action.value = eventView.ai ? "" : "openai.";
+      const prefix = $("#filters").elements.namedItem("action");
+      prefix.value = prefix.value === "openai." ? "" : "openai.";
       return $("#filters").requestSubmit();
     case "clearEvents":
       $("#filters").reset();
+      $("#filters").elements.q.focus();
+      $("#filters").elements.until.setCustomValidity("");
       return $("#filters").requestSubmit();
     case "older":
       eventView.params.set("before", eventView.rows.at(-1).id);
@@ -2124,6 +2216,8 @@ async function copySecret() {
   }
 }
 document.addEventListener("click", async (e) => {
+  const menu = $("#audit-export[open]");
+  if (menu && !e.target.closest("#audit-export summary")) menu.open = false;
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
   const [name, key] = b.dataset.action.split(":");

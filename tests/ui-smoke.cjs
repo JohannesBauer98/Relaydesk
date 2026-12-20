@@ -557,8 +557,47 @@ async function smoke(browser) {
   await p.click('a[href="#audit/1"]');
   await p.waitForSelector("#history summary");
   assert.equal(await p.inputValue("#filters [name=run_id]"), "1");
+  await p.selectOption("#filters [name=range]", "24");
+  await p.selectOption("#filters [name=outcome]", "succeeded");
+  await p.fill("#filters [name=actor]", "system");
+  await p.click('[aria-controls="advanced"]');
+  await p.fill("#filters [name=workflow_id]", "3");
+  await p.fill("#filters [name=agent_id]", "5");
+  await p.fill("#filters [name=q]", unsafe);
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips script").count(), 0);
+  assert.ok((await p.innerText("#chips")).includes(unsafe));
+  await p.click("#audit-export summary");
+  for (const format of ["csv", "json"]) {
+    const url = new URL(await p.locator(`#audit-export a[href$="${format}"]`).getAttribute("href"), origin);
+    const params = url.searchParams;
+    assert.ok(Math.abs(Date.now() - Date.parse(params.get("since")) - 86400000) < 10000);
+    params.delete("since");
+    assert.deepEqual(Object.fromEntries(params), {
+      run_id: "1", workflow_id: "3", agent_id: "5", q: unsafe,
+      actor: "system", outcome: "succeeded", before: "13", export: format,
+    });
+  }
+  await p.click('[data-remove="actor"]');
+  assert.equal(await p.inputValue("#filters [name=actor]"), "");
+  await p.selectOption("#filters [name=range]", "custom");
+  await p.fill("[name=since]", "2026-02-02T10:00");
+  await p.fill("[name=until]", "2026-02-01T10:00");
+  await p.waitForSelector("#history .note");
+  assert.ok(await p.isHidden("#audit-export"));
+  await p.fill("[name=until]", "2026-02-03T10:00");
+  await p.waitForSelector("#history summary");
+  const since = await p.evaluate(() => new Date("2026-02-02T10:00").toISOString());
+  const csv = new URL(await p.locator("#audit-export a").first().getAttribute("href"), origin);
+  assert.equal(csv.searchParams.get("since"), since);
+  await click("clearEvents");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips button").count(), 0);
+  assert.equal(await p.inputValue("#filters [name=range]"), "");
+  assert.equal(await p.inputValue("#filters [name=run_id]"), "");
   await click("onlyAI");
   await p.waitForSelector("text=All events");
+  await p.waitForSelector("#history summary");
   assert.equal(await p.locator("#history details").count(), 1);
   await p.click("#history summary");
   await p.click('#history [href="#runs/1"]');
