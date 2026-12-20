@@ -67,8 +67,14 @@ async function api(route, req) {
         request_preview: { model: unsafe, store: false },
         http_status: 200,
         total_tokens: 121,
+        estimated_cost_usd: { input: 0.0002, output: 0.00021 },
       },
     };
+    if (url === "runs/1/events") {
+      const start = { ...trace, id: 11, action: "openai.requested", details: {} };
+      return ok([start, trace, { ...start, id: 13 }, { ...trace, id: 14 },
+        { ...trace, id: 15, action: "run.step", details: {} }]);
+    }
     return ok(
       url.includes("action=openai.")
         ? [trace]
@@ -546,13 +552,19 @@ async function smoke(browser) {
   await p.waitForSelector(".run");
   assert.ok((await p.innerText(".run")).includes(unsafe));
   await click("onlyAI");
-  await p.click("#history summary");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.innerText("#run-cost"), "$0.0008");
+  const completed = p.locator('[data-event="12"] summary');
+  assert.match(await completed.innerText(), /121 tokens · \$0.0004/);
+  assert.doesNotMatch(await p.innerText("#history"), /Estimated input cost/);
+  await completed.click();
+  assert.match(await p.innerText("#history"), /Estimated output cost/);
   assert.match(await p.innerText("#history"), /req_test/);
   assert.match(await p.innerText("#history pre"), /"store": false/);
   await p.setViewportSize({ width: 375, height: 815 });
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   await p.setViewportSize({ width: 1290, height: 815 });
-  assert.equal(await p.locator("#history details").count(), 1);
+  assert.equal(await p.locator("#history details").count(), 4);
   assert.ok((await p.innerText("#history")).includes(unsafe));
   await p.click('a[href="#audit/1"]');
   await p.waitForSelector("#history summary");

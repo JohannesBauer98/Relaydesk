@@ -178,6 +178,30 @@ class TestModel(unittest.TestCase):
                 self.post.return_value = reply
                 model.step(**self.args)
 
+    def test_cost_snapshot(self):
+        for inputs, cached, expected in (
+            (272_000, 1000, {"input": 0.5421, "output": 0.00004}),
+            (272_001, 1000, {"input": 1.084204, "output": 0.00006}),
+            (11, 12, None),
+            (11, True, None),
+        ):
+            with self.subTest(inputs=inputs, cached=cached):
+                reply = response(message("RESULT: ok"))
+                self.post.return_value = httpx.Response(
+                    200,
+                    request=reply.request,
+                    json=dict(reply.json(), usage={
+                        "input_tokens": inputs,
+                        "input_tokens_details": {"cached_tokens": cached},
+                        "output_tokens": 4,
+                    }),
+                )
+                events = []
+                model.step(**dict(self.args, model="gpt-6.2-sol"),
+                           trace=lambda phase, data: events.append(data))
+                self.assertNotIn("estimated_cost_usd", events[0])
+                self.assertEqual(events[1].get("estimated_cost_usd"), expected)
+
     def test_trace_metadata_only(self):
         trace = []
 
@@ -202,6 +226,7 @@ class TestModel(unittest.TestCase):
         model.step(**self.args, trace=record)
         self.assertNotIn("http_status", trace[0][1])
         self.assertEqual(trace[1][1]["total_tokens"], 15)
+        self.assertNotIn("estimated_cost_usd", trace[1][1])
         self.assertEqual(trace[1][1]["response_id"], "resp_case")
         self.post.side_effect = httpx.ReadTimeout("secret")
         with self.assertRaises(model.ModelError):

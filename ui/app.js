@@ -378,7 +378,7 @@ const launch = (f) =>
   canRun() && f.enabled ? btn("launch:" + f.id, "Run", "play", "primary") : "";
 const joined = (items) => items.join(" · ");
 const details = (items) =>
-  `<dl>${items.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  `<dl>${items.map(([t, v, id]) => `<dt>${esc(t)}</dt><dd${id ? ` id="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>`;
 const onOff = (status, yes = "Enabled", no = "Disabled") =>
   tag(status ? yes : no, status ? "green" : "");
 function onboarding() {
@@ -1065,6 +1065,23 @@ async function loadEvents(v) {
   }
   paintEvents();
 }
+function formatCost(usd) {
+  if (usd == null) return "—";
+  return usd > 0 && usd < 0.0001 ? "<$0.0001" : "$" + usd.toFixed(4);
+}
+function requestCost(event) {
+  const cost = event.details?.estimated_cost_usd;
+  return cost ? cost.input + cost.output : null;
+}
+function runCost(events, requests) {
+  const calls = events.filter((e) =>
+    ["openai.completed", "openai.failed"].includes(e.action),
+  );
+  // Never present a partial total for interrupted or unpriced calls.
+  if (!requests || calls.length !== requests) return null;
+  const costs = calls.map(requestCost);
+  return costs.includes(null) ? null : costs.reduce((sum, cost) => sum + cost, 0);
+}
 function eventRow(e) {
   const d = e.details || {};
   const label = e.action.startsWith("openai.")
@@ -1078,6 +1095,7 @@ function eventRow(e) {
     d.http_status && "HTTP " + d.http_status,
     d.duration_ms != null ? `${d.duration_ms} ms` : "",
     d.total_tokens != null ? `${d.total_tokens} tokens` : "",
+    d.estimated_cost_usd && formatCost(requestCost(e)),
     d.actions?.join(", "),
   ].filter(Boolean);
   const heading = page === "audit"
@@ -1095,8 +1113,12 @@ function eventRow(e) {
    ...(e.workflow_id ? [["Workflow ID", e.workflow_id]] : []),
    ...(e.agent_id && !d.agent_id ? [["Computer ID", e.agent_id]] : []),
    ["Request ID", e.request_id || "—"],
+   ...(d.estimated_cost_usd ? [
+     ["Estimated input cost", formatCost(d.estimated_cost_usd.input)],
+     ["Estimated output cost", formatCost(d.estimated_cost_usd.output)],
+   ] : []),
    ...Object.entries(d)
-     .filter(([k]) => k !== "request_preview")
+     .filter(([k]) => !["request_preview", "estimated_cost_usd"].includes(k))
      .map(([k, v]) => [
        k.replaceAll("_", " "),
        typeof v === "object" ? JSON.stringify(v) : String(v),
@@ -1109,7 +1131,9 @@ function paintEvents() {
   const el = $("#history"),
     v = eventView;
   if (!el || !v) return;
-  if (!v.run) {
+  if (v.run) {
+    $("#run-cost").textContent = "—";
+  } else {
     $("#event-count").textContent = v.rows && !v.error ? v.rows.length + (v.rows.length === 1 ? " event" : " events") : "";
     const menu = $("#audit-export");
     menu.hidden = !v.rows?.length || !!v.error;
@@ -1129,6 +1153,7 @@ function paintEvents() {
   const rows = v.rows,
     ai = rows.filter((e) => e.action.startsWith("openai."));
   const requests = ai.filter((e) => e.action === "openai.requested").length;
+  if (v.run) $("#run-cost").textContent = formatCost(runCost(ai, requests));
   const controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
   if (!v.run && rows.length) {
     const params = new URLSearchParams(v.applied);
@@ -1150,7 +1175,7 @@ function paintEvents() {
       : "";
   el.innerHTML =
     (v.run
-      ? `<div class="between"><small>${requests} OpenAI requests</small><div class="buttons">${controls}</div></div>`
+      ? `<div class="between"><small>${requests} OpenAI request${requests === 1 ? "" : "s"}</small><div class="buttons">${controls}</div></div>`
       : rows.length ? `<div class="audit-header">Event<span>Outcome</span><span>Actor</span><span>Run</span><span>Local time ↓</span></div>` : "") +
     caution +
     (events.map(eventRow).join("") || note("No matching events recorded.")) +
@@ -1214,6 +1239,7 @@ function runDetail(r) {
    ["Created", fmt(r.created_at)],
    ["Started", fmt(r.started_at)],
    ["Finished", fmt(r.finished_at)],
+   ["Estimated API cost", "—", "run-cost"],
  ])}</article></section>` +
     eventPanel(r)
   );

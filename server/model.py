@@ -337,7 +337,37 @@ def _send(api_key, request, metadata):
             for field in ("input_tokens", "output_tokens", "total_tokens"):
                 if type(usage.get(field)) is int and 0 <= usage[field] < 2**63:
                     metadata[field] = usage[field]
+            details = usage.get("input_tokens_details")
+            cached = details.get("cached_tokens", 0) if isinstance(details, dict) else 0
+            if type(cached) is int and 0 <= cached <= metadata.get("input_tokens", -1):
+                metadata["cached_input_tokens"] = cached
+                if body.get("service_tier", "default") == "default":
+                    _estimate_cost(metadata)
     return body
+
+
+# Standard USD per million tokens, short and long context respectively.
+# https://developers.openai.com/api/docs/pricing (2026-12-20)
+# Each tuple lists uncached input, cached input and output.
+_RATES = {
+    "gpt-6.2-sol": ((2, 0.10, 10), (4, 0.20, 15)),
+    "gpt-6.1-terra": ((1, 0.05, 5), (2, 0.10, 7.5)),
+    "gpt-6-luna": ((0.10, 0.01, 0.50), (0.20, 0.02, 0.75)),
+    "gpt-6.3-astra": ((8, 0.40, 40), (16, 0.80, 60)),
+}
+
+
+def _estimate_cost(metadata):
+    rates = _RATES.get(metadata["model"])
+    if not rates or "output_tokens" not in metadata:
+        return
+    inputs = metadata["input_tokens"]
+    cached = metadata["cached_input_tokens"]
+    regular, discounted, output = rates[inputs > 272_000]
+    metadata["estimated_cost_usd"] = {
+        "input": round(((inputs - cached) * regular + cached * discounted) / 1e6, 8),
+        "output": round(metadata["output_tokens"] * output / 1e6, 8),
+    }
 
 
 def _validate(body, width, height, history, multi_app):
