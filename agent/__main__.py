@@ -16,7 +16,9 @@ def main():
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
     )
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument("--mode", choices=["desktop", "browser"], required=True)
+    parser.add_argument(
+        "--mode", choices=["desktop", "browser"], help=argparse.SUPPRESS
+    )
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
         "--reject-optional-cookies",
@@ -42,6 +44,8 @@ def main():
         "--stop-file", type=Path, default=Path.home() / ".relaydesk-stop"
     )
     opts = parser.parse_args()
+    if opts.mode is None:
+        opts.mode = "desktop" if opts.app else "browser"
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
     if opts.token_file:
         if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
@@ -75,7 +79,7 @@ def main():
         except Unauthorized as ex:
             print(
                 ex,
-                "Check registration, mode, token and enabled status.",
+                "Check registration, platform, token and enabled status.",
                 file=sys.stderr,
             )
             return 1

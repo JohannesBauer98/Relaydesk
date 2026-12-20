@@ -60,6 +60,12 @@ async function api(route, req) {
     assert.equal(req.method(), "PUT");
     return ok(Object.assign(state.skills[1], body));
   }
+  if (url === "agents/1") {
+    assert.equal(me.role, "admin");
+    if (req.method() === "DELETE") return ok(state.agents.pop());
+    assert.equal(req.method(), "PATCH");
+    return ok(Object.assign(state.agents[0], body));
+  }
   if (url === "workflows/1/webhook") {
     state.workflows[0].webhook = body.enabled;
     return ok({ secret: "webhook-secret" });
@@ -144,8 +150,28 @@ async function smoke(browser) {
   await field("name", "Mac mini");
   await submit();
   await expectSecret("agent-token");
+  assert.ok(!("mode" in state.agents[0]));
+  await nav("agents");
+  await click("device:1");
+  await click("editcomputer:1");
+  assert.equal(await p.inputValue("[name=name]"), "Mac mini");
+  await field("name", "Linux PC");
+  await p.selectOption("[name=platform]", "linux");
+  await submit();
+  await p.waitForSelector("text=Linux PC");
+  assert.equal(state.agents[0].platform, "linux");
+  await click("device:1");
+  await click("deletecomputer:1");
+  await submit();
+  await p.waitForSelector("text=No computers registered");
+  await click("agent");
+  await field("name", "Mac mini");
+  await submit();
+  await expectSecret("agent-token");
   await nav("skills");
   await click("skill");
+  assert.equal(await p.inputValue("[name=kind]"), "computer");
+  await p.selectOption("[name=kind]", "google");
   await field("name", "Search Google");
   await submit();
   await p.waitForSelector('[data-action="view:1"]');

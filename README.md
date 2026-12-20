@@ -126,16 +126,18 @@ This walkthrough first tests job routing without opening a browser or calling Op
 
 ### 1. Register a computer and test the queue
 
-1. Under **Computers → Add computer**, enter `Docs 01`, select the actual operating system and choose **Isolated Chrome browser**. Register the computer and save its one-time token privately. Leave the agent stopped.
+1. Under **Computers → Add computer**, enter `Docs 01`, and select the actual operating system. Register the computer and save its one-time token privately. Leave the agent stopped.
 2. Under **Skills → Create skill**, select **Google search** and name it `Queue check`. Under **Workflows → New workflow**, create `Test routing` with that skill and only `Docs 01` selected.
 3. Choose **Run** and enter `queue test`. In **Runs**, verify the job is **Queued** with no assigned computer. Select **Cancel run** and confirm cancellation. Check **Audit log** for the events.
 4. Pause the test workflow. **Confirm there are no queued test jobs before starting an agent.** An eligible worker can claim queued jobs immediately.
+
+Admins can open **Computers → Details** to edit the name or operating system, rotate credentials, disable access or delete the computer. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Recreate those workflows with another computer. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
 
 ### 2. Connect a browser worker
 
 Install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
 
-| Mode | Platforms | Validation |
+| Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
 | Native desktop | macOS and Windows | Experimental. Requires a dedicated, unlocked session and a pre-opened approved application. Native control has not been validated end to end. |
@@ -164,7 +166,7 @@ PYTHON
 For a remote worker, first set `export RELAYDESK_URL=https://relaydesk.example.com` using your actual HTTPS origin. A local worker defaults to `http://127.0.0.1:8787`. Leave this process running in a separate terminal.
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser \
+.venv-agent/bin/python -m agent \
   --token-file .relaydesk/agent.token \
   --start-url https://docs.python.org/3/search.html
 ```

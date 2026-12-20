@@ -2,12 +2,14 @@ import asyncio
 
 """Lease protocol. Never keep a database transaction open during inference."""
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from . import model
-from .control import Mode, Platform
+from .control import Platform
 from .db import KEY, MODEL, audit, digest, one, pool, token
 
 router = APIRouter(prefix="/agent")
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/agent")
 
 class Poll(BaseModel):
     platform: Platform
-    mode: Mode
+    mode: Literal["browser", "desktop"] = "browser"
 
 
 class Lease(BaseModel):
@@ -40,7 +42,7 @@ def authenticate(c, request):
     return one(
         c,
         """UPDATE agents SET last_seen=now() WHERE digest=%s AND enabled
-             RETURNING id,platform,mode""",
+             RETURNING id,platform""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -52,7 +54,9 @@ def claim(data: Poll, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        if data.mode != agent["mode"] or data.platform != agent["platform"]:
+        if data.platform != agent["platform"] or (
+            data.platform == "linux" and data.mode == "desktop"
+        ):
             raise HTTPException(403, "Agent registration mismatch")
         if c.execute(
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
@@ -63,8 +67,9 @@ def claim(data: Poll, request: Request):
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
+              AND (%s OR s.kind='computer')
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-            (aid,),
+            (aid, data.mode == "browser"),
         ).fetchone()
         if job:
             lease = token()

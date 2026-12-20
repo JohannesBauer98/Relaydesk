@@ -2,7 +2,9 @@
 
 Run the worker on the registered Mac, Windows PC or VM, separately from the Docker control plane. It opens outbound requests to the console. It never needs a local web server, a Docker socket, an OpenAI key or an administrator account. Use one worker and unique token per isolated session. Do not copy tokens into VM templates.
 
-## Choose a mode
+## Set local permissions
+
+Register just the name and operating system. The worker uses Chrome by default. Supply an approved HTTPS page with `--start-url` for Computer Use, or use `--app` for a native session on macOS or Windows. Stop the worker before changing targets and check the assigned workflows first. Skills cannot expand local permissions.
 
 - **Browser** launches a new, temporary Google Chrome profile per job. It operates the page, without accessing the operator's signed-in Chrome tabs. This works with Chrome installed on macOS, Windows, and Linux. A desktop session is optional when using `--headless`.
 - **Desktop** is an experimental interactive worker for macOS or Windows. Approve a single app by bundle ID or executable name. Pre-open and sign into a dedicated test app. The worker does not boot the computer, unlock the session, handle MFA or launch arbitrary applications. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
@@ -34,7 +36,7 @@ For native Windows use `agent/requirements-desktop.txt` in the same command. Ins
 
 ## Pair an agent
 
-1. In the console open **Computers**, add a machine with the actual platform and selected mode, then copy its one-time token.
+1. In the console open **Computers**, add a machine with the actual platform, then copy its one-time token.
 2. On that machine save just the token as UTF-8 plain text without a BOM into `.relaydesk/agent.token`. Keep the file private to the worker user. On macOS/Linux set `chmod 600 .relaydesk/agent.token` before starting. On Windows restrict the file's ACL to that user. An injected `RELAYDESK_AGENT_TOKEN` is an alternative to `--token-file`. Never include the raw token in a command line.
 3. Set `RELAYDESK_URL` to the console origin without a path, for example `https://relaydesk.example.com`. Alternatively pass `--url`. HTTP is only accepted on loopback. A remote host must trust the console TLS certificate. The client rejects redirects and ignores proxy environment variables for console requests. For a local Mac with Docker on the same machine the default is `http://127.0.0.1:8787`.
 4. Start the worker. Confirm the machine appears online and target it from a workflow. `--once` waits for one job, submits the result, then exits. Omit it for a continuous poller. Revoke a device by disabling it in the console. To rotate credentials stop the worker, rotate the token, replace its file and restart.
@@ -42,13 +44,13 @@ For native Windows use `agent/requirements-desktop.txt` in the same command. Ins
 ## Run a Google search
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser --token-file .relaydesk/agent.token --once
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --once
 ```
 
 Windows PowerShell:
 
 ```powershell
-.venv-agent\Scripts\python.exe -m agent --mode browser --token-file .relaydesk\agent.token --once
+.venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --once
 ```
 
 Use a Google skill and a manual input such as `site:python.org Python documentation`. Pick a 150-second timeout for an attended test. The browser requests Google Search with the supplied query. The worker reads up to five visible result headings and links. Review the output in **Runs**. The query goes to Google, and the links go to the console. There is no model request in this skill. No results are synthesized. By default, a consent or verification page needs manual attention. The visible browser waits up to 90 seconds within the workflow timeout. To explicitly opt out of optional Google cookies add `--reject-optional-cookies`. This flag may select a visible **Reject all** or **Alle ablehnen** button on Google's consent prompt only. It never accepts cookies or handles verification. Headless mode fails if human interaction is required. A fresh profile means a consent prompt may recur.
@@ -58,7 +60,7 @@ Use a Google skill and a manual input such as `site:python.org Python documentat
 Configure the OpenAI key on the server. In browser mode specify the initial HTTPS page on the worker. A missing start URL disables Computer Use for that browser worker. For a read-only smoke test create a Computer Use skill with instructions `Read and return the first visible sentence on this page. Do not click or type.` Trigger with input `First sentence`.
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser --headless --start-url https://example.com --token-file .relaydesk/agent.token
+.venv-agent/bin/python -m agent --headless --start-url https://example.com --token-file .relaydesk/agent.token
 ```
 
 All computer skills on this worker start at the same local URL. Additional HTTPS resource hosts must be specified individually with `--allow-host static.example.com`. Only exact hostnames on port 443 are matched. The browser blocks service workers, WebSockets, downloads and file selection. Routing is best effort, especially across redirects and browser features. Enforce egress independently. Google skills use a separate fixed list of Google hosts.
@@ -66,11 +68,11 @@ All computer skills on this worker start at the same local URL. Additional HTTPS
 For native desktop mode first choose an empty, nonsensitive test window. Example commands:
 
 ```sh
-.venv-agent/bin/python -m agent --mode desktop --app com.apple.TextEdit --token-file .relaydesk/agent.token
+.venv-agent/bin/python -m agent --app com.apple.TextEdit --token-file .relaydesk/agent.token
 ```
 
 ```powershell
-.venv-agent\Scripts\python.exe -m agent --mode desktop --app notepad.exe --token-file .relaydesk\agent.token
+.venv-agent\Scripts\python.exe -m agent --app notepad.exe --token-file .relaydesk\agent.token
 ```
 
 - macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. Grant these only on the dedicated machine or account. Restart the host after changing permissions.
