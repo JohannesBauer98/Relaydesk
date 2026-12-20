@@ -41,3 +41,17 @@ CREATE OR REPLACE FUNCTION prevent_audit_change() RETURNS trigger LANGUAGE plpgs
 BEGIN RAISE EXCEPTION 'Audit log is append-only'; END; $$;
 CREATE OR REPLACE TRIGGER audit_no_mutation BEFORE UPDATE OR DELETE OR TRUNCATE ON audit
  FOR EACH STATEMENT EXECUTE FUNCTION prevent_audit_change();
+
+-- Derive links for existing run events without mutating immutable rows.
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS run_id bigint GENERATED ALWAYS AS
+ (CASE WHEN split_part(action,'.',1) IN ('run','openai','action')
+ AND target ~ '^[0-9]{1,19}$' THEN target::bigint END) STORED;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS request_id text;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS outcome text;
+CREATE INDEX IF NOT EXISTS audit_run ON audit(run_id,id);
+CREATE INDEX IF NOT EXISTS audit_time ON audit(created_at);
+CREATE INDEX IF NOT EXISTS audit_action ON audit(action,id);
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS action_cursor int NOT NULL DEFAULT 0;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT false;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS state_read timestamptz;

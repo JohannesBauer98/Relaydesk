@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -8,8 +9,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from . import auth, control, skill_files, sso, triggers, worker
-from .db import cleanup, pool
+from . import auth, control, events, skill_files, sso, triggers, worker
+from .db import audit, cleanup, pool, request_id
 
 
 async def periodic(action, seconds):
@@ -26,6 +27,7 @@ async def lifespan(app):
     pool.open(wait=True)
     with pool.connection() as c:
         c.execute("SELECT id FROM users LIMIT 1")
+        audit(c, "system", "service.started", "control")
         skill_files.rebuild(c)
     tasks = [
         asyncio.create_task(periodic(fn, interval))
@@ -94,6 +96,49 @@ async def safety(request: Request, call_next):
     return response
 
 
+def log_failure(request, status):
+    route = getattr(request.scope.get("route"), "path", "unknown")
+    with pool.connection() as c:
+        audit(
+            c,
+            getattr(request.state, "actor", "anonymous"),
+            "request.denied" if status in (401, 403) else "request.failed",
+            route,
+            outcome="failed",
+            http_status=status,
+            method=request.method
+            if request.method
+            in {"GET", "POST", "PATCH", "DELETE", "PUT", "HEAD", "OPTIONS"}
+            else "other",
+            **{
+                k: v
+                for k, v in request.path_params.items()
+                if k in {"wid", "rid", "aid", "sid", "uid"}
+                and str(v).isdigit()
+                and len(str(v)) <= 19
+            },
+        )
+
+
+@app.middleware("http")
+async def trace(request: Request, call_next):
+    if not request.url.path.startswith("/api/"):
+        return await call_next(request)
+    marker = request_id.set(uuid4().hex)
+    try:
+        try:
+            response = await call_next(request)
+        except Exception:
+            await asyncio.to_thread(log_failure, request, 500)
+            raise
+        if response.status_code >= 400:
+            await asyncio.to_thread(log_failure, request, response.status_code)
+        response.headers["X-Request-ID"] = request_id.get()
+        return response
+    finally:
+        request_id.reset(marker)
+
+
 @app.get("/api/health")
 def health():
     with pool.connection() as c:
@@ -101,6 +146,13 @@ def health():
     return {"ok": True}
 
 
-for router in (auth.router, control.router, worker.router, triggers.router, sso.router):
+for router in (
+    auth.router,
+    control.router,
+    events.router,
+    worker.router,
+    triggers.router,
+    sso.router,
+):
     app.include_router(router, prefix="/api")
 app.mount("/", StaticFiles(directory="ui", html=True))
