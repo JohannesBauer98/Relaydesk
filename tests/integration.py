@@ -77,6 +77,14 @@ def sql(statement):
     ).strip()
 
 
+def skill_file(sid, command="cat"):
+    return subprocess.check_output(
+        ["docker", "compose", "--env-file", "/dev/null", "-p", PROJECT,
+         "exec", "-T", "app", command, f"/app/skills/skill-{sid}/SKILL.md"],
+        text=True,
+    )
+
+
 class EndToEnd(unittest.TestCase):
     def test_api(self):
         public = Client().call
@@ -112,6 +120,23 @@ class EndToEnd(unittest.TestCase):
         skill = admin(
             "skills", dict(name="Search", kind="google", instructions="Search")
         )
+        data = dict(name="../Example", kind="computer", instructions="Read labels")
+        sid = admin("skills", data)["id"]
+        path = f"skills/{sid}"
+        self.assertIn("Read labels", skill_file(sid))
+        op(path, data, 403, method="PUT")
+        op(path, {}, 403, method="DELETE")
+        admin(path, skill, 409, method="PUT")
+        data.update(name="New", description="Check: labels", instructions="Read title")
+        admin(path, data, method="PUT")
+        self.assertEqual(
+            skill_file(sid),
+            f'---\nname: skill-{sid}\ndescription: "Check: labels"\n---\n\nRead title\n',
+        )
+        admin(path, {}, method="DELETE")
+        with self.assertRaises(subprocess.CalledProcessError):
+            skill_file(sid)
+        admin(path, {}, 404, method="DELETE")
         config = dict(
             name="First",
             skill_id=skill["id"],
@@ -120,6 +145,7 @@ class EndToEnd(unittest.TestCase):
             timeout=60,
         )
         flow = admin("workflows", config)
+        admin("skills/1", {}, 409, method="DELETE")
         self.assertEqual(flow["agent_ids"], [1, 2])
         admin("workflows", config, 409)
         flowpath = "workflows/1"
@@ -142,6 +168,7 @@ class EndToEnd(unittest.TestCase):
                 )
             )
         self.assertEqual(len(set(ids)), 1)
+        admin("skills/1", skill, 409, method="PUT")
         other = b'{"input":"changed"}'
         public("hooks/1", other, 409, sign(hook, "event-1", other))
         admin(flowpath + "/webhook", {"enabled": True})
@@ -207,9 +234,13 @@ class EndToEnd(unittest.TestCase):
             self.assertNotIn(value, json.dumps(data))
         self.assertIn("run.approved", [e["action"] for e in data["audit"]])
 
+        # Simulate a missing export before the Compose restart.
+        skill_file(1, "rm")
+
 
 class Persistence(unittest.TestCase):
     def test_restart(self):
+        self.assertIn("Search Google", skill_file(1))
         state = Client("admin").call("state")
         self.assertEqual(len(state["runs"]), 12)
         self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS agents(
  digest text UNIQUE NOT NULL, enabled boolean DEFAULT true NOT NULL, last_seen timestamptz);
 CREATE TABLE IF NOT EXISTS skills(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, kind text NOT NULL, instructions text NOT NULL);
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS workflows(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, skill_id int REFERENCES skills NOT NULL,
  enabled boolean DEFAULT true NOT NULL, salt text, require_approval boolean NOT NULL, timeout int NOT NULL);

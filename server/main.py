@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from . import auth, control, sso, triggers, worker
+from . import auth, control, skill_files, sso, triggers, worker
 from .db import cleanup, pool
 
 
@@ -26,6 +26,7 @@ async def lifespan(app):
     pool.open(wait=True)
     with pool.connection() as c:
         c.execute("SELECT id FROM users LIMIT 1")
+        skill_files.rebuild(c)
     tasks = [
         asyncio.create_task(periodic(fn, interval))
         for fn, interval in (

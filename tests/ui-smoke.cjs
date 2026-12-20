@@ -54,6 +54,12 @@ async function api(route, req) {
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
   }
+  if (url === "skills/2") {
+    assert.equal(me.role, "admin");
+    if (req.method() === "DELETE") return ok(state.skills.pop());
+    assert.equal(req.method(), "PUT");
+    return ok(Object.assign(state.skills[1], body));
+  }
   if (url === "workflows/1/webhook") {
     state.workflows[0].webhook = body.enabled;
     return ok({ secret: "webhook-secret" });
@@ -149,6 +155,21 @@ async function smoke(browser) {
   await field("instructions", "Read the title.");
   await submit();
   await p.waitForSelector('[data-action="view:2"]');
+  await click("editSkill:2");
+  assert.equal(await p.inputValue('[name="instructions"]'), "Read the title.");
+  await field("name", "Read headings");
+  await field("description", "Review headings");
+  await field("instructions", "Read headings only.");
+  await submit();
+  await p.waitForSelector("text=Review headings");
+  assert.equal(state.skills[1].kind, "computer");
+  await click("deleteSkill:2");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.skills.length, 2);
+  await click("deleteSkill:2");
+  await submit();
+  await p.waitForSelector('[data-action="view:2"]', { state: "detached" });
+  assert.equal(state.skills.length, 1);
   await nav("workflows");
   await click("flow");
   await field("name", "Search the public docs");

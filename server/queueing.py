@@ -18,7 +18,7 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     flow = one(
         c,
         """SELECT enabled,kind FROM workflows w JOIN skills s ON w.skill_id=s.id
-                  WHERE w.id=%s FOR SHARE OF w""",
+                  WHERE w.id=%s FOR SHARE OF w,s""",
         wid,
     )
     if not flow["enabled"]:
