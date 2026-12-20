@@ -737,6 +737,7 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector("text=Approved");
   state.openai_configured = false; // Exercise initial key setup below.
+  await p.reload();
   await p.setViewportSize({ width: 375, height: 815 });
   for (const page of [
     "users",
