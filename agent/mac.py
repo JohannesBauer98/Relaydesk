@@ -6,7 +6,7 @@ from pathlib import Path
 
 import ApplicationServices as AX
 import Quartz as Q
-from AppKit import NSWorkspace
+from AppKit import NSDate, NSRunLoop, NSWorkspace
 from PIL import Image
 
 from .desktop import AppMissing, Locked, Window
@@ -35,6 +35,8 @@ class Mac:
             raise Stop(
                 "Grant Screen Recording and Accessibility to the dedicated worker host."
             )
+        if not Q.CGPreflightPostEventAccess():
+            raise Stop("Allow mouse and keyboard events for the dedicated worker host.")
         self.bundle = bundle
 
     def activate(self, bundle):
@@ -81,6 +83,11 @@ class Mac:
                 raise AppMissing("Approved application unavailable.")
 
     def current(self):
+        # NSWorkspace refreshes its foreground application on the main run loop.
+        # The polling CLI has no AppKit event loop of its own.
+        NSRunLoop.currentRunLoop().runUntilDate_(
+            NSDate.dateWithTimeIntervalSinceNow_(0.01)
+        )
         self.check_session()
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if not app:

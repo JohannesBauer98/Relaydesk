@@ -5,9 +5,7 @@ import re
 import subprocess
 
 from PIL import Image, ImageGrab
-from Xlib import X
 from Xlib.display import Display
-from Xlib.ext import composite
 
 from .desktop import AppMissing, Locked, Window
 from .worker import Stop
@@ -111,6 +109,9 @@ class Linux:
         return image, image.size
 
     def capture(self, handle):
+        from Xlib import X
+        from Xlib.ext import composite
+
         # Read the redirected window backing store, never a crop of the root.
         if not self.display.has_extension("Composite"):
             raise Stop("Window capture requires XComposite.")

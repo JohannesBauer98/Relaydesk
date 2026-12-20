@@ -95,6 +95,10 @@ class ReadinessTests(unittest.TestCase):
             with self.assertRaises(Stop):
                 Mac("")
             ax.AXIsProcessTrusted.return_value = True
+            quartz.CGPreflightPostEventAccess.return_value = False
+            with self.assertRaisesRegex(Stop, "mouse and keyboard"):
+                Mac("")
+            quartz.CGPreflightPostEventAccess.return_value = True
             driver = Mac("")
             for session in (
                 None,
@@ -106,6 +110,25 @@ class ReadinessTests(unittest.TestCase):
                     driver.check_session()
             quartz.CGSessionCopyCurrentDictionary.return_value = {"console": True}
             driver.check_session()
+
+    def test_mac_refreshes_frontmost_app_before_input(self):
+        kit, quartz = Mock(), Mock()
+        quartz.kCGSessionOnConsoleKey = "console"
+        quartz.CGSessionCopyCurrentDictionary.return_value = {"console": True}
+        workspace = kit.NSWorkspace.sharedWorkspace.return_value
+        workspace.frontmostApplication.return_value = None
+        with patch.dict(
+            sys.modules,
+            {"Quartz": quartz, "ApplicationServices": Mock(), "AppKit": kit, "PIL": Mock()},
+        ):
+            from agent.mac import Mac
+
+            driver = Mac("/Applications/Editor.app")
+            with self.assertRaises(AppMissing):
+                driver.current()
+            loop = kit.NSRunLoop.currentRunLoop.return_value
+            loop.runUntilDate_.assert_called_once()
+            quartz.CGEventPost.assert_not_called()
 
     def test_windows_secure_desktop_and_disconnected_session(self):
         with (
