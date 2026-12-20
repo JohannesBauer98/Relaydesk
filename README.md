@@ -200,7 +200,7 @@ For a model-free browser test, use **Google search** with a public query. The qu
 
 ## Limit desktop apps per workflow
 
-For a combined worker, open **Computers → Details → Manage apps** and approve the apps this computer may use. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+For a combined worker, open **Computers → Details → Manage apps** and approve the apps this computer may use. On a managed Mac, paste a local app path or a `file://` link under **Manage apps**, choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 

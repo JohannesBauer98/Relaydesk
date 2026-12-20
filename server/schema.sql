@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS agents(
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
 ALTER TABLE agents DROP COLUMN IF EXISTS mode;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_apps jsonb;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS manual_apps jsonb;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS approved_apps jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_readiness text;
 ALTER TABLE agents DROP CONSTRAINT IF EXISTS agents_name_key;

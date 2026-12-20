@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from . import model
 from .control import AppSelection, Platform, validate_paths
@@ -23,6 +23,7 @@ class Poll(BaseModel):
     readiness: Readiness | None = None
     desktop_readiness: Readiness | None = None
     desktop_apps: AppSelection | None = None
+    checked_apps: dict[str, StrictBool] | None = Field(default=None, max_length=32)
     platform: Platform
     mode: Literal["browser", "desktop", "managed"] = "browser"
 
@@ -49,7 +50,7 @@ def authenticate(c, request, poll=None):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,connected,approved_apps FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
+        """SELECT id,platform,connected,approved_apps,manual_apps FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -58,21 +59,41 @@ def authenticate(c, request, poll=None):
     if not agent["connected"]:
         audit(c, request.state.actor, "agent.connected", agent["id"])
     if poll:
+        manual = None
         if poll.mode == "managed":
             if poll.desktop_apps is None or poll.desktop_readiness is None:
                 raise HTTPException(422, "Missing desktop inventory or readiness")
             paths = poll.desktop_apps.paths
             validate_paths({poll.platform: paths}, "computer", {poll.platform})
-            agent["approved_apps"] = sorted(set(agent["approved_apps"]).intersection(paths))
+            approved = set(agent["approved_apps"]).intersection(paths)
+            approved.difference_update(agent["manual_apps"] or {})
+            if poll.platform == "macos" and poll.checked_apps is not None:
+                manual = agent["manual_apps"] or {}
+                for path, status in manual.items():
+                    if status == "unavailable":
+                        continue
+                    if path not in poll.checked_apps:
+                        manual[path] = "pending"
+                        continue
+                    result = "approved" if poll.checked_apps[path] else "unavailable"
+                    if result != status:
+                        manual[path] = result
+                        audit(c, request.state.actor, "agent.app_checked", agent["id"],
+                              path=path, result=result)
+                    if result == "approved":
+                        approved.add(path)
+            agent["approved_apps"] = sorted(approved)
         else:
             paths = None
             agent["approved_apps"] = []
         c.execute(
             """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s,
-               desktop_apps=%s,approved_apps=%s,desktop_readiness=%s WHERE id=%s""",
+               desktop_apps=%s,approved_apps=%s,desktop_readiness=%s,manual_apps=%s WHERE id=%s""",
             (poll.readiness, poll.mode, Jsonb(paths) if paths is not None else None,
-             Jsonb(agent["approved_apps"]), poll.desktop_readiness, agent["id"]),
+             Jsonb(agent["approved_apps"]), poll.desktop_readiness,
+             Jsonb(manual) if manual is not None else None, agent["id"]),
         )
+        agent["manual_apps"] = manual
     else:
         c.execute(
             "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s", (agent["id"],)
@@ -144,7 +165,12 @@ def claim(data: Poll, request: Request):
                 mode=mode,
                 app_paths=job["app_paths"],
             )
-    return {"job": job}
+    response = {"job": job}
+    if agent["manual_apps"] is not None:
+        response["manual_apps"] = [
+            path for path, status in agent["manual_apps"].items() if status != "unavailable"
+        ]
+    return response
 
 
 ACTIVE = """id=%s AND agent_id=%s AND lease=%s AND status='running'

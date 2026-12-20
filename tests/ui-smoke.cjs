@@ -89,6 +89,7 @@ async function api(route, req) {
   if (url === "agents/1/apps") {
     assert.equal(me.role, "admin");
     assert.equal(req.method(), "PUT");
+    assert.deepEqual(body.manual, ["/Applications/Microsoft Excel.app"]);
     state.agents[0].approved_apps = body.paths;
     return ok(body);
   }
@@ -187,13 +188,33 @@ async function managedApps(browser) {
   const paths = ["/System/Applications/Calculator.app", "/Applications/Google Chrome.app",
     "/System/Applications/Preview.app", "/System/Applications/TextEdit.app"];
   state.agents = [{id: 1, name: "Office Mac", platform: "macos", enabled: true, online: true,
-    desktop_apps: paths, approved_apps: [paths[0]], desktop_readiness: "ready"}];
+    desktop_apps: paths, manual_apps: {}, approved_apps: [paths[0]], desktop_readiness: "ready"}];
   state.skills = [{id: 1, name: "Read a document", kind: "computer", instructions: "Read the title."}];
   await p.route("**/*", mock);
   await p.goto(origin + "/#agents");
   await p.click('[data-action="device:1"]');
   assert.match(await p.innerText("dialog"), /1 of 4/);
   await p.click('[data-action="desktopApps:1"]');
+  for (const bad of ["https://example.com/Example.app", "file://host/Applications/Other.app",
+                     "/Applications/../Other.app", "file:///Applications/a%2Fb.app", "file:///Applications/%ZZ.app"]) {
+    await p.fill("#app-link", bad);
+    await p.click("#add-app-link");
+    assert.match(await p.innerText("#app-link-error"), /local/);
+  }
+  await p.fill("#app-link", "/Applications/Reader.app");
+  await p.press("#app-link", "Enter");
+  await p.click("#manual-apps button");
+  assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
+  await p.fill("#app-link", "file:///Applications/Microsoft%20Excel.app/");
+  await p.click("#add-app-link");
+  assert.equal(await p.innerText("#manual-apps code"), "/Applications/Microsoft Excel.app");
+  await p.fill("#app-link", "/Applications/Microsoft Excel.app");
+  await p.click("#add-app-link");
+  assert.match(await p.innerText("#app-link-error"), /already/);
+  await p.fill("#app-link", "");
+  await p.setViewportSize({width:390,height:844});
+  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.setViewportSize({width:1360,height:900});
   await p.locator(".app-permissions input").nth(2).check();
   await p.click("dialog button[type=submit]");
   await p.waitForSelector("dialog", {state:"hidden"});

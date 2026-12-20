@@ -103,20 +103,44 @@ class AppSelection(BaseModel):
     paths: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(max_length=64)
 
 
+class AppGrants(AppSelection):
+    manual: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(
+        default_factory=list, max_length=32
+    )
+
+
 @router.put("/agents/{aid}/apps")
-def approve_apps(aid: int, data: AppSelection, u=Depends(admin)):
+def approve_apps(aid: int, data: AppGrants, u=Depends(admin)):
     with pool.connection() as c:
-        agent = one(c, """SELECT desktop_apps,approved_apps FROM agents
+        agent = one(c, """SELECT desktop_apps,approved_apps,manual_apps FROM agents
                           WHERE id=%s AND NOT deleted FOR UPDATE""", aid)
-        paths = sorted(set(data.paths))
-        if not set(paths).issubset(agent["desktop_apps"] or []):
+        previous = agent["manual_apps"]
+        if data.manual and previous is None:
+            raise HTTPException(422, "Update the managed macOS worker to add apps.")
+        validate_paths({"macos": data.manual}, "computer", {"macos"})
+        for path in data.manual:
+            if not re.fullmatch(r"/(?:System/)?Applications/[^/.][^/]*[.]app", path):
+                raise HTTPException(422, "Use a top-level application bundle in Applications.")
+        catalog = set(agent["desktop_apps"] or [])
+        if catalog.intersection(data.manual):
+            raise HTTPException(422, "Select existing apps from the list.")
+        manual = None if previous is None else {
+            path: previous.get(path, "pending") for path in data.manual
+        }
+        paths = sorted(set(data.paths) | {
+            path for path, status in (manual or {}).items() if status == "approved"
+        })
+        if not set(data.paths).issubset(catalog):
             raise HTTPException(422, "Select detected apps only. Refresh the computer details.")
         if c.execute("SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)).fetchone():
             raise HTTPException(409, "Stop the active run before changing app access.")
-        c.execute("UPDATE agents SET approved_apps=%s WHERE id=%s", (Jsonb(paths), aid))
+        c.execute(
+            "UPDATE agents SET approved_apps=%s,manual_apps=%s WHERE id=%s",
+            (Jsonb(paths), Jsonb(manual) if manual is not None else None, aid),
+        )
         audit(c, u["username"], "agent.apps_updated", aid,
-              before=agent["approved_apps"], after=paths)
-        return {"paths": paths}
+              before=agent["approved_apps"], after=paths, requested=data.manual)
+        return {"paths": paths, "manual_apps": manual}
 
 
 class Workflow(BaseModel):
@@ -143,7 +167,7 @@ def state(request: Request, u=Depends(member)):
             (digest(request.cookies.get(COOKIE, "")),),
         ).rowcount:
             audit(c, u["username"], "access.state", "console", role=u["role"])
-        app_fields = ",desktop_apps,approved_apps,desktop_readiness" if privileged else ""
+        app_fields = ",desktop_apps,approved_apps,desktop_readiness,manual_apps" if privileged else ""
         return dict(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
@@ -191,7 +215,7 @@ def add_agent(data: Agent, u=Depends(admin)):
 
 
 def revoke(c, aid, actor):
-    c.execute("""UPDATE agents SET desktop_apps=NULL,approved_apps='[]',
+    c.execute("""UPDATE agents SET desktop_apps=NULL,manual_apps=NULL,approved_apps='[]',
                  desktop_readiness=NULL WHERE id=%s""", (aid,))
     interrupt(
         c,

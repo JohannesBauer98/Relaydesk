@@ -169,8 +169,13 @@ def main():
 
         desktop = copy(opts)
         desktop.mode = "desktop"
-        desktop.desktop_app = discover(managed=True)
-        poll.update(mode="managed", desktop_apps={"paths": sorted(desktop.desktop_app.values())})
+        catalog = discover(managed=True)
+        desktop.desktop_app = catalog
+        poll.update(mode="managed", desktop_apps={"paths": sorted(catalog.values())})
+        if platform == "macos":
+            from .catalog import manual_bundles
+
+            poll["checked_apps"] = {}
     print(
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
@@ -181,14 +186,24 @@ def main():
                 poll["desktop_readiness"] = (
                     readiness(desktop) if desktop.desktop_app else "app_missing"
                 )
-            job = api.post("claim", {**poll, "readiness": readiness(opts)})["job"]
+            response = api.post("claim", {**poll, "readiness": readiness(opts)})
+            job = response["job"]
             if job:
                 # A managed worker never opens the unrestricted desktop.
                 native = opts.managed_apps and job.get("app_paths") is not None
+                if native and "checked_apps" in poll:
+                    # Re-check manual targets at the dispatch boundary. Only use
+                    # paths previously matched on this machine, never job input.
+                    desktop.desktop_app, poll["checked_apps"] = manual_bundles(
+                        catalog, list(poll["checked_apps"])
+                    )
                 status = handle(api, desktop if native else opts, job)
                 if opts.once:
                     return status
                 continue
+            if "checked_apps" in poll:
+                requested = response.get("manual_apps", [])
+                desktop.desktop_app, poll["checked_apps"] = manual_bundles(catalog, requested)
         except Unauthorized as ex:
             print(
                 ex,

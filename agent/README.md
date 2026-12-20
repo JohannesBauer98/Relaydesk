@@ -79,11 +79,19 @@ Keep one registration and one worker. Stop the old worker, check queued jobs and
 .venv-agent/bin/python -m agent --managed-apps --start-url https://example.com/ --token-file .relaydesk/agent.token
 ```
 
-The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. Discovery uses only the built-in catalog and, on macOS, Google Chrome in /Applications. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account. Native Chrome can interact with existing signed-in tabs and has none of the disposable browser profile’s site restrictions.
+The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. Automatic discovery uses the built-in catalog and, on macOS, Google Chrome in /Applications. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account. Native Chrome can interact with existing signed-in tabs and has none of the disposable browser profile’s site restrictions.
 
 1. In **Computers → Details → Manage apps**, approve only the apps needed. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
 2. In **App access**, choose **Only listed desktop apps** for a window-only desktop job. Select one to six approved apps per platform. A worker needs every listed app for its platform. With **Use worker settings**, the combined worker runs the browser on the configured site. Google search also runs in Chrome.
 3. Check desktop readiness in **Details**. Grant the OS permissions described below to the worker host, then restart it. While the desktop is locked or unavailable, eligible browser jobs can still run. The worker takes one job at a time.
+
+### Add a Mac app by path
+
+In Finder select the application and press **Option + Command + C**. Paste the path in **Computers → Details → Manage apps → App path or file link**. For example, use `/Applications/Microsoft Excel.app` or `file:///Applications/Microsoft%20Excel.app`. Choose **Add app** and **Save app access**. Open **Manage apps** again to check the status. Remove an entry with its trash button and save to revoke access.
+
+The list of detected apps is a starting point. You can request up to 32 additional top-level bundles under `/Applications` and `/System/Applications`. The Mac checks for a locally installed GUI bundle with a supported category and an Apple-trusted signature. Links to other hosts, shortcuts, symlinks, unsigned apps, developer tools and utilities are excluded. Review each app before approving it. A signature and category cannot guarantee safe behavior. The worker reports results for requested paths without uploading a list of unrelated apps.
+
+Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `agent/catalog.py`. After correcting the installation, remove the entry, save and add it again. Browser jobs retain their existing settings.
 
 ### Workflow app permissions
 
