@@ -8,6 +8,14 @@ from typing import NamedTuple
 from .worker import KEYS, Stop, computer
 
 
+class Locked(Stop):
+    """The interactive session is inaccessible."""
+
+
+class AppMissing(Stop):
+    """The approved window is not in front."""
+
+
 class Window(NamedTuple):
     pid: int
     handle: int
@@ -69,14 +77,20 @@ class Desktop:
             )
 
 
-def desktop(app, lease):
+def driver_for(app):
     if sys.platform == "darwin":
         from .mac import Mac as Driver
     elif sys.platform == "win32":
         from .windows import Windows as Driver
+    elif sys.platform == "linux" and not app:
+        from .linux import Linux as Driver
     else:
         raise Stop("Unsupported native desktop.")
-    driver = Driver(app)
+    return Driver(app)
+
+
+def desktop(app, lease):
+    driver = driver_for(app)
     print("Focus the approved window in the next 5 seconds.", flush=True)
     for _ in range(10):
         lease.check()

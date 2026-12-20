@@ -10,6 +10,8 @@ const password = "sample-entry";
 const unsafe = "<script>alert(0)</script>";
 const state = {
   agents: [],
+  hosts: [],
+  power: [],
   users: [{ id: 1, username: "admin", role: "admin", enabled: true }],
   workflows: [],
   runs: [],
@@ -83,6 +85,27 @@ async function api(route, req) {
     delete record.password;
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
+  }
+  if (url === "hosts") {
+    assert.equal(me.role, "admin");
+    state.hosts.push({
+      ...body, id: 1, online: true, enabled: true,
+      targets: [
+        { key: "Office", provider: "wol", actions: ["wake"], status: "unknown" },
+        { key: unsafe, provider: "parallels", actions: ["start", "resume", "suspend"], status: "suspended" },
+        { key: "Cloud", provider: "azure", actions: ["start", "shutdown"], status: "off" },
+        { key: "EC2", provider: "aws", actions: ["start", "shutdown"], status: "off" },
+      ],
+    });
+    return ok({ id: 1, token: "host-token" });
+  }
+  if (url === "hosts/1/rotate") return ok({ token: "replacement" });
+  if (url === "hosts/1/limits" || url === "hosts/1/enabled")
+    return ok(Object.assign(state.hosts[0], body));
+  if (url === "agents/1/power") {
+    assert.equal(me.role, "admin");
+    state.power = body.host_id === null ? [] : [{ ...body, agent_id: 1, status: "suspended" }];
+    return ok({});
   }
   if (url === "workflows/1") {
     assert.equal(me.role, "admin");
@@ -208,6 +231,68 @@ async function smoke(browser) {
   await field("name", "Mac mini");
   await submit();
   await expectSecret("agent-token");
+  await click("host");
+  await field("name", "Office host");
+  await field("max_running", "3");
+  await p.selectOption("[name=example]", "aws");
+  await submit();
+  await p.waitForSelector("#host-example");
+  assert.match(await p.innerText("#host-example"), /eu-central-1/);
+  for (const code of ["parallels", "hyperv", "wol", "proxmox", "vsphere", "tart", "libvirt", "azure", "redfish", "ipmi"]) {
+    await p.selectOption("[name=example]", code);
+    const example = JSON.parse(await p.innerText("#host-example"));
+    assert.equal(example.targets.office.provider, code);
+    assert.ok(Object.keys(example.targets.office).length > 1);
+  }
+  await expectSecret("host-token");
+  await click("manageHost:1");
+  assert.equal(await p.inputValue("[name=max_running]"), "3");
+  await field("max_starts", "2");
+  await submit();
+  await p.waitForSelector("text=Host limits saved");
+  assert.equal(state.hosts[0].max_starts, 2);
+  await click("manageHost:1");
+  await click("rotateHost:1");
+  await submit();
+  await expectSecret("replacement");
+  for (const enabled of [false, true]) {
+    await click("manageHost:1");
+    await click("enableHost:1");
+    await submit();
+    await p.waitForSelector(enabled ? "text=Host enabled" : "text=Host disabled");
+    assert.equal(state.hosts[0].enabled, enabled);
+  }
+  await click("power:1");
+  assert.equal(await p.inputValue("[name=target]"), "");
+  await p.selectOption("[name=target]", "Office");
+  assert.equal(await p.locator("[name=idle_action]").count(), 0);
+  await p.check("[name=auto_start]");
+  await submit();
+  await p.waitForSelector("text=Power settings saved");
+  assert.equal(state.power[0].idle_action, "none");
+  assert.equal(state.power[0].auto_start, true);
+  await click("power:1");
+  await click("unlink:1");
+  await submit();
+  await p.waitForSelector("text=Target unlinked");
+  assert.equal(state.power.length, 0);
+  await click("power:1");
+  for (const target of ["Cloud", "EC2"]) {
+    await p.selectOption("[name=target]", target);
+    assert.equal(await p.locator("[name=auto_resume]").count(), 0);
+    await p.selectOption("[name=idle_action]", "shutdown");
+  }
+  await p.selectOption("[name=target]", unsafe);
+  assert.equal(await p.locator("dialog script").count(), 0);
+  await p.selectOption("[name=idle_action]", "suspend");
+  await field("idle_minutes", "15");
+  await submit();
+  await p.waitForSelector("text=Suspended");
+  assert.equal(await p.locator("main script").count(), 0);
+  assert.equal(state.power[0].auto_resume, true);
+  await click("power:1");
+  assert.equal(await p.inputValue("[name=idle_minutes]"), "15");
+  await p.click("dialog form [data-action=close]");
   await nav("skills");
   await click("skill");
   assert.equal(await p.inputValue("[name=kind]"), "computer");
@@ -341,6 +426,15 @@ async function smoke(browser) {
   await p.click("#history summary");
   await p.click('#history [href="#runs/1"]');
   await p.waitForSelector(".run");
+  state.runs[0].status = "queued";
+  Object.assign(state.power[0], { run_id: 1, phase: "waiting", readiness: "locked", status: "running" });
+  await click("refresh");
+  await p.waitForSelector("text=Preparing computer");
+  assert.match(await p.innerText(".run"), /Desktop locked/);
+  state.runs[0].status = "pending";
+  Object.assign(state.power[0], { run_id: null, phase: null, readiness: "ready" });
+  await click("refresh");
+  await p.waitForSelector("text=Preparing computer", {state: "detached"});
   await nav("approvals");
   await p.getByText("Review", { exact: true }).click();
   await click("approve:1");
@@ -400,6 +494,9 @@ async function smoke(browser) {
         .count(),
       0,
     );
+    await nav("agents");
+    await p.waitForSelector('nav [aria-current][href="#agents"]');
+    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="manageHost:1"]').count(), 0);
     await nav("settings");
     await p.waitForSelector('nav [aria-current][href="#settings"]');
     assert.equal(

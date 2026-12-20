@@ -118,6 +118,9 @@ class EndToEnd(unittest.TestCase):
         view = Client("viewer").call
         self.assertEqual(view("state")["users"], [])
         self.assertEqual(op("state")["audit"], [])
+        self.assertEqual(op("state")["hosts"], [])
+        op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
+        op("agents/1/power", {"host_id":None},403)
         op("audit", expected=403)
         op("audit?export=csv", expected=403)
         denied = admin("audit?action=request.denied&actor=operator")

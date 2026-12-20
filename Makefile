@@ -5,6 +5,7 @@ up: init
 down:
 	docker compose down
 check:
+	python3 -m unittest discover -s host -t . -p 'test_*.py'
 	python3 -m unittest discover -s agent -p 'test_*.py'
 	node --check ui/app.js
 	docker build -t relaydesk-check .

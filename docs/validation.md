@@ -30,3 +30,11 @@ Before handling sensitive data, separately validate application-specific success
 The server suite verifies discovery and signed ID token fixtures, PKCE, role assignments, unexpected issuers, nonce mismatch, wrong tenants, wrong audience, single-use state, local/SSO account separation and disabled accounts. It uses a test issuer and synthetic credentials. Verify the actual assignment and Conditional Access policy with an authorized Entra test user before rollout.
 
 The inbox tests include a temporary TLS IMAP server on loopback, Graph HTTP fixtures, immutable IDs, parallel polling, matching and nonmatching metadata, cursor recovery, deduplication and fixed-input automation. No external tenant or production mailbox is used. Provision a separate test mailbox before live acceptance testing. The Compose integration test exercises the actual PostgreSQL-backed scheduler, pause and resume, overdue slots and workflow routing. Calendar tests cover both Berlin daylight saving transitions.
+
+## Power management
+
+- `make check` exercises host configuration restrictions, receipt retention, adapter commands and failure handling, plus worker readiness checks using local doubles.
+- `make integration` uses real PostgreSQL, HTTP, migrations, permissions and queue leases. It covers capacity limits, concurrent polls, warm workers, token separation and rotation, timeout, cancellation, ownership, idle suspend and the provider examples in [the operator guide](providers.md). CLI tools, sockets and remote provider endpoints are simulated in the matrix.
+- The [optional Chrome integration](ui-tests.md#host-agent-with-the-isolated-server) includes a real broker process and a loopback packet. Browser smoke tests separately exercise the management dialogs and role restrictions.
+
+Real hypervisor versions, physical wake behavior, cloud permissions and billing, unattended desktop recovery, operating system locks and fleet throughput require separate qualification. Test one disposable machine per provider under supervision. Verify initial state, start, worker readiness, one successful job, idle behavior, a locked guest, lost connectivity and the resulting audit events. Inspect provider state and costs after every test.

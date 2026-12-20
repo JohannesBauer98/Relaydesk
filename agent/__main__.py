@@ -5,7 +5,36 @@ import sys
 import time
 from pathlib import Path
 
+from .desktop import AppMissing, Locked, driver_for
 from .worker import Api, ApiError, Unauthorized, handle
+
+
+def readiness(opts):
+    """Read local metadata only. Never send titles, errors or session details."""
+    try:
+        if opts.mode == "browser":
+            from playwright.sync_api import sync_playwright
+
+            if (
+                not opts.headless
+                and sys.platform == "linux"
+                and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+            ):
+                return "unavailable"
+            return "ready" if callable(sync_playwright) else "unavailable"
+        if opts.desktop_app:
+            # Workspace starts with a local launcher, before any app has focus.
+            driver_for("").check_apps(opts.desktop_app.values())
+            return "ready"
+        window = driver_for(opts.app).current()
+        return "ready" if window.width > 0 and window.height > 0 else "app_missing"
+    except Locked:
+        return "locked"
+    except AppMissing:
+        return "app_missing"
+    except Exception:  # noqa: BLE001 - platform-specific native errors
+        # Native APIs can be temporarily unavailable while a VM resumes.
+        return "unavailable"
 
 
 def main():
@@ -124,7 +153,10 @@ def main():
     )
     while not opts.stop_file.exists():
         try:
-            job = api.post("claim", {"platform": platform, "mode": opts.mode})["job"]
+            job = api.post(
+                "claim",
+                {"platform": platform, "mode": opts.mode, "readiness": readiness(opts)},
+            )["job"]
             if job:
                 status = handle(api, opts, job)
                 if opts.once:
