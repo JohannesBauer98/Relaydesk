@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from . import skill_files, sso, triggers
-from .auth import admin, member, operator
+from .auth import COOKIE, admin, member, operator
 from .db import (
     AGENT,
     FLOW,
@@ -67,9 +67,16 @@ class Review(BaseModel):
 
 
 @router.get("/state")
-def state(u=Depends(member)):
+def state(request: Request, u=Depends(member)):
     with pool.connection() as c:
         privileged = u["role"] == "admin"
+        # Console refreshes every five seconds. Record one access per session window.
+        if c.execute(
+            """UPDATE sessions SET state_read=now() WHERE digest=%s
+               AND (state_read IS NULL OR state_read < now()-interval '15 minutes')""",
+            (digest(request.cookies.get(COOKIE, "")),),
+        ).rowcount:
+            audit(c, u["username"], "access.state", "console", role=u["role"])
         return dict(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
@@ -82,7 +89,10 @@ def state(u=Depends(member)):
                 f"SELECT {FLOW} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
             ).fetchall(),
             runs=c.execute(
-                f"SELECT {RUN} FROM runs ORDER BY id DESC LIMIT 100"
+                f"""SELECT {RUN},latest.last_event,latest.last_event_id FROM runs
+                LEFT JOIN LATERAL (SELECT action AS last_event,id AS last_event_id
+                  FROM audit WHERE run_id=runs.id ORDER BY id DESC LIMIT 1) latest ON true
+                ORDER BY runs.id DESC LIMIT 100"""
             ).fetchall(),
             pending=c.execute(
                 f"SELECT {RUN} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
@@ -141,7 +151,7 @@ def rotate(aid: int, u=Depends(admin)):
 def update_agent(aid: int, data: Agent | Enable, u=Depends(admin)):
     with pool.connection() as c:
         previous = one(
-            c, "SELECT platform FROM agents WHERE id=%s AND NOT deleted FOR UPDATE", aid
+            c, "SELECT enabled,platform FROM agents WHERE id=%s AND NOT deleted FOR UPDATE", aid
         )
         if isinstance(data, Agent):
             changed = previous["platform"] != data.platform
@@ -161,7 +171,7 @@ def update_agent(aid: int, data: Agent | Enable, u=Depends(admin)):
             if not data.enabled:
                 revoke(c, aid, u["username"])
             action = "agent.enabled" if data.enabled else "agent.disabled"
-        audit(c, u["username"], action, aid)
+        audit(c, u["username"], action, aid, before=previous, after=data.model_dump(exclude={"name"}))
         return one(c, f"SELECT {AGENT} FROM agents WHERE id=%s", aid)
 
 
@@ -230,7 +240,11 @@ def save_skill(data, actor, sid=None):
             )
             action = "skill.created"
         else:
-            old = one(c, "SELECT kind FROM skills WHERE id=%s FOR UPDATE", sid)
+            old = one(
+                c,
+                "SELECT kind,name,instructions,description FROM skills WHERE id=%s FOR UPDATE",
+                sid,
+            )
             if old["kind"] != data.kind:
                 raise HTTPException(409, "Skill type cannot change")
             if c.execute(
@@ -247,7 +261,20 @@ def save_skill(data, actor, sid=None):
                 sid,
             )
             action = "skill.updated"
-        audit(c, actor, action, row["id"])
+        audit(
+            c,
+            actor,
+            action,
+            row["id"],
+            kind=row["kind"],
+            changed_fields=[
+                key
+                for key in ("name", "instructions", "description")
+                if sid is None or old[key] != row[key]
+            ],
+            previous_version=digest(old["instructions"]) if sid else None,
+            version=digest(row["instructions"]),
+        )
         skill_files.write_skill(row)
         return row
 
@@ -341,7 +368,16 @@ def save_workflow(data, u, wid=None):
             )
             c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
         c.execute("INSERT INTO pool SELECT %s,unnest(%s::int[])", (wid, ids))
-        audit(c, u["username"], action, wid)
+        audit(
+            c,
+            u["username"],
+            action,
+            wid,
+            skill_id=data.skill_id,
+            agent_ids=ids,
+            timeout=data.timeout,
+            require_approval=data.require_approval,
+        )
         return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)
 
 
@@ -381,6 +417,8 @@ def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
             u["username"],
             "workflow.enabled" if data.enabled else "workflow.disabled",
             wid,
+            before=previous,
+            after=data.model_dump(),
         )
         return row
 
@@ -448,6 +486,7 @@ def inbound(wid: int, request: Request):
 @router.get("/runs/{rid}")
 def get_run(rid: int, u=Depends(member)):
     with pool.connection() as c:
+        audit(c, u["username"], "access.run", rid)
         return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
 
 
@@ -480,13 +519,3 @@ def review(rid: int, data: Review, u=Depends(admin)):
         )
         audit(c, u["username"], "run." + status, rid)
         return row
-
-
-@router.get("/audit")
-def audit_page(before: int | None = None, u=Depends(admin)):
-    """Read older immutable audit events without exporting task inputs."""
-    with pool.connection() as c:
-        return c.execute(
-            "SELECT * FROM audit WHERE id < coalesce(%s::bigint,9223372036854775807) ORDER BY id DESC LIMIT 200",
-            (before,),
-        ).fetchall()

@@ -201,6 +201,7 @@ async function showSSO(container) {
   }
 }
 function signIn(hint = "") {
+  resetEvents();
   flowFilter = 0;
   me = null;
   state = null;
@@ -236,6 +237,7 @@ async function sync(force = false) {
     if (token !== syncId) return;
     const userChanged = me && JSON.stringify(me) !== JSON.stringify(user);
     if (userChanged) {
+      resetEvents();
       closeModal();
       outsideRun = null;
     }
@@ -243,9 +245,28 @@ async function sync(force = false) {
       force || userChanged || JSON.stringify(fresh) !== JSON.stringify(state);
     me = user;
     state = fresh;
+    const previous = eventView;
     if (changed) render();
+    if (
+      previous &&
+      previous === eventView &&
+      (force ||
+        (previous.run &&
+          (find("runs", previous.run)
+            ? previous.rows?.at(-1)?.id !==
+              find("runs", previous.run).last_event_id
+            : ["running", "queued", "pending"].includes(outsideRun?.status))))
+    )
+      void loadEvents(previous);
     if ($("#offline")) $("#offline").hidden = true;
-    if (page === "runs" && id && !find("runs", id))
+    if (
+      page === "runs" &&
+      id &&
+      !find("runs", id) &&
+      (force ||
+        outsideRun?.id !== id ||
+        ["running", "queued", "pending"].includes(outsideRun.status))
+    )
       await fetchOutside(id, token);
   } catch (e) {
     if (token !== syncId) return;
@@ -328,6 +349,7 @@ function render() {
   lastMarkup = next;
   const search = $("#flow-search");
   $("#app").innerHTML = next;
+  bindEvents();
   if ($("#flow-search")) {
     $("#flow-search").value = search?.value || "";
     $("#flow-search").oninput = filterFlows;
@@ -392,7 +414,10 @@ function listPage() {
         pending
           ? "Up to 100 results awaiting admin review, oldest first."
           : "Latest 100 runs. Times follow your browser’s time zone.",
-        btn("lookup", "Find by ID", "search"),
+        (pending
+          ? ""
+          : '<input id="run-search" type="search" aria-label="Filter runs" placeholder="Filter by status, workflow, source…">') +
+          btn("lookup", "Find by ID", "search"),
       );
       if (!runs.length)
         return (
@@ -413,7 +438,15 @@ function listPage() {
               row(
                 "history",
                 `#${r.id} · ${nameOf("workflows", r.workflow_id)}`,
-                joined([r.source, r.actor, fmt(r.created_at)]),
+                joined(
+                  [
+                    r.source,
+                    r.actor,
+                    r.agent_id ? nameOf("agents", r.agent_id) : "Unassigned",
+                    r.last_event,
+                    fmt(r.created_at),
+                  ].filter(Boolean),
+                ),
                 statusTag(r.status) +
                   link(
                     "runs/" + r.id,
@@ -509,24 +542,9 @@ function listPage() {
       );
     case "audit":
       return (
-        head("Latest 100 events, newest first.") +
-        (state.audit.length
-          ? list(
-              state.audit
-                .map((e) =>
-                  row(
-                    "scroll-text",
-                    e.action,
-                    joined([`#${e.id}`, e.actor, e.target, fmt(e.created_at)]),
-                  ),
-                )
-                .join(""),
-            )
-          : empty(
-              "scroll-text",
-              "No events yet",
-              "Recorded activity will appear here.",
-            ))
+        head(
+          "Newest first. Filter by local time or expand an event for UTC and request details.",
+        ) + eventPanel()
       );
     case "settings":
       return (
@@ -820,6 +838,176 @@ function workflow(f) {
  <section class="panel"><div class="between"><h2>${panels[step][0]}</h2><small>Step ${step + 1} of 4</small></div><hr>${panels[step][4]}</section></div>`
   );
 }
+
+let eventView = null,
+  runQuery = "";
+function resetEvents() {
+  eventView = null;
+  runQuery = "";
+}
+function eventPanel(run) {
+  const key = run ? "run/" + run.id : location.hash;
+  if (eventView?.key !== key) {
+    const params = new URLSearchParams();
+    const rid = location.hash.match(/^#audit\/(\d+)$/)?.[1];
+    if (!run && rid) params.set("run_id", rid);
+    eventView = { key, run: run?.id, params };
+    void loadEvents(eventView);
+  }
+  const fields = [
+    ["q", "Search events or IDs"],
+    ["action", "Event prefix"],
+    ["actor", "Actor"],
+    ["outcome", "Outcome"],
+    ["run_id", "Run ID", "number"],
+    ["workflow_id", "Workflow ID", "number"],
+    ["agent_id", "Computer ID", "number"],
+    ["since", "From", "datetime-local"],
+    ["until", "Until", "datetime-local"],
+  ];
+  const form = run
+    ? ""
+    : `<form id="filters">${fields.map(([name, label, type = "text"]) => `<label>${label}<input name="${name}" type="${type}" maxlength="200"></label>`).join("")}<div class="buttons"><button class="primary">Apply</button>${btn("clearEvents", "Clear")}</div></form>`;
+  return `<article class="events"><h2>${run ? "Timeline" : "Event history"}</h2>${form}<div id="history" aria-live="polite"></div></article>`;
+}
+async function loadEvents(v) {
+  const version = Symbol();
+  v.version = version;
+  const params = new URLSearchParams(v.params);
+  for (const key of ["since", "until"])
+    if (params.has(key))
+      params.set(key, new Date(params.get(key)).toISOString());
+  try {
+    const rows = await api(
+      v.run ? "/runs/" + v.run + "/events" : "/audit?" + params,
+    );
+    if (v !== eventView || v.version !== version) return;
+    v.rows = rows;
+    v.error = null;
+    v.applied = params;
+  } catch (e) {
+    if (v !== eventView || v.version !== version) return;
+    v.error = e.message;
+  }
+  paintEvents();
+}
+function eventRow(e) {
+  const d = e.details || {};
+  const label = e.action.startsWith("openai.")
+    ? "OpenAI · " + e.action.split(".")[1]
+    : e.action;
+  const summary = [
+    d.step && "Step " + d.step + (d.index ? "." + d.index : ""),
+    d.kind,
+    d.endpoint,
+    d.model,
+    d.http_status && "HTTP " + d.http_status,
+    d.duration_ms != null ? `${d.duration_ms} ms` : "",
+    d.total_tokens != null ? `${d.total_tokens} tokens` : "",
+    d.actions?.join(", "),
+  ].filter(Boolean);
+  return `<details data-event="${e.id}"><summary><b>${esc(label)}</b> ${e.outcome ? statusTag(e.outcome) : ""}
+ <small>${esc(joined(["#" + e.id, fmt(e.created_at), e.actor, e.run_id ? "Run #" + e.run_id : e.target]))}</small>
+ ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}</summary>
+ ${details([
+   ["Recorded (UTC)", new Date(e.created_at).toISOString()],
+   ["Target", e.target],
+   ...(e.workflow_id ? [["Workflow ID", e.workflow_id]] : []),
+   ...(e.agent_id && !d.agent_id ? [["Computer ID", e.agent_id]] : []),
+   ["Request ID", e.request_id || "—"],
+   ...Object.entries(d)
+     .filter(([k]) => k !== "request_preview")
+     .map(([k, v]) => [
+       k.replaceAll("_", " "),
+       typeof v === "object" ? JSON.stringify(v) : String(v),
+     ]),
+ ])}
+ ${d.request_preview ? "<h3>OpenAI request · redacted preview</h3>" + textBlock(JSON.stringify(d.request_preview, null, 2)) : ""}
+ ${page === "audit" && e.run_id ? link("runs/" + e.run_id, "Open run #" + e.run_id) : ""}</details>`;
+}
+function paintEvents() {
+  const el = $("#history"),
+    v = eventView;
+  if (!el || !v) return;
+  if (v.error) {
+    el.innerHTML = note(v.error);
+    return;
+  }
+  if (!v.rows) {
+    el.textContent = "Loading events…";
+    return;
+  }
+  const open = new Set(
+    [...el.querySelectorAll("details[open]")].map((d) => d.dataset.event),
+  );
+  const rows = v.rows,
+    ai = rows.filter((e) => e.action.startsWith("openai."));
+  const requests = ai.filter((e) => e.action === "openai.requested").length;
+  let controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
+  if (!v.run && rows.length) {
+    const params = new URLSearchParams(v.applied);
+    params.set("before", String(rows[0].id + 1));
+    controls += ["csv", "json"]
+      .map(
+        (f) =>
+          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">Export page · ${f.toUpperCase()}</a>`,
+      )
+      .join("");
+  }
+  const events = v.run && v.ai ? ai : rows;
+  const lastAction = rows.findLast((e) => e.action.startsWith("action."));
+  const caution =
+    v.run && lastAction?.action === "action.started"
+      ? note(
+          "Action started without a completion receipt. Check the target before retrying.",
+        )
+      : "";
+  el.innerHTML =
+    `<div class="between"><small>${v.run ? requests + " OpenAI requests" : rows.length + " events on this page"}</small><div class="buttons">${controls}</div></div>` +
+    caution +
+    (events.map(eventRow).join("") || note("No matching events recorded.")) +
+    (!v.run && rows.length === 200 ? btn("older", "Older events") : "") +
+    (!v.run && v.params.has("before") ? btn("newest", "Newest events") : "");
+  el.querySelectorAll("details").forEach(
+    (d) => (d.open = open.has(d.dataset.event)),
+  );
+}
+function bindEvents() {
+  const v = eventView,
+    form = $("#filters");
+  if (form && v) {
+    for (const [name, value] of v.params) {
+      const input = form.elements.namedItem(name);
+      if (input) input.value = value;
+    }
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      v.params = new URLSearchParams(
+        [...new FormData(form)].filter(([, value]) => value),
+      );
+      v.ai = v.params.get("action") === "openai.";
+      void loadEvents(v);
+    };
+  }
+  paintEvents();
+  const field = $("#run-search");
+  if (field) {
+    field.value = runQuery;
+    field.oninput = () => {
+      runQuery = field.value;
+      document
+        .querySelectorAll(".list .row")
+        .forEach(
+          (row) =>
+            (row.hidden = !row.textContent
+              .toLowerCase()
+              .includes(runQuery.trim().toLowerCase())),
+        );
+    };
+    field.oninput();
+  }
+}
+
 function runDetail(r) {
   const active = ["queued", "running"].includes(r.status);
   const actions =
@@ -833,7 +1021,9 @@ function runDetail(r) {
     titlebar(
       "Run #" + id,
       nameOf("workflows", r.workflow_id),
-      statusTag(r.status) + actions,
+      statusTag(r.status) +
+        actions +
+        (admin() ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
     `<section class="run"><article><div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
@@ -848,7 +1038,8 @@ function runDetail(r) {
    ["Created", fmt(r.created_at)],
    ["Started", fmt(r.started_at)],
    ["Finished", fmt(r.finished_at)],
- ])}</article></section>`
+ ])}</article></section>` +
+    eventPanel(r)
   );
 }
 
@@ -1327,6 +1518,23 @@ function action(a, k) {
   switch (a) {
     case "close":
       return closeModal();
+    case "onlyAI":
+      if (eventView.run) {
+        eventView.ai = !eventView.ai;
+        paintEvents();
+        return;
+      }
+      $("#filters").elements.action.value = eventView.ai ? "" : "openai.";
+      return $("#filters").requestSubmit();
+    case "clearEvents":
+      $("#filters").reset();
+      return $("#filters").requestSubmit();
+    case "older":
+      eventView.params.set("before", eventView.rows.at(-1).id);
+      return loadEvents(eventView);
+    case "newest":
+      eventView.params.delete("before");
+      return loadEvents(eventView);
     case "refresh":
       return sync(true);
     case "logout":
@@ -1525,6 +1733,7 @@ window.addEventListener("hashchange", () => {
   if (!dlg.querySelector('[aria-busy="true"]') && !dlg.querySelector(".secret"))
     closeModal();
   step = 0;
+  resetEvents();
   render();
   window.scrollTo(0, 0);
   if (page === "runs" && id && !find("runs", id)) void fetchOutside(id, syncId);

@@ -2,6 +2,8 @@
 
 import base64
 import json
+import re
+import time
 import struct
 import zlib
 
@@ -192,6 +194,7 @@ def step(
     feedback: str,
     history: list,
     multi_app: bool = False,
+    trace=None,
 ) -> tuple[dict, list]:
     """The caller serializes decisions for each lease and keeps the returned history."""
     if not api_key or not api_key.strip() or not model:
@@ -243,6 +246,66 @@ def step(
                 },
             ]
         )
+    metadata = dict(
+        endpoint="POST /v1/responses",
+        model=model,
+        store=request["store"],
+        tool="computer",
+        max_output_tokens=request["max_output_tokens"],
+        screenshot_pixels=[width, height],
+        history_count=len(history),
+        input_types=[item.get("type", "message") for item in request["input"]],
+    )
+    if trace:
+        # Construct a preview from allowed fields. Never copy text, image URLs or headers.
+        content = [
+            {"type": item["type"], "value": "[redacted]"}
+            for item in request["input"][0]["content"]
+        ]
+        inputs = [{"role": "user", "content": content}]
+        if history:
+            inputs.extend(
+                [
+                    {
+                        "type": "computer_call",
+                        "actions": [a["type"] for a in history[-1]["actions"]],
+                    },
+                    {
+                        "type": "computer_call_output",
+                        "output": {
+                            "type": "computer_screenshot",
+                            "image_url": "[redacted]",
+                        },
+                    },
+                ]
+            )
+        preview = dict(
+            model=model,
+            store=request["store"],
+            tools=[{"type": "computer"}],
+            instructions="[redacted]",
+            max_output_tokens=request["max_output_tokens"],
+            input=inputs,
+        )
+        trace("requested", dict(metadata, request_preview=preview))
+    started = time.monotonic()
+    try:
+        try:
+            body = _send(api_key, request, metadata)
+            decision, records = _validate(body, width, height, history, multi_app)
+        except ModelError as exc:
+            metadata["reason"] = str(exc)
+            raise
+        metadata["decision"] = "result" if decision["result"] is not None else "actions"
+        metadata["actions"] = [action["type"] for action in decision["actions"]]
+        return decision, records
+    finally:
+        if trace:
+            metadata["duration_ms"] = round((time.monotonic() - started) * 1000)
+            trace("completed" if "decision" in metadata else "failed", metadata)
+
+
+def _send(api_key, request, metadata):
     try:
         response = httpx.post(
             "https://api.openai.com/v1/responses",
@@ -250,14 +313,34 @@ def step(
             json=request,
             timeout=httpx.Timeout(45, connect=8),
         )
+        metadata["http_status"] = response.status_code
+        upstream = response.headers.get("x-request-id", "")
+        if re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", upstream):
+            metadata["openai_request_id"] = upstream
         response.raise_for_status()
         body = response.json()
     except httpx.HTTPStatusError as exc:
         raise ModelError(
             f"OpenAI request failed (HTTP {exc.response.status_code})."
         ) from None
+    except httpx.TimeoutException:
+        metadata["failure"] = "timeout"
+        raise ModelError("OpenAI connection or response error.") from None
     except (httpx.HTTPError, ValueError, RecursionError):
         raise ModelError("OpenAI connection or response error.") from None
+    if isinstance(body, dict):
+        rid = body.get("id")
+        if isinstance(rid, str) and re.fullmatch(r"resp_[a-zA-Z0-9_-]{1,128}", rid):
+            metadata["response_id"] = rid
+        usage = body.get("usage")
+        if isinstance(usage, dict):
+            for field in ("input_tokens", "output_tokens", "total_tokens"):
+                if type(usage.get(field)) is int and 0 <= usage[field] < 2**63:
+                    metadata[field] = usage[field]
+    return body
+
+
+def _validate(body, width, height, history, multi_app):
     decision = _decision(body, width, height)
     if decision["result"] is not None:
         return decision, []

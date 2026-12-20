@@ -79,9 +79,12 @@ def validate_input(flow, value):
 def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
     with pool.connection() as c:
         flow = locked_workflow(c, wid)
+        before = c.execute(
+            "SELECT cron,timezone FROM schedules WHERE workflow_id=%s", (wid,)
+        ).fetchone()
         if not data.enabled:
             c.execute("DELETE FROM schedules WHERE workflow_id=%s", (wid,))
-            audit(c, u["username"], "schedule.removed", wid)
+            audit(c, u["username"], "schedule.removed", wid, before=before, after=None)
             return {"enabled": False}
         validate_input(flow, data.input)
         due = next_slot(data.cron, data.timezone, flow["instant"])
@@ -92,7 +95,14 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
             next_at=excluded.next_at,error=NULL""",
             (wid, data.cron, data.timezone, data.input, due),
         )
-        audit(c, u["username"], "schedule.saved", wid)
+        audit(
+            c,
+            u["username"],
+            "schedule.saved",
+            wid,
+            before=before,
+            after=data.model_dump(include={"cron", "timezone"}),
+        )
         return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)["schedule"]
 
 
@@ -100,9 +110,12 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
 def email(wid: int, data: Email | Remove, u=Depends(admin)):
     with pool.connection() as c:
         flow = locked_workflow(c, wid)
+        before = c.execute(
+            "SELECT input_mode FROM email_rules WHERE workflow_id=%s", (wid,)
+        ).fetchone()
         if not data.enabled:
             c.execute("DELETE FROM email_rules WHERE workflow_id=%s", (wid,))
-            audit(c, u["username"], "email.removed", wid)
+            audit(c, u["username"], "email.removed", wid, before=before, after=None)
             return {"enabled": False}
         try:
             accounts = mail.accounts()
@@ -134,7 +147,14 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
                 data.input if data.input_mode == "fixed" else "",
             ),
         )
-        audit(c, u["username"], "email.saved", wid)
+        audit(
+            c,
+            u["username"],
+            "email.saved",
+            wid,
+            before=before,
+            after=data.model_dump(include={"input_mode"}),
+        )
         return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)["email"]
 
 
@@ -187,7 +207,7 @@ def dispatch_schedules():
                 )
             except HTTPException as exc:
                 error = exc.detail
-                audit(c, "system", "schedule.skipped", wid)
+                audit(c, "system", "schedule.skipped", wid, reason=error)
             c.execute(
                 "UPDATE schedules SET next_at=%s,error=%s WHERE workflow_id=%s",
                 (following, error, wid),
@@ -261,7 +281,7 @@ def deliver(c, identity, messages):
                 except HTTPException as exc:
                     error = exc.detail
             if error:
-                audit(c, "system", "email.skipped", wid)
+                audit(c, "system", "email.skipped", wid, reason=error)
             c.execute(
                 "UPDATE email_rules SET error=%s WHERE workflow_id=%s", (error, wid)
             )

@@ -49,6 +49,30 @@ async function api(route, req) {
     me = null;
     return ok({});
   }
+  if (url === "runs/1/events" || url.startsWith("audit?")) {
+    const trace = {
+      id: 12,
+      created_at: "2026-02-01T10:00:00Z",
+      actor: "system",
+      target: "1",
+      run_id: 1,
+      action: "openai.completed",
+      outcome: "succeeded",
+      details: {
+        step: 1,
+        model: unsafe,
+        openai_request_id: "req_test",
+        request_preview: { model: unsafe, store: false },
+        http_status: 200,
+        total_tokens: 121,
+      },
+    };
+    return ok(
+      url.includes("action=openai.")
+        ? [trace]
+        : [trace, { ...trace, id: 13, action: "run.step", details: {} }],
+    );
+  }
   if (url === "state")
     return ok({
       ...state,
@@ -299,6 +323,24 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector(".run");
   assert.ok((await p.innerText(".run")).includes(unsafe));
+  await click("onlyAI");
+  await p.click("#history summary");
+  assert.match(await p.innerText("#history"), /req_test/);
+  assert.match(await p.innerText("#history pre"), /"store": false/);
+  await p.setViewportSize({ width: 375, height: 815 });
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
+  await p.setViewportSize({ width: 1290, height: 815 });
+  assert.equal(await p.locator("#history details").count(), 1);
+  assert.ok((await p.innerText("#history")).includes(unsafe));
+  await p.click('a[href="#audit/1"]');
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.inputValue("#filters [name=run_id]"), "1");
+  await click("onlyAI");
+  await p.waitForSelector("text=All events");
+  assert.equal(await p.locator("#history details").count(), 1);
+  await p.click("#history summary");
+  await p.click('#history [href="#runs/1"]');
+  await p.waitForSelector(".run");
   await nav("approvals");
   await p.getByText("Review", { exact: true }).click();
   await click("approve:1");

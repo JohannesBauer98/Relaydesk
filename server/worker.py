@@ -40,14 +40,20 @@ def authenticate(c, request):
     auth = request.headers.get("authorization", "")
     if not auth.startswith("Bearer "):
         raise HTTPException(401, "Agent credentials required")
-    return one(
+    agent = one(
         c,
-        """UPDATE agents SET last_seen=now() WHERE digest=%s AND enabled
-             RETURNING id,platform""",
+        """SELECT id,platform,connected FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
     )
+    request.state.actor = f"agent:{agent['id']}"
+    if not agent["connected"]:
+        audit(c, request.state.actor, "agent.connected", agent["id"])
+    c.execute(
+        "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s", (agent["id"],)
+    )
+    return agent
 
 
 @router.post("/claim")
@@ -62,7 +68,7 @@ def claim(data: Poll, request: Request):
         ).fetchone():
             return {"job": None}
         job = c.execute(
-            """SELECT r.id,r.input,s.instructions,s.kind,w.timeout
+            """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
@@ -73,13 +79,22 @@ def claim(data: Poll, request: Request):
         if job:
             lease = token()
             c.execute(
-                """UPDATE runs SET agent_id=%s,status='running',started_at=now(),
+                """UPDATE runs SET agent_id=%s,worker_mode=%s,status='running',started_at=now(),
                 expires=now()+interval '30 seconds',deadline=now()+%s*interval '1 second',lease=%s
                 WHERE id=%s""",
-                (aid, job["timeout"], digest(lease), job["id"]),
+                (aid, data.mode, job["timeout"], digest(lease), job["id"]),
             )
             job["lease"] = lease
-            audit(c, f"agent:{aid}", "run.started", job["id"])
+            job["trace_actions"] = True
+            audit(
+                c,
+                f"agent:{aid}",
+                "run.started",
+                job["id"],
+                skill_id=job["skill_id"],
+                version=digest(job["instructions"]),
+                mode=data.mode,
+            )
     return {"job": job}
 
 
@@ -140,7 +155,7 @@ def decide(data: Step, request: Request):
             c,
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
-             RETURNING input,history,workflow_id""",
+             RETURNING input,history,workflow_id,steps""",
             marker,
             *active(data, aid),
             model.MAX_STEPS,
@@ -155,6 +170,20 @@ def decide(data: Step, request: Request):
             code=403,
             detail="Not a computer skill",
         )
+
+    def trace(status, metadata):
+        # Commit independently so a late response survives cancellation.
+        with pool.connection() as c:
+            audit(
+                c,
+                "system",
+                "openai." + status,
+                data.id,
+                step=job["steps"],
+                agent_id=aid,
+                **metadata,
+            )
+
     try:
         decision, history = model.step(
             api_key=KEY,
@@ -165,6 +194,7 @@ def decide(data: Step, request: Request):
             feedback=data.feedback,
             multi_app=data.multi_app,
             history=job["history"],
+            trace=trace,
         )
     except model.ModelError as exc:
         with pool.connection() as c:
@@ -179,12 +209,83 @@ def decide(data: Step, request: Request):
         authenticate(c, request)
         one(
             c,
-            f"UPDATE runs SET history=%s,step_token=NULL WHERE {ACTIVE} AND step_token=%s RETURNING id",
+            f"UPDATE runs SET history=%s,step_token=NULL,action_cursor=0 WHERE {ACTIVE} AND step_token=%s RETURNING id",
             Jsonb(history),
             *active(data, aid),
             marker,
             code=409,
             detail="Lease inactive",
         )
-        audit(c, f"agent:{aid}", "run.step", data.id)
+        audit(
+            c,
+            f"agent:{aid}",
+            "run.step",
+            data.id,
+            step=job["steps"],
+            actions=[a["type"] for a in decision["actions"]],
+        )
     return decision
+
+
+class ActionReport(Lease):
+    step: int = Field(ge=1, le=model.MAX_STEPS)
+    index: int = Field(ge=1, le=model.MAX_ACTIONS)
+    phase: Literal["started", "completed", "failed"]
+
+
+class BrowserReport(Lease):
+    browser: Literal["navigate", "reject_optional"]
+    phase: Literal["started", "completed", "failed"]
+
+
+@router.post("/action")
+def report(data: ActionReport | BrowserReport, request: Request):
+    with pool.connection() as c:
+        agent = authenticate(c, request)
+        aid = agent["id"]
+        if isinstance(data, BrowserReport):
+            run = one(
+                c,
+                f"SELECT worker_mode FROM runs WHERE {ACTIVE} AND steps=0 FOR UPDATE",
+                *active(data, aid),
+                code=409,
+                detail="Inactive browser job",
+            )
+            if run["worker_mode"] != "browser":
+                raise HTTPException(403, "Browser agent required")
+            previous = c.execute(
+                """SELECT action FROM audit WHERE run_id=%s AND details->>'kind'=%s AND action LIKE 'action.%%' ORDER BY id DESC LIMIT 1""",
+                (data.id, data.browser),
+            ).fetchone()
+            expected = None if data.phase == "started" else {"action": "action.started"}
+            if previous != expected:
+                raise HTTPException(409, "Unexpected browser action")
+            audit(c, f"agent:{aid}", "action." + data.phase, data.id, kind=data.browser)
+            return {"ok": True}
+        row = one(
+            c,
+            f"""SELECT history, action_cursor FROM runs WHERE {ACTIVE}
+            AND steps=%s AND step_token IS NULL FOR UPDATE""",
+            *active(data, aid),
+            data.step,
+            code=409,
+            detail="Inactive step",
+        )
+        actions = row["history"][-1]["actions"] if row["history"] else []
+        cursor = 2 * (data.index - 1) + int(data.phase != "started")
+        if data.index > len(actions) or cursor != row["action_cursor"]:
+            raise HTTPException(409, "Unexpected action sequence")
+        c.execute(
+            "UPDATE runs SET action_cursor=%s WHERE id=%s",
+            (-1 if data.phase == "failed" else cursor + 1, data.id),
+        )
+        audit(
+            c,
+            f"agent:{aid}",
+            "action." + data.phase,
+            data.id,
+            step=data.step,
+            index=data.index,
+            kind=actions[data.index - 1]["type"],
+        )
+    return {"ok": True}

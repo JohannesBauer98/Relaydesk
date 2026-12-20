@@ -38,3 +38,9 @@ A loopback measurement on the development Mac compared two sizes of synthetic PN
 | 788,094 bytes | 9.33 ms | 9.96 ms |
 
 This is an isolated local measurement, not an estimate of end-to-end inference latency or the exact savings from a direct client. For distributed sites measure agent-to-server upload time, queue wait and upstream decision latency separately at real concurrency. If transit dominates, consider a managed per-site inference gateway with central job control. If small deterministic operations dominate, use a constrained local skill to avoid unnecessary model steps.
+
+## Reading an OpenAI trace
+
+Open **OpenAI requests** in a run or the administrator audit log. Each validated outbound attempt creates `openai.requested` just before the POST. Expand it for a redacted structural preview of the Responses request. A start record alone cannot prove delivery. Match `openai.completed` or `openai.failed` by Relaydesk request ID. The outcome includes elapsed milliseconds, HTTP status, upstream request and response IDs and input, output and total tokens when available. Missing usage is unknown. A response with HTTP 200 can still fail decision validation. Local validation errors before sending produce no provider attempt.
+
+The preview omits headers, image bytes, text content, action arguments and model output. A completed decision records the proposed action types or a result indicator. Compare with `run.step` and `action.started`, `action.completed` or `action.failed` to investigate actual execution. A late response remains visible even if lease validation prevents dispatch. The built-in Google search does not call OpenAI.

@@ -27,7 +27,7 @@
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
-| Audit and administration | Review sign-ins, configuration changes, run events and decisions. Page through older events using the [HTTP API](docs/contract.md). Check integration status in Settings. |
+| Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations.md#audit-history). Check integration status in Settings. |
 
 ## Architecture
 
@@ -277,7 +277,7 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 | Manage skills | Under **Skills**, admins can create, edit or delete unused skills. Edits affect future runs of every linked workflow. Wait for queued and running jobs to finish before editing. See [SKILL.md storage](docs/operations.md#skill-files). |
 | Change a pool or skill type | Create a replacement workflow and, for a different type, a new skill. Move trigger senders and pause the previous workflow. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
-| Retrieve older events | The console shows the latest 100 runs and audit events. Use run lookup or the paginated admin audit endpoint in the [API contract](docs/contract.md). |
+| Retrieve older events | Use **Find by ID** beyond the latest 100 runs. Administrators can filter, page through and export audit history in batches of 200. |
 
 For diagnostics, backup commands and recovery steps see [Operations](docs/operations.md). For acceptance evidence and remaining platform checks see [Validation](docs/validation.md). Developers can run `make check` and `make integration` as described in the [contributor guide](AGENTS.md). Both checks run without live OpenAI credentials.
 

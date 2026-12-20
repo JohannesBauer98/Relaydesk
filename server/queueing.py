@@ -33,7 +33,7 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         (wid, data.input, source, actor, request_id),
     ).fetchone()
     if row:
-        audit(c, actor, "run.queued", row["id"])
+        audit(c, actor, "run.queued", row["id"], workflow_id=wid, source=source)
     else:
         row = one(
             c,
@@ -45,4 +45,5 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
             raise HTTPException(
                 409, "Idempotency key already used for a different input"
             )
+        audit(c, actor, "run.duplicate", row["id"], outcome="skipped")
     return row

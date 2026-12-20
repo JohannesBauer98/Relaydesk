@@ -1,10 +1,12 @@
 import hashlib
 import os
 import secrets
+from contextvars import ContextVar
 
 from argon2 import PasswordHasher
 from fastapi import HTTPException
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
@@ -53,10 +55,34 @@ def one(c, sql, *args, code=404, detail="Not found"):
     return row
 
 
-def audit(c, actor, action, target):
+request_id = ContextVar("request_id", default=None)
+
+
+def audit(c, actor, action, target, *, outcome=None, **details):
+    if outcome is None:
+        status = action.split(".")[-1]
+        if status == "model_failed":
+            status = "failed"
+        outcome = (
+            status
+            if status
+            in {
+                "failed",
+                "skipped",
+                "cancelled",
+                "uncertain",
+                "rejected",
+                "pending",
+                "started",
+                "queued",
+                "approved",
+                "requested",
+            }
+            else "succeeded"
+        )
     c.execute(
-        "INSERT INTO audit(actor,action,target) VALUES (%s,%s,%s)",
-        (actor, action, str(target)),
+        "INSERT INTO audit(actor,action,target,details,request_id,outcome,created_at) VALUES (%s,%s,%s,%s,%s,%s,clock_timestamp())",
+        (actor, action, str(target), Jsonb(details), request_id.get(), outcome),
     )
 
 
@@ -68,7 +94,7 @@ def interrupt(c, where, args, reason, actor="system", status="uncertain"):
         (status, reason, *args),
     )
     for row in rows:
-        audit(c, actor, "run." + status, row["id"])
+        audit(c, actor, "run." + status, row["id"], reason=reason)
     return rows.rowcount
 
 
@@ -81,5 +107,11 @@ def cleanup():
             "Lease expired. Check the target before rerunning.",
         )
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
-        c.execute("DELETE FROM sessions WHERE expires<now()")
+        for row in c.execute(
+            "DELETE FROM sessions WHERE expires<now() RETURNING user_id"
+        ):
+            audit(c, "system", "session.expired", row["user_id"])
+        for row in c.execute("""UPDATE agents SET connected=false WHERE connected AND
+            (last_seen IS NULL OR last_seen <= now()-interval '30 seconds') RETURNING id"""):
+            audit(c, "system", "agent.disconnected", row["id"])
         c.execute("DELETE FROM login_limits WHERE since<now()-interval '5 minutes'")
