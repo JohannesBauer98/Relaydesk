@@ -105,6 +105,12 @@ async function api(route, req) {
     });
     return ok({ id: 1, token: "host-token" });
   }
+  if (url === "hosts/1") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "DELETE");
+    assert.equal(state.power.length, 0);
+    return ok(state.hosts.pop());
+  }
   if (url === "hosts/1/rotate") return ok({ token: "replacement" });
   if (url === "hosts/1/limits" || url === "hosts/1/enabled")
     return ok(Object.assign(state.hosts[0], body));
@@ -356,18 +362,27 @@ async function smoke(browser) {
     assert.ok(Object.keys(example.targets.office).length > 1);
   }
   await expectSecret("host-token");
-  await click("manageHost:1");
+  await click("viewHost:1");
+  assert.equal(await p.locator("dialog input[readonly]").count(), 2);
+  assert.equal(await p.locator("dialog button").count(), 1);
+  assert.equal(await p.locator("dialog script").count(), 0);
+  await p.keyboard.press("Escape");
+  await click("deleteHost:1");
+  assert.match(await p.innerText("dialog"), /Office host/);
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.hosts.length, 1);
+  await click("editHost:1");
   assert.equal(await p.inputValue("[name=max_running]"), "3");
   await field("max_starts", "2");
   await submit();
   await p.waitForSelector("text=Host limits saved");
   assert.equal(state.hosts[0].max_starts, 2);
-  await click("manageHost:1");
+  await click("editHost:1");
   await click("rotateHost:1");
   await submit();
   await expectSecret("replacement");
   for (const enabled of [false, true]) {
-    await click("manageHost:1");
+    await click("editHost:1");
     await click("enableHost:1");
     await submit();
     await p.waitForSelector(enabled ? "text=Host enabled" : "text=Host disabled");
@@ -380,6 +395,7 @@ async function smoke(browser) {
   await p.check("[name=auto_start]");
   await submit();
   await p.waitForSelector("text=Power settings saved");
+  await p.waitForSelector('[data-action="deleteHost:1"]', {state: "detached"});
   assert.equal(state.power[0].idle_action, "none");
   assert.equal(state.power[0].auto_start, true);
   await click("power:1");
@@ -689,7 +705,7 @@ async function smoke(browser) {
     assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');
-    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="manageHost:1"]').count(), 0);
+    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="editHost:1"], [data-action="viewHost:1"], [data-action="deleteHost:1"]').count(), 0);
     await nav("settings");
     await p.waitForSelector('nav [aria-current][href="#settings"]');
     assert.equal(
@@ -700,6 +716,14 @@ async function smoke(browser) {
   }
   await click("logout");
   await login("admin");
+  await nav("agents");
+  await click("power:1");
+  await click("unlink:1");
+  await submit();
+  await click("deleteHost:1");
+  await submit();
+  await p.waitForSelector("text=No hosts connected");
+  assert.equal(state.hosts.length, 0);
   await nav("workflows");
   await click("deleteFlow:1");
   await submit();

@@ -1332,25 +1332,25 @@ const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code]
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
 function computerTable(name, info, rows) {
-  return `<section class="flow-list"><div class="flow-table computer-table">
-    <div class="flow-row flow-head"><span>${name}</span><span>${info}</span><span>Last seen</span><span>Status</span><span>Actions</span></div>
+  return `<section class="flow-list"><div class="flow-table computer-table${info ? "" : " host-table"}">
+    <div class="flow-row flow-head"><span>${name}</span>${info ? `<span>${info}</span>` : ""}<span>Last seen</span><span>Status</span><span>Actions</span></div>
     ${rows.join("")}</div></section>`;
 }
 function computerRow(item, icon, subtitle, info, status, actions) {
   return `<div class="flow-row">
     <div class="flex">${icon}<div><strong>${esc(item.name)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div></div>
-    <div>${esc(info)}</div><div>${esc(fmt(item.last_seen))}</div>
+    ${info == null ? "" : `<div>${esc(info)}</div>`}<div class="last-seen">${esc(fmt(item.last_seen))}</div>
     <div>${status}</div><div class="buttons">${actions}</div></div>`;
 }
 function hostList() {
   if (!admin()) return "";
   const hosts = state.hosts || [];
   return '<h2 class="group-title">Host agents</h2>' +
-    (hosts.length ? computerTable("Host", "Targets", hosts.map((h) =>
-      computerRow(h, tile("server"),
-        joined([...new Set(h.targets.map((t) => powerProvider(t.provider)))]),
-        h.targets.length + (h.targets.length === 1 ? " target" : " targets"),
-        hostTag(h), btn("manageHost:" + h.id, "Manage")),
+    (hosts.length ? computerTable("Host", null, hosts.map((h) =>
+      computerRow(h, tile("server"), "", null, hostTag(h),
+        btn("viewHost:" + h.id, "View") + btn("editHost:" + h.id, "Edit", "pencil") +
+        (state.power.some((link) => link.host_id === h.id) ? "" :
+          deleteButton("Host", h))),
     )) : empty("server", "No hosts connected",
       "Add a host to start virtual machines or wake physical computers on demand."));
 }
@@ -1386,20 +1386,26 @@ function hostSetup(token, provider = "parallels") {
   example.onchange = () => $("#host-example").textContent = hostExample(example.value);
   example.onchange();
 }
-function hostForm(h) {
-  form(h ? "Manage host" : "Add host",
-    (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
-      nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
+function hostForm(h, readOnly = false) {
+  const fields = (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
+    nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
     '<div class="power-fields">' +
     numericField("max_starts", "Concurrent starts", 1, 100, h?.max_starts ?? 1) +
     numericField("max_running", "Running machines", 1, 1000, h?.max_running ?? 1) +
-    "</div>" +
-    (h ? '<hr><h3>Approved targets</h3>' +
-      (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
-        tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") +
+    "</div>";
+  const targets = h ? '<hr><h3>Approved targets</h3>' +
+    (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
+      tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") : "";
+  if (readOnly) {
+    modal("View host", fields + targets);
+    for (const input of dlg.querySelectorAll("input")) input.readOnly = true;
+    return;
+  }
+  form(h ? "Edit host" : "Add host",
+    fields + targets + (h ?
       `<div class="buttons">${btn("hostSetup", "Setup guide")}${btn("enableHost:" + h.id, h.enabled ? "Disable host" : "Enable host")}${btn("rotateHost:" + h.id, "Rotate token", "refresh-cw")}</div>` :
       note("The provider selection opens a setup example after registration. You can combine providers in the local host configuration.")),
-    h ? "Save limits" : "Create host token",
+    h ? "Save changes" : "Create host token",
     async (d) => {
       const limits = {max_starts: Number(d.max_starts), max_running: Number(d.max_running)};
       if (limits.max_starts > limits.max_running)
@@ -1625,10 +1631,10 @@ function skillActions(s, used) {
   const view = btn("view:" + s.id, "View");
   if (!admin()) return view;
   const edit = btn("editSkill:" + s.id, "Edit", "pencil");
-  const remove = used
-    ? ""
-    : `<button type="button" class="bare danger" data-action="deleteSkill:${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete skill">${icon("trash-2")}</button>`;
-  return view + edit + remove;
+  return view + edit + (used ? "" : deleteButton("Skill", s));
+}
+function deleteButton(type, item) {
+  return `<button type="button" class="bare danger" data-action="delete${type}:${item.id}" aria-label="Delete ${esc(item.name)}" title="Delete ${type.toLowerCase()}">${icon("trash-2")}</button>`;
 }
 
 function skillForm(skill) {
@@ -2083,8 +2089,19 @@ function action(a, k) {
       return hostForm();
     case "hostSetup":
       return hostSetup();
-    case "manageHost":
-      return hostForm(find("hosts", k));
+    case "viewHost":
+    case "editHost":
+      return hostForm(find("hosts", k), a === "viewHost");
+    case "deleteHost": {
+      const h = find("hosts", k);
+      form("Delete host", note(`Delete “${h.name}” and revoke its token? This cannot be undone.`),
+        "Delete host", async () => {
+          await api("/hosts/" + k, {}, "DELETE");
+          done("Host deleted");
+        });
+      dlg.querySelector('[type="submit"]').className = "delete-confirm";
+      return;
+    }
     case "enableHost":
     case "rotateHost":
       return changeHost(find("hosts", k), a === "rotateHost");

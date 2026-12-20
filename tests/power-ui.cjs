@@ -42,10 +42,14 @@ async function test(browser) {
   const child = spawn("python3", ["-m","host","--url",TEST_URL,
     "--token-file",local("host.token"),"--config",local("host.json")], {stdio:"inherit"});
   try {
-    await page.waitForSelector("text=Wake-on-LAN");
-    await click("power:" + worker.id);
+    const row = page.locator(".host-table .flow-row").filter({hasText: "Loopback broker"});
+    await row.getByText("Online", {exact: true}).waitFor();
     const state = await (await page.request.get(TEST_URL + "/api/state")).json();
     const host = state.hosts.find((h) => h.name === "Loopback broker");
+    await click("viewHost:" + host.id);
+    await page.locator("dialog").getByText("Wake-on-LAN").waitFor();
+    await click("close");
+    await click("power:" + worker.id);
     await page.selectOption("[name=host_id]", String(host.id));
     await page.waitForSelector("text=Send Wake-on-LAN");
     await page.check("[name=auto_start]");
@@ -63,6 +67,13 @@ async function test(browser) {
     assert.equal(job.id, run.id);
     await post("agent/finish", {id:job.id,lease:job.lease,result:"Loopback complete",error:""},worker.token);
     await page.waitForSelector("text=Loopback complete");
+    await page.click('nav [href="#agents"]');
+    await click("power:" + worker.id);
+    await click("unlink:" + worker.id);
+    await submit();
+    await click("deleteHost:" + host.id);
+    await submit();
+    await row.waitFor({state: "detached"});
     console.log("Chrome / Compose / host / loopback Wake-on-LAN passed.");
   } finally {
     child.kill();
