@@ -141,7 +141,8 @@ For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-ap
 | Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. Choose [workflow app permissions](agent/README.md#workflow-app-permissions) for window capture. The unrestricted launcher sends the entire screen to OpenAI. Use a dedicated session. |
+| [Browser and desktop](agent/README.md#browser-and-desktop-on-one-computer) | macOS, Windows and Linux X11 | Use `--managed-apps` with an approved HTTPS start URL. Check desktop permissions on the target machine before running a workflow. |
+| Native desktop | macOS, Windows and Linux X11 | Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. Choose [workflow app permissions](agent/README.md#workflow-app-permissions) for window capture. The unrestricted launcher sends the entire screen to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
@@ -198,7 +199,7 @@ For a model-free browser test, use **Google search** with a public query. The qu
 
 ## Limit desktop apps per workflow
 
-Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+For a combined worker, open **Computers → Details → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 
