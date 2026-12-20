@@ -207,7 +207,7 @@ async function showSSO(container) {
 }
 function signIn(hint = "") {
   resetEvents();
-  flowFilter = 0;
+  listFilters.workflows = listFilters.skills = 0;
   me = null;
   state = null;
   outsideRun = null;
@@ -352,14 +352,14 @@ function render() {
   const next = shell(html);
   if (next === lastMarkup && $(".workspace")) return;
   lastMarkup = next;
-  const search = $("#flow-search");
+  const search = $(`#flow-search[data-page="${page}"]`);
   $("#app").innerHTML = next;
   bindEvents();
   if ($("#flow-search")) {
     $("#flow-search").value = search?.value || "";
-    $("#flow-search").oninput = filterFlows;
+    $("#flow-search").oninput = filterList;
     if (search && focus === search) $("#flow-search").focus();
-    filterFlows();
+    filterList();
   }
   lucide.createIcons();
   $("nav").scrollLeft = scroll;
@@ -507,19 +507,7 @@ function listPage() {
       return (
         bar +
         (state.skills.length
-          ? list(
-              state.skills
-                .map((s) =>
-                  row(
-                    "blocks",
-                    s.name,
-                    joined([kindName(s), s.description].filter(Boolean)),
-                    skillActions(s),
-                    "gold",
-                  ),
-                )
-                .join(""),
-            )
+          ? skillList()
           : empty(
               "blocks",
               "No skills yet",
@@ -592,7 +580,7 @@ function listPage() {
       );
   }
 }
-let flowFilter = 0;
+const listFilters = { workflows: 0, skills: 0 };
 const mailboxFor = (f) =>
   state.mailboxes.find((m) => m.id === f.email?.mailbox);
 const readyBoxes = () => state.mailboxes.filter((m) => m.checked_at);
@@ -627,15 +615,19 @@ function flowActions(f) {
         `<button type="button" class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete ${esc(f.name)}" title="Delete workflow">${icon("trash-2")}</button>`
     : "";
 }
-function workflowList() {
-  const tabs = ["All", "Active", "Paused"]
-    .map((label, index) => {
-      const count = state.workflows.filter(
-        (f) => !index || f.enabled === (index === 1),
-      ).length;
-      return `<button data-action="filter:${index}" aria-pressed="${index === flowFilter}">${label} ${count}</button>`;
-    })
+function searchableList(labels, active, total, columns, rows) {
+  const counts = [total, active, total - active];
+  const tabs = ["All", ...labels]
+    .map((label, index) =>
+      `<button data-action="filter:${index}" aria-pressed="${index === listFilters[page]}">${label} ${counts[index]}</button>`,
+    )
     .join("");
+  return `<section class="flow-list ${page}-list"><div class="between"><div class="flow-tabs">${tabs}</div>
+    <input id="flow-search" data-page="${page}" type="search" aria-label="Search ${page}" placeholder="Search ${page}"></div>
+    <div class="flow-table"><div class="flow-row flow-head">${columns.map((label) => `<span>${label}</span>`).join("")}</div>
+    ${rows}<p id="no-flows" hidden>No matching ${page}</p></div></section>`;
+}
+function workflowList() {
   const rows = state.workflows
     .map((f) => {
       const skill = nameOf("skills", f.skill_id);
@@ -653,17 +645,20 @@ function workflowList() {
       <div class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
     })
     .join("");
-  return `<section class="flow-list"><div class="between"><div class="flow-tabs">${tabs}</div>
-    <input id="flow-search" type="search" aria-label="Search workflows" placeholder="Search workflows"></div>
-    <div class="flow-table"><div class="flow-row flow-head"><span>Workflow</span><span>Triggers</span><span>Last run</span><span>Status</span><span>Actions</span></div>
-    ${rows}<p id="no-flows" hidden>No matching workflows</p></div></section>`;
+  return searchableList(
+    ["Active", "Paused"],
+    state.workflows.filter((f) => f.enabled).length,
+    state.workflows.length,
+    ["Workflow", "Triggers", "Last run", "Status", "Actions"],
+    rows,
+  );
 }
-function filterFlows() {
+function filterList() {
   const query = $("#flow-search").value.toLowerCase().trim();
   let visible = 0;
   for (const row of document.querySelectorAll(".flow-row[data-status]")) {
     row.hidden =
-      (flowFilter !== 0 && Number(row.dataset.status) !== flowFilter) ||
+      (listFilters[page] !== 0 && Number(row.dataset.status) !== listFilters[page]) ||
       !row.dataset.search.includes(query);
     if (!row.hidden) visible++;
   }
@@ -1464,15 +1459,41 @@ function agentDetail(a) {
       : "",
   );
 }
-function skillActions(s) {
+function skillList() {
+  const usage = new Map();
+  for (const { skill_id } of state.workflows)
+    usage.set(skill_id, (usage.get(skill_id) || 0) + 1);
+  let used = 0;
+  const rows = state.skills
+    .map((s) => {
+      const count = usage.get(s.id) || 0;
+      if (count) used++;
+      const type = kindName(s);
+      const search = joined([s.name, type, s.description]).toLowerCase();
+      return `<div class="flow-row" data-status="${count ? 1 : 2}" data-search="${esc(search)}">
+        <div class="flex">${tile("blocks", "gold")}<div><strong>${esc(s.name)}</strong>${s.description ? `<small>${esc(s.description)}</small>` : ""}</div></div>
+        <div>${tag(type, "blue", s.kind === "google" ? "search" : "monitor")}</div>
+        <div>${count}</div>
+        <div>${onOff(count, "In use", "Unused")}</div>
+        <div class="buttons">${skillActions(s, count)}</div></div>`;
+    })
+    .join("");
+  return searchableList(
+    ["In use", "Unused"],
+    used,
+    state.skills.length,
+    ["Skill", "Type", "Workflows", "Status", "Actions"],
+    rows,
+  );
+}
+function skillActions(s, used) {
   const view = btn("view:" + s.id, "View");
   if (!admin()) return view;
-  const used = state.workflows.some((w) => w.skill_id === s.id);
-  return `<div class="buttons">${view}${btn("editSkill:" + s.id, "Edit")}${
-    used
-      ? "<small>In use</small>"
-      : btn("deleteSkill:" + s.id, "Delete", "", "red")
-  }</div>`;
+  const edit = btn("editSkill:" + s.id, "Edit", "pencil");
+  const remove = used
+    ? ""
+    : `<button type="button" class="bare danger" data-action="deleteSkill:${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete skill">${icon("trash-2")}</button>`;
+  return view + edit + remove;
 }
 
 function skillForm(skill) {
@@ -1974,7 +1995,7 @@ function action(a, k) {
       );
     }
     case "filter":
-      flowFilter = k;
+      listFilters[page] = k;
       return render();
     case "manageApps":
       flowForm(find("workflows", k));

@@ -404,6 +404,14 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector("text=Review headings");
   assert.equal(state.skills[1].kind, "computer");
+  await p.fill("#flow-search", "REVIEW");
+  assert.ok(await p.isHidden('[data-action="view:1"]'));
+  await click("filter:1");
+  await p.waitForSelector("#no-flows:text('No matching skills')");
+  await click("filter:2");
+  await p.waitForSelector('[data-action="view:2"]');
+  await p.fill("#flow-search", "");
+  await click("filter:0");
   await click("deleteSkill:2");
   await p.click("dialog form [data-action=close]");
   assert.equal(state.skills.length, 2);
@@ -460,6 +468,20 @@ async function smoke(browser) {
   await p.waitForSelector("text=Use subject as input");
   assert.equal(state.workflows[0].email.input, "");
   await nav("workflows");
+  await nav("skills");
+  await p.waitForSelector(".skills-list");
+  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(3)"), "1");
+  assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:1");
+  await p.fill("#flow-search", "google search");
+  await click("view:1");
+  await p.click("dialog [data-action=close]");
+  await nav("workflows");
+  await p.waitForSelector(".workflows-list");
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 1");
   await p.fill("#flow-search", "missing");
   await p.waitForSelector("#no-flows");
   await p.fill("#flow-search", "support");
@@ -584,6 +606,9 @@ async function smoke(browser) {
         .count(),
       0,
     );
+    await nav("skills");
+    await p.waitForSelector('[data-action="view:1"]');
+    assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');
     assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="manageHost:1"]').count(), 0);

@@ -854,6 +854,12 @@ dialog .between + h3 {
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.skills-list .flow-row {
+  grid-template-columns: minmax(0, 1fr) clamp(175px, 20%, 215px) min(10%, 135px) min(9%, 120px) 190px;
+}
+.skills-list strong {
+  font-weight: 600;
+}
 .flow-row[hidden] {
   display: none;
 }
@@ -895,7 +901,8 @@ button.delete-confirm {
   margin-bottom: 20px;
 }
 @media (max-width: 1120px) {
-  .flow-row {
+  .flow-row,
+  .skills-list .flow-row {
     grid-template-columns: 1fr 1fr;
   }
   .flow-head {
@@ -905,12 +912,16 @@ button.delete-confirm {
     content: "Last run · ";
     color: var(--muted);
   }
+  .skills-list .flow-row > :nth-child(3)::before {
+    content: "Workflows · ";
+  }
   .flow-row > :last-child {
     grid-column: 1/-1;
   }
 }
 @media (max-width: 560px) {
-  .flow-row {
+  .flow-row,
+  .skills-list .flow-row {
     grid-template-columns: 1fr;
     gap: 9px;
   }
