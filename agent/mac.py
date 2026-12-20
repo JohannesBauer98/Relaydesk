@@ -1,0 +1,132 @@
+"""Window-specific capture with Quartz input on macOS."""
+
+import subprocess
+import tempfile
+from pathlib import Path
+
+import ApplicationServices as AX
+import Quartz as Q
+from AppKit import NSWorkspace
+from PIL import Image
+
+from .desktop import Window
+from .worker import Stop
+
+KEY_CODES = {
+    "Enter": 36,
+    "Tab": 48,
+    "Backspace": 51,
+    "ArrowUp": 126,
+    "ArrowDown": 125,
+    "ArrowLeft": 123,
+    "ArrowRight": 124,
+    "Home": 115,
+    "End": 119,
+    "Escape": 53,
+    "PageUp": 116,
+    "PageDown": 121,
+    "Space": 49,
+}
+
+
+class Mac:
+    def __init__(self, bundle):
+        if not (Q.CGPreflightScreenCaptureAccess() and AX.AXIsProcessTrusted()):
+            raise Stop(
+                "Grant Screen Recording and Accessibility to the dedicated worker host."
+            )
+        self.bundle = bundle
+
+    def windows(self):
+        return (
+            Q.CGWindowListCopyWindowInfo(
+                Q.kCGWindowListOptionOnScreenOnly
+                | Q.kCGWindowListExcludeDesktopElements,
+                Q.kCGNullWindowID,
+            )
+            or []
+        )
+
+    def current(self):
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        session = Q.CGSessionCopyCurrentDictionary()
+        if not session or session.get("CGSSessionScreenIsLocked", False):
+            raise Stop("No unlocked interactive session.")
+        if not app or app.bundleIdentifier() != self.bundle:
+            raise Stop("The approved macOS app must remain in front.")
+        pid = app.processIdentifier()
+        for info in self.windows():
+            if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0:
+                rect = info["kCGWindowBounds"]
+                return Window(
+                    pid,
+                    info["kCGWindowNumber"],
+                    *(int(rect[k]) for k in ("X", "Y", "Width", "Height")),
+                )
+        raise Stop("No approved window visible.")
+
+    def check_point(self, x, y, win):
+        for info in self.windows():
+            r = info["kCGWindowBounds"]
+            if r["X"] <= x < r["X"] + r["Width"] and r["Y"] <= y < r["Y"] + r["Height"]:
+                if info["kCGWindowNumber"] == win.handle:
+                    return
+                break
+        raise Stop("Target point may be obscured.")
+
+    def capture(self, handle):
+        # Fixed system binary; capture only the specified window, excluding shadows.
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "window.png"
+            subprocess.run(
+                [
+                    "/usr/sbin/screencapture",
+                    "-x",
+                    "-o",
+                    f"-l{int(handle)}",
+                    str(target),
+                ],
+                check=True,
+                timeout=6,
+                capture_output=True,
+            )
+            with Image.open(target) as source:
+                return source.copy()
+
+    def post(self, event):
+        Q.CGEventSetFlags(event, 0)
+        Q.CGEventPost(Q.kCGHIDEventTap, event)
+
+    def move(self, x, y):
+        self.post(Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, (x, y), 0))
+
+    def click(self, x, y, right, double):
+        states = (
+            (Q.kCGEventRightMouseDown, Q.kCGEventRightMouseUp)
+            if right
+            else (Q.kCGEventLeftMouseDown, Q.kCGEventLeftMouseUp)
+        )
+        for count in range(1, 3 if double else 2):
+            for state in states:
+                event = Q.CGEventCreateMouseEvent(None, state, (x, y), int(right))
+                Q.CGEventSetIntegerValueField(event, Q.kCGMouseEventClickState, count)
+                self.post(event)
+
+    def scroll(self, dx, dy):
+        self.post(
+            Q.CGEventCreateScrollWheelEvent(
+                None, Q.kCGScrollEventUnitPixel, 2, -dy, -dx
+            )
+        )
+
+    def key(self, name):
+        for down in (True, False):
+            self.post(Q.CGEventCreateKeyboardEvent(None, KEY_CODES[name], down))
+
+    def type_text(self, text):
+        for down in (True, False):
+            event = Q.CGEventCreateKeyboardEvent(None, 0, down)
+            Q.CGEventKeyboardSetUnicodeString(
+                event, len(text.encode("utf-16-le")) // 2, text
+            )
+            self.post(event)

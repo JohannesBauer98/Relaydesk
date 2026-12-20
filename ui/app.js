@@ -1,0 +1,1091 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const dlg = $("dialog");
+let me = null,
+  state = null,
+  page = "",
+  id = 0,
+  step = 0;
+let outsideRun = null,
+  syncId = 0,
+  loading = false,
+  toastTimer;
+const admin = () => me?.role === "admin";
+const canRun = () => admin() || me?.role === "operator";
+const pages = {
+  workflows: ["Workflows", "workflow"],
+  runs: ["Runs", "history"],
+  approvals: ["Approvals", "inbox"],
+  agents: ["Computers", "monitor"],
+  skills: ["Skills", "blocks"],
+  users: ["Users", "users"],
+  audit: ["Audit log", "scroll-text"],
+  settings: ["Settings", "settings-2"],
+};
+const roles = [
+  ["operator", "Operator"],
+  ["viewer", "Viewer"],
+  ["admin", "Admin"],
+];
+const platforms = { macos: "macOS", windows: "Windows", linux: "Linux" };
+const searchInstructions =
+  "Search Google for the run input and return up to five visible result titles and URLs.";
+const roleHelp =
+  "Viewers can see workflows, inputs and results. Operators can also run and cancel jobs. Admins can manage users, change configuration and review results.";
+const reviewHelp =
+  "Approval applies to the returned result. It cannot stop or undo actions on the computer.";
+const logo = () => `<div class="flex logo">${icon("waypoints")}Relaydesk</div>`;
+// Index cross-references once per response, independent of pool size.
+const indexes = new WeakMap();
+function find(list, key) {
+  const rows = state[list];
+  if (!indexes.has(rows))
+    indexes.set(rows, new Map(rows.map((row) => [row.id, row])));
+  return indexes.get(rows).get(key);
+}
+const nameOf = (list, key) => find(list, key)?.name ?? `#${key}`;
+const kindName = (s) =>
+  s?.kind === "google" ? "Google search" : "OpenAI computer use";
+const fmt = (s) =>
+  s
+    ? new Date(s).toLocaleString("en-GB", {
+        dateStyle: "medium",
+        timeStyle: "medium",
+      })
+    : "—";
+const pendingRuns = () =>
+  state.pending ?? state.runs.filter((r) => r.status === "pending");
+const statusColors = {
+  approved: "green",
+  succeeded: "green",
+  failed: "red",
+  rejected: "red",
+  cancelled: "",
+  uncertain: "gold",
+  pending: "gold",
+  queued: "",
+  running: "blue",
+};
+const statusName = (s) =>
+  ({ pending: "Pending approval", uncertain: "Check outcome" })[s] ??
+  s.charAt(0).toUpperCase() + s.slice(1);
+const statusTag = (s) => tag(statusName(s), statusColors[s]);
+const online = (a) =>
+  !a.enabled
+    ? "Disabled"
+    : !a.online
+      ? "Offline"
+      : a.busy
+        ? "Busy"
+        : "Available";
+const computerStatus = (a) =>
+  tag(online(a), !a.enabled || !a.online ? "" : a.busy ? "blue" : "green");
+const esc = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+const icon = (i) => (i ? `<i data-lucide="${i}" aria-hidden="true"></i>` : "");
+const tile = (i, c = "") => `<span class="icon ${c}">${icon(i)}</span>`;
+const tag = (text, c = "", i = "") =>
+  `<span class="tag ${c}">${icon(i)}${esc(text)}</span>`;
+const btn = (a, t, i = "", c = "") =>
+  `<button type="button" class="${c}" data-action="${a}">${icon(i)}${esc(t)}</button>`;
+const link = (route, t, i = "", c = "") =>
+  `<a href="#${route}" class="button ${c}">${icon(i)}${esc(t)}</a>`;
+const row = (i, t, s, action = "", color = "") =>
+  `<div class="row">${tile(i, color)}<div><h3>${esc(t)}</h3><small>${esc(s)}</small></div>${action}</div>`;
+const note = (t) => `<div class="note">${esc(t)}</div>`;
+const textBlock = (t) => `<pre>${esc(t)}</pre>`;
+const nameInput = (label = "Name", placeholder = "") =>
+  `<label>${label}<input required name="name" maxlength="100" placeholder="${esc(placeholder)}"></label>`;
+const check = (n, label, checked = false) =>
+  `<label class="check"><input type="checkbox" name="${n}" ${checked ? "checked" : ""}>${esc(label)}</label>`;
+const select = (n, label, options, selected = "") =>
+  `<label>${label}<select name="${n}" required>${options.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+const username = `<label>Username<input name="username" minlength="3" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64"></label>`;
+const password = (label = "Password", n = "password", isNew = false) =>
+  `<label>${label}<input name="${n}" type="password" required autocomplete="${isNew ? "new-password" : "current-password"}" ${isNew ? "minlength=12" : ""} maxlength="128"></label>`;
+const primary = (t) =>
+  `<button type="submit" class="primary">${esc(t)}</button>`;
+const toast = (msg) => {
+  clearTimeout(toastTimer);
+  $("#toast").textContent = msg;
+  toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4500);
+};
+function closeModal() {
+  dlg.close();
+  dlg.replaceChildren();
+}
+function modal(title, body, actions = "") {
+  dlg.innerHTML = `<div class="between"><h2 id="modal-title">${esc(title)}</h2>${btn("close", "Close", "x", "bare")}</div>${body}${actions ? `<hr><div class="flex">${actions}</div>` : ""}`;
+  lucide.createIcons();
+  if (!dlg.open) dlg.showModal();
+  else dlg.querySelector("button")?.focus();
+  dlg.scrollTop = 0;
+}
+function form(title, body, submit, handler) {
+  modal(
+    title,
+    `<form>${body}<p role="alert"></p><hr><div class="buttons">${btn("close", "Cancel")}${primary(submit)}</div></form>`,
+  );
+  bindForm($("dialog form"), handler);
+}
+function bindForm(el, handler) {
+  el.onsubmit = async (e) => {
+    e.preventDefault();
+    if (el.getAttribute("aria-busy") === "true") return;
+    const values = new FormData(el);
+    const error = el.querySelector('[role="alert"]');
+    error.textContent = "";
+    el.setAttribute("aria-busy", "true");
+    for (const button of el.querySelectorAll("button")) button.disabled = true;
+    const close = dlg.querySelector(".between button");
+    if (close) close.disabled = true;
+    try {
+      await handler(Object.fromEntries(values), values);
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      el.removeAttribute("aria-busy");
+      for (const button of el.querySelectorAll("button"))
+        button.disabled = false;
+      if (close) close.disabled = false;
+    }
+  };
+}
+dlg.addEventListener("cancel", (e) => {
+  if (dlg.querySelector('[aria-busy="true"]')) e.preventDefault();
+});
+dlg.addEventListener("close", () => {
+  if (!dlg.open) dlg.replaceChildren();
+});
+
+async function api(path, body, method = body ? "POST" : "GET") {
+  const res = await fetch("/api" + path, {
+    method,
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: body
+      ? { "Content-Type": "application/json", "X-Relaydesk": "1" }
+      : {},
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
+  });
+  if (res.status === 401 && path !== "/login") {
+    signIn(me ? "Session expired. Please sign in again." : "");
+    throw new Error("Please sign in again.");
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = data?.detail;
+    throw new Error(
+      Array.isArray(detail)
+        ? detail.map((x) => `${x.loc.slice(1).join(" ")} ${x.msg}`).join(". ")
+        : detail || `Request failed (${res.status})`,
+    );
+  }
+  return data;
+}
+function signIn(hint = "") {
+  me = null;
+  state = null;
+  outsideRun = null;
+  lastMarkup = "";
+  syncId++;
+  loading = false;
+  closeModal();
+  document.title = "Sign in · Relaydesk";
+  $("#app").innerHTML =
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p>${username}${password()}<p role="alert">${esc(hint)}</p>${primary("Sign in")}</form></main>`;
+  lucide.createIcons();
+  $("input").focus();
+  bindForm($(".login"), async (data) => {
+    me = await api("/login", data);
+    await sync(true);
+  });
+}
+async function sync(force = false) {
+  if (loading && !force) return;
+  loading = true;
+  const token = ++syncId;
+  try {
+    const user = await api("/me");
+    if (token !== syncId) return;
+    const fresh = await api("/state");
+    if (token !== syncId) return;
+    const userChanged = me && JSON.stringify(me) !== JSON.stringify(user);
+    if (userChanged) {
+      closeModal();
+      outsideRun = null;
+    }
+    const changed =
+      force || userChanged || JSON.stringify(fresh) !== JSON.stringify(state);
+    me = user;
+    state = fresh;
+    if (changed) render();
+    if ($("#offline")) $("#offline").hidden = true;
+    if (page === "runs" && id && !find("runs", id))
+      await fetchOutside(id, token);
+  } catch (e) {
+    if (token !== syncId) return;
+    if ($("#offline")) $("#offline").hidden = false;
+    else {
+      $("#app").innerHTML =
+        `<main class="welcome"><section class="login">${logo()}<h1>Connection failed</h1><p>${esc(e.message)}</p><hr>${btn("refresh", "Try again", "refresh-cw", "primary")}</section></main>`;
+      lucide.createIcons();
+    }
+  } finally {
+    if (token === syncId) loading = false;
+  }
+}
+async function fetchOutside(key, token) {
+  let run;
+  try {
+    run = await api(`/runs/${key}`);
+  } catch (e) {
+    if (token === syncId && page === "runs" && id === key)
+      $("#outside")?.replaceChildren(e.message);
+    return;
+  }
+  if (token !== syncId || page !== "runs" || id !== key) return;
+  if (JSON.stringify(run) !== JSON.stringify(outsideRun)) {
+    outsideRun = run;
+    render();
+  }
+}
+function done(message, route) {
+  closeModal();
+  toast(message);
+  if (route && location.hash !== "#" + route) location.hash = route;
+  void sync(true);
+}
+function shell(content) {
+  const pending = pendingRuns().length;
+  const nav = Object.entries(pages)
+    .filter(([k]) => admin() || !["users", "audit"].includes(k))
+    .map(
+      ([k, [text, i]]) =>
+        (k === "workflows" || k === "agents"
+          ? `<div class="over">${k === "agents" ? "Management" : "Automation"}</div>`
+          : "") +
+        `<a href="#${k}" ${page === k ? 'aria-current="page" class="active"' : ""}>${icon(i)}${text}${k === "approvals" && pending ? `<span class="push">${pending}</span>` : ""}</a>`,
+    )
+    .join("");
+  return `<div class="workspace"><aside>${logo()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(me.username)}</h3><small>${esc(me.role)}</small></div></div></aside>
+ <main><header><div class="flex">${link(page, pages[page][0], pages[page][1], "bare")}${id ? icon("chevron-right") + `#${id}` : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
+ <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
+ ${content}</main></div>`;
+}
+let lastMarkup = "";
+function render() {
+  if (!state) return;
+  const [key, raw] = location.hash.slice(1).split("/");
+  page =
+    Object.hasOwn(pages, key) && (admin() || !["users", "audit"].includes(key))
+      ? key
+      : "workflows";
+  id =
+    ["runs", "workflows"].includes(page) && /^\d+$/.test(raw) ? Number(raw) : 0;
+  document.title = `${pages[page][0]} · Relaydesk`;
+  let html;
+  if (page === "workflows" && id) {
+    const f = find("workflows", id);
+    html = f ? workflow(f) : note("Workflow not found.");
+  } else if (page === "runs" && id) {
+    const r = find("runs", id) || (outsideRun?.id === id ? outsideRun : null);
+    html = r
+      ? runDetail(r)
+      : `<div id="outside" class="note">Loading run…</div>`;
+  } else html = listPage();
+  const scroll = $("nav")?.scrollLeft || 0;
+  const focus = document.activeElement;
+  const target = focus?.dataset?.action || focus?.getAttribute("href");
+  // Agent heartbeats update last_seen frequently. Preserve text selection and
+  // keyboard focus when a poll has not changed the visible view.
+  const next = shell(html);
+  if (next === lastMarkup && $(".workspace")) return;
+  lastMarkup = next;
+  $("#app").innerHTML = next;
+  lucide.createIcons();
+  $("nav").scrollLeft = scroll;
+  if (!dlg.open && target) {
+    [...document.querySelectorAll("#app button,#app a")]
+      .find((el) => (el.dataset.action || el.getAttribute("href")) === target)
+      ?.focus({ preventScroll: true });
+  }
+}
+
+const titlebar = (title, desc, actions = "") =>
+  `<div class="toolbar"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="buttons">${actions}</div></div>`;
+const list = (rows) => `<div class="list">${rows}</div>`;
+const empty = (iconName, title, text) => list(row(iconName, title, text));
+const launch = (f) =>
+  canRun() && f.enabled ? btn("launch:" + f.id, "Run", "play", "primary") : "";
+const joined = (items) => items.join(" · ");
+const details = (items) =>
+  `<dl>${items.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+const onOff = (status, yes = "Enabled", no = "Disabled") =>
+  tag(status ? yes : no, status ? "green" : "");
+function onboarding() {
+  return `<div class="setup"><div class="over">Getting started</div>
+ ${row("monitor", "1. Register a computer", "Pair the worker on an isolated Mac, Windows or Linux machine.", state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
+ ${row("blocks", "2. Choose a task", "Start with a Google search or give OpenAI a set of instructions.", state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", state.agents.length ? "primary" : ""), "gold")}
+ ${row("workflow", "3. Connect the steps", "Route jobs to one or more computers, then run manually or sign a webhook.", btn("flow", "New workflow", "plus", state.agents.length && state.skills.length ? "primary" : ""))}
+ </div>`;
+}
+function listPage() {
+  const head = (text, actions) => titlebar(pages[page][0], text, actions);
+  switch (page) {
+    case "workflows": {
+      const bar = head(
+        "Pair a skill with a pool of computers.",
+        admin() && state.workflows.length
+          ? btn("flow", "New workflow", "plus", "primary")
+          : "",
+      );
+      if (!state.workflows.length)
+        return (
+          bar +
+          (admin()
+            ? onboarding()
+            : empty(
+                "workflow",
+                "No workflows yet",
+                "An administrator can create your first workflow.",
+              ))
+        );
+      return (
+        bar +
+        list(
+          state.workflows
+            .map((f) => {
+              const machines = f.agent_ids
+                .map((k) => find("agents", k))
+                .filter(Boolean);
+              return row(
+                "workflow",
+                f.name,
+                joined([
+                  `#${f.id}`,
+                  nameOf("skills", f.skill_id),
+                  `${machines.filter((a) => a.online && a.enabled).length}/${f.agent_ids.length} online`,
+                ]),
+                (f.webhook ? tag("Webhook", "blue", "webhook") : "") +
+                  onOff(f.enabled, "Active", "Paused") +
+                  link("workflows/" + f.id, "Details") +
+                  launch(f),
+              );
+            })
+            .join(""),
+        )
+      );
+    }
+    case "runs":
+    case "approvals": {
+      const pending = page === "approvals";
+      const runs = pending ? pendingRuns() : state.runs;
+      const bar = head(
+        pending
+          ? "Up to 100 results awaiting admin review, oldest first."
+          : "Latest 100 runs. Times follow your browser’s time zone.",
+        btn("lookup", "Find by ID", "search"),
+      );
+      if (!runs.length)
+        return (
+          bar +
+          empty(
+            "inbox",
+            pending ? "No pending results" : "No runs yet",
+            pending
+              ? "Results that need review will appear here."
+              : "Start a run from Workflows.",
+          )
+        );
+      return (
+        bar +
+        list(
+          runs
+            .map((r) =>
+              row(
+                "history",
+                `#${r.id} · ${nameOf("workflows", r.workflow_id)}`,
+                joined([r.source, r.actor, fmt(r.created_at)]),
+                statusTag(r.status) +
+                  link(
+                    "runs/" + r.id,
+                    pending && admin() ? "Review" : "Details",
+                  ),
+                "blue",
+              ),
+            )
+            .join(""),
+        )
+      );
+    }
+    case "agents": {
+      const bar = head(
+        "Each registered agent can work on one job at a time.",
+        admin() ? btn("agent", "Add computer", "plus", "primary") : "",
+      );
+      return (
+        bar +
+        (state.agents.length
+          ? list(
+              state.agents
+                .map((a) =>
+                  row(
+                    "monitor",
+                    a.name,
+                    joined([
+                      platforms[a.platform],
+                      a.mode,
+                      "Last seen " + fmt(a.last_seen),
+                    ]),
+                    computerStatus(a) + btn("device:" + a.id, "Details"),
+                    "blue",
+                  ),
+                )
+                .join(""),
+            )
+          : empty(
+              "monitor",
+              "No computers registered",
+              "Create a registration to get a worker token.",
+            ))
+      );
+    }
+    case "skills": {
+      const bar = head(
+        "Skills are fixed once created. Use a new name to publish a revision.",
+        admin() ? btn("skill", "Create skill", "plus", "primary") : "",
+      );
+      return (
+        bar +
+        (state.skills.length
+          ? list(
+              state.skills
+                .map((s) =>
+                  row(
+                    "blocks",
+                    s.name,
+                    kindName(s),
+                    btn("view:" + s.id, "View"),
+                    "gold",
+                  ),
+                )
+                .join(""),
+            )
+          : empty(
+              "blocks",
+              "No skills yet",
+              "Choose a search task or write computer use instructions.",
+            ))
+      );
+    }
+    case "users":
+      return (
+        head(
+          "Manage workspace access.",
+          btn("user", "Add user", "user-plus", "primary"),
+        ) +
+        list(
+          state.users
+            .map((u) =>
+              row(
+                "user-round",
+                u.username,
+                u.role,
+                onOff(u.enabled) +
+                  (u.id === me.id
+                    ? tag("You", "blue")
+                    : btn("edit:" + u.id, "Edit")),
+              ),
+            )
+            .join(""),
+        )
+      );
+    case "audit":
+      return (
+        head("Latest 100 events, newest first.") +
+        (state.audit.length
+          ? list(
+              state.audit
+                .map((e) =>
+                  row(
+                    "scroll-text",
+                    e.action,
+                    joined([`#${e.id}`, e.actor, e.target, fmt(e.created_at)]),
+                  ),
+                )
+                .join(""),
+            )
+          : empty(
+              "scroll-text",
+              "No events yet",
+              "Recorded activity will appear here.",
+            ))
+      );
+    case "settings":
+      return (
+        head("Account and deployment status.") +
+        list(
+          row(
+            "user-round",
+            me.username,
+            me.role,
+            btn("password", "Change password", "key-round"),
+          ) +
+            row(
+              "cpu",
+              "OpenAI",
+              `Model · ${state.model}`,
+              onOff(state.openai_configured, "Key configured", "Key missing"),
+            ) +
+            row(
+              "lock-keyhole",
+              "Server configuration",
+              "Set OPENAI_API_KEY on the server and recreate the app container. Keep API keys out of workflow inputs, skills and worker settings.",
+            ) +
+            row("shield-check", "Permissions", roleHelp),
+        )
+      );
+  }
+}
+function workflow(f) {
+  const skill = find("skills", f.skill_id);
+  const machines = f.agent_ids.map((k) => find("agents", k)).filter(Boolean);
+  const isActive = machines.some((a) => a.enabled && a.online);
+  const endpoint = `${location.origin}/api/hooks/${f.id}`;
+  const hookActions = admin()
+    ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + id, "Rotate secret", "refresh-cw") + btn("hookoff:" + id, "Disable", "ban") : btn("hookon:" + id, "Enable webhook", "webhook", "primary")}</div>`
+    : "";
+  const panels = [
+    [
+      "Trigger",
+      "play",
+      f.webhook ? "Manual and webhook" : "Manual only",
+      "blue",
+      `<p>${canRun() ? "Use Run to submit a job manually." : "Operators and admins can submit jobs manually."}</p><hr><h3>Signed webhook</h3>${f.webhook ? textBlock(endpoint) : ""}<p>POST a signed request with a unique idempotency key. See scripts/trigger.py for a working client.</p>${hookActions}`,
+    ],
+    [
+      "Computer pool",
+      "monitor",
+      `${machines.length} registered · ${machines.filter((a) => a.enabled && a.online).length} online`,
+      "",
+      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform] + " · " + a.mode, computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}`,
+    ],
+    [
+      "Skill",
+      "blocks",
+      skill?.name,
+      "gold",
+      `<h3>${esc(kindName(skill))}</h3>${textBlock(skill?.instructions)}${skill?.kind === "computer" ? note("Model · " + state.model) : ""}`,
+    ],
+    [
+      "Completion",
+      "shield-check",
+      f.require_approval ? "Request approval" : "Finish automatically",
+      "green",
+      details([
+        ["Timeout", `${f.timeout} seconds`],
+        ["Review", f.require_approval ? "Admin approval" : "None"],
+      ]) + (f.require_approval ? note(reviewHelp) : ""),
+    ],
+  ];
+  const warn = !f.enabled
+    ? "This workflow is paused."
+    : !isActive
+      ? "No computers in this pool are online. Jobs may wait in the queue."
+      : skill?.kind === "computer" && !state.openai_configured
+        ? "The server needs an OpenAI API key."
+        : "";
+  return (
+    titlebar(
+      f.name,
+      joined([
+        `Workflow #${id}`,
+        f.enabled ? "Active" : "Paused",
+        `${f.timeout}s timeout`,
+      ]),
+      (admin()
+        ? btn(
+            "toggle:" + id,
+            f.enabled ? "Pause" : "Resume",
+            f.enabled ? "pause" : "play",
+          )
+        : "") + launch(f),
+    ) +
+    (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
+    `<div class="editor"><div class="canvas"><div class="over">Workflow</div>${panels.map(([title, i, value, c], k) => `<button data-action="panel:${k}" class="node ${k === step ? "selected" : ""}" aria-pressed="${k === step}">${tile(i, c)}<span>${title}<span class="sub">${esc(value)}</span></span>${icon("chevron-right")}</button>`).join('<div class="connector"></div>')}</div>
+ <section class="panel"><div class="between"><h2>${panels[step][0]}</h2><small>Step ${step + 1} of 4</small></div><hr>${panels[step][4]}</section></div>`
+  );
+}
+function runDetail(r) {
+  const active = ["queued", "running"].includes(r.status);
+  const actions =
+    active && canRun()
+      ? btn("cancel:" + id, "Cancel run", "circle-stop")
+      : r.status === "pending" && admin()
+        ? btn("reject:" + id, "Reject", "x") +
+          btn("approve:" + id, "Approve", "check", "primary")
+        : "";
+  return (
+    titlebar(
+      "Run #" + id,
+      nameOf("workflows", r.workflow_id),
+      statusTag(r.status) + actions,
+    ) +
+    `<section class="run"><article><div class="between"><h2>Input</h2>${link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare")}</div>${textBlock(r.input)}
+ <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
+ ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
+ ${r.status === "pending" ? note(reviewHelp) : ""}
+ ${r.status === "uncertain" ? note("Check the target system for changes before you retry. This job will not run again automatically.") : ""}
+ </article>
+ <article><h2>Run details</h2>${details([
+   ["Source", r.source],
+   ["Actor", r.actor],
+   ["Computer", r.agent_id ? nameOf("agents", r.agent_id) : "Unassigned"],
+   ["Created", fmt(r.created_at)],
+   ["Started", fmt(r.started_at)],
+   ["Finished", fmt(r.finished_at)],
+ ])}</article></section>`
+  );
+}
+
+function userForm(user) {
+  const body =
+    (user
+      ? note(user.username)
+      : username +
+        "<small>Use 3–64 letters, numbers, dots, underscores or hyphens.</small>" +
+        password("Initial password (12–128 characters)", "password", true)) +
+    select("role", "Role", roles, user?.role) +
+    (user ? check("enabled", "Account enabled", user.enabled) : "") +
+    note(roleHelp);
+  form(
+    user ? "Edit user" : "Add user",
+    body,
+    user ? "Save changes" : "Create user",
+    async (d) => {
+      if (user)
+        await api(
+          `/users/${user.id}`,
+          { role: d.role, enabled: !!d.enabled },
+          "PATCH",
+        );
+      else await api("/users", d);
+      done(user ? "User updated" : "User created", "users");
+    },
+  );
+}
+function passwordForm() {
+  form(
+    "Change password",
+    password("Current password", "current") +
+      password("New password (12–128 characters)", "password", true),
+    "Change password",
+    async (d) => {
+      await api("/password", d);
+      done("Password changed");
+    },
+  );
+}
+function secret(title, label, value, body) {
+  modal(
+    title,
+    `<p>This is the only time this value is shown. Store it securely before closing.</p><label>${label}<input class="secret" readonly autocomplete="off" spellcheck="false" value="${esc(value)}"></label><div class="flex">${btn("copy", "Copy", "copy")}<small id="copied" role="status"></small></div>${body}`,
+    btn("close", "Done", "check", "primary"),
+  );
+  void sync(true);
+}
+function pairing(a) {
+  const py =
+    a.platform === "windows"
+      ? ".venv-agent\\Scripts\\python.exe"
+      : ".venv-agent/bin/python";
+  const tokenPath =
+    a.platform === "windows"
+      ? ".relaydesk\\agent.token"
+      : ".relaydesk/agent.token";
+  const flags =
+    a.mode === "browser"
+      ? "browser"
+      : `desktop --app ${a.platform === "macos" ? "com.apple.TextEdit" : "notepad.exe"}`;
+  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker in a dedicated session. Save the token in ${esc(tokenPath)} with access limited to the worker account (chmod 600 on macOS and Linux). From the project root, run</p>${textBlock(`${py} -m agent --url ${location.origin} --token-file ${tokenPath} --mode ${flags}`)}
+ <p>${a.mode === "browser" ? "Use installed Chrome. For OpenAI, add --start-url with the approved HTTPS page. If Google requires cookie consent, you can retry with --reject-optional-cookies to decline optional cookies." : "Replace the example app with your approved foreground app."} Use the server’s HTTPS origin for remote workers.</p>`;
+}
+function agentForm() {
+  form(
+    "Add computer",
+    nameInput("Computer name", "Mac mini 01") +
+      select("platform", "Operating system", Object.entries(platforms)) +
+      select("mode", "Agent mode", [
+        ["browser", "Isolated Chrome browser"],
+        ["desktop", "Native desktop (experimental)"],
+      ]) +
+      note(
+        "Browser mode supports Google search and OpenAI. Native desktop mode requires a dedicated, unlocked macOS or Windows session. Add a registration for each worker.",
+      ),
+    "Register computer",
+    async (d) => {
+      const a = await api("/agents", d);
+      secret("Computer registered", "Agent token", a.token, pairing(a));
+    },
+  );
+  const platform = dlg.querySelector("[name=platform]");
+  const mode = dlg.querySelector("[name=mode]");
+  platform.onchange = () => {
+    mode.options[1].disabled = platform.value === "linux";
+    if (mode.options[1].disabled) mode.value = "browser";
+  };
+}
+function agentDetail(a) {
+  modal(
+    a.name,
+    details([
+      ["Platform", platforms[a.platform]],
+      ["Mode", a.mode],
+      ["Status", online(a)],
+      ["Last seen", fmt(a.last_seen)],
+    ]) + (admin() ? pairing(a) : ""),
+    admin()
+      ? btn(
+          "switch:" + a.id,
+          a.enabled ? "Disable" : "Enable",
+          a.enabled ? "ban" : "check",
+        ) + btn("rotate:" + a.id, "Rotate token", "refresh-cw")
+      : "",
+  );
+}
+function skillForm() {
+  form(
+    "Create skill",
+    nameInput("Skill name", "Search public documentation") +
+      select("kind", "Skill type", [
+        ["google", "Google search"],
+        ["computer", "OpenAI computer use"],
+      ]) +
+      `<div id="instructions"></div>`,
+    "Create skill",
+    async (d) => {
+      await api("/skills", {
+        ...d,
+        instructions: d.kind === "google" ? searchInstructions : d.instructions,
+      });
+      done("Skill created", "skills");
+    },
+  );
+  const kind = dlg.querySelector("[name=kind]");
+  $("#instructions").innerHTML =
+    note(searchInstructions + " This task does not call OpenAI.") +
+    `<div hidden><label>Instructions<textarea name="instructions" maxlength="4000" required placeholder="Describe the permitted task and the expected result."></textarea></label>${note("OpenAI receives the task, user input and screenshots. Limit this skill to low-risk tasks in a dedicated environment. Never include secrets.")}</div>`;
+  const update = () => {
+    const fixed = kind.value === "google";
+    $("#instructions > .note").hidden = !fixed;
+    $("#instructions > div:last-child").hidden = fixed;
+    $("#instructions textarea").disabled = fixed;
+  };
+  kind.onchange = update;
+  update();
+}
+function flowForm() {
+  if (!state.skills.length || !state.agents.some((a) => a.enabled)) {
+    const needComputer = !state.agents.some((a) => a.enabled);
+    modal(
+      "Set up your workspace",
+      note("You need a skill and an enabled computer to create a workflow."),
+      needComputer
+        ? btn("agent", "Add computer", "plus", "primary")
+        : btn("skill", "Create skill", "plus", "primary"),
+    );
+    return;
+  }
+  const body =
+    nameInput("Workflow name", "Research public documentation") +
+    select(
+      "skill_id",
+      "Skill",
+      state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
+    ) +
+    `<fieldset><legend>Computer pool</legend><p>Select one or more eligible workers. One computer will run each job.</p><div id="pool"></div></fieldset>
+ <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="180" required></label>` +
+    check("require_approval", "Request admin approval of the result") +
+    note(reviewHelp + " Enable signed webhooks after creating the workflow.");
+  form("New workflow", body, "Create workflow", async (d, fields) => {
+    const agent_ids = fields.getAll("agent").map(Number);
+    if (!agent_ids.length) throw new Error("Select at least one computer.");
+    const w = await api("/workflows", {
+      name: d.name,
+      skill_id: Number(d.skill_id),
+      agent_ids,
+      require_approval: !!d.require_approval,
+      timeout: Number(d.timeout),
+    });
+    done("Workflow created", "workflows/" + w.id);
+  });
+  const skill = dlg.querySelector("[name=skill_id]");
+  function update() {
+    const google = find("skills", Number(skill.value)).kind === "google";
+    const agents = state.agents.filter(
+      (a) => a.enabled && (!google || a.mode === "browser"),
+    );
+    $("#pool").innerHTML = agents.length
+      ? agents
+          .map(
+            (a) =>
+              `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${agents.length === 1 ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], a.mode, online(a)]))}</small></span></label>`,
+          )
+          .join("")
+      : note(
+          "Google search requires an enabled browser worker. Add one under Computers.",
+        );
+  }
+  skill.onchange = update;
+  update();
+}
+function launchForm(f) {
+  const google = find("skills", f.skill_id).kind === "google";
+  if (!google && !state.openai_configured) {
+    return modal(
+      "OpenAI key required",
+      note(
+        "Ask an administrator to set OPENAI_API_KEY in the server configuration and recreate the app container. Google search skills work without an API key.",
+      ),
+    );
+  }
+  const computers = f.agent_ids.map((k) => nameOf("agents", k)).join(", ");
+  const caution = google
+    ? "The query will be sent to Google."
+    : "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
+  form(
+    "Run workflow",
+    `<h3>${esc(f.name)}</h3><small>${esc(joined([nameOf("skills", f.skill_id), computers]))}</small>
+ <label>${google ? "Search query" : "Input"}<textarea name="input" required maxlength="${google ? 300 : 2000}"></textarea></label>` +
+      note(caution + " All workspace users can see the input and result."),
+    "Start run",
+    async (d) => {
+      const run = await api(`/workflows/${f.id}/run`, d).catch((e) => {
+        if (e.name === "TimeoutError" || e.name === "TypeError")
+          throw new Error(
+            "No response received. Check Runs before retrying to avoid duplicate jobs.",
+          );
+        throw e;
+      });
+      done(`Run #${run.id} submitted`, "runs/" + run.id);
+    },
+  );
+  dlg.querySelector("textarea").focus();
+}
+function lookupForm() {
+  form(
+    "Find a run",
+    `<label>Run ID<input name="key" type="number" min="1" required></label>`,
+    "Open run",
+    async (d) => {
+      const r = await api(`/runs/${Number(d.key)}`);
+      outsideRun = r;
+      closeModal();
+      location.hash = "runs/" + r.id;
+      render();
+    },
+  );
+}
+function updateHook(f, action) {
+  const enabled = action !== "hookoff";
+  const title =
+    action === "hookon"
+      ? "Enable webhook"
+      : enabled
+        ? "Rotate secret"
+        : "Disable webhook";
+  const endpoint = `${location.origin}/api/hooks/${f.id}`;
+  form(
+    title,
+    `<p>${esc(f.name)}</p>${textBlock(endpoint)}` +
+      note(
+        enabled
+          ? "Anyone with this signing secret can submit jobs to this workflow. Enabling it replaces any existing secret."
+          : "Existing clients will no longer be able to submit jobs with their signing secret.",
+      ),
+    title,
+    async () => {
+      const res = await api(`/workflows/${f.id}/webhook`, { enabled });
+      if (enabled)
+        secret(
+          "Webhook enabled",
+          "Signing secret",
+          res.secret,
+          `<hr><h3>POST endpoint</h3>${textBlock(endpoint)}<p>Sign the request with this secret. See scripts/trigger.py for a working example.</p>`,
+        );
+      else done("Webhook disabled");
+    },
+  );
+}
+function action(a, k) {
+  switch (a) {
+    case "close":
+      return closeModal();
+    case "refresh":
+      return sync(true);
+    case "logout":
+      return api("/logout", {}).then(() => {
+        location.hash = "";
+        signIn();
+      });
+    case "copy":
+      return copySecret();
+    case "user":
+      return userForm();
+    case "edit":
+      return userForm(find("users", k));
+    case "password":
+      return passwordForm();
+    case "skill":
+      return skillForm();
+    case "view": {
+      const s = find("skills", k);
+      return modal(
+        s.name,
+        `<p>${esc(kindName(s))}</p>${textBlock(s.instructions)}`,
+      );
+    }
+    case "agent":
+      return agentForm();
+    case "device":
+      return agentDetail(find("agents", k));
+    case "rotate": {
+      const agent = find("agents", k);
+      return form(
+        "Rotate token",
+        note(
+          "The existing token for " +
+            agent.name +
+            " will stop working. This may interrupt an active run.",
+        ),
+        "Rotate token",
+        async () => {
+          const r = await api(`/agents/${k}/rotate`, {});
+          secret("Token rotated", "New agent token", r.token, pairing(agent));
+        },
+      );
+    }
+    case "switch": {
+      const agent = find("agents", k);
+      const title = agent.enabled ? "Disable computer" : "Enable computer";
+      return form(
+        title,
+        note(
+          agent.name +
+            (agent.enabled
+              ? " will lose access. Check any active runs for partial changes."
+              : " can connect and claim jobs again."),
+        ),
+        title,
+        async () => {
+          await api(`/agents/${k}`, { enabled: !agent.enabled }, "PATCH");
+          done("Computer updated");
+        },
+      );
+    }
+    case "flow":
+      return flowForm();
+    case "hookon":
+    case "hookoff":
+    case "rotatehook":
+      return updateHook(find("workflows", k), a);
+    case "toggle": {
+      const f = find("workflows", k);
+      const title = f.enabled ? "Pause workflow" : "Resume workflow";
+      return form(
+        title,
+        note(
+          f.name +
+            (f.enabled
+              ? " will stop accepting new submissions and cancel queued jobs. Running jobs can still finish."
+              : " will accept new submissions."),
+        ),
+        title,
+        async () => {
+          await api(`/workflows/${k}`, { enabled: !f.enabled }, "PATCH");
+          done("Workflow updated");
+        },
+      );
+    }
+    case "panel":
+      step = k;
+      render();
+      if (innerWidth < 676) $(".panel").scrollIntoView();
+      return;
+    case "launch":
+      return launchForm(find("workflows", k));
+    case "lookup":
+      return lookupForm();
+    case "approve":
+    case "reject":
+    case "cancel": {
+      const cancel = a === "cancel";
+      const title = cancel
+        ? "Cancel run"
+        : a === "approve"
+          ? "Approve result"
+          : "Reject result";
+      return form(
+        title,
+        `<p>Run #${k}</p>` +
+          note(
+            cancel
+              ? "The worker may have already performed some steps. Verify any partial changes on the target system."
+              : reviewHelp,
+          ),
+        title,
+        async () => {
+          await api(
+            `/runs/${k}/` + (cancel ? "cancel" : "review"),
+            cancel ? {} : { approve: a === "approve" },
+          );
+          done(cancel ? "Cancellation requested" : "Decision recorded");
+        },
+      );
+    }
+  }
+}
+async function copySecret() {
+  const input = $("dialog .secret"),
+    msg = $("#copied");
+  input.select();
+  try {
+    await navigator.clipboard.writeText(input.value);
+    msg.textContent = "Copied.";
+  } catch {
+    msg.textContent = "Use your keyboard to copy the selection.";
+  }
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-action]");
+  if (!b || b.disabled) return;
+  const [name, key] = b.dataset.action.split(":");
+  try {
+    await action(name, Number(key));
+  } catch (e) {
+    toast(e.message);
+  }
+});
+window.addEventListener("hashchange", () => {
+  if (!state) return;
+  if (!dlg.querySelector('[aria-busy="true"]') && !dlg.querySelector(".secret"))
+    closeModal();
+  step = 0;
+  render();
+  window.scrollTo(0, 0);
+  if (page === "runs" && id && !find("runs", id)) void fetchOutside(id, syncId);
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && me) void sync();
+});
+setInterval(() => {
+  if (me && !document.hidden) void sync();
+}, 5000);
+void sync();

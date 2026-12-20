@@ -1,0 +1,194 @@
+"""Offline Responses adapter tests. No OpenAI credentials or outbound traffic."""
+
+import base64
+import json
+import struct
+import unittest
+import zlib
+from unittest.mock import patch
+
+import httpx
+
+from server import model
+
+
+def png(width=20, height=10):
+    def chunk(name, data):
+        block = name + data
+        return (
+            struct.pack(">I", len(data)) + block + struct.pack(">I", zlib.crc32(block))
+        )
+
+    buf = b"\x89PNG\r\n\x1a\n" + chunk(
+        b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    )
+    buf += chunk(b"IDAT", zlib.compress(bytes((width + 1) * height))) + chunk(
+        b"IEND", b""
+    )
+    return base64.b64encode(buf).decode()
+
+
+def response(*items, status="completed", code=200):
+    return httpx.Response(
+        code,
+        json={"status": status, "output": items},
+        request=httpx.Request("POST", "https://example.org"),
+    )
+
+
+def call(*actions):
+    return {
+        "type": "computer_call",
+        "status": "completed",
+        "call_id": "call_02",
+        "actions": actions,
+    }
+
+
+def message(text):
+    return {
+        "type": "message",
+        "role": "assistant",
+        "status": "completed",
+        "content": [{"type": "output_text", "text": text}],
+    }
+
+
+CLICK = {"type": "click", "button": "left", "x": 19, "y": 9}
+
+
+class TestModel(unittest.TestCase):
+    def setUp(self):
+        mocked = patch.object(model.httpx, "post")
+        self.post = mocked.start()
+        self.addCleanup(mocked.stop)
+        self.args = {
+            "api_key": "fixture-test-key",
+            "model": "fixture-model",
+            "instructions": "Search",
+            "user_input": "case #7",
+            "image": png(),
+            "feedback": "test screen",
+            "history": [],
+        }
+
+    def test_roundtrip(self):
+        typed = {"type": "type", "text": "private-keyword"}
+        self.post.side_effect = [
+            response({"type": "reasoning"}, call(dict(CLICK, keys=[]), typed)),
+            response(message("RESULT: Case found.")),
+        ]
+        first, history = model.step(**self.args)
+        self.assertEqual(first, {"actions": [CLICK, typed], "result": None})
+        self.assertEqual(self.args["history"], [])
+        self.assertEqual(
+            self.post.call_args.args[0], "https://api.openai.com/v1/responses"
+        )
+        kwargs = self.post.call_args.kwargs
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer fixture-test-key")
+        body = kwargs["json"]
+        self.assertEqual(body["model"], "fixture-model")
+        self.assertIs(body["store"], False)
+        self.assertEqual(body["tools"], [{"type": "computer"}])
+        self.assertNotIn("previous_response_id", body)
+        self.assertNotIn(self.args["api_key"], json.dumps(body))
+        image = body["input"][0]["content"][1]
+        self.assertEqual(
+            image,
+            {
+                "type": "input_image",
+                "image_url": "data:image/png;base64," + self.args["image"],
+                "detail": "original",
+            },
+        )
+        for value in (self.args["image"], typed["text"], self.args["feedback"]):
+            self.assertNotIn(value, json.dumps(history))
+        final, _ = model.step(**dict(self.args, history=history, image=png(width=21)))
+        self.assertEqual(final, {"actions": [], "result": "Case found."})
+        second = self.post.call_args.kwargs["json"]
+        self.assertNotIn(self.args["image"], json.dumps(second))
+        self.assertEqual(second["input"][1]["type"], "computer_call")
+        self.assertEqual(second["input"][2]["call_id"], "call_02")
+        self.assertEqual(second["input"][2]["output"]["type"], "computer_screenshot")
+        self.assertNotIn(typed["text"], json.dumps(second))
+        self.assertIn(
+            CLICK,
+            json.loads(second["input"][0]["content"][0]["text"])["recent_requests"][0],
+        )
+
+    def test_repeated_screen_request_has_a_hard_stop(self):
+        self.post.return_value = response(call({"type": "screenshot"}))
+        _, history = model.step(**self.args)
+        with self.assertRaisesRegex(model.ModelError, "Repeated screenshot"):
+            model.step(**dict(self.args, history=history))
+
+    def test_allowed(self):
+        actions = [
+            {"type": "double_click", "x": 0, "y": 0},
+            {"type": "move", "x": 10, "y": 9},
+            {"type": "scroll", "x": 10, "y": 1, "scroll_x": 0, "scroll_y": -100},
+            {"type": "keypress", "keys": ["ENTER"]},
+            {"type": "wait"},
+            {"type": "screenshot"},
+        ]
+        self.post.return_value = response(call(*actions))
+        self.assertEqual(model.step(**self.args)[0]["actions"], actions)
+
+    def test_whole_batch_rejected(self):
+        for bad in (
+            dict(CLICK, x=-1),
+            dict(CLICK, y=10),
+            dict(CLICK, x=True),
+            dict(CLICK, x=2.3),
+            dict(CLICK, button="wheel"),
+            dict(CLICK, keys=["SHIFT"]),
+            {"type": "type", "text": "line\n"},
+            {"type": "type", "text": "x" * 1001},
+            {"type": "keypress", "keys": ["control", "l"]},
+            {"type": "keypress", "keys": ["meta"]},
+            {"type": "drag"},
+            {"type": "wait", "extra": "unknown"},
+            None,
+        ):
+            with self.subTest(bad=bad), self.assertRaises(model.ModelError):
+                self.post.return_value = response(call(CLICK, bad))
+                model.step(**self.args)
+
+    def test_refusals_and_partial_output(self):
+        for reply in (
+            response(call(CLICK), message("RESULT: OK")),
+            response(call(CLICK), status="incomplete"),
+            response(dict(call(CLICK), pending_safety_checks=[{"id": "check"}])),
+            response({"type": "function_call", "status": "completed"}),
+            response(call()),
+            response(call(*[CLICK] * 9)),
+            response(),
+            response(message("BLOCKED")),
+            response(message("RESULT:  ")),
+            response(dict(message(""), content=[{"type": "refusal", "refusal": "no"}])),
+        ):
+            with self.subTest(reply=reply), self.assertRaises(model.ModelError):
+                self.post.return_value = reply
+                model.step(**self.args)
+
+    def test_reject_before_network(self):
+        for change in (
+            {"history": [[]] * model.MAX_STEPS},
+            {"api_key": " "},
+            {"image": "%"},
+            {"image": "YWJj"},
+            {"image": png(width=4097)},
+        ):
+            with self.subTest(change=change), self.assertRaises(model.ModelError):
+                model.step(**dict(self.args, **change))
+        self.post.assert_not_called()
+
+    def test_redact_upstream_failure(self):
+        self.post.side_effect = [
+            response(message("secret"), code=429),
+            httpx.ReadTimeout("secret"),
+        ]
+        for _ in range(2):
+            with self.assertRaises(model.ModelError) as err:
+                model.step(**self.args)
+            self.assertNotIn("secret", str(err.exception))

@@ -1,0 +1,362 @@
+"""Configuration, run lifecycle and inbound signed webhooks."""
+
+import hmac
+import os
+import re
+import time
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
+
+from .auth import admin, member, operator
+from .db import (
+    AGENT,
+    FLOW,
+    KEY,
+    MODEL,
+    RUN,
+    USER,
+    audit,
+    digest,
+    interrupt,
+    one,
+    pool,
+    token,
+)
+
+router = APIRouter()
+Label = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
+Platform = Literal["macos", "windows", "linux"]
+Mode = Literal["desktop", "browser"]
+
+
+class Enable(BaseModel):
+    enabled: bool
+
+
+class Agent(BaseModel):
+    name: Label
+    platform: Platform
+    mode: Mode
+
+
+class Skill(BaseModel):
+    name: Label
+    kind: Literal["google", "computer"]
+    instructions: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+    ]
+
+
+class Workflow(BaseModel):
+    name: Label
+    skill_id: int
+    agent_ids: list[int] = Field(min_length=1, max_length=1000)
+    require_approval: bool
+    timeout: int = Field(ge=30, le=1800)
+
+
+class Run(BaseModel):
+    input: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
+
+
+class Review(BaseModel):
+    approve: bool
+
+
+@router.get("/state")
+def state(u=Depends(member)):
+    with pool.connection() as c:
+        privileged = u["role"] == "admin"
+        return dict(
+            users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
+            if privileged
+            else [],
+            agents=c.execute(f"SELECT {AGENT} FROM agents ORDER BY id").fetchall(),
+            skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
+            workflows=c.execute(f"SELECT {FLOW} FROM workflows ORDER BY id").fetchall(),
+            runs=c.execute(
+                f"SELECT {RUN} FROM runs ORDER BY id DESC LIMIT 100"
+            ).fetchall(),
+            pending=c.execute(
+                f"SELECT {RUN} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
+            ).fetchall(),
+            audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
+            if privileged
+            else [],
+            openai_configured=bool(KEY),
+            model=MODEL,
+        )
+
+
+@router.post("/agents")
+def add_agent(data: Agent, u=Depends(admin)):
+    if data.platform == "linux" and data.mode == "desktop":
+        raise HTTPException(422, "Linux currently supports browser mode only")
+    secret = token()
+    with pool.connection() as c:
+        row = one(
+            c,
+            f"INSERT INTO agents(name,platform,mode,digest) VALUES(%s,%s,%s,%s) RETURNING {AGENT}",
+            data.name,
+            data.platform,
+            data.mode,
+            digest(secret),
+        )
+        audit(c, u["username"], "agent.created", row["id"])
+        return dict(row, token=secret)
+
+
+def revoke(c, aid, actor):
+    interrupt(
+        c,
+        "agent_id=%s AND status='running'",
+        (aid,),
+        "Agent access revoked; check the target.",
+        actor,
+    )
+
+
+@router.post("/agents/{aid}/rotate")
+def rotate(aid: int, u=Depends(admin)):
+    secret = token()
+    with pool.connection() as c:
+        one(
+            c,
+            "UPDATE agents SET digest=%s,last_seen=NULL WHERE id=%s RETURNING id",
+            digest(secret),
+            aid,
+        )
+        revoke(c, aid, u["username"])
+        audit(c, u["username"], "agent.rotated", aid)
+        return dict(token=secret)
+
+
+@router.patch("/agents/{aid}")
+def toggle_agent(aid: int, data: Enable, u=Depends(admin)):
+    with pool.connection() as c:
+        one(
+            c,
+            "UPDATE agents SET enabled=%s,last_seen=NULL WHERE id=%s RETURNING id",
+            data.enabled,
+            aid,
+        )
+        if not data.enabled:
+            revoke(c, aid, u["username"])
+        audit(
+            c, u["username"], "agent.enabled" if data.enabled else "agent.disabled", aid
+        )
+        return one(c, f"SELECT {AGENT} FROM agents WHERE id=%s", aid)
+
+
+@router.post("/skills")
+def skill(data: Skill, u=Depends(admin)):
+    instructions = (
+        "Search Google for the run input and return up to five visible result titles and URLs."
+        if data.kind == "google"
+        else data.instructions
+    )
+    with pool.connection() as c:
+        row = one(
+            c,
+            "INSERT INTO skills(name,kind,instructions) VALUES(%s,%s,%s) RETURNING *",
+            data.name,
+            data.kind,
+            instructions,
+        )
+        audit(c, u["username"], "skill.created", row["id"])
+        return row
+
+
+@router.post("/workflows")
+def workflow(data: Workflow, u=Depends(admin)):
+    ids = sorted(set(data.agent_ids))
+    with pool.connection() as c:
+        kind = one(c, "SELECT kind FROM skills WHERE id=%s", data.skill_id)["kind"]
+        agents = c.execute(
+            "SELECT mode FROM agents WHERE id=ANY(%s)", (ids,)
+        ).fetchall()
+        if len(agents) != len(ids) or (
+            kind == "google" and any(a["mode"] != "browser" for a in agents)
+        ):
+            raise HTTPException(422, "Invalid pool or incompatible computer")
+        wid = one(
+            c,
+            """INSERT INTO workflows(name,skill_id,require_approval,timeout)
+                      VALUES(%s,%s,%s,%s) RETURNING id""",
+            data.name,
+            data.skill_id,
+            data.require_approval,
+            data.timeout,
+        )["id"]
+        c.execute("INSERT INTO pool SELECT %s,unnest(%s::int[])", (wid, ids))
+        audit(c, u["username"], "workflow.created", wid)
+        return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)
+
+
+@router.patch("/workflows/{wid}")
+def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
+    with pool.connection() as c:
+        row = one(
+            c,
+            f"UPDATE workflows SET enabled=%s WHERE id=%s RETURNING {FLOW}",
+            data.enabled,
+            wid,
+        )
+        if not data.enabled:
+            interrupt(
+                c,
+                "workflow_id=%s AND status='queued'",
+                (wid,),
+                "Workflow disabled.",
+                u["username"],
+                "cancelled",
+            )
+        audit(
+            c,
+            u["username"],
+            "workflow.enabled" if data.enabled else "workflow.disabled",
+            wid,
+        )
+        return row
+
+
+def signing_secret(salt):
+    return hmac.digest(
+        os.environ["HOOK_MASTER"].encode(), salt.encode(), "sha256"
+    ).hex()
+
+
+@router.post("/workflows/{wid}/webhook")
+def webhook(wid: int, data: Enable, u=Depends(admin)):
+    salt = token() if data.enabled else None
+    with pool.connection() as c:
+        one(c, "UPDATE workflows SET salt=%s WHERE id=%s RETURNING id", salt, wid)
+        audit(c, u["username"], "webhook.rotated" if salt else "webhook.disabled", wid)
+    return dict(secret=signing_secret(salt) if salt else None)
+
+
+def enqueue(c, wid, data, actor, request_id=None):
+    flow = one(
+        c,
+        """SELECT enabled,kind FROM workflows w JOIN skills s ON w.skill_id=s.id
+                  WHERE w.id=%s FOR SHARE OF w""",
+        wid,
+    )
+    if not flow["enabled"]:
+        raise HTTPException(409, "Workflow disabled")
+    if flow["kind"] == "computer" and not KEY:
+        raise HTTPException(409, "Configure OPENAI_API_KEY and recreate the app")
+    if flow["kind"] == "google" and len(data.input) > 300:
+        raise HTTPException(422, "Search queries must be 300 characters or fewer")
+    row = c.execute(
+        f"""INSERT INTO runs(workflow_id,input,source,actor,request_id)
+            VALUES(%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
+        (wid, data.input, "webhook" if request_id else "manual", actor, request_id),
+    ).fetchone()
+    if row:
+        audit(c, actor, "run.queued", row["id"])
+    else:
+        row = one(
+            c,
+            f"SELECT {RUN} FROM runs WHERE workflow_id=%s AND request_id=%s",
+            wid,
+            request_id,
+        )
+        if row["input"] != data.input:
+            raise HTTPException(
+                409, "Idempotency key already used for a different input"
+            )
+    return row
+
+
+@router.post("/workflows/{wid}/run", status_code=202)
+def manual(wid: int, data: Run, u=Depends(operator)):
+    with pool.connection() as c:
+        return enqueue(c, wid, data, u["username"])
+
+
+@router.post("/hooks/{wid}", status_code=202)
+def inbound(wid: int, request: Request):
+    stamp = request.headers.get("X-Relaydesk-Timestamp", "")
+    sig = request.headers.get("X-Relaydesk-Signature", "")
+    key = request.headers.get("Idempotency-Key", "")
+    if not re.fullmatch(r"[a-zA-Z0-9._:-]{1,120}", key):
+        raise HTTPException(400, "Invalid or missing Idempotency-Key")
+    if (
+        not re.fullmatch("[0-9]{10}", stamp)
+        or abs(time.time() - int(stamp)) > 300
+        or not re.fullmatch("[a-f0-9]{64}", sig)
+    ):
+        raise HTTPException(401, "Invalid or expired signature")
+    body = request.state.raw
+    with pool.connection() as c:
+        salt = one(
+            c,
+            "SELECT salt FROM workflows WHERE id=%s AND salt IS NOT NULL FOR SHARE",
+            wid,
+        )["salt"]
+        message = f"{stamp}.{key}.".encode() + body
+        if not hmac.compare_digest(
+            sig, hmac.digest(signing_secret(salt).encode(), message, "sha256").hex()
+        ):
+            raise HTTPException(401, "Invalid signature")
+        try:
+            data = Run.model_validate_json(body)
+        except ValidationError:
+            raise HTTPException(
+                422, "Expected a JSON object with a non-empty input string"
+            ) from None
+        return enqueue(c, wid, data, f"hook:{wid}", key)
+
+
+@router.get("/runs/{rid}")
+def get_run(rid: int, u=Depends(member)):
+    with pool.connection() as c:
+        return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
+
+
+@router.post("/runs/{rid}/cancel")
+def cancel(rid: int, u=Depends(operator)):
+    with pool.connection() as c:
+        if not interrupt(
+            c,
+            "id=%s AND status IN ('queued','running')",
+            (rid,),
+            "Cancellation requested; check for partial effects.",
+            u["username"],
+            "cancelled",
+        ):
+            raise HTTPException(409, "Run is not active")
+        return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
+
+
+@router.post("/runs/{rid}/review")
+def review(rid: int, data: Review, u=Depends(admin)):
+    status = "approved" if data.approve else "rejected"
+    with pool.connection() as c:
+        row = one(
+            c,
+            f"UPDATE runs SET status=%s WHERE id=%s AND status='pending' RETURNING {RUN}",
+            status,
+            rid,
+            code=409,
+            detail="Run is not pending review",
+        )
+        audit(c, u["username"], "run." + status, rid)
+        return row
+
+
+@router.get("/audit")
+def audit_page(before: int | None = None, u=Depends(admin)):
+    """Read older immutable audit events without exporting task inputs."""
+    with pool.connection() as c:
+        return c.execute(
+            "SELECT * FROM audit WHERE id < coalesce(%s::bigint,9223372036854775807) ORDER BY id DESC LIMIT 200",
+            (before,),
+        ).fetchall()

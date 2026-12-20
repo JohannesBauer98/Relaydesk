@@ -1,0 +1,95 @@
+import argparse
+import os
+import stat
+import sys
+import time
+from pathlib import Path
+
+from .worker import Api, ApiError, Unauthorized, handle
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Poll Relaydesk for one registered machine."
+    )
+    parser.add_argument(
+        "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
+    )
+    parser.add_argument("--token-file", type=Path)
+    parser.add_argument("--mode", choices=["desktop", "browser"], required=True)
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument(
+        "--reject-optional-cookies",
+        action="store_true",
+        help="Google skill only: choose a visible Reject all on a Google consent prompt",
+    )
+    parser.add_argument(
+        "--start-url", help="Initial HTTPS URL for computer skills in browser mode"
+    )
+    parser.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        help="Additional exact HTTPS hostname",
+    )
+    parser.add_argument(
+        "--app", help="Foreground macOS bundle ID or Windows executable name"
+    )
+    parser.add_argument(
+        "--once", action="store_true", help="Exit after handling one job"
+    )
+    parser.add_argument(
+        "--stop-file", type=Path, default=Path.home() / ".relaydesk-stop"
+    )
+    opts = parser.parse_args()
+    token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
+    if opts.token_file:
+        if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
+            parser.error("Use chmod 600 on the token file.")
+        token = opts.token_file.read_text().strip()
+    if not token or not token.isascii() or not token.isprintable():
+        parser.error("Set RELAYDESK_AGENT_TOKEN or use --token-file.")
+    platform = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(
+        sys.platform
+    )
+    if not platform:
+        parser.error("Unsupported platform.")
+    if opts.mode == "desktop" and (not opts.app or platform == "linux"):
+        parser.error("Desktop mode requires --app on macOS or Windows.")
+    try:
+        api = Api(opts.url, token)
+    except ValueError:
+        parser.error("Use an HTTPS console origin or HTTP on loopback only.")
+    print(
+        f"Polling for {platform}/{opts.mode}. Stop via Ctrl+C or create {opts.stop_file}.",
+        flush=True,
+    )
+    while not opts.stop_file.exists():
+        try:
+            job = api.post("claim", {"platform": platform, "mode": opts.mode})["job"]
+            if job:
+                status = handle(api, opts, job)
+                if opts.once:
+                    return status
+                continue
+        except Unauthorized as ex:
+            print(
+                ex,
+                "Check registration, mode, token and enabled status.",
+                file=sys.stderr,
+            )
+            return 1
+        except ApiError as ex:
+            print(ex, file=sys.stderr)
+            if opts.once:
+                return 1
+        time.sleep(3)
+    print("Local stop file present. Remove it manually before restarting.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

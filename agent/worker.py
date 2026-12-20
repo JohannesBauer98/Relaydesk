@@ -1,0 +1,278 @@
+"""Shared lease handling and local checks for browser and native adapters."""
+
+import base64
+import json
+import re
+import threading
+import time
+from urllib import error, parse, request
+
+
+class Stop(Exception):
+    """Only fixed messages, safe to send to the console."""
+
+
+class ApiError(Stop):
+    pass
+
+
+class Unauthorized(ApiError):
+    pass
+
+
+class StepStopped(Stop):
+    """The control plane has already stopped or invalidated this lease."""
+
+
+def model_failure(exc):
+    # Never echo arbitrary proxy responses or model content into a terminal.
+    generic = "Model step failed (HTTP 502). Check Runs in the console."
+    try:
+        detail = json.loads(exc.read(1024)).get("detail")
+    except (OSError, ValueError, AttributeError):
+        return generic
+    if isinstance(detail, str) and (
+        re.fullmatch(r"OpenAI request failed [(]HTTP [0-9]{3}[)][.]", detail)
+        or detail
+        in (
+            "OpenAI connection or response error.",
+            "OpenAI did not complete this decision.",
+            "OpenAI requested a safety check. Stopped for human review.",
+            "OpenAI requested an unsupported or unsafe action.",
+            "OpenAI could not confirm completion. Review the target app.",
+            "Configure the OpenAI API key and computer-use model.",
+        )
+    ):
+        return detail
+    return generic
+
+
+class RefuseRedirects(request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def origin(url):
+    p = parse.urlsplit(url)
+    if (
+        not p.hostname
+        or p.username is not None
+        or p.path not in ("", "/")
+        or p.query
+        or p.fragment
+    ):
+        raise ValueError("Provide the console origin without a path or credentials.")
+    if p.scheme != "https" and not (
+        p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1")
+    ):
+        raise ValueError("Use HTTPS except for a local loopback console.")
+    return url.rstrip("/")
+
+
+class Api:
+    def __init__(self, url, token):
+        self.base = origin(url) + "/api/agent/"
+        self.token = token
+
+    def post(self, endpoint, payload):
+        req = request.Request(
+            self.base + endpoint,
+            data=json.dumps(payload).encode(),
+            headers={
+                "Authorization": "Bearer " + self.token,
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            # No environment proxy or redirects for requests carrying the device token.
+            opener = request.build_opener(request.ProxyHandler({}), RefuseRedirects())
+            with opener.open(req, timeout=70 if endpoint == "step" else 7) as r:
+                body = r.read(1_000_000)
+                return json.loads(body) if body else {}
+        except error.HTTPError as ex:
+            code = ex.code
+            message = model_failure(ex) if endpoint == "step" and code == 502 else None
+            ex.close()
+            if message:
+                raise StepStopped(message) from None
+            if endpoint == "step" and code == 409:
+                raise StepStopped(
+                    "Model step refused. Check lease, cancellation or step limit."
+                ) from None
+            kind = Unauthorized if code in (401, 403, 422) else ApiError
+            raise kind(f"Console refused {endpoint} (HTTP {code}).") from None
+        except (OSError, ValueError):
+            raise ApiError("Console unavailable or invalid response.") from None
+
+
+class Lease:
+    def __init__(self, api, job, stop_file):
+        self.api = api
+        self.auth = {"id": job["id"], "lease": job["lease"]}
+        self.deadline = time.monotonic() + job["timeout"]
+        self.stop_file = stop_file
+        self.halt = threading.Event()
+        self.thread = threading.Thread(target=self.monitor, daemon=True)
+
+    def check(self):
+        if self.halt.is_set():
+            raise Stop("Run cancelled or lease lost. Verify any partial changes.")
+        if self.stop_file.exists():
+            raise Stop("Local stop requested. Verify any partial changes.")
+        if time.monotonic() >= self.deadline:
+            raise Stop("Local deadline reached. Verify any partial changes.")
+
+    def monitor(self):
+        while not self.halt.wait(8):
+            try:
+                self.check()
+                if self.api.post("heartbeat", self.auth).get("cancel", True):
+                    self.halt.set()
+            except Exception:  # noqa: BLE001 - any monitoring failure must halt input
+                self.halt.set()
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.halt.set()
+        self.thread.join(timeout=8)
+
+
+KEYS = {
+    key.lower(): key
+    for key in (
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Enter",
+        "Tab",
+        "Backspace",
+        "Home",
+        "End",
+        "Escape",
+        "PageUp",
+        "PageDown",
+        "Space",
+    )
+}
+KEYS.update(
+    {
+        "up": "ArrowUp",
+        "down": "ArrowDown",
+        "left": "ArrowLeft",
+        "right": "ArrowRight",
+        "return": "Enter",
+    }
+)
+
+
+def validate(action, width, height):
+    kind = action["type"]
+    if kind in ("wait", "screenshot"):
+        return
+    if kind == "type":
+        text = action["text"]
+        if (
+            not isinstance(text, str)
+            or not text.isprintable()
+            or not (1 <= len(text) <= 1000)
+        ):
+            raise Stop("Blocked invalid text input.")
+        return
+    if kind == "keypress":
+        keys = action["keys"]
+        if not isinstance(keys, list) or len(keys) != 1 or keys[0].lower() not in KEYS:
+            raise Stop("Blocked keyboard shortcut.")
+        return
+    if kind not in ("click", "double_click", "move", "scroll"):
+        raise Stop("Unsupported action.")
+    for value, limit in ((action["x"], width), (action["y"], height)):
+        if type(value) is not int or not 0 <= value < limit:
+            raise Stop("Blocked out-of-window pointer action.")
+    if kind == "click" and action.get("button", "left") not in ("left", "right"):
+        raise Stop("Unsupported mouse button.")
+    if kind == "scroll":
+        for delta in (action["scroll_x"], action["scroll_y"]):
+            if type(delta) is not int or abs(delta) > 4096:
+                raise Stop("Scroll out of bounds.")
+
+
+def computer(target, lease):
+    feedback = ""
+    for _ in range(30):
+        lease.check()
+        image, width, height = target.capture()
+        if not image or len(image) > 6 * 1024 * 1024 or max(width, height) > 4096:
+            raise Stop("Image out of bounds. Use a smaller window.")
+        lease.check()
+        step = lease.api.post(
+            "step",
+            {
+                **lease.auth,
+                "image": base64.b64encode(image).decode("ascii"),
+                "feedback": feedback,
+            },
+        )
+        lease.check()
+        if step["result"] is not None:
+            return step["result"]
+        actions = step["actions"]
+        if not 1 <= len(actions) <= 8:
+            raise Stop("Invalid action count.")
+        for action in actions:
+            validate(action, width, height)
+        for action in actions:
+            lease.check()
+            if action["type"] == "wait":
+                lease.halt.wait(1)
+            elif action["type"] != "screenshot":
+                target.act(action)
+        feedback = "Completed: " + ", ".join(a["type"] for a in actions)
+        lease.halt.wait(0.35)
+    raise Stop("Local step limit reached.")
+
+
+def handle(api, options, job):
+    result = message = ""
+    with Lease(api, job, options.stop_file) as lease:
+        try:
+            lease.check()
+            if job["kind"] not in ("google", "computer"):
+                raise Stop("Unknown skill type.")
+            if options.mode == "browser":
+                from .browser import browser
+
+                result = browser(options, job, lease)
+            elif job["kind"] == "computer":
+                from .desktop import desktop
+
+                result = desktop(options.app, lease)
+            else:
+                raise Stop("Google search requires a browser worker.")
+            lease.check()
+            if not isinstance(result, str) or not result.strip():
+                raise Stop("No result returned.")
+        except StepStopped as exc:
+            # Relaydesk records a failed model decision before returning HTTP 502.
+            print(f"Run {job['id']}: {exc}", flush=True)
+            return 1
+        except Stop as exc:
+            message = str(exc)
+        except ImportError:
+            message = "Worker dependency missing. Check the mode-specific installation."
+        except Exception as exc:  # noqa: BLE001 - sanitize third-party errors
+            # Browser exceptions can contain private URLs, headers and application text.
+            message = f"Local execution failed ({type(exc).__name__}). Check setup and permissions."
+    api.post(
+        "finish",
+        {
+            **lease.auth,
+            "result": "" if message else result[:12000],
+            "error": message[:1000],
+        },
+    )
+    print(f"Run {job['id']}: {message or 'result submitted'}", flush=True)
+    return 1 if message else 0

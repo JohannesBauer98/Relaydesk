@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: ${RELAYDESK_CONFIG:-.relaydesk}/database.env
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U relaydesk -d relaydesk"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: .
+    command: ["python", "-m", "server.migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    env_file:
+      - ${RELAYDESK_CONFIG:-.relaydesk}/database.env
+      - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
+      - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
+      - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
+    environment:
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${RELAYDESK_PORT:-8787}:8787"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/api/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+volumes:
+  data:

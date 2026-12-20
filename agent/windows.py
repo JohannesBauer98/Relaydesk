@@ -1,0 +1,146 @@
+"""Interactive Windows desktop. Never run this worker as an elevated process."""
+
+import ctypes as c
+import time
+from ctypes import wintypes as w
+from pathlib import Path
+
+from PIL import ImageGrab
+
+from .desktop import Window
+from .worker import Stop
+
+u = c.WinDLL("user32", use_last_error=True)
+kernel = c.WinDLL("kernel32", use_last_error=True)
+
+
+def bind(fn, result, *args):
+    fn.restype = result
+    fn.argtypes = args
+    return fn
+
+
+foreground = bind(u.GetForegroundWindow, w.HWND)
+get_pid = bind(u.GetWindowThreadProcessId, w.DWORD, w.HWND, c.POINTER(w.DWORD))
+open_process = bind(kernel.OpenProcess, w.HANDLE, w.DWORD, w.BOOL, w.DWORD)
+image_name = bind(
+    kernel.QueryFullProcessImageNameW,
+    w.BOOL,
+    w.HANDLE,
+    w.DWORD,
+    w.LPWSTR,
+    c.POINTER(w.DWORD),
+)
+close_handle = bind(kernel.CloseHandle, w.BOOL, w.HANDLE)
+client_rect = bind(u.GetClientRect, w.BOOL, w.HWND, c.POINTER(w.RECT))
+to_screen = bind(u.ClientToScreen, w.BOOL, w.HWND, c.POINTER(w.POINT))
+at_point = bind(u.WindowFromPoint, w.HWND, w.POINT)
+ancestor = bind(u.GetAncestor, w.HWND, w.HWND, w.UINT)
+
+KEY_CODES = {
+    "Enter": 13,
+    "Tab": 9,
+    "Backspace": 8,
+    "ArrowUp": 38,
+    "ArrowDown": 40,
+    "ArrowLeft": 37,
+    "ArrowRight": 39,
+    "Home": 36,
+    "End": 35,
+    "Escape": 27,
+    "PageUp": 33,
+    "PageDown": 34,
+    "Space": 32,
+}
+
+
+class KeyEvent(c.Structure):
+    _fields_ = [
+        ("vk", w.WORD),
+        ("scan", w.WORD),
+        ("flags", w.DWORD),
+        ("time", w.DWORD),
+        ("extra", c.c_size_t),
+    ]
+
+
+class InputPayload(c.Union):
+    _fields_ = [
+        ("key", KeyEvent),
+        ("padding", c.c_byte * (32 if c.sizeof(c.c_void_p) == 8 else 24)),
+    ]
+
+
+class Input(c.Structure):
+    _fields_ = [("type", w.DWORD), ("payload", InputPayload)]
+
+
+class Windows:
+    def __init__(self, exe):
+        self.exe = exe.casefold()
+        u.SetProcessDPIAware()
+
+    def current(self):
+        hwnd = foreground()
+        pid = w.DWORD()
+        if not hwnd or not get_pid(hwnd, c.byref(pid)):
+            raise Stop("No interactive foreground window.")
+        process = open_process(0x1000, False, pid.value)
+        if not process:
+            raise Stop("Cannot identify the foreground application.")
+        try:
+            path = c.create_unicode_buffer(32768)
+            size = w.DWORD(len(path))
+            if (
+                not image_name(process, 0, path, c.byref(size))
+                or Path(path.value).name.casefold() != self.exe
+            ):
+                raise Stop("The approved Windows application must remain in front.")
+        finally:
+            close_handle(process)
+        pos, rect = w.POINT(), w.RECT()
+        if not (client_rect(hwnd, c.byref(rect)) and to_screen(hwnd, c.byref(pos))):
+            raise Stop("No usable window bounds.")
+        return Window(pid.value, hwnd, pos.x, pos.y, rect.right, rect.bottom)
+
+    def check_point(self, x, y, win):
+        if ancestor(at_point(w.POINT(x, y)), 2) != win.handle:
+            raise Stop("Target point may be obscured.")
+
+    def capture(self, handle):
+        return ImageGrab.grab(window=handle)
+
+    def move(self, x, y):
+        if not u.SetCursorPos(x, y):
+            raise Stop("Mouse move failed.")
+
+    def click(self, x, y, right, double):
+        for i in range(2 if double else 1):
+            if i:
+                time.sleep(0.05)
+            for flag in (8, 16) if right else (2, 4):
+                u.mouse_event(flag, 0, 0, 0, 0)
+
+    def scroll(self, dx, dy):
+        if dy:
+            u.mouse_event(0x800, 0, 0, -dy, 0)
+        if dx:
+            u.mouse_event(0x1000, 0, 0, dx, 0)
+
+    def send(self, vk, scan, flags):
+        pair = (Input * 2)(
+            *[
+                Input(1, InputPayload(key=KeyEvent(vk, scan, flags | extra, 0, 0)))
+                for extra in (0, 2)
+            ]
+        )
+        if u.SendInput(2, pair, c.sizeof(Input)) != 2:
+            raise Stop("Keyboard input failed.")
+
+    def key(self, name):
+        self.send(KEY_CODES[name], 0, 0)
+
+    def type_text(self, text):
+        raw = text.encode("utf-16-le")
+        for i in range(0, len(raw), 2):
+            self.send(0, int.from_bytes(raw[i : i + 2], "little"), 4)

@@ -1,0 +1,215 @@
+"""Exercise the API across the actual Compose network. Only run via make integration."""
+
+import concurrent.futures
+import json
+import os
+import subprocess
+import time
+import unittest
+from http.cookiejar import CookieJar
+from pathlib import Path
+from urllib import error, request
+
+from scripts.trigger import sign
+
+URL = os.environ["TEST_URL"]
+PROJECT = os.environ["TEST_PROJECT"]
+assert PROJECT.startswith("relaydesk-test-") and URL.startswith("http://127.0.0.1:")
+PWD = (
+    (Path(os.environ["RELAYDESK_CONFIG"]) / "app.env")
+    .read_text()
+    .split("BOOTSTRAP_PASSWORD=")[1]
+    .strip()
+)
+AUTH = {"X-Relaydesk": "1"}
+
+
+class Client:
+    def __init__(self, username=None):
+        self.opener = request.build_opener(request.HTTPCookieProcessor(CookieJar()))
+        if username:
+            self.call("login", {"username": username, "password": PWD})
+
+    def call(self, path, data=None, expected=200, headers=AUTH, method=None):
+        body = (
+            data
+            if isinstance(data, bytes)
+            else json.dumps(data).encode()
+            if data is not None
+            else None
+        )
+        req = request.Request(
+            URL + "/api/" + path,
+            data=body,
+            headers={"Content-Type": "application/json", **headers},
+            method=method,
+        )
+        try:
+            resp = self.opener.open(req, timeout=10)
+        except error.HTTPError as ex:
+            resp = ex
+        with resp:
+            assert resp.status == expected, (path, resp.status, expected)
+            return json.load(resp)
+
+
+def sql(statement):
+    return subprocess.check_output(
+        [
+            "docker",
+            "compose",
+            "--env-file",
+            "/dev/null",
+            "-p",
+            PROJECT,
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-X",
+            "-At",
+            "-U",
+            "relaydesk",
+            "-c",
+            statement,
+        ],
+        text=True,
+    ).strip()
+
+
+class EndToEnd(unittest.TestCase):
+    def test_api(self):
+        public = Client().call
+        public("state", expected=401)
+        public("login", {"username": "admin", "password": PWD}, 403, {})
+        public("login", {"username": "admin", "password": "invalid"}, 401)
+        admin = Client("admin").call
+        self.assertFalse(admin("state")["openai_configured"])
+        self.assertEqual(
+            sql("SELECT has_table_privilege('rd_app','audit','DELETE')"), "f"
+        )
+        self.assertEqual(
+            sql("SELECT rolsuper FROM pg_roles WHERE rolname='rd_app'"), "f"
+        )
+        events = admin("audit")
+        self.assertEqual(admin("audit?before=" + str(events[0]["id"])), events[1:])
+        for role in ["operator", "viewer"]:
+            admin("users", dict(username=role, password=PWD, role=role))
+        op = Client("operator").call
+        view = Client("viewer").call
+        self.assertEqual(view("state")["users"], [])
+        self.assertEqual(op("state")["audit"], [])
+        op("audit", expected=403)
+        op("users", dict(username="other", password=PWD, role="admin"), 403)
+        admin("users/1", dict(role="viewer", enabled=False), 409, method="PATCH")
+        admin("users/3", dict(role="viewer", enabled=False), method="PATCH")
+        view("state", expected=401)
+        a, b = [
+            admin("agents", dict(name=n, platform="macos", mode="browser"))
+            for n in ["A", "B"]
+        ]
+        headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
+        skill = admin(
+            "skills", dict(name="Search", kind="google", instructions="Search")
+        )
+        config = dict(
+            name="First",
+            skill_id=skill["id"],
+            agent_ids=[1, 2],
+            require_approval=True,
+            timeout=60,
+        )
+        flow = admin("workflows", config)
+        self.assertEqual(flow["agent_ids"], [1, 2])
+        admin("workflows", config, 409)
+        flowpath = "workflows/1"
+        hook = admin(flowpath + "/webhook", {"enabled": True})["secret"]
+        payload = {"input": "public test"}
+        body = json.dumps(payload).encode()
+        sig = sign(hook, "event-1", body)
+        public(
+            "hooks/1",
+            body,
+            401,
+            sign(hook, "event-1", body, time.time_ns() // 1000000000 - 600),
+        )
+        public("hooks/1", body + b" ", 401, sig)
+        public("hooks/1", body, 401, {**sig, "Idempotency-Key": "event-2"})
+        with concurrent.futures.ThreadPoolExecutor(8) as ex:
+            ids = list(
+                ex.map(
+                    lambda _: Client().call("hooks/1", body, 202, sig)["id"], range(12)
+                )
+            )
+        self.assertEqual(len(set(ids)), 1)
+        other = b'{"input":"changed"}'
+        public("hooks/1", other, 409, sign(hook, "event-1", other))
+        admin(flowpath + "/webhook", {"enabled": True})
+        public("hooks/1", body, 401, sig)
+        poll = {"platform": "macos", "mode": "browser"}
+
+        def claim(h):
+            return Client().call("agent/claim", poll, 200, h)["job"]
+
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:
+            jobs = list(ex.map(claim, headers))
+        self.assertEqual(jobs.count(None), 1)
+        i = 1 - jobs.index(None)
+        job = jobs[i]
+        h = headers[i]
+        auth = dict(id=job["id"], lease=job["lease"])
+        self.assertFalse(public("agent/heartbeat", auth, 200, h)["cancel"])
+        self.assertTrue(public("agent/heartbeat", auth, 200, headers[1 - i])["cancel"])
+        self.assertIsNone(claim(h))
+        public("agent/step", dict(**auth, image="fake", feedback=""), 403, h)
+        done = dict(**auth, result="Verified", error="")
+        public("agent/finish", done, 409, headers[1 - i])
+        public("agent/finish", done, 200, h)
+        public("agent/finish", done, 409, h)
+        self.assertEqual(admin("state")["pending"][0]["result"], "Verified")
+        review = "runs/%s/review" % job["id"]
+        op(review, {"approve": True}, 403)
+        admin(review, {"approve": True})
+        admin(review, {"approve": False}, 409)
+
+        def launch():
+            return op(flowpath + "/run", payload, 202)["id"]
+
+        run = launch()
+        self.assertEqual(claim(h)["id"], run)
+        op(f"runs/{run}/cancel", {})
+        self.assertTrue(
+            public("agent/heartbeat", dict(id=run, lease="old"), 200, h)["cancel"]
+        )
+        ids = [launch() for _ in range(10)]
+        with concurrent.futures.ThreadPoolExecutor(10) as ex:
+            pair = [j for j in ex.map(claim, headers * 5) if j]
+        self.assertEqual(len(pair), 2)
+        self.assertEqual(sorted(j["id"] for j in pair), ids[:2])
+        admin("agents/1/rotate", {})
+        public("agent/claim", poll, 401, headers[0])
+        sql(
+            "UPDATE runs SET expires=now()-interval '10 seconds' WHERE status='running'"
+        )
+        for _ in range(15):
+            if sql("SELECT count(*) FROM runs WHERE status='uncertain'") == "2":
+                break
+            time.sleep(0.5)
+        self.assertEqual(sql("SELECT count(*) FROM runs WHERE status='uncertain'"), "2")
+        admin(flowpath, dict(enabled=False), method="PATCH")
+        self.assertIsNone(claim(headers[1]))
+        op(flowpath + "/run", payload, 409)
+        op("password", dict(current=PWD, password=PWD + "new"))
+        op("logout", {})
+        op("state", expected=401)
+        data = admin("state")
+        for value in (PWD, a["token"], hook, job["lease"]):
+            self.assertNotIn(value, json.dumps(data))
+        self.assertIn("run.approved", [e["action"] for e in data["audit"]])
+
+
+class Persistence(unittest.TestCase):
+    def test_restart(self):
+        state = Client("admin").call("state")
+        self.assertEqual(len(state["runs"]), 12)
+        self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))
