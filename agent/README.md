@@ -4,7 +4,7 @@ Run the worker on the registered Mac, Windows PC or VM, separately from the Dock
 
 ## Set local permissions
 
-Register just the name and operating system. The worker uses Chrome by default. Supply an approved HTTPS page with `--start-url` for Computer Use, or use [approved desktop apps](#approved-desktop-apps) for native tasks. Stop the worker before changing targets and check the assigned workflows first. Skills cannot expand local permissions.
+Register just the name and operating system. The worker uses Chrome by default. Supply an approved HTTPS page with `--start-url` for Computer Use, or use [automatic app discovery](#approved-desktop-apps) with `--desktop` for native tasks. Stop the worker before changing targets and check the assigned workflows first. Skills cannot expand local permissions.
 
 - **Browser** launches a new, temporary Google Chrome profile per job. It operates the page, without accessing the operator's signed-in Chrome tabs. This works with Chrome installed on macOS, Windows, and Linux. A desktop session is optional when using `--headless`.
 - **Desktop** is experimental on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
@@ -69,7 +69,29 @@ All computer skills on this worker start at the same local URL. Additional HTTPS
 
 Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **After app selection the entire display goes to the server and OpenAI**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
 
-Declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
+### Automatic discovery
+
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names locally without credentials, network requests or app launches using the first command for your platform.
+
+macOS and Linux X11
+
+```sh
+.venv-agent/bin/python -m agent --list-desktop-apps
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop
+```
+
+Windows PowerShell
+
+```powershell
+.venv-agent\Scripts\python.exe -m agent --list-desktop-apps
+.venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop
+```
+
+Discovery checks standard system installation paths on startup. Restart after adding software. The launcher can show multiple rows. Each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are outside this catalog. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+
+### Optional explicit selection
+
+To limit the worker to specific apps or use a trusted installation outside the catalog, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
 
 macOS uses bundle IDs.
 
@@ -89,7 +111,7 @@ Linux requires a local X11 display, an EWMH window manager, `/usr/bin/xdotool`, 
 .venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop-app Editor=/usr/bin/mousepad --desktop-app Calculator=/usr/bin/galculator
 ```
 
-Create a Computer Use skill such as “Open Calculator, calculate 21 + 21, switch to Editor and enter the result into an empty document. Leave it unsaved.” Assign only computers with those apps. The first image shows app buttons. Clicking one launches or focuses that local program. The worker checks focus and window bounds and captures a fresh image after each action. Unexpected focus changes, dialogs or window movement can stop the run. Apps stay open after completion. Inspect and reset the session before reuse. No OS shortcuts, shell, clipboard or arbitrary launch arguments are available. Keep needed values visible between switches since the model has limited history.
+Use labels shown by the launcher in your skill. For the explicit Editor and Calculator examples, create a Computer Use skill such as “Open Calculator, calculate 21 + 21, switch to Editor and enter the result into an empty document. Leave it unsaved.” Assign only computers with those apps. The first image shows app buttons. Clicking one launches or focuses that local program. The worker checks focus and window bounds and captures a fresh image after each action. Unexpected focus changes, dialogs or window movement can stop the run. Apps stay open after completion. Inspect and reset the session before reuse. No OS shortcuts, shell, clipboard or arbitrary launch arguments are available. Keep needed values visible between switches since the model has limited history.
 
 The older `--app` option on macOS and Windows still confines input and capture to one pre-opened window. It waits five seconds for focus. Browser workers and single-window workers never opt into full-screen capture automatically.
 

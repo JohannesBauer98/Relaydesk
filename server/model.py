@@ -33,8 +33,8 @@ KEYS = frozenset(
     ]
 )
 DESKTOP = """
-The top 56 pixels are a local app launcher. On the first image choose an app.
-Use a single left click on a top-row button to launch or switch to an app
+The blue and green buttons above the desktop are the local app launcher. On the first image choose an app.
+Use a single left click on a launcher button to launch or switch to an app
 needed for the skill. The selected button turns green. Use one action per
 desktop decision and wait for a fresh screenshot. Only interact inside the
 selected window. Never use OS launchers, terminals, file dialogs or menus

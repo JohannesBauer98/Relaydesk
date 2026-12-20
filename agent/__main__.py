@@ -49,8 +49,40 @@ def main():
         metavar="NAME=TARGET",
         help="Approve a desktop app locally. Repeat for each allowed app.",
     )
+    parser.add_argument(
+        "--desktop",
+        action="store_true",
+        help="Discover supported installed desktop apps.",
+    )
+    parser.add_argument(
+        "--list-desktop-apps",
+        action="store_true",
+        help="List detected desktop apps locally and exit.",
+    )
     opts = parser.parse_args()
-    if opts.desktop_app:
+    if opts.desktop or opts.list_desktop_apps:
+        from .catalog import discover
+
+        if (
+            opts.app
+            or opts.desktop_app
+            or opts.mode == "browser"
+            or opts.start_url
+            or opts.headless
+        ):
+            parser.error(
+                "Use --desktop separately from browser or explicit app options."
+            )
+        opts.desktop_app = discover()
+        if not opts.desktop_app:
+            parser.error(
+                "No supported desktop applications found. See agent/README.md."
+            )
+        print("Desktop apps: " + ", ".join(sorted(opts.desktop_app)), flush=True)
+        if opts.list_desktop_apps:
+            return 0
+        opts.mode = "desktop"
+    elif opts.desktop_app:
         from .workspace import approved_apps
 
         if opts.app or opts.mode == "browser" or opts.start_url or opts.headless:

@@ -153,6 +153,10 @@ async function smoke(browser) {
   assert.ok(!("mode" in state.agents[0]));
   await nav("agents");
   await click("device:1");
+  const pairing = await p.innerText("dialog");
+  assert.match(pairing, /--desktop\b/);
+  assert.match(pairing, /--list-desktop-apps/);
+  assert.doesNotMatch(pairing, /--desktop-app /);
   await click("editcomputer:1");
   assert.equal(await p.inputValue("[name=name]"), "Mac mini");
   await field("name", "Linux PC");

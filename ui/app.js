@@ -860,15 +860,8 @@ function pairing(a) {
       ? ".relaydesk\\agent.token"
       : ".relaydesk/agent.token";
   const command = `${py} -m agent --url ${location.origin} --token-file ${tokenPath}`;
-  const apps = {
-    macos:
-      "--desktop-app Editor=com.apple.TextEdit --desktop-app Calculator=com.apple.calculator",
-    linux:
-      "--desktop-app Editor=/usr/bin/mousepad --desktop-app Calculator=/usr/bin/galculator",
-    windows: String.raw`--desktop-app "Editor=C:\Program Files\Notepad++\notepad++.exe" --desktop-app "Reader=C:\Program Files\SumatraPDF\SumatraPDF.exe"`,
-  };
   return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
-  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. Replace these examples with trusted local apps that skills may open and switch between.</p>${textBlock(command + " " + apps[a.platform])}
+  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. The worker detects supported installed apps at startup. Skills can open and switch between them. Run ${esc(py)} -m agent --list-desktop-apps to preview the list locally.</p>${textBlock(command + " --desktop")}
   <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
 }
 function agentForm(agent) {

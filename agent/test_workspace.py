@@ -14,7 +14,7 @@ class WorkspaceTests(unittest.TestCase):
         self.lease = Mock()
         self.target = Workspace({"Test": "org.example.Test"}, self.driver, self.lease)
         self.driver.current.return_value = Window(42, 7, 100, 100, 500, 300)
-        self.target.buttons = {"Test": (5, 400)}
+        self.target.buttons = {"Test": (5, 0, 400)}
         self.click = dict(type="click", x=200, y=20, button="left")
 
     @patch("sys.platform", "darwin")
@@ -40,6 +40,17 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(Stop):
             self.target.act(dict(self.click, x=600, y=BAR + 100))
         self.driver.click.assert_called_once()
+
+    def test_multiple_launcher_rows(self):
+        apps = {str(i): f"org.example.App{i}" for i in range(7)}
+        target = Workspace(apps, self.driver, self.lease)
+        self.assertEqual(target.bar_height, 2 * BAR)
+        target.buttons = {"0": (5, 0, 400), "6": (5, BAR, 400)}
+        target.act(dict(self.click, y=BAR + 20))
+        self.driver.activate.assert_called_once_with("org.example.App6")
+        target.size = target.bounds = (800, 600)
+        target.act(dict(self.click, y=2 * BAR + 150))
+        self.driver.click.assert_called_once_with(200, 150, False, False)
 
     def test_interruption_and_invalid_button(self):
         with self.assertRaises(Stop):

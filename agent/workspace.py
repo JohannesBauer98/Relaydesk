@@ -51,6 +51,10 @@ class Workspace(Desktop):
         self.lease = lease
         self.window = None
         self.active = None
+        if not apps:
+            raise Stop("No desktop apps available.")
+        self.columns = min(6, len(apps))
+        self.bar_height = BAR * ((len(apps) + self.columns - 1) // self.columns)
 
     def capture(self):
         from PIL import Image, ImageDraw, ImageFont
@@ -65,23 +69,25 @@ class Workspace(Desktop):
         else:
             screen = None
             self.size = (1200, 0)
-        width = max(self.size[0], 180 * len(self.apps))
-        canvas = Image.new("RGB", (width, self.size[1] + BAR), "#172234")
+        width = max(self.size[0], 180 * self.columns)
+        canvas = Image.new("RGB", (width, self.size[1] + self.bar_height), "#172234")
         if screen:
-            canvas.paste(screen, (0, BAR))
+            canvas.paste(screen, (0, self.bar_height))
         draw = ImageDraw.Draw(canvas)
         font = ImageFont.load_default(size=16)
         self.buttons = {}
         for i, name in enumerate(self.apps):
-            left = i * width // len(self.apps) + 5
-            right = (i + 1) * width // len(self.apps) - 5
-            self.buttons[name] = (left, right)
+            row, col = divmod(i, self.columns)
+            top = row * BAR
+            left = col * width // self.columns + 5
+            right = (col + 1) * width // self.columns - 5
+            self.buttons[name] = (left, top, right)
             draw.rounded_rectangle(
-                (left, 5, right, BAR - 5),
+                (left, top + 5, right, top + BAR - 5),
                 6,
                 "#156758" if name == self.active else "#344e92",
             )
-            draw.text((left + 9, 17), name, font=font, fill="white")
+            draw.text((left + 9, top + 17), name, font=font, fill="white")
         buf = io.BytesIO()
         canvas.save(buf, "PNG")
         return buf.getvalue(), *canvas.size
@@ -102,10 +108,13 @@ class Workspace(Desktop):
 
     def act(self, action):
         self.lease.check()
-        if action.get("y", BAR) < BAR:
+        if action.get("y", self.bar_height) < self.bar_height:
             if action["type"] == "click" and action.get("button", "left") == "left":
-                for name, (left, right) in self.buttons.items():
-                    if left <= action["x"] <= right and 5 <= action["y"] <= BAR - 5:
+                for name, (left, top, right) in self.buttons.items():
+                    if (
+                        left <= action["x"] <= right
+                        and top + 5 <= action["y"] <= top + BAR - 5
+                    ):
                         self.activate(name)
                         return
             raise Stop("Use a single left click on an approved app.")
@@ -116,7 +125,7 @@ class Workspace(Desktop):
         self.check()
         width, height = self.bounds
         x = action["x"] * width // self.size[0]
-        y = (action["y"] - BAR) * height // self.size[1]
+        y = (action["y"] - self.bar_height) * height // self.size[1]
         win = self.window
         if not (
             0 <= x < width

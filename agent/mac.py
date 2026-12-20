@@ -39,8 +39,9 @@ class Mac:
 
     def activate(self, bundle):
         self.bundle = bundle
+        target = [bundle] if Path(bundle).is_absolute() else ["-b", bundle]
         subprocess.run(
-            ["/usr/bin/open", "-b", bundle], check=True, timeout=6, capture_output=True
+            ["/usr/bin/open", *target], check=True, timeout=6, capture_output=True
         )
 
     def screen(self):
@@ -62,7 +63,13 @@ class Mac:
         session = Q.CGSessionCopyCurrentDictionary()
         if not session or session.get("CGSSessionScreenIsLocked", False):
             raise Stop("No unlocked interactive session.")
-        if not app or app.bundleIdentifier() != self.bundle:
+        if not app:
+            raise Stop("No foreground application.")
+        if Path(self.bundle).is_absolute():
+            url = app.bundleURL()
+            if not url or url.path() != self.bundle:
+                raise Stop("Unexpected foreground application path.")
+        elif app.bundleIdentifier() != self.bundle:
             raise Stop("The approved macOS app must remain in front.")
         pid = app.processIdentifier()
         for info in self.windows():

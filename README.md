@@ -22,7 +22,7 @@
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Monitor one Microsoft 365 or IMAP inbox. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
-| OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between locally approved desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
+| OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
@@ -140,7 +140,7 @@ For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-ap
 | Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS, Windows and Linux X11 | Experimental. [Approve apps locally](agent/README.md#approved-desktop-apps) to enable launching and switching. The entire screen is sent to OpenAI. Use a dedicated session. |
+| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. The entire screen is sent to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
