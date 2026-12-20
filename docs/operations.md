@@ -1,0 +1,90 @@
+# Operating Relaydesk
+
+## Deployment boundary
+
+Use one deployment per organizational trust boundary. The console, REST service and PostgreSQL queue live on an always-on server. The worker runs in a user session on a VM or physical computer. It opens outbound HTTPS requests. It has no listening port. Polling, assignment and audit writes use the same database. No Docker socket or hypervisor credentials are required.
+
+```mermaid
+flowchart TD
+    User[Signed-in operator] --> API[Console and API]
+    Sender[Signed webhook] --> API
+    API --> DB[(PostgreSQL jobs and audit)]
+    Mac[Mac agent] <-->|Poll and renew lease| API
+    Win[Windows agent] <-->|Poll and renew lease| API
+    Linux[Linux browser agent] <-->|Poll and renew lease| API
+    API <-->|Computer skills only| AI[OpenAI Responses API]
+    Mac --> Target[Allowed window or isolated Chrome]
+    API --> Review[Result and optional review]
+```
+
+The Compose stack is a single-host starting point. The database is a single point of failure. No uptime, throughput or compliance guarantee is implied. Provision machine images, sessions, application logins and licensing separately. Desktop workers cannot start a powered-off machine. Put the control plane on another host if the Mac must sleep.
+
+## HTTPS and credentials
+
+Keep the published app port on 127.0.0.1. Terminate TLS on a trusted host reverse proxy. Restrict access to your private network or VPN. An example Caddyfile for Caddy running directly on the same host follows. Change the name and use a certificate trusted by every worker.
+
+```
+relaydesk.example.com {
+    request_body {
+        max_size 10MB
+    }
+    reverse_proxy 127.0.0.1:8787 {
+        transport http {
+            response_header_timeout 75s
+        }
+    }
+}
+```
+
+Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker compose up -d --force-recreate --no-deps app`, and sign in through the HTTPS URL. Workers use the same origin. Do not mount the console under a subpath. Configure host validation, network allowlists and rate limits on the gateway, especially for login, webhook and step requests. Never log the body or authentication headers. Proxy timeouts must allow one model request. Do not publish PostgreSQL.
+
+- Use a separate OpenAI project and restrict access and usage. Review screenshot transmission and data retention with the data owner. A self-hosted control plane still sends computer-use requests to OpenAI.
+- Protect .env and .relaydesk/ with OS access controls. Docker administrators can inspect environment variables. The short-lived migration service holds database owner credentials. The app uses a separate role without schema ownership or permission to edit audit events.
+- Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. Individual user passwords can be changed under Settings. Keep a second authorized administrator available.
+- Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in the provider and server environment, then recreate the app.
+- Apply network egress controls at the OS or VM level. The browser hostname checks and foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
+
+## Queue, scale and recovery
+
+PostgreSQL row locks with SKIP LOCKED arbitrate concurrent claims. A partial unique index allows only one running job per agent. A worker polls every three seconds while idle and sends a heartbeat every eight seconds during execution. Renewals expire after 30 seconds. A separate deadline caps execution. The worker stops when it detects loss of permission, focus, lease or deadline. Cancellation is cooperative. A click already in flight cannot be recalled.
+
+Runs move from queued to running, then to succeeded or pending review, failed, cancelled or uncertain. The oldest 100 pending results appear in Approvals. A reviewer can approve or reject a pending result. The application does not enforce a separate reviewer identity. Review is not a pre-execution control.
+
+A crashed worker or ambiguous write requires reconciliation with the business system. A signed event key prevents duplicate delivery of one webhook within a workflow. It cannot provide exactly-once effects in an external UI. Use stable business references and independently verify the target before resubmission. Never run multiple native workers on a shared interactive desktop.
+
+For capacity planning divide peak jobs/hour × mean occupied seconds by 3600 × target utilization and round up per compatible pool. At 100 jobs/hour, 180 seconds and 70% utilization, plan for eight desktops. This is an estimate, not a benchmark. Load-test with realistic traffic and measure queue age, p95 runtime, quota errors, per-run cost and uncertain outcomes. Thousands of workers, horizontally replicated APIs, automated failover and autoscaling have not been qualified. The default API process uses up to 16 DB connections. Inference uses a separate executor and releases database connections while awaiting the model.
+
+The console displays the latest 100 runs and audit events. Use an admin session with GET /api/audit?before=EVENT_ID to page through older events. Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API does not archive screenshots. The desktop agent uses temporary files on macOS. Redacted action summaries are cleared on completion. Plan storage limits and review access to backups.
+
+## Backup, restore and upgrades
+
+1. Stop submissions and workers, verify no active jobs, and record the deployed Git revision. Use a protected destination outside the repository. Save the original .env and .relaydesk/ separately in encrypted storage. Keep tokens out of support bundles.
+2. Take a consistent logical backup. Set BACKUP_DIR to your own restricted directory first.
+
+```sh
+umask 077
+docker compose exec -T db pg_dump -U relaydesk -Fc relaydesk > "${BACKUP_DIR:?}/relaydesk.dump"
+```
+
+3. Restore only into an isolated **new** deployment with an empty volume, no connected workers, and matching configuration and revision. Start just the database, load the dump, and run migrations to reapply runtime grants.
+
+```sh
+docker compose up -d --wait db
+docker compose exec -T db pg_restore --exit-on-error -U relaydesk -d relaydesk --no-owner --no-acl < "${BACKUP_DIR:?}/relaydesk.dump"
+docker compose exec -T db psql -U relaydesk -c 'DELETE FROM sessions'
+docker compose up --build -d --wait
+```
+
+4. Verify accounts and history. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. No destructive version migration is shipped. To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Queued indefinitely | Verify a matching worker is polling, the device is enabled, and there is no local stop file. A stopped pool does not consume execution timeout. |
+| Screen capture or input unavailable | Check permissions of the actual worker host, unlocked active session, app identifier and foreground window. |
+| HTTP 401 on a webhook | Check clock skew, signature input bytes, event key and the active signing secret. |
+| HTTP 409 when starting a task | Check workflow state and model configuration. |
+| OpenAI failure or repeated screenshots | Check the model, rate limits, focus and target screen. Inspect the result before deciding whether a new run is appropriate. |
+| API unavailable | Inspect `docker compose ps -a` and `docker compose logs --tail=80 migrate app` locally. Keep diagnostic material private. |
