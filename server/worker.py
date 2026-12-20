@@ -54,9 +54,9 @@ def authenticate(c, request, poll=None):
         audit(c, request.state.actor, "agent.connected", agent["id"])
     if poll:
         c.execute(
-            """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s
+            """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s,path_filter=%s
                WHERE id=%s""",
-            (poll.readiness, poll.mode, agent["id"]),
+            (poll.readiness, poll.mode, poll.path_filter, agent["id"]),
         )
     else:
         c.execute(

@@ -95,9 +95,17 @@ class ExternalFlows(unittest.TestCase):
                 "/api/agent/claim", headers=auth, json=dict(platform="linux", **body)
             ).json()["job"]
 
+        def reported():
+            agents = self.admin.get("/api/state").json()["agents"]
+            worker = next(a for a in agents if a["id"] == machines[0]["id"])
+            return worker["poll_mode"], worker["path_filter"]
+
         self.assertIsNone(claim(mode="desktop"))
+        self.assertEqual(reported(), ("desktop", False))
         self.assertIsNone(claim(mode="browser", path_filter=True))
+        self.assertEqual(reported(), ("browser", True))
         job = claim(mode="desktop", path_filter=True)
+        self.assertEqual(reported(), ("desktop", True))
         self.assertEqual(job["app_paths"], paths["linux"])
         config["app_paths"] = None
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)

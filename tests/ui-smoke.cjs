@@ -187,12 +187,30 @@ async function appPermissions(browser) {
   state.agents = Object.keys(paths).map((platform, i) => ({
     id: i + 1, platform, name: ["Ubuntu VM", "Mac mini", "Windows VM"][i], enabled: true, online: true,
   }));
+  state.agents[0].poll_mode = "browser";
+  Object.assign(state.agents[1], {poll_mode: "desktop", path_filter: true});
+  Object.assign(state.agents[2], {poll_mode: "desktop", path_filter: false});
   await p.route("**/*", mock);
   await p.goto(origin + "/#workflows");
   const click = a => p.click(`[data-action="${a}"]`);
   await click("flow");
   await p.fill("[name=name]", "Review incoming reports");
-  for (const box of await p.locator("[name=agent]").all()) await box.check();
+  const warning = p.locator("#pool-warning");
+  await p.check("[name=agent][value='1']");
+  assert.match(await warning.innerText(), /Browser workers cannot verify/);
+  await p.selectOption("[name=access]", "local");
+  assert.ok(await warning.isHidden());
+  await p.selectOption("[name=access]", "paths");
+  await p.check("[name=agent][value='3']");
+  assert.match(await warning.innerText(), /approved app paths/);
+  await p.check("[name=agent][value='2']");
+  assert.ok(await warning.isHidden());
+  state.agents[1].busy = true;
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await warning.filter({hasText: "Busy with another run"}).waitFor();
+  state.agents[1].busy = false;
+  await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await warning.waitFor({state: "hidden"});
   const group = os => p.locator(`#app-groups [data-os="${os}"]`);
   const edit = p.locator("#app-dialog");
   const save = () => edit.locator("[type=submit]").click();
@@ -523,6 +541,20 @@ async function smoke(browser) {
   await p.click('#history [href="#runs/1"]');
   await p.waitForSelector(".run");
   state.runs[0].status = "queued";
+  const worker = state.agents.find(a => state.workflows[0].agent_ids.includes(a.id));
+  Object.assign(worker, {online: true, poll_mode: "desktop"});
+  const notice = p.locator(".queue-notice");
+  for (const [changes, text] of [
+    [{}, "Google search requires"],
+    [{online: false}, "Offline"],
+    [{online: true, poll_mode: "browser", busy: true}, "Busy with another run"],
+    [{busy: false}, "next poll"],
+  ]) {
+    Object.assign(worker, changes);
+    state.power[0].readiness = "ready";
+    await click("refresh");
+    await notice.filter({hasText: text}).waitFor();
+  }
   Object.assign(state.power[0], { run_id: 1, phase: "waiting", readiness: "locked", status: "running" });
   await click("refresh");
   await p.waitForSelector("text=Preparing computer");
@@ -531,6 +563,7 @@ async function smoke(browser) {
   Object.assign(state.power[0], { run_id: null, phase: null, readiness: "ready" });
   await click("refresh");
   await p.waitForSelector("text=Preparing computer", {state: "detached"});
+  assert.equal(await notice.count(), 0);
   await nav("approvals");
   await p.getByText("Review", { exact: true }).click();
   await click("approve:1");

@@ -1120,3 +1120,23 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
 .pairing pre {
   margin: 10px 0 0;
 }
+
+.queue-notice {
+  padding: 12px 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  margin-bottom: 20px;
+}
+.queue-notice:not(.warning) {
+  background: #f6f7fa;
+}
+.queue-notice strong {
+  display: block;
+  margin-bottom: 4px;
+}
+#pool-warning {
+  margin: 12px 0 0;
+}

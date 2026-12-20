@@ -251,7 +251,10 @@ async function sync(force = false) {
     me = user;
     state = fresh;
     const previous = eventView;
-    if (changed) render();
+    if (changed) {
+      render();
+      if (dlg.open && $("#pool-warning")) updatePoolWarning();
+    }
     if (
       previous &&
       previous === eventView &&
@@ -865,7 +868,7 @@ function appDialog(os, paths, index, removing, refresh) {
 function workflow(f) {
   const skill = find("skills", f.skill_id);
   const machines = f.agent_ids.map((k) => find("agents", k)).filter(Boolean);
-  const isActive = machines.some((a) => a.enabled && a.online);
+  const blocked = poolIssue(machines, skill?.kind, f.app_paths);
   const panels = [
     ["Triggers", "zap", triggerSummary(f), "blue", triggerPanel(f)],
     [
@@ -897,8 +900,8 @@ function workflow(f) {
     ? "No computers remain. Edit the workflow to assign a computer before resuming."
     : !f.enabled
       ? "This workflow is paused."
-      : !isActive
-        ? "No computers in this pool are online. Jobs may wait in the queue."
+      : blocked
+        ? blocked
         : skill?.kind === "computer" && !state.openai_configured
           ? "The server needs an OpenAI API key."
           : "";
@@ -1095,6 +1098,74 @@ function bindEvents() {
   }
 }
 
+// Mirror the claim checks in server/worker.py using the latest poll.
+// Workers check individual app approvals locally after claiming a job.
+function workerIssue(a, kind, restricted, paths) {
+  if (!a.enabled) return "Disabled.";
+  if (!a.online) return "Offline. Waiting for the worker to connect.";
+  if (!a.poll_mode) return "Waiting for the worker to report its mode.";
+  if (kind === "google" && a.poll_mode !== "browser")
+    return "Google search requires a browser worker.";
+  if (restricted) {
+    if (paths && !Object.hasOwn(paths, a.platform))
+      return "No desktop apps are listed for this operating system.";
+    if (a.poll_mode === "browser")
+      return "Browser workers cannot verify desktop app paths, even for Chrome. Use a desktop worker with the listed apps approved or select “Use worker settings” for the configured site.";
+    if (a.path_filter == null) return "Waiting for the worker to report app path support.";
+    if (!a.path_filter) return "Start the desktop worker with approved app paths to use listed apps.";
+  }
+  if (a.busy) return "Busy with another run.";
+  const power = powerFor(a);
+  if (power?.phase === "stopping") return "The computer is stopping.";
+  if (power && power.readiness !== "ready")
+    return ({
+      locked: "Unlock the desktop to continue.",
+      app_missing: "The worker reports a missing app.",
+    })[power.readiness] || "Waiting for the worker to be ready.";
+  return "";
+}
+
+function poolIssue(machines, kind, paths, restricted = !!paths) {
+  if (!machines.length) return "Select a computer in the workflow’s computer pool.";
+  const groups = new Map();
+  for (const a of machines) {
+    const reason = workerIssue(a, kind, restricted, paths);
+    if (!reason) return "";
+    if (!groups.has(reason)) groups.set(reason, []);
+    groups.get(reason).push(a.name);
+  }
+  return [...groups].map(([reason, names]) => names.join(", ") + " — " + reason).join("\n");
+}
+
+function updatePoolWarning() {
+  const box = $("#pool-warning");
+  const machines = Array.from(dlg.querySelectorAll("[name=agent]:checked"),
+    el => find("agents", Number(el.value))).filter(Boolean);
+  const kind = find("skills", Number(dlg.querySelector("[name=skill_id]").value))?.kind;
+  const restricted = kind === "computer" && dlg.querySelector("[name=access]").value === "paths";
+  for (const input of dlg.querySelectorAll("[name=agent]")) {
+    const a = find("agents", Number(input.value));
+    const label = input.closest("label").querySelector("small");
+    const mode = a?.online && { browser: "Browser", desktop: "Desktop" }[a.poll_mode];
+    const status = a && online(a);
+    label.textContent = a ? joined([platforms[a.platform], mode, status === "Available" ? "Online" : status].filter(Boolean)) : "Removed";
+  }
+  const reason = poolIssue(machines, kind, null, restricted);
+  box.hidden = !reason;
+  const message = reason ? "Runs will wait in the queue.\n" + reason : "";
+  if (box.textContent !== message) box.textContent = message;
+}
+
+function queueNotice(r) {
+  if (r.status !== "queued") return "";
+  const flow = find("workflows", r.workflow_id);
+  const issue = flow && poolIssue(
+    flow.agent_ids.map(k => find("agents", k)).filter(Boolean),
+    find("skills", flow.skill_id)?.kind, flow.app_paths,
+  );
+  return `<div class="queue-notice${issue ? " warning" : ""}" role="status"><strong>Why this run is queued</strong>${esc(issue || "Waiting for an available worker to pick up this run on its next poll.")}</div>`;
+}
+
 function runDetail(r) {
   const active = ["queued", "running"].includes(r.status);
   const actions =
@@ -1112,7 +1183,7 @@ function runDetail(r) {
         actions +
         (admin() ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
-    `<section class="run"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
+    `<section class="run"><article>${queueNotice(r)}${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
  ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
  ${r.status === "pending" ? note(reviewHelp) : ""}
@@ -1553,7 +1624,7 @@ function flowForm(f) {
       state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
       f?.skill_id,
     ) +
-    `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div></fieldset>
+    `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div><div id="pool-warning" class="queue-notice warning" role="status" hidden></div></fieldset>
  <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="${f?.timeout ?? 180}" required></label>` +
     check(
       "require_approval",
@@ -1614,7 +1685,7 @@ function flowForm(f) {
   const skill = dlg.querySelector("[name=skill_id]");
   const agents = state.agents.filter((a) => a.enabled);
   $("#pool").innerHTML = agents.map((a) =>
-    `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
+    `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small></small></span></label>`
   ).join("");
   const access = dlg.querySelector("[name=access]");
   const selectedPlatforms = () => new Set(Array.from(
@@ -1642,6 +1713,7 @@ function flowForm(f) {
     $("#allowed-apps").hidden = !restricted;
     $("#local-access").hidden = restricted;
     refresh();
+    updatePoolWarning();
     $("#targetHelp").textContent = google
       ? "Select computers running Chrome workers. Native workers skip Google search."
       : "Select computers with access to the site or app described in the skill. One computer runs each job.";
