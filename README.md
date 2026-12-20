@@ -29,6 +29,8 @@
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
 | Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations.md#audit-history). Check integration status in Settings. |
 
+For graphical setup, see the [native desktop agent test builds](native/README.md) for macOS, Windows and Linux X11.
+
 ## Architecture
 
 Docker runs the **control plane**. Each execution machine runs a separate **agent**, also called a worker. The agent initiates outbound requests, so it needs no inbound listening port. A computer can be offline when an event arrives. The server must remain available to receive events and dispatch schedules.

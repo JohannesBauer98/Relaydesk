@@ -1,0 +1,71 @@
+# Relaydesk desktop agents
+
+These test builds run the same managed desktop worker as `python -m agent --managed-apps`. Use a separate, standard user in a disposable, unlocked session. Install the entire application in a trusted directory. Never run two workers with the same registration.
+
+## Connect a computer
+
+1. Deploy the server from this branch first. Stop the CLI worker and check the queue. Register the actual OS in **Computers**.
+2. Open Relaydesk Agent, enter the HTTPS console origin and paste the computer token. HTTP is allowed only on loopback. **Verify and save** checks the token and platform without taking work. A blank token reuses the saved token only for the same address.
+3. Review desktop permissions. On macOS, use **Request permissions**, grant Screen Recording and Accessibility in System Settings, quit and reopen the app. Recheck all indicators, including input. Windows requires the standard interactive desktop and unelevated apps. Linux requires a local X11 session, logind, xdotool, XTEST, Composite and an EWMH window manager. Wayland is unsupported.
+4. **Start agent** shares supported app paths with the console and can immediately accept queued work. Approve only the required apps in Computers and restrict the workflow to those apps. Desktop jobs send screenshots to the console and OpenAI. Keep other windows and notifications free of private data.
+5. Enable login startup only after a supervised test. On macOS and Linux this also resumes polling when the application is reopened. On Windows the registered sign-in command enables automatic polling. A locked session cannot perform desktop work.
+6. **Stop agent** requests a cooperative stop. In-flight requests can take time to finish. Inspect partial changes. Closing the window on Mac or Windows leaves the app in the menu bar or tray. On Linux minimize the window to keep it running. Closing it stops the worker.
+
+Disable startup before moving or uninstalling. Use **Forget** to delete local credentials and disable or rotate the registration in the console to revoke access. To roll back, quit the app and restart the previous CLI worker with a valid token. No database migration is needed for these clients.
+
+## Build from a clean checkout
+
+Build on each target OS and architecture. Use a fresh Python 3.12 environment. The helper is an onedir PyInstaller bundle. Keep its private libraries beside the executable.
+
+```sh
+python3.12 -m venv .venv-agent
+.venv-agent/bin/python -m pip install -r agent/requirements-gui.txt
+.venv-agent/bin/python scripts/build_worker.py
+```
+
+### macOS 13 or later
+
+Install the Xcode command line tools. The following commands build an ad hoc signed test app for the current architecture and run SwiftUI model and helper tests.
+
+```sh
+native/macos/check.sh
+native/macos/build.sh dist/relaydesk-worker dist
+codesign --verify --deep --strict --verbose "dist/Relaydesk Agent.app"
+```
+
+For distribution, set `CODESIGN_IDENTITY` to your Developer ID Application identity for both build steps. Verify all nested signatures, notarize and staple the release before distribution. Recheck permission attribution to the bundled helper and login items after every update. An ad hoc build cannot qualify those flows.
+
+### Windows
+
+See the [WPF build and validation instructions](windows/README.md). The self-contained .NET frontend needs the Windows helper bundle in its worker subdirectory.
+
+### Linux
+
+Use the distribution's GTK 3 bindings for the launcher. On Debian install `python3-gi gir1.2-gtk-3.0 xdotool` and provide an unlocked Secret Service keyring and D-Bus user session.
+
+```sh
+mkdir dist/Relaydesk
+cp native/linux/relaydesk-agent native/linux/login.py dist/Relaydesk/
+mv dist/relaydesk-worker dist/Relaydesk/worker
+dist/Relaydesk/relaydesk-agent
+```
+
+## Verification
+
+Run `make check`, `make integration` and the platform tests above. For GTK use `xvfb-run -a dbus-run-session -- /usr/bin/python3 native/linux/test_gtk.py`. The packaged Linux test below writes a test credential. Run it **only in a disposable container** as a non-root user with a new home, Xvfb, xauth, dbus-x11 and gnome-keyring.
+
+```sh
+xvfb-run -a dbus-run-session -- sh -ec '
+  export XDG_RUNTIME_DIR=$(mktemp -d)
+  echo test | gnome-keyring-daemon --unlock --components=secrets
+  timeout 75 python3 native/linux/test_worker.py dist/Relaydesk/worker/relaydesk-worker
+'
+```
+
+The [CI template](ci.yml.example) describes platform builds, sample screenshots and artifact collection. It is inactive until installed as a GitHub Actions workflow. Sample screenshots render fixture states and do not establish OS authorization.
+
+Before rollout, verify installation on clean accounts, denial and regrant, login and logout, lock and unlock, token rotation, interrupted work, signed upgrades and uninstall. Measure queue latency, database connections and recovery during a simultaneous fleet reconnect before choosing a deployment size.
+
+## Local protocol
+
+Each frontend launches its bundled helper directly. The only commands are `load`, `verify`, `checks`, `start` and `forget`. Verification reads one UTF-8 JSON line containing `url` and `token` from stdin. The helper returns JSON lines with fixed status text, optional public profile (URL only) or diagnostic booleans. The private profile lives in Keychain, Windows Credential Manager or Secret Service. No plaintext fallback is provided. Closing the start pipe signals a stop even if the UI disappears. The normal emergency stop file still applies.

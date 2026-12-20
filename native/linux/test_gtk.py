@@ -1,0 +1,81 @@
+"""Run under Xvfb with /usr/bin/python3. No real credentials or jobs."""
+import os
+import runpy
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+frontend = runpy.run_path(str(Path(__file__).with_name("relaydesk-agent")), run_name="gtk_agent")
+Window = frontend["Window"]
+GLib = frontend["GLib"]
+Gtk = frontend["Gtk"]
+
+
+def wait_until(done):
+    deadline = time.monotonic() + 5
+    while not done():
+        if time.monotonic() > deadline:
+            raise TimeoutError("GTK operation stalled")
+        GLib.MainContext.default().iteration(False)
+        time.sleep(0.005)
+
+
+class GtkTests(unittest.TestCase):
+    def test_setup_run_and_stop(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = Path(folder) / "worker"
+            worker.write_text("""#!/usr/bin/python3
+import sys, json
+command, = sys.argv[1:]
+if command == "verify":
+    profile = json.load(sys.stdin)
+    assert profile.pop("token") == "fixture"
+    assert profile == {"url": "https://example.com"}
+    print(json.dumps(dict(profile=profile, status="Saved")))
+elif command == "checks":
+    print(json.dumps(dict(status="Ready", checks={"X11": True})))
+elif command == "start":
+    print(json.dumps(dict(status="Online")), flush=True)
+    sys.stdin.read()
+    print(json.dumps(dict(status="Stopped")))
+else:
+    print(json.dumps(dict(status=command)))
+""")
+            worker.chmod(0o700)
+            app = Gtk.Application()
+            app.register()
+            with patch.dict(os.environ, XDG_CONFIG_HOME=folder), patch.dict(
+                Window.worker.__globals__, WORKER=worker
+            ):
+                window = Window(app)
+                wait_until(lambda: not window.action)
+                self.assertFalse(window.go.get_sensitive())
+                self.assertTrue(window.panel.get_visible())
+                self.assertEqual(len(window.results.get_children()), 2)
+                window.check.clicked()
+                wait_until(lambda: not window.action)
+                self.assertEqual(window.status.get_text(), "Ready")
+                window.login.clicked()
+                self.assertTrue(frontend["login"].autostart_enabled())
+                window.login.clicked()
+                window.url.set_text("https://example.com")
+                window.token.set_text("fixture")
+                window.verify.clicked()
+                wait_until(lambda: not window.action)
+                self.assertEqual(window.token.get_text(), "")
+                self.assertTrue(window.go.get_sensitive())
+                window.go.clicked()
+                wait_until(lambda: window.status.get_text() == "Online")
+                window.go.clicked()
+                wait_until(lambda: not window.action)
+                self.assertEqual(window.status.get_text(), "Stopped")
+                window.forget.clicked()
+                wait_until(lambda: not window.action)
+                self.assertFalse(window.go.get_sensitive())
+                window.destroy()
+
+
+if __name__ == "__main__":
+    unittest.main()

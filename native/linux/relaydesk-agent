@@ -1,0 +1,277 @@
+#!/usr/bin/python3 -I
+"""GTK frontend for the bundled Relaydesk worker."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True
+import login
+
+WORKER = HERE / "worker" / "relaydesk-worker"
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app, screenshot=None):
+        super().__init__(application=app, title="Relaydesk Agent")
+        self.set_default_size(496, -1)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.preview = bool(screenshot)
+        self.action = self.saved = self.child = None
+        self.closing = self.stopping = False
+        self.connect("delete-event", self.close_request)
+
+        header = Gtk.HeaderBar(title="Relaydesk Agent", show_close_button=True)
+        self.set_titlebar(header)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
+        self.add(box)
+        self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+        self.status.set_name("status")
+        box.add(self.status)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            #status { background: #d9f3e8; color: #15574b; padding: 12px;
+                      border-radius: 7px; font-weight: bold; }
+            button.suggested-action { background: #116656; color: white;
+                border-color: #115b50; text-shadow: none; }
+            button.suggested-action:hover { background: #167561; }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(
+            self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.form = Gtk.Grid(row_spacing=10, column_spacing=16)
+        box.add(self.form)
+
+        def field(row, name, hint):
+            edit = Gtk.Entry(placeholder_text=hint, hexpand=True)
+            edit.connect("changed", self.controls)
+            self.form.attach(Gtk.Label(label=name, xalign=0), 0, row, 1, 1)
+            self.form.attach(edit, 1, row, 1, 1)
+            return edit
+
+        self.url = field(0, "Console URL", "https://relaydesk.example.com")
+        self.token = field(1, "Computer token", "")
+        self.token.set_visibility(False)
+        self.token.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.note = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+        self.note.set_text(
+            "Approve apps in the console. Use an isolated account. "
+            "Screenshots go to the server and OpenAI."
+        )
+        self.note.get_style_context().add_class("dim-label")
+        box.add(self.note)
+        self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.add(self.panel)
+        row = Gtk.Box()
+        self.panel.add(row)
+        row.add(Gtk.Label(label="<b>Linux desktop</b>", use_markup=True))
+        self.check = Gtk.Button(label="Check desktop")
+        self.check.connect("clicked", lambda _: self.launch("checks"))
+        row.pack_end(self.check, False, False, 0)
+        self.results = Gtk.Grid(row_spacing=5, column_spacing=12)
+        self.panel.add(self.results)
+
+        box.add(Gtk.Separator())
+        self.login = Gtk.CheckButton(label="Run saved settings at login")
+        box.add(self.login)
+        actions = Gtk.Box(spacing=8)
+        box.add(actions)
+        self.forget = Gtk.Button(label="Forget")
+        self.forget.connect("clicked", lambda _: self.launch("forget"))
+        actions.add(self.forget)
+        self.go = Gtk.Button(label="Start agent")
+        self.go.get_style_context().add_class("suggested-action")
+        self.go.connect("clicked", lambda _: self.stop() if self.action else self.launch("start"))
+        actions.pack_end(self.go, False, False, 0)
+        self.verify = Gtk.Button(label="Verify and save")
+        self.verify.connect("clicked", lambda _: self.launch("verify"))
+        actions.pack_end(self.verify, False, False, 0)
+        self.show_all()
+        if screenshot:
+            self.populate(dict(url="https://relaydesk.example.com"))
+            self.diagnostics(dict.fromkeys([
+                "Local X11 session (no Wayland)", "xdotool installed", "X11 window activation",
+                "XComposite window capture", "XTEST input", "Unlocked session with loginctl and xdotool"
+            ], True))
+            self.status.set_text("Verified and saved · Ready to start")
+            self.controls()
+            self.set_focus(None)
+            GLib.timeout_add(450, self.capture, screenshot)
+        else:
+            try:
+                self.login.set_active(login.autostart_enabled())
+                self.login.connect("toggled", self.register_login)
+            except RuntimeError:
+                self.login.set_sensitive(False)
+                self.login.set_tooltip_text("Cannot read the XDG autostart entry.")
+            self.run_at_login = self.login.get_active()
+            self.initial_checks = True
+            self.launch("checks")
+
+    def capture(self, path):
+        window = self.get_window()
+        try:
+            image = Gdk.pixbuf_get_from_window(window, 0, 0, window.get_width(), window.get_height())
+            image.savev(path, "png", [], [])
+            self.get_application().captured = True
+        finally:
+            self.destroy()
+        return False
+
+    def register_login(self, button):
+        try:
+            login.set_autostart(button.get_active())
+        except RuntimeError as error:
+            button.handler_block_by_func(self.register_login)
+            button.set_active(not button.get_active())
+            button.handler_unblock_by_func(self.register_login)
+            self.status.set_text(str(error))
+
+    def profile(self):
+        return dict(url=self.url.get_text().strip())
+
+    def populate(self, profile):
+        self.saved = profile
+        self.url.set_text(profile["url"])
+        self.token.set_text("")
+
+    def controls(self, *_):
+        same = self.saved and self.saved["url"] == self.url.get_text().strip()
+        self.token.set_placeholder_text("Saved · Paste to replace" if same else "Paste the token from Computers")
+        idle = self.action is None
+        self.form.set_sensitive(idle)
+        self.check.set_sensitive(idle)
+        self.verify.set_sensitive(idle)
+        self.forget.set_sensitive(idle and bool(self.saved))
+        self.go.set_label("Stop agent" if self.action == "start" else "Start agent")
+        clean = self.saved == self.profile() and not self.token.get_text()
+        self.go.set_sensitive((idle and clean) or (self.action == "start" and not self.stopping))
+
+    def diagnostics(self, checks):
+        for widget in self.results.get_children():
+            widget.destroy()
+        for row, (name, ready) in enumerate(checks.items()):
+            self.results.attach(Gtk.Label(label=name, xalign=0, hexpand=True), 0, row, 1, 1)
+            self.results.attach(Gtk.Label(label="✓ Ready" if ready else "Check"), 1, row, 1, 1)
+        self.results.show_all()
+
+    def launch(self, action):
+        if self.preview or self.action or self.closing:
+            return
+        self.action = action
+        self.controls()
+        self.status.set_text({"start": "Connecting…", "checks": "Checking desktop…",
+                              "load": "Opening Secret Service…", "forget": "Removing credentials…",
+                              "verify": "Verifying…"}[action])
+        payload = None
+        if action == "verify":
+            payload = dict(self.profile(), token=self.token.get_text().strip())
+        threading.Thread(target=self.worker, args=(action, payload), daemon=True).start()
+
+    def worker(self, action, payload):
+        success = False
+        result = {}
+        try:
+            with subprocess.Popen(
+                [str(WORKER), action], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, encoding="utf-8"
+            ) as child:
+                if payload:
+                    child.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
+                if action == "start":
+                    GLib.idle_add(self.started, child)
+                else:
+                    child.stdin.close()
+                for line in child.stdout:
+                    result = json.loads(line)
+                    if action == "start":
+                        GLib.idle_add(self.progress, result["status"])
+                success = child.wait() == 0
+        except (OSError, ValueError, KeyError):
+            result = {}
+        GLib.idle_add(self.finished, success, result)
+
+    def progress(self, text):
+        if not self.stopping:
+            self.status.set_text(text)
+
+    def started(self, child):
+        self.child = child
+        if self.stopping:
+            self.stop()
+
+    def finished(self, success, result):
+        action, self.action = self.action, None
+        self.child = None
+        self.stopping = False
+        if self.closing:
+            self.destroy()
+            return
+        self.status.set_text(result.get("status", "Worker unavailable. Check the installation."))
+        if action == "checks":
+            self.diagnostics(result.get("checks") or {"Desktop diagnostics unavailable": False})
+            if self.initial_checks:
+                self.initial_checks = False
+                self.launch("load")
+        if success:
+            if action == "forget":
+                self.saved = None
+                self.token.set_text("")
+            if result.get("profile"):
+                self.populate(result["profile"])
+                if action == "load" and self.run_at_login and self.login.get_active():
+                    self.launch("start")
+        self.controls()
+
+    def stop(self):
+        self.stopping = True
+        self.status.set_text("Stopping · Waiting for the current operation")
+        self.controls()
+        if self.child:
+            self.child.stdin.close()
+
+    def close_request(self, *_):
+        self.closing = True
+        if self.action == "start":
+            self.stop()
+        return self.action is not None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--screenshot")
+    args = parser.parse_args()
+    app = Gtk.Application(application_id="com.relaydesk.Agent",
+                          flags=Gio.ApplicationFlags.NON_UNIQUE if args.screenshot else Gio.ApplicationFlags.FLAGS_NONE)
+    app.captured = False
+
+    def activate(application):
+        if application.get_active_window():
+            application.get_active_window().present()
+        else:
+            Window(application, args.screenshot)
+
+    if not args.screenshot and (os.geteuid() == 0 or not os.getenv("DBUS_SESSION_BUS_ADDRESS")):
+        sys.exit("Relaydesk requires a standard user and a D-Bus desktop session.")
+    if not args.screenshot:
+        app.register(None)
+        if not app.get_dbus_connection():
+            sys.exit("Relaydesk requires a D-Bus desktop session.")
+    app.connect("activate", activate)
+    code = app.run([sys.argv[0]])
+    return code or int(bool(args.screenshot and not app.captured))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

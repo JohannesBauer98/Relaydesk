@@ -2,6 +2,8 @@
 
 Run the worker on the registered Mac, Windows PC or VM, separately from the Docker control plane. It opens outbound requests to the console. It never needs a local web server, a Docker socket, an OpenAI key or an administrator account. Use one worker and unique token per isolated session. Do not copy tokens into VM templates.
 
+For graphical setup, see the [native desktop agent test builds](../native/README.md) for macOS, Windows and Linux X11.
+
 ## Set local permissions
 
 Register the name and operating system. Choose `--managed-apps` for [managed desktop apps](#managed-desktop-apps), `--desktop` for [automatic discovery](#automatic-discovery), `--desktop-app` for explicit approvals or `--app` for one foreground window on macOS or Windows. Stop the worker before changing targets.
