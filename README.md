@@ -1,8 +1,8 @@
-# Relaydesk
+# Relaydesk 0.2.0
 
 **Self-hosted automation for browser and desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
+[What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
 ![Relaydesk workflow editor showing four triggers, two online computers, a documentation search skill and a review policy](docs/images/workflow.png)
 
@@ -11,6 +11,15 @@
 > **Pilot scope**
 >
 > One installation serves one organization. All signed-in users can read workflow inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+
+## What's new in 0.2.0
+
+- **Workflows and skills** — Edit a workflow without losing its triggers, choose from [multiple inboxes](docs/mail.md#multiple-inboxes) and manage reusable [skill files](docs/operations.md#skill-files).
+- **Desktop permissions** — [Limit each workflow](#limit-desktop-apps-per-workflow) to specific locally approved apps on each operating system.
+- **Computers** — Edit or retire registrations and optionally [wake or resume workers](#optional-power-management) when jobs queue.
+- **Run history** — Follow individual actions and OpenAI requests in the timeline. Admins can filter and export [audit events](docs/operations.md#audit-history).
+
+**Upgrading from v0.1.0?** The worker now selects its browser or desktop target locally. Review its launch options and assigned workflows before reconnecting it. [Back up and follow the upgrade steps](docs/operations.md#upgrade-from-v010-to-v020) before starting the new server.
 
 ## Features
 
@@ -46,6 +55,8 @@ flowchart LR
     Worker["Computer or VM agent"] -->|Poll and report| API
     Worker --> Browser["Chrome session"]
     Worker --> Desktop["Desktop window"]
+    Host["Optional host agent"] -->|Poll and report| API
+    Host -->|Start or resume| Target["Approved machine or VM"]
 ```
 
 **What leaves your network?** For computer use, the worker sends the target screenshot to Relaydesk. The server sends it to OpenAI with the instructions, input and recent action context. The OpenAI key stays on the server. Google search sends the query to Google. The target application receives the actions performed there. Inputs and results persist in PostgreSQL. Read [model limits and data handling](docs/openai.md) and [mailbox permissions](docs/mail.md).
@@ -97,6 +108,8 @@ If you received a source ZIP, extract it and open the directory containing `comp
 git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
+
+To install the release once the `v0.2.0` tag is published, run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
@@ -193,21 +206,23 @@ docker compose up -d --no-deps --force-recreate --wait app
 
 ![Sample run awaiting review with the input, result, assigned computer, timestamps and approval controls](docs/images/review.png)
 
-*Illustrative scheduled run with sample data. A manual run shows the initiating user instead.*
+*Sample scheduled run with the timeline filtered to OpenAI requests. A manual run shows the initiating user instead.*
 
 For a model-free browser test, use **Google search** with a public query. The query goes to Google, which may require human verification. Use a visible browser for this test. An unresolved challenge can fail the run.
 
 ## Limit desktop apps per workflow
 
-Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+New Computer Use workflows default to **Only listed desktop apps** in the console. For browser tasks, choose **Use worker settings**. For restricted desktop tasks, add one to six installation paths per platform under **App access**. Each worker must also approve those apps locally. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
-[Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
+![Computer pool showing the allowed PDF viewer for Linux, macOS and Windows](docs/images/app-access-details.png)
+
+*Sample PDF workflow. [Configure app access](docs/images/app-access-after.png) or [add](docs/images/app-access-add.png), [edit](docs/images/app-access-edit.png) and [remove](docs/images/app-access-remove.png) individual paths.*
 
 ## Optional power management
 
 Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
 
-![Worker and host configuration with sample data](docs/images/power-after.png)
+![Power management dialog linking Reports VM to a Parallels Desktop host with automatic resume enabled](docs/images/power-after.png)
 
 The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azure, EC2, Tart, libvirt, Wake-on-LAN, Redfish and IPMI. Automated tests use simulated provider responses. Qualify each OS, CLI and management API before deployment. See [policy behavior and upgrade notes](docs/operations.md#power-management).
 
@@ -275,11 +290,11 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 ### Before connecting business applications
 
 - [ ] Use a dedicated hostname, trusted HTTPS certificate and private network access. Set `COOKIE_SECURE=true`. Keep PostgreSQL private. See the [reverse proxy example](docs/operations.md#https-and-credentials).
-- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and one monitored inbox.
+- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and [multiple monitored inboxes](docs/mail.md#multiple-inboxes). Each workflow can monitor one inbox.
 - [ ] Give each execution session a distinct token, a low-privilege account and restricted network access. Never share an interactive desktop during automation.
 - [ ] Agree which data may appear in screenshots, go to OpenAI or Google, and persist in results, logs and backups. Set retention and spending limits.
 - [ ] Test user revocation, expired leases, duplicate webhook delivery, recovery after a partial write and the actual business success criteria.
-- [ ] Test backup restoration and representative load. The default deployment does not provide automatic failover, VM provisioning, power management, login or MFA handling.
+- [ ] Test backup restoration and representative load. Power management requires a separate host agent. The default deployment does not provide automatic failover, VM provisioning, login or MFA handling.
 
 ## Operations
 
@@ -287,10 +302,10 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 | --- | --- |
 | Check services | `docker compose ps -a` and `curl -fsS http://127.0.0.1:8787/api/health` on the server |
 | Stop and restart | `docker compose down`, then `docker compose up -d --wait`. Named volumes persist. **Do not use `down -v` on a deployment you intend to keep.** |
-| Upgrade | [Back up first](docs/operations.md#backup-restore-and-upgrades). Keep the existing credentials, review new variables in [.env.example](.env.example) and run `docker compose up --build -d --wait`. |
-| Scale execution | Add equivalent workers to a pool at workflow creation. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
+| Upgrade | Follow the [v0.1.0 to v0.2.0 upgrade and rollback guide](docs/operations.md#upgrade-from-v010-to-v020) before starting the new revision. |
+| Scale execution | Add equivalent workers when creating or editing a workflow. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
 | Manage skills | Under **Skills**, admins can create, edit or delete unused skills. Edits affect future runs of every linked workflow. Wait for queued and running jobs to finish before editing. See [SKILL.md storage](docs/operations.md#skill-files). |
-| Change a pool or skill type | Create a replacement workflow and, for a different type, a new skill. Move trigger senders and pause the previous workflow. |
+| Change a pool or skill type | Finish or cancel queued and running jobs. Choose **Workflows → Edit** to change the pool or select another skill. Skill types are fixed, so create a new skill if needed. Existing triggers stay attached. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
 | Retrieve older events | Use **Find by ID** beyond the latest 100 runs. Administrators can filter, page through and export audit history in batches of 200. |
 

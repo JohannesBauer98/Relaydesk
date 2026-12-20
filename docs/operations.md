@@ -73,6 +73,17 @@ Upgrade the server and workers together after draining active runs and taking a 
 
 Each traced action adds two control-plane round trips. Monitor latency, database growth and disk space. There is no automatic audit expiry. The runtime cannot change or delete stored events.  Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API does not archive screenshots. The desktop agent uses temporary files on macOS. Temporary model history is cleared on completion. Action types and redacted request metadata remain in the audit stream. Plan storage limits and review access to backups.
 
+## Upgrade from v0.1.0 to v0.2.0
+
+Rehearse the upgrade on an isolated copy first. The steps below cover the entire version change. The rollback notes for individual features apply only to those changes in isolation.
+
+1. Stop submissions and prevent new trigger deliveries. Let active jobs finish, reconcile queued work and record which workflows should resume. Stop workers and all app replicas. [Back up PostgreSQL and configuration](#backup-restore-and-upgrades) and keep the v0.1.0 revision available.
+2. Keep the existing credentials and Compose project name. Compare the new [.env.example](../.env.example) with your configuration. Allow time and disk space for the [audit migration](#audit-history). From the v0.2.0 checkout run `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and healthy services.
+3. Before reconnecting workers, check accounts, audit history, skill exports, pools, mailbox cursors and trigger assignments. Review overdue schedules and queued runs. Upgrade the workers and check their [local permissions](../agent/README.md#set-local-permissions). The server drops `agents.mode`, so an existing registration no longer restricts a worker to browser or desktop mode. Check API clients against the [registration contract](contract.md#computer-registration-upgrade).
+4. Existing workflows retain worker settings. Enable [desktop app restrictions](contract.md#desktop-app-permissions) only after upgrading workers. Reconnect approved workers, restore the intended workflow states and monitor the queue. Existing workers remain unlinked to power providers until an admin configures them.
+
+**Rollback to v0.1.0** requires the pre-upgrade backup. The migration also removes `mail_feed.singleton` and changes how deleted workflows are stored. Switching images alone leaves the old server with an incompatible schema. Never send restricted jobs to the old server, which cannot enforce app permissions. Stop submissions, workers, brokers and the new app. Verify outstanding provider actions and preserve post-upgrade audit records. Restore the backup into a clean database with the old configuration, server and workers. Revoke restored credentials that were rotated or deleted after the backup. Reconcile later events before resuming work.
+
 ## Backup, restore and upgrades
 
 1. Stop external submissions, the app service and workers, verify no active jobs, and record the deployed Git revision. Use a protected destination outside the repository. Save the original .env and .relaydesk/ separately in encrypted storage. Keep tokens out of support bundles.
@@ -93,7 +104,7 @@ docker compose up --build -d --wait
 ```
 
 4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
-5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. No destructive version migration is shipped. To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [v0.2.0 upgrade procedure](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting
 
