@@ -2,10 +2,12 @@
 
 Run the worker on the registered Mac, Windows PC or VM, separately from the Docker control plane. It opens outbound requests to the console. It never needs a local web server, a Docker socket, an OpenAI key or an administrator account. Use one worker and unique token per isolated session. Do not copy tokens into VM templates.
 
-## Choose a mode
+## Set local permissions
+
+Register just the name and operating system. The worker uses Chrome by default. Supply an approved HTTPS page with `--start-url` for Computer Use, or use [automatic app discovery](#approved-desktop-apps) with `--desktop` for native tasks. Stop the worker before changing targets and check the assigned workflows first. Skills cannot expand local permissions.
 
 - **Browser** launches a new, temporary Google Chrome profile per job. It operates the page, without accessing the operator's signed-in Chrome tabs. This works with Chrome installed on macOS, Windows, and Linux. A desktop session is optional when using `--headless`.
-- **Desktop** is an experimental interactive worker for macOS or Windows. Approve a single app by bundle ID or executable name. Pre-open and sign into a dedicated test app. The worker does not boot the computer, unlock the session, handle MFA or launch arbitrary applications. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
+- **Desktop** is experimental on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
 
 Only use the worker for applications you have permission to automate. Browser routing and foreground checks are safeguards, not isolation boundaries. Use a disposable VM or separate low-privilege account, network controls and test data. Approvals in Relaydesk occur **after** execution. They cannot prevent or reverse clicks.
 
@@ -22,7 +24,7 @@ mkdir -p .relaydesk
 chmod 700 .relaydesk
 ```
 
-For native macOS install `agent/requirements-desktop.txt` instead. For Windows in PowerShell:
+For native macOS or Linux install `agent/requirements-desktop.txt` instead. For Windows in PowerShell:
 
 ```powershell
 py -3.12 -m venv .venv-agent
@@ -34,7 +36,7 @@ For native Windows use `agent/requirements-desktop.txt` in the same command. Ins
 
 ## Pair an agent
 
-1. In the console open **Computers**, add a machine with the actual platform and selected mode, then copy its one-time token.
+1. In the console open **Computers**, add a machine with the actual platform, then copy its one-time token.
 2. On that machine save just the token as UTF-8 plain text without a BOM into `.relaydesk/agent.token`. Keep the file private to the worker user. On macOS/Linux set `chmod 600 .relaydesk/agent.token` before starting. On Windows restrict the file's ACL to that user. An injected `RELAYDESK_AGENT_TOKEN` is an alternative to `--token-file`. Never include the raw token in a command line.
 3. Set `RELAYDESK_URL` to the console origin without a path, for example `https://relaydesk.example.com`. Alternatively pass `--url`. HTTP is only accepted on loopback. A remote host must trust the console TLS certificate. The client rejects redirects and ignores proxy environment variables for console requests. For a local Mac with Docker on the same machine the default is `http://127.0.0.1:8787`.
 4. Start the worker. Confirm the machine appears online and target it from a workflow. `--once` waits for one job, submits the result, then exits. Omit it for a continuous poller. Revoke a device by disabling it in the console. To rotate credentials stop the worker, rotate the token, replace its file and restart.
@@ -42,13 +44,13 @@ For native Windows use `agent/requirements-desktop.txt` in the same command. Ins
 ## Run a Google search
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser --token-file .relaydesk/agent.token --once
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --once
 ```
 
 Windows PowerShell:
 
 ```powershell
-.venv-agent\Scripts\python.exe -m agent --mode browser --token-file .relaydesk\agent.token --once
+.venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --once
 ```
 
 Use a Google skill and a manual input such as `site:python.org Python documentation`. Pick a 150-second timeout for an attended test. The browser requests Google Search with the supplied query. The worker reads up to five visible result headings and links. Review the output in **Runs**. The query goes to Google, and the links go to the console. There is no model request in this skill. No results are synthesized. By default, a consent or verification page needs manual attention. The visible browser waits up to 90 seconds within the workflow timeout. To explicitly opt out of optional Google cookies add `--reject-optional-cookies`. This flag may select a visible **Reject all** or **Alle ablehnen** button on Google's consent prompt only. It never accepts cookies or handles verification. Headless mode fails if human interaction is required. A fresh profile means a consent prompt may recur.
@@ -58,25 +60,65 @@ Use a Google skill and a manual input such as `site:python.org Python documentat
 Configure the OpenAI key on the server. In browser mode specify the initial HTTPS page on the worker. A missing start URL disables Computer Use for that browser worker. For a read-only smoke test create a Computer Use skill with instructions `Read and return the first visible sentence on this page. Do not click or type.` Trigger with input `First sentence`.
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser --headless --start-url https://example.com --token-file .relaydesk/agent.token
+.venv-agent/bin/python -m agent --headless --start-url https://example.com --token-file .relaydesk/agent.token
 ```
 
 All computer skills on this worker start at the same local URL. Additional HTTPS resource hosts must be specified individually with `--allow-host static.example.com`. Only exact hostnames on port 443 are matched. The browser blocks service workers, WebSockets, downloads and file selection. Routing is best effort, especially across redirects and browser features. Enforce egress independently. Google skills use a separate fixed list of Google hosts.
 
-For native desktop mode first choose an empty, nonsensitive test window. Example commands:
+## Approved desktop apps
+
+Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **After app selection the entire display goes to the server and OpenAI**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+
+### Automatic discovery
+
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names locally without credentials, network requests or app launches using the first command for your platform.
+
+macOS and Linux X11
 
 ```sh
-.venv-agent/bin/python -m agent --mode desktop --app com.apple.TextEdit --token-file .relaydesk/agent.token
+.venv-agent/bin/python -m agent --list-desktop-apps
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop
 ```
 
+Windows PowerShell
+
 ```powershell
-.venv-agent\Scripts\python.exe -m agent --mode desktop --app notepad.exe --token-file .relaydesk\agent.token
+.venv-agent\Scripts\python.exe -m agent --list-desktop-apps
+.venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop
 ```
+
+Discovery checks standard system installation paths on startup. Restart after adding software. The launcher can show multiple rows. Each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are outside this catalog. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+
+### Optional explicit selection
+
+To limit the worker to specific apps or use a trusted installation outside the catalog, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
+
+macOS uses bundle IDs.
+
+```sh
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop-app Editor=com.apple.TextEdit --desktop-app Calculator=com.apple.calculator
+```
+
+Windows uses full paths to native executables. Use programs whose foreground process matches the specified path. Windows may refuse requests to bring a background window forward.
+
+```powershell
+.venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop-app "Editor=C:\Program Files\Notepad++\notepad++.exe" --desktop-app "Reader=C:\Program Files\SumatraPDF\SumatraPDF.exe"
+```
+
+Linux requires a local X11 display, an EWMH window manager, `/usr/bin/xdotool`, readable process identities in `/proc` and native ELF applications reporting their window PID. Wayland and XWayland are unsupported.
+
+```sh
+.venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop-app Editor=/usr/bin/mousepad --desktop-app Calculator=/usr/bin/galculator
+```
+
+Use labels shown by the launcher in your skill. For the explicit Editor and Calculator examples, create a Computer Use skill such as “Open Calculator, calculate 21 + 21, switch to Editor and enter the result into an empty document. Leave it unsaved.” Assign only computers with those apps. The first image shows app buttons. Clicking one launches or focuses that local program. The worker checks focus and window bounds and captures a fresh image after each action. Unexpected focus changes, dialogs or window movement can stop the run. Apps stay open after completion. Inspect and reset the session before reuse. No OS shortcuts, shell, clipboard or arbitrary launch arguments are available. Keep needed values visible between switches since the model has limited history.
+
+The older `--app` option on macOS and Windows still confines input and capture to one pre-opened window. It waits five seconds for focus. Browser workers and single-window workers never opt into full-screen capture automatically.
 
 - macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. Grant these only on the dedicated machine or account. Restart the host after changing permissions.
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
-- The worker waits five seconds after claim for the target to be in front. Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
-- Each step submits one window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. Keyboard shortcuts, clipboard, drag, scripts and unrestricted shell execution are not supported.
+- Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
+- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. Keyboard shortcuts, clipboard, drag, scripts and unrestricted shell execution are not supported.
 
 ## Interruptions and recovery
 

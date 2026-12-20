@@ -28,7 +28,7 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
 KEY = os.getenv("OPENAI_API_KEY", "").strip()
 RUN = "id,workflow_id,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor"
 USER = "id,username,role,enabled,sso"
-AGENT = """id,name,platform,mode,enabled,last_seen,
+AGENT = """id,name,platform,enabled,last_seen,
  coalesce(enabled AND last_seen > now()-interval '30 seconds',false) AS online,
  EXISTS(SELECT FROM runs r WHERE r.agent_id=agents.id AND status='running') AS busy"""
 FLOW = """id,name,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,timeout,

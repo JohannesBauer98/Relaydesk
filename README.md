@@ -22,7 +22,7 @@
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
-| OpenAI computer use | Use instructions and screenshots to operate a browser page or an approved foreground window. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
+| OpenAI computer use | Use instructions and screenshots to operate a browser page or launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
@@ -60,7 +60,7 @@ sequenceDiagram
     A->>R: Poll for work
     R-->>A: Job, input and temporary lease
     loop Until a result, stop or timeout
-        A->>T: Capture the allowed page or window
+        A->>T: Capture the configured page, window or desktop
         A->>R: Send screenshot and feedback
         R->>M: Request the next decision
         M-->>R: Proposed actions or final answer
@@ -126,19 +126,21 @@ This walkthrough first tests job routing without opening a browser or calling Op
 
 ### 1. Register a computer and test the queue
 
-1. Under **Computers → Add computer**, enter `Docs 01`, select the actual operating system and choose **Isolated Chrome browser**. Register the computer and save its one-time token privately. Leave the agent stopped.
+1. Under **Computers → Add computer**, enter `Docs 01`, and select the actual operating system. Register the computer and save its one-time token privately. Leave the agent stopped.
 2. Under **Skills → Create skill**, select **Google search** and name it `Queue check`. Under **Workflows → New workflow**, create `Test routing` with that skill and only `Docs 01` selected.
 3. Choose **Run** and enter `queue test`. In **Runs**, verify the job is **Queued** with no assigned computer. Select **Cancel run** and confirm cancellation. Check **Audit log** for the events.
 4. Pause the test workflow. **Confirm there are no queued test jobs before starting an agent.** An eligible worker can claim queued jobs immediately.
 
+Admins can open **Computers → Details** to edit the name or operating system, rotate credentials, disable access or delete the computer. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Edit those workflows to assign another computer and resume them. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
+
 ### 2. Connect a browser worker
 
-Install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
+For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-apps). For this browser example, install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
 
-| Mode | Platforms | Validation |
+| Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS and Windows | Experimental. Requires a dedicated, unlocked session and a pre-opened approved application. Native control has not been validated end to end. |
+| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. The entire screen is sent to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
@@ -164,7 +166,7 @@ PYTHON
 For a remote worker, first set `export RELAYDESK_URL=https://relaydesk.example.com` using your actual HTTPS origin. A local worker defaults to `http://127.0.0.1:8787`. Leave this process running in a separate terminal.
 
 ```sh
-.venv-agent/bin/python -m agent --mode browser \
+.venv-agent/bin/python -m agent \
   --token-file .relaydesk/agent.token \
   --start-url https://docs.python.org/3/search.html
 ```

@@ -7,8 +7,12 @@ CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 CREATE TABLE IF NOT EXISTS login_limits(
  username text PRIMARY KEY, attempts integer NOT NULL, since timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS agents(
- id serial PRIMARY KEY, name text NOT NULL UNIQUE, platform text NOT NULL, mode text NOT NULL,
+ id serial PRIMARY KEY, name text NOT NULL, platform text NOT NULL,
  digest text UNIQUE NOT NULL, enabled boolean DEFAULT true NOT NULL, last_seen timestamptz);
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
+ALTER TABLE agents DROP COLUMN IF EXISTS mode;
+ALTER TABLE agents DROP CONSTRAINT IF EXISTS agents_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS active_agent_name ON agents(name) WHERE NOT deleted;
 CREATE TABLE IF NOT EXISTS skills(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, kind text NOT NULL, instructions text NOT NULL);
 ALTER TABLE skills ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
@@ -55,3 +59,4 @@ CREATE INDEX IF NOT EXISTS audit_action ON audit(action,id);
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS action_cursor int NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT false;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS state_read timestamptz;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS worker_mode text;

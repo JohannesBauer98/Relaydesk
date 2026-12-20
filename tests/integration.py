@@ -127,11 +127,19 @@ class EndToEnd(unittest.TestCase):
         admin("users/1", dict(role="viewer", enabled=False), 409, method="PATCH")
         admin("users/3", dict(role="viewer", enabled=False), method="PATCH")
         view("state", expected=401)
-        a, b = [
-            admin("agents", dict(name=n, platform="macos", mode="browser"))
-            for n in ["A", "B"]
-        ]
+        a, b = [admin("agents", dict(name=n, platform="macos")) for n in ["A", "B"]]
         headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
+        extra = admin("agents", dict(name="Spare", platform="windows"))
+        self.assertNotIn("mode", extra)
+        computer_path = f"agents/{extra['id']}"
+        edit = dict(name="Linux PC", platform="linux")
+        op(computer_path, edit, 403, method="PATCH")
+        op(computer_path, {}, 403, method="DELETE")
+        admin(computer_path, dict(edit, name="A"), 409, method="PATCH")
+        self.assertEqual(admin(computer_path, edit, method="PATCH")["platform"], "linux")
+        bearer = {"Authorization": "Bearer " + extra["token"]}
+        public("agent/claim", dict(platform="windows"), 403, bearer)
+        public("agent/claim", dict(platform="linux"), 200, bearer)
         skill = admin(
             "skills", dict(name="Search", kind="google", instructions="Search")
         )
@@ -163,6 +171,30 @@ class EndToEnd(unittest.TestCase):
         admin("skills/1", {}, 409, method="DELETE")
         self.assertEqual(flow["agent_ids"], [1, 2])
         admin("workflows", config, 409)
+        spare = dict(config, name="Spare flow", agent_ids=[extra["id"]])
+        spare_flow = admin("workflows", spare)
+        run_path = f"workflows/{spare_flow['id']}/run"
+        active = admin(run_path, {"input": "active"}, 202)
+        waiting = admin(run_path, {"input": "waiting"}, 202)
+        desktop = dict(platform="linux", mode="desktop")
+        self.assertIsNone(public("agent/claim", desktop, 200, bearer)["job"])
+        job = public("agent/claim", dict(platform="linux"), 200, bearer)["job"]
+        self.assertEqual(job["id"], active["id"])
+        admin(computer_path, {}, method="DELETE")
+        self.assertEqual(admin(f"runs/{active['id']}")["status"], "uncertain")
+        self.assertEqual(admin(f"runs/{waiting['id']}")["status"], "cancelled")
+        public("agent/claim", dict(platform="linux"), 401, bearer)
+        admin(computer_path, dict(enabled=True), 404, method="PATCH")
+        admin(computer_path + "/rotate", {}, 404)
+        admin("workflows", dict(spare, name="Removed"), 422)
+        admin(f"workflows/{spare_flow['id']}", dict(enabled=True), 409, method="PATCH")
+        self.assertEqual(len(admin("state")["agents"]), 2)
+        replacement = admin("agents", edit)
+        spare_path = f"workflows/{spare_flow['id']}"
+        restored = admin(spare_path, dict(spare, agent_ids=[replacement["id"]]), method="PUT")
+        self.assertFalse(restored["enabled"])
+        admin(spare_path, dict(enabled=True), method="PATCH")
+        admin(spare_path, {}, method="DELETE")
         flowpath = "workflows/1"
         for method in ("PUT", "DELETE"):
             op(flowpath, config, 403, method=method)
@@ -250,10 +282,18 @@ class EndToEnd(unittest.TestCase):
             "UPDATE runs SET expires=now()-interval '10 seconds' WHERE status='running'"
         )
         for _ in range(15):
-            if sql("SELECT count(*) FROM runs WHERE status='uncertain'") == "2":
+            if (
+                sql(
+                    "SELECT count(*) FROM runs WHERE status='uncertain' AND workflow_id=1"
+                )
+                == "2"
+            ):
                 break
             time.sleep(0.5)
-        self.assertEqual(sql("SELECT count(*) FROM runs WHERE status='uncertain'"), "2")
+        self.assertEqual(
+            sql("SELECT count(*) FROM runs WHERE status='uncertain' AND workflow_id=1"),
+            "2",
+        )
         admin(flowpath, dict(enabled=False), method="PATCH")
         self.assertIsNone(claim(headers[1]))
         op(flowpath + "/run", payload, 409)
@@ -273,7 +313,7 @@ class Persistence(unittest.TestCase):
     def test_restart(self):
         self.assertIn("Search Google", skill_file(1))
         state = Client("admin").call("state")
-        self.assertEqual(len(state["runs"]), 12)
+        self.assertEqual(len(state["runs"]), 14)
         self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))
 
 

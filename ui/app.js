@@ -461,7 +461,7 @@ function listPage() {
     }
     case "agents": {
       const bar = head(
-        "Each registered agent can work on one job at a time.",
+        "Each computer runs one skill at a time.",
         admin() ? btn("agent", "Add computer", "plus", "primary") : "",
       );
       return (
@@ -475,7 +475,6 @@ function listPage() {
                     a.name,
                     joined([
                       platforms[a.platform],
-                      a.mode,
                       "Last seen " + fmt(a.last_seen),
                     ]),
                     computerStatus(a) + btn("device:" + a.id, "Details"),
@@ -787,7 +786,7 @@ function workflow(f) {
       "monitor",
       `${machines.length} registered · ${machines.filter((a) => a.enabled && a.online).length} online`,
       "",
-      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform] + " · " + a.mode, computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}`,
+      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}`,
     ],
     [
       "Skill",
@@ -807,13 +806,15 @@ function workflow(f) {
       ]) + (f.require_approval ? note(reviewHelp) : ""),
     ],
   ];
-  const warn = !f.enabled
-    ? "This workflow is paused."
-    : !isActive
-      ? "No computers in this pool are online. Jobs may wait in the queue."
-      : skill?.kind === "computer" && !state.openai_configured
-        ? "The server needs an OpenAI API key."
-        : "";
+  const warn = !machines.length
+    ? "No computers remain. Edit the workflow to assign a computer before resuming."
+    : !f.enabled
+      ? "This workflow is paused."
+      : !isActive
+        ? "No computers in this pool are online. Jobs may wait in the queue."
+        : skill?.kind === "computer" && !state.openai_configured
+          ? "The server needs an OpenAI API key."
+          : "";
   return (
     titlebar(
       f.name,
@@ -823,7 +824,7 @@ function workflow(f) {
         `${f.timeout}s timeout`,
       ]),
       flowActions(f) +
-        (admin()
+        (admin() && machines.length
           ? btn(
               "toggle:" + id,
               f.enabled ? "Pause" : "Resume",
@@ -1097,53 +1098,81 @@ function pairing(a) {
     a.platform === "windows"
       ? ".relaydesk\\agent.token"
       : ".relaydesk/agent.token";
-  const flags =
-    a.mode === "browser"
-      ? "browser"
-      : `desktop --app ${a.platform === "macos" ? "com.apple.TextEdit" : "notepad.exe"}`;
-  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker in a dedicated session. Save the token in ${esc(tokenPath)} with access limited to the worker account (chmod 600 on macOS and Linux). From the project root, run</p>${textBlock(`${py} -m agent --url ${location.origin} --token-file ${tokenPath} --mode ${flags}`)}
- <p>${a.mode === "browser" ? "Use installed Chrome. For OpenAI, add --start-url with the approved HTTPS page. If Google requires cookie consent, you can retry with --reject-optional-cookies to decline optional cookies." : "Replace the example app with your approved foreground app."} Use the server’s HTTPS origin for remote workers.</p>`;
+  const command = `${py} -m agent --url ${location.origin} --token-file ${tokenPath}`;
+  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
+  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. The worker detects supported installed apps at startup. Skills can open and switch between them. Run ${esc(py)} -m agent --list-desktop-apps to preview the list locally.</p>${textBlock(command + " --desktop")}
+  <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
 }
-function agentForm() {
+function agentForm(agent) {
   form(
-    "Add computer",
+    agent ? "Edit computer" : "Add computer",
     nameInput("Computer name", "Mac mini 01") +
-      select("platform", "Operating system", Object.entries(platforms)) +
-      select("mode", "Agent mode", [
-        ["browser", "Isolated Chrome browser"],
-        ["desktop", "Native desktop (experimental)"],
-      ]) +
+      select(
+        "platform",
+        "Operating system",
+        Object.entries(platforms),
+        agent?.platform,
+      ) +
       note(
-        "Browser mode supports Google search and OpenAI. Native desktop mode requires a dedicated, unlocked macOS or Windows session. Add a registration for each worker.",
+        agent
+          ? "Changing the operating system interrupts active work. The token stays valid for the selected platform."
+          : "After registration, connect this computer with its one-time token. Choose a Computer Use skill when you create a workflow.",
       ),
-    "Register computer",
+    agent ? "Save changes" : "Register computer",
     async (d) => {
+      if (agent) {
+        await api(`/agents/${agent.id}`, d, "PATCH");
+        return done("Computer updated");
+      }
       const a = await api("/agents", d);
       secret("Computer registered", "Agent token", a.token, pairing(a));
     },
   );
-  const platform = dlg.querySelector("[name=platform]");
-  const mode = dlg.querySelector("[name=mode]");
-  platform.onchange = () => {
-    mode.options[1].disabled = platform.value === "linux";
-    if (mode.options[1].disabled) mode.value = "browser";
-  };
+  if (agent) dlg.querySelector("[name=name]").value = agent.name;
+}
+function deleteComputer(agent) {
+  const flows = state.workflows.filter((f) => f.agent_ids.includes(agent.id));
+  const affected = flows.filter((f) => f.agent_ids.length === 1);
+  form(
+    "Delete computer",
+    note(
+      `Delete ${agent.name} and revoke its token? Active work may be incomplete. Run history is kept.`,
+    ) +
+      (flows.length
+        ? textBlock(
+            "Remove from workflows: " + flows.map((f) => f.name).join(", "),
+          )
+        : "") +
+      (affected.length
+        ? note(
+            "These workflows will pause until you assign a new computer and resume them. Queued runs will be cancelled: " +
+              affected.map((f) => f.name).join(", "),
+          )
+        : ""),
+    "Delete computer",
+    async () => {
+      await api(`/agents/${agent.id}`, {}, "DELETE");
+      done("Computer deleted");
+    },
+  );
 }
 function agentDetail(a) {
   modal(
     a.name,
     details([
       ["Platform", platforms[a.platform]],
-      ["Mode", a.mode],
       ["Status", online(a)],
       ["Last seen", fmt(a.last_seen)],
     ]) + (admin() ? pairing(a) : ""),
     admin()
-      ? btn(
-          "switch:" + a.id,
-          a.enabled ? "Disable" : "Enable",
-          a.enabled ? "ban" : "check",
-        ) + btn("rotate:" + a.id, "Rotate token", "refresh-cw")
+      ? btn("editcomputer:" + a.id, "Edit", "pencil") +
+          btn(
+            "switch:" + a.id,
+            a.enabled ? "Disable" : "Enable",
+            a.enabled ? "ban" : "check",
+          ) +
+          btn("rotate:" + a.id, "Rotate token", "refresh-cw") +
+          btn("deletecomputer:" + a.id, "Delete", "trash-2")
       : "",
   );
 }
@@ -1164,8 +1193,8 @@ function skillForm(skill) {
     nameInput("Skill name", "Search public documentation") +
       `<label>Description (optional)<input name="description" maxlength="1024" placeholder="What does this skill do and when should it run?"></label>` +
       select("kind", "Skill type", [
-        ["google", "Google search"],
         ["computer", "OpenAI computer use"],
+        ["google", "Google search"],
       ]) +
       `<div id="instructions"></div>`,
     skill ? "Save changes" : "Create skill",
@@ -1217,7 +1246,7 @@ function flowForm(f) {
       state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
       f?.skill_id,
     ) +
-    `<fieldset><legend>Computer pool</legend><p>Select one or more eligible workers. One computer will run each job.</p><div id="pool"></div></fieldset>
+    `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div></fieldset>
  <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="${f?.timeout ?? 180}" required></label>` +
     check(
       "require_approval",
@@ -1253,24 +1282,15 @@ function flowForm(f) {
   );
   if (f) dlg.querySelector("[name=name]").value = f.name;
   const skill = dlg.querySelector("[name=skill_id]");
-  function update() {
-    const google = find("skills", Number(skill.value)).kind === "google";
-    const agents = state.agents.filter(
-      (a) =>
-        (a.enabled || f?.agent_ids.includes(a.id)) &&
-        (!google || a.mode === "browser"),
-    );
-    $("#pool").innerHTML = agents.length
-      ? agents
-          .map(
-            (a) =>
-              `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], a.mode, online(a)]))}</small></span></label>`,
-          )
-          .join("")
-      : note(
-          "Google search requires an enabled browser worker. Add one under Computers.",
-        );
-  }
+  const agents = state.agents.filter((a) => a.enabled);
+  $("#pool").innerHTML = agents.map((a) =>
+    `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
+  ).join("");
+  const update = () => {
+    $("#targetHelp").textContent = find("skills", Number(skill.value)).kind === "google"
+      ? "Select computers running Chrome workers. Native workers skip Google search."
+      : "Select computers with access to the site or app described in the skill. One computer runs each job.";
+  };
   skill.onchange = update;
   update();
 }
@@ -1557,6 +1577,10 @@ function action(a, k) {
     }
     case "agent":
       return agentForm();
+    case "editcomputer":
+      return agentForm(find("agents", k));
+    case "deletecomputer":
+      return deleteComputer(find("agents", k));
     case "device":
       return agentDetail(find("agents", k));
     case "rotate": {

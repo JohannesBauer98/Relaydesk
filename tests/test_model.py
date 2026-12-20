@@ -72,6 +72,13 @@ class TestModel(unittest.TestCase):
             "history": [],
         }
 
+    def test_desktop_switch_requires_fresh_observation(self):
+        self.post.return_value = response(call(CLICK, {"type": "type", "text": "old"}))
+        step, history = model.step(**self.args, multi_app=True)
+        self.assertEqual(step["actions"], [CLICK])
+        self.assertEqual(history[0]["actions"], [CLICK])
+        self.assertIn("launcher", self.post.call_args.kwargs["json"]["instructions"])
+
     def test_roundtrip(self):
         typed = {"type": "type", "text": "private-keyword"}
         self.post.side_effect = [

@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from . import model
-from .control import Mode, Platform
+from .control import Platform
 from .db import KEY, MODEL, audit, digest, one, pool, token
 
 router = APIRouter(prefix="/agent")
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/agent")
 
 class Poll(BaseModel):
     platform: Platform
-    mode: Mode
+    mode: Literal["browser", "desktop"] = "browser"
 
 
 class Lease(BaseModel):
@@ -31,6 +31,7 @@ class Finish(Lease):
 
 
 class Step(Lease):
+    multi_app: bool = False
     image: str = Field(max_length=model.MAX_IMAGE_CHARS)
     feedback: str = Field(max_length=1000)
 
@@ -41,7 +42,7 @@ def authenticate(c, request):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,mode,connected FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
+        """SELECT id,platform,connected FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -60,7 +61,7 @@ def claim(data: Poll, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        if data.mode != agent["mode"] or data.platform != agent["platform"]:
+        if data.platform != agent["platform"]:
             raise HTTPException(403, "Agent registration mismatch")
         if c.execute(
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
@@ -71,16 +72,17 @@ def claim(data: Poll, request: Request):
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
+              AND (%s OR s.kind='computer')
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-            (aid,),
+            (aid, data.mode == "browser"),
         ).fetchone()
         if job:
             lease = token()
             c.execute(
-                """UPDATE runs SET agent_id=%s,status='running',started_at=now(),
+                """UPDATE runs SET agent_id=%s,worker_mode=%s,status='running',started_at=now(),
                 expires=now()+interval '30 seconds',deadline=now()+%s*interval '1 second',lease=%s
                 WHERE id=%s""",
-                (aid, job["timeout"], digest(lease), job["id"]),
+                (aid, data.mode, job["timeout"], digest(lease), job["id"]),
             )
             job["lease"] = lease
             job["trace_actions"] = True
@@ -190,6 +192,7 @@ def decide(data: Step, request: Request):
             user_input=job["input"],
             image=data.image,
             feedback=data.feedback,
+            multi_app=data.multi_app,
             history=job["history"],
             trace=trace,
         )
@@ -241,15 +244,15 @@ def report(data: ActionReport | BrowserReport, request: Request):
         agent = authenticate(c, request)
         aid = agent["id"]
         if isinstance(data, BrowserReport):
-            if agent["mode"] != "browser":
-                raise HTTPException(403, "Browser agent required")
-            one(
+            run = one(
                 c,
-                f"SELECT id FROM runs WHERE {ACTIVE} AND steps=0 FOR UPDATE",
+                f"SELECT worker_mode FROM runs WHERE {ACTIVE} AND steps=0 FOR UPDATE",
                 *active(data, aid),
                 code=409,
                 detail="Inactive browser job",
             )
+            if run["worker_mode"] != "browser":
+                raise HTTPException(403, "Browser agent required")
             previous = c.execute(
                 """SELECT action FROM audit WHERE run_id=%s AND details->>'kind'=%s AND action LIKE 'action.%%' ORDER BY id DESC LIMIT 1""",
                 (data.id, data.browser),

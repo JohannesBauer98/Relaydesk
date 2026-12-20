@@ -32,7 +32,6 @@ Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
 Platform = Literal["macos", "windows", "linux"]
-Mode = Literal["desktop", "browser"]
 
 
 class Enable(BaseModel):
@@ -42,7 +41,6 @@ class Enable(BaseModel):
 class Agent(BaseModel):
     name: Label
     platform: Platform
-    mode: Mode
 
 
 class Skill(BaseModel):
@@ -83,7 +81,9 @@ def state(request: Request, u=Depends(member)):
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
             else [],
-            agents=c.execute(f"SELECT {AGENT} FROM agents ORDER BY id").fetchall(),
+            agents=c.execute(
+                f"SELECT {AGENT} FROM agents WHERE NOT deleted ORDER BY id"
+            ).fetchall(),
             skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
             workflows=c.execute(
                 f"SELECT {FLOW} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
@@ -109,16 +109,13 @@ def state(request: Request, u=Depends(member)):
 
 @router.post("/agents")
 def add_agent(data: Agent, u=Depends(admin)):
-    if data.platform == "linux" and data.mode == "desktop":
-        raise HTTPException(422, "Linux currently supports browser mode only")
     secret = token()
     with pool.connection() as c:
         row = one(
             c,
-            f"INSERT INTO agents(name,platform,mode,digest) VALUES(%s,%s,%s,%s) RETURNING {AGENT}",
+            f"INSERT INTO agents(name,platform,digest) VALUES(%s,%s,%s) RETURNING {AGENT}",
             data.name,
             data.platform,
-            data.mode,
             digest(secret),
         )
         audit(c, u["username"], "agent.created", row["id"])
@@ -141,7 +138,7 @@ def rotate(aid: int, u=Depends(admin)):
     with pool.connection() as c:
         one(
             c,
-            "UPDATE agents SET digest=%s,last_seen=NULL WHERE id=%s RETURNING id",
+            "UPDATE agents SET digest=%s,last_seen=NULL WHERE id=%s AND NOT deleted RETURNING id",
             digest(secret),
             aid,
         )
@@ -151,26 +148,69 @@ def rotate(aid: int, u=Depends(admin)):
 
 
 @router.patch("/agents/{aid}")
-def toggle_agent(aid: int, data: Enable, u=Depends(admin)):
+def update_agent(aid: int, data: Agent | Enable, u=Depends(admin)):
     with pool.connection() as c:
-        previous = one(c, "SELECT enabled FROM agents WHERE id=%s FOR UPDATE", aid)
+        previous = one(
+            c, "SELECT enabled,platform FROM agents WHERE id=%s AND NOT deleted FOR UPDATE", aid
+        )
+        if isinstance(data, Agent):
+            changed = previous["platform"] != data.platform
+            c.execute(
+                """UPDATE agents SET name=%s, platform=%s,
+                   last_seen=CASE WHEN %s THEN NULL ELSE last_seen END WHERE id=%s""",
+                (data.name, data.platform, changed, aid),
+            )
+            if changed:
+                revoke(c, aid, u["username"])
+            action = "agent.updated"
+        else:
+            c.execute(
+                "UPDATE agents SET enabled=%s,last_seen=NULL WHERE id=%s",
+                (data.enabled, aid),
+            )
+            if not data.enabled:
+                revoke(c, aid, u["username"])
+            action = "agent.enabled" if data.enabled else "agent.disabled"
+        audit(c, u["username"], action, aid, before=previous, after=data.model_dump(exclude={"name"}))
+        return one(c, f"SELECT {AGENT} FROM agents WHERE id=%s", aid)
+
+
+@router.delete("/agents/{aid}")
+def delete_agent(aid: int, u=Depends(admin)):
+    actor = u["username"]
+    with pool.connection() as c:
+        # Keep the ID for historical runs, but permanently invalidate the credential.
         one(
             c,
-            "UPDATE agents SET enabled=%s,last_seen=NULL WHERE id=%s RETURNING id",
-            data.enabled,
+            """UPDATE agents SET deleted=true, enabled=false, last_seen=NULL, digest=%s
+                  WHERE id=%s AND NOT deleted RETURNING id""",
+            digest(token()),
             aid,
         )
-        if not data.enabled:
-            revoke(c, aid, u["username"])
-        audit(
-            c,
-            u["username"],
-            "agent.enabled" if data.enabled else "agent.disabled",
-            aid,
-            before=previous,
-            after=data.model_dump(),
-        )
-        return one(c, f"SELECT {AGENT} FROM agents WHERE id=%s", aid)
+        revoke(c, aid, actor)
+        flows = c.execute(
+            """SELECT id FROM workflows JOIN pool ON workflow_id=id
+               WHERE agent_id=%s ORDER BY id FOR UPDATE OF workflows""",
+            (aid,),
+        ).fetchall()
+        c.execute("DELETE FROM pool WHERE agent_id=%s", (aid,))
+        for flow in flows:
+            wid = flow["id"]
+            if not c.execute(
+                "SELECT 1 FROM pool WHERE workflow_id=%s", (wid,)
+            ).fetchone():
+                c.execute("UPDATE workflows SET enabled=false WHERE id=%s", (wid,))
+                interrupt(
+                    c,
+                    "workflow_id=%s AND status='queued'",
+                    (wid,),
+                    "Last computer removed.",
+                    actor,
+                    "cancelled",
+                )
+                audit(c, actor, "workflow.disabled", wid)
+        audit(c, actor, "agent.deleted", aid)
+        return {"id": aid}
 
 
 @router.post("/skills")
@@ -296,12 +336,11 @@ def save_workflow(data, u, wid=None):
             "kind"
         ]
         agents = c.execute(
-            "SELECT mode FROM agents WHERE id=ANY(%s)", (ids,)
+            "SELECT id FROM agents WHERE id=ANY(%s) AND enabled AND NOT deleted ORDER BY id FOR SHARE",
+            (ids,),
         ).fetchall()
-        if len(agents) != len(ids) or (
-            kind == "google" and any(a["mode"] != "browser" for a in agents)
-        ):
-            raise HTTPException(422, "Invalid pool or incompatible computer")
+        if len(agents) != len(ids):
+            raise HTTPException(422, "Invalid or disabled computer")
         values = (data.name, data.skill_id, data.require_approval, data.timeout)
         if wid is None:
             action = "workflow.created"
@@ -351,6 +390,12 @@ def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
             wid,
         )
         if not previous["enabled"] and data.enabled:
+            if not c.execute(
+                "SELECT 1 FROM pool WHERE workflow_id=%s", (wid,)
+            ).fetchone():
+                raise HTTPException(
+                    409, "Edit the workflow to assign a registered computer"
+                )
             triggers.resume(c, wid)
         row = one(
             c,

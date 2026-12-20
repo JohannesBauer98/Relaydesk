@@ -10,7 +10,7 @@ The pilot was exercised on an Apple Silicon Mac with Docker Desktop, PostgreSQL 
 | macOS Chrome and live OpenAI | Manual read-only example returned visible page content. A signed webhook caused the browser to search the Python documentation for asyncio and return the first result. An earlier repeated-screen loop was stopped. The adapter now matches the preceding computer call to the current screenshot and stops repeated screenshot-only requests. |
 | Google | Real Google traffic encountered a human verification page. The unattended attempt returned no results. A fixture verifies extraction of visible headings in Chrome. Google can require manual intervention. |
 | Console | Chrome checks on the live stack verified login, navigation, workflow and result views. A separate mocked smoke test verifies the creation dialogs and role-specific controls. |
-| Native desktop | macOS dependencies loaded. This test environment lacked Accessibility access. Native input was not exercised. Windows execution and Linux browser execution remain unverified. |
+| Native desktop | macOS dependencies loaded. This test environment lacked Accessibility access. Local discovery listed installed macOS apps without launching them. A network-isolated Xvfb/Openbox fixture automatically detected and launched Mousepad and Galculator, exercised pointer and keyboard calls and switched back to the original editor window. macOS and Windows native control, Wayland and live model-driven desktop switching remain unverified. |
 
 Run these from the repository root. Tests do not require a paid model or a connection to a business application. Docker and package installation may require downloads.
 

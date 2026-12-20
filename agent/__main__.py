@@ -16,7 +16,9 @@ def main():
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
     )
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument("--mode", choices=["desktop", "browser"], required=True)
+    parser.add_argument(
+        "--mode", choices=["desktop", "browser"], help=argparse.SUPPRESS
+    )
     parser.add_argument("--headless", action="store_true")
     parser.add_argument(
         "--reject-optional-cookies",
@@ -41,7 +43,59 @@ def main():
     parser.add_argument(
         "--stop-file", type=Path, default=Path.home() / ".relaydesk-stop"
     )
+    parser.add_argument(
+        "--desktop-app",
+        action="append",
+        metavar="NAME=TARGET",
+        help="Approve a desktop app locally. Repeat for each allowed app.",
+    )
+    parser.add_argument(
+        "--desktop",
+        action="store_true",
+        help="Discover supported installed desktop apps.",
+    )
+    parser.add_argument(
+        "--list-desktop-apps",
+        action="store_true",
+        help="List detected desktop apps locally and exit.",
+    )
     opts = parser.parse_args()
+    if opts.desktop or opts.list_desktop_apps:
+        from .catalog import discover
+
+        if (
+            opts.app
+            or opts.desktop_app
+            or opts.mode == "browser"
+            or opts.start_url
+            or opts.headless
+        ):
+            parser.error(
+                "Use --desktop separately from browser or explicit app options."
+            )
+        opts.desktop_app = discover()
+        if not opts.desktop_app:
+            parser.error(
+                "No supported desktop applications found. See agent/README.md."
+            )
+        print("Desktop apps: " + ", ".join(sorted(opts.desktop_app)), flush=True)
+        if opts.list_desktop_apps:
+            return 0
+        opts.mode = "desktop"
+    elif opts.desktop_app:
+        from .workspace import approved_apps
+
+        if opts.app or opts.mode == "browser" or opts.start_url or opts.headless:
+            parser.error(
+                "Use --desktop-app separately from browser and single-window options."
+            )
+        try:
+            opts.desktop_app = approved_apps(opts.desktop_app)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        opts.mode = "desktop"
+    if opts.mode is None:
+        opts.mode = "desktop" if opts.app else "browser"
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
     if opts.token_file:
         if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
@@ -54,7 +108,11 @@ def main():
     )
     if not platform:
         parser.error("Unsupported platform.")
-    if opts.mode == "desktop" and (not opts.app or platform == "linux"):
+    if (
+        opts.mode == "desktop"
+        and not opts.desktop_app
+        and (not opts.app or platform == "linux")
+    ):
         parser.error("Desktop mode requires --app on macOS or Windows.")
     try:
         api = Api(opts.url, token)
@@ -75,7 +133,7 @@ def main():
         except Unauthorized as ex:
             print(
                 ex,
-                "Check registration, mode, token and enabled status.",
+                "Check registration, platform, token and enabled status.",
                 file=sys.stderr,
             )
             return 1
