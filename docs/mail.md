@@ -1,6 +1,6 @@
 # Email triggers
 
-One server installation monitors one dedicated inbox. Each workflow may have an independent filter. Relaydesk polls even when the target computer is offline. Delivery queues a run using the workflow's existing skill and computer pool. Configure one of the following providers on the **server**. Mail credentials are separate from sign-in credentials and never belong on an agent.
+Choose an inbox and filter for each workflow. Multiple workflows can share an inbox. Relaydesk polls even when the target computer is offline. Delivery queues a run using the workflow's existing skill and computer pool. Configure one of the following providers on the **server**. Mail credentials are separate from sign-in credentials and never belong on an agent.
 
 ## Microsoft 365 via Microsoft Graph
 
@@ -35,11 +35,21 @@ MAIL_IMAP_PASSWORD=
 
 The reader selects INBOX read-only and records UIDVALIDITY and UIDNEXT on its first successful connection. Each subsequent poll fetches at most 100 UID positions, requesting only internal delivery time and the From and Subject headers via BODY.PEEK. It leaves the read flag unchanged. See [IMAP semantics](https://datatracker.ietf.org/doc/html/rfc9051) and [Python imaplib](https://docs.python.org/3/library/imaplib.html). Moved or deleted messages may disappear before the next check.
 
+## Multiple inboxes
+
+The existing provider variables still work. Set `MAIL_LABEL` to a recognizable display name. To add more inboxes or configure all accounts together, set `MAIL_ACCOUNTS` in the protected server .env file to a single-line JSON array. Use the same keys as above without the `MAIL_` prefix and supply all values as strings. Each object has independent credentials. Never commit this file.
+
+```dotenv
+MAIL_ACCOUNTS='[{"LABEL":"Finance","PROVIDER":"imap","IMAP_HOST":"imap.example.org","IMAP_USERNAME":"finance","IMAP_PASSWORD":"replace-me"},{"LABEL":"Support","PROVIDER":"imap","IMAP_HOST":"imap.example.org","IMAP_USERNAME":"support","IMAP_PASSWORD":"replace-me"}]'
+```
+
+Choose distinct labels visible to workspace members. Without a label the console shows the provider and a short identifier. Duplicate mailbox identities or invalid account entries block polling until corrected. Each inbox has a separate cursor and lease. Removing an account stops its polling and preserves its cursor. Reconnecting the same identity can deliver messages from the intervening period. Remove or pause affected rules first if you want to skip that backlog.
+
 ## Enable and test
 
-1. Set the selected provider's configuration. Leave `MAIL_PROVIDER` blank to stop polling. Keep the server clock synchronized. For a first installation or software upgrade, run `docker compose up --build -d --wait`. To apply only credential changes on an existing installation, run `docker compose up -d --no-deps --force-recreate app`.
+1. Set the selected provider's configuration. Leave both `MAIL_PROVIDER` and `MAIL_ACCOUNTS` blank to stop polling. Keep the server clock synchronized. For a first installation or software upgrade, run `docker compose up --build -d --wait`. To apply only credential changes on an existing installation, run `docker compose up -d --no-deps --force-recreate app`.
 2. Sign in as an admin. Under **Settings** check the mailbox status and wait for the first successful check. Historical messages are excluded. If you change the mailbox, review and save the rules again.
-3. Open **Workflows**, choose a workflow and open **Trigger → Add email rule**. Enter a single exact sender address, optionally a subject substring such as `[weekly]`, and choose **Use a fixed value** or **Use the email subject**. Matching ignores case. Use fixed input for routine automation. Save the rule.
+3. Open **Workflows**, choose a workflow and open **Triggers → Add email rule**. Select the mailbox. Enter a single exact sender address, optionally a subject substring such as `[weekly]`, and choose **Use a fixed value** or **Use the email subject**. Matching ignores case. Use fixed input for routine automation. Save the rule.
 4. For a safe test, use an isolated workflow with its worker stopped. Arrange delivery of a new, non-sensitive message with the matching From and subject. Verify a single queued email run in **Runs**. A message from a different sender should not queue a run. Cancel the queued test if execution is unnecessary. When an eligible worker is online the task can start immediately and incur model charges.
 
 **Sender addresses can be spoofed.** Restrict inbound delivery at the mail gateway and authenticate senders there. Keep automated skills low risk. Prefer a signed webhook for trusted system-to-system events. With subject input the normalized subject becomes run data visible to workspace members and may be sent to OpenAI or Google. Never include secrets. Empty or oversized input can be skipped. Google queries allow up to 300 characters, other inputs up to 2,000. Message bodies and attachments are not available as skill inputs.
@@ -48,12 +58,12 @@ The reader selects INBOX read-only and records UIDVALIDITY and UIDNEXT on its fi
 
 The shared reader normally checks every 60 seconds and waits about five seconds between backlog pages. Errors normally retry after 60 seconds. Microsoft throttling can extend the wait to one hour. A successful poll saves the cursor and queued runs in the same transaction. Deduplication uses the source mailbox and message identifier per workflow. Re-delivery as a new message can produce a new job. Rule changes and resuming a workflow set a new cut-off for eligible mail.
 
-First check the provider configuration, mailbox permissions, TLS and service health. Look for mailbox errors under **Settings** and failure or recovery events in the audit log. If Graph expires a delta token or IMAP changes UIDVALIDITY, the reader stops advancing that cursor. Reconcile missed messages manually. After backing up the database, reset only the inbox cursor to establish a new baseline. Stop all app replicas during the reset. This intentionally skips messages already in the mailbox.
+First check the provider configuration, mailbox permissions, TLS and service health. Look for mailbox errors under **Settings** and failure or recovery events in the audit log. If Graph expires a delta token or IMAP changes UIDVALIDITY, the reader stops advancing that cursor. Reconcile missed messages manually. After backing up the database, reset only the inbox cursor to establish a new baseline. Stop all app replicas during the reset. This intentionally skips messages already in the mailbox. Replace MAILBOX_ID below with the selected id from GET /api/state (mailboxes array).
 
 ```sh
 docker compose stop app
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U relaydesk -d relaydesk \
-  -c 'UPDATE mail_feed SET cursor=NULL, next_at=now(), lease=NULL, checked_at=NULL'
+  -c "UPDATE mail_feed SET cursor=NULL, next_at=now(), lease=NULL, checked_at=NULL WHERE mailbox='MAILBOX_ID'"
 docker compose up -d --wait
 ```
 

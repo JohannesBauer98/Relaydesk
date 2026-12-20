@@ -78,7 +78,9 @@ def state(u=Depends(member)):
             else [],
             agents=c.execute(f"SELECT {AGENT} FROM agents ORDER BY id").fetchall(),
             skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
-            workflows=c.execute(f"SELECT {FLOW} FROM workflows ORDER BY id").fetchall(),
+            workflows=c.execute(
+                f"SELECT {FLOW} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
+            ).fetchall(),
             runs=c.execute(
                 f"SELECT {RUN} FROM runs ORDER BY id DESC LIMIT 100"
             ).fetchall(),
@@ -195,7 +197,8 @@ def save_skill(data, actor, sid=None):
                 c,
                 """UPDATE skills SET name=%s,kind=%s,instructions=%s,description=%s
                    WHERE id=%s RETURNING *""",
-                *values, sid,
+                *values,
+                sid,
             )
             action = "skill.updated"
         audit(c, actor, action, row["id"])
@@ -217,9 +220,48 @@ def delete_skill(sid: int, u=Depends(admin)):
 
 @router.post("/workflows")
 def workflow(data: Workflow, u=Depends(admin)):
+    return save_workflow(data, u)
+
+
+def lock_idle(c, wid):
+    triggers.locked_workflow(c, wid)
+    if c.execute(
+        """SELECT 1 FROM runs WHERE workflow_id=%s
+           AND status IN ('queued','running') LIMIT 1""",
+        (wid,),
+    ).fetchone():
+        raise HTTPException(
+            409, "Wait for queued and running jobs to finish or cancel them first."
+        )
+
+
+@router.delete("/workflows/{wid}")
+def delete_workflow(wid: int, u=Depends(admin)):
+    with pool.connection() as c:
+        lock_idle(c, wid)
+        c.execute("DELETE FROM schedules WHERE workflow_id=%s", (wid,))
+        c.execute("DELETE FROM email_rules WHERE workflow_id=%s", (wid,))
+        c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
+        c.execute(
+            """UPDATE workflows SET enabled=false, salt=NULL, skill_id=NULL,
+               deleted_at=now() WHERE id=%s""",
+            (wid,),
+        )
+        audit(c, u["username"], "workflow.deleted", wid)
+        return {"id": wid}
+
+
+@router.put("/workflows/{wid}")
+def update_workflow(wid: int, data: Workflow, u=Depends(admin)):
+    return save_workflow(data, u, wid)
+
+
+def save_workflow(data, u, wid=None):
     ids = sorted(set(data.agent_ids))
     with pool.connection() as c:
-        kind = one(c, "SELECT kind FROM skills WHERE id=%s FOR SHARE", data.skill_id)["kind"]
+        kind = one(c, "SELECT kind FROM skills WHERE id=%s FOR SHARE", data.skill_id)[
+            "kind"
+        ]
         agents = c.execute(
             "SELECT mode FROM agents WHERE id=ANY(%s)", (ids,)
         ).fetchall()
@@ -227,24 +269,45 @@ def workflow(data: Workflow, u=Depends(admin)):
             kind == "google" and any(a["mode"] != "browser" for a in agents)
         ):
             raise HTTPException(422, "Invalid pool or incompatible computer")
-        wid = one(
-            c,
-            """INSERT INTO workflows(name,skill_id,require_approval,timeout)
-                      VALUES(%s,%s,%s,%s) RETURNING id""",
-            data.name,
-            data.skill_id,
-            data.require_approval,
-            data.timeout,
-        )["id"]
+        values = (data.name, data.skill_id, data.require_approval, data.timeout)
+        if wid is None:
+            action = "workflow.created"
+            wid = one(
+                c,
+                """INSERT INTO workflows(name,skill_id,require_approval,timeout)
+                   VALUES(%s,%s,%s,%s) RETURNING id""",
+                *values,
+            )["id"]
+        else:
+            action = "workflow.updated"
+            lock_idle(c, wid)
+            if kind == "google":
+                for rule in c.execute(
+                    """SELECT input FROM schedules WHERE workflow_id=%s
+                       UNION ALL SELECT input FROM email_rules
+                       WHERE workflow_id=%s AND input_mode='fixed'""",
+                    (wid, wid),
+                ):
+                    triggers.validate_input({"kind": kind}, rule["input"])
+            c.execute(
+                """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
+                   timeout=%s WHERE id=%s""",
+                (*values, wid),
+            )
+            c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
         c.execute("INSERT INTO pool SELECT %s,unnest(%s::int[])", (wid, ids))
-        audit(c, u["username"], "workflow.created", wid)
+        audit(c, u["username"], action, wid)
         return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)
 
 
 @router.patch("/workflows/{wid}")
 def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
     with pool.connection() as c:
-        previous = one(c, "SELECT enabled FROM workflows WHERE id=%s FOR UPDATE", wid)
+        previous = one(
+            c,
+            "SELECT enabled FROM workflows WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
+            wid,
+        )
         if not previous["enabled"] and data.enabled:
             triggers.resume(c, wid)
         row = one(
@@ -281,7 +344,12 @@ def signing_secret(salt):
 def webhook(wid: int, data: Enable, u=Depends(admin)):
     salt = token() if data.enabled else None
     with pool.connection() as c:
-        one(c, "UPDATE workflows SET salt=%s WHERE id=%s RETURNING id", salt, wid)
+        one(
+            c,
+            "UPDATE workflows SET salt=%s WHERE id=%s AND deleted_at IS NULL RETURNING id",
+            salt,
+            wid,
+        )
         audit(c, u["username"], "webhook.rotated" if salt else "webhook.disabled", wid)
     return dict(secret=signing_secret(salt) if salt else None)
 

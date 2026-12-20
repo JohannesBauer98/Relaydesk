@@ -18,6 +18,12 @@ const state = {
   model: "example",
   openai_configured: false,
   sso_enabled: true,
+  mailboxes: ["finance", "support"].map((id) => ({
+    id,
+    label: id + "@example.org",
+    provider: "graph",
+    checked_at: "2026-02-01T10:00:00Z",
+  })),
   mail_provider: "graph",
   mail_error: null,
   mail_checked_at: "2026-02-01T10:00:00Z",
@@ -53,6 +59,12 @@ async function api(route, req) {
     delete record.password;
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
+  }
+  if (url === "workflows/1") {
+    assert.equal(me.role, "admin");
+    if (req.method() === "DELETE") return ok(state.workflows.pop());
+    assert.equal(req.method(), "PUT");
+    return ok(Object.assign(state.workflows[0], body));
   }
   if (url === "skills/2") {
     assert.equal(me.role, "admin");
@@ -200,6 +212,7 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector("text=5 15 * * *");
   await click("email:1");
+  await p.selectOption("[name=mailbox]", "support");
   await field("sender", "reports@example.org");
   await field("subject", unsafe);
   await field("input", "check email");
@@ -211,11 +224,29 @@ async function smoke(browser) {
   assert.equal(await p.locator(".panel script").count(), 0);
   await click("email:1");
   assert.equal(await p.inputValue('[name="sender"]'), "reports@example.org");
+  assert.equal(await p.inputValue("[name=mailbox]"), "support");
   await p.selectOption("[name=input_mode]", "subject");
   assert.ok(await p.isHidden("[name=input]"));
   await submit();
   await p.waitForSelector("text=Use subject as input");
   assert.equal(state.workflows[0].email.input, "");
+  await nav("workflows");
+  await p.fill("#flow-search", "missing");
+  await p.waitForSelector("#no-flows");
+  await p.fill("#flow-search", "support");
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:0");
+  await click("editFlow:1");
+  assert.ok(await p.isChecked("[name=require_approval]"));
+  await field("name", "Updated workflow");
+  await submit();
+  await p.waitForSelector("h1:text-is('Updated workflow')");
+  assert.equal(state.workflows[0].email.mailbox, "support");
+  assert.ok(state.workflows[0].schedule && state.workflows[0].webhook);
+  await click("deleteFlow:1");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.workflows.length, 1);
   await p.setViewportSize({ width: 375, height: 815 });
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   for (const kind of ["schedule", "email"]) {
@@ -226,6 +257,8 @@ async function smoke(browser) {
     });
     assert.equal(state.workflows[0][kind], null);
   }
+  const boxes = state.mailboxes;
+  state.mailboxes = [];
   state.mail_provider = null;
   await click("refresh");
   await p.waitForSelector("text=Set MAIL_PROVIDER");
@@ -269,6 +302,7 @@ async function smoke(browser) {
     await submit();
     await p.waitForSelector('h3:text-is("' + role + '")');
   }
+  state.mailboxes = boxes;
   state.mail_provider = "graph";
   state.users.find((u) => u.username === "viewer").sso = true;
   for (const role of ["viewer", "operator"]) {
@@ -277,7 +311,7 @@ async function smoke(browser) {
     assert.equal(
       await p
         .locator(
-          'nav [href="#users"], nav [href="#audit"], [data-action="flow"]',
+          'nav [href="#users"], nav [href="#audit"], [data-action="flow"], [data-action="editFlow:1"], [data-action="deleteFlow:1"]',
         )
         .count(),
       0,
@@ -302,6 +336,13 @@ async function smoke(browser) {
     );
     assert.match(await p.innerText("main"), /Microsoft Graph/);
   }
+  await click("logout");
+  await login("admin");
+  await nav("workflows");
+  await click("deleteFlow:1");
+  await submit();
+  await p.waitForSelector(".setup");
+  assert.equal(state.workflows.length, 0);
   state.sso_enabled = false;
   await click("logout");
   await p.waitForSelector(".login");
