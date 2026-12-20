@@ -3,9 +3,11 @@
 import os
 import re
 import subprocess
+from Xlib import X
+from Xlib.ext import composite
 from Xlib.display import Display
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 from .desktop import Window
 from .worker import Stop
@@ -81,6 +83,35 @@ class Linux:
     def screen(self):
         image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
         return image, image.size
+
+    def capture(self, handle):
+        # Read the redirected window backing store, never a crop of the root.
+        if not self.display.has_extension("Composite"):
+            raise Stop("Window capture requires XComposite.")
+        self.display.composite_query_version()
+        window = self.display.create_resource_object("window", handle)
+        rect = window.get_geometry()
+        window.composite_redirect_window(composite.RedirectAutomatic)
+        try:
+            pixmap = window.composite_name_window_pixmap()
+            try:
+                offset = rect.border_width
+                data = pixmap.get_image(
+                    offset, offset, rect.width, rect.height, X.ZPixmap, 0xFFFFFFFF
+                )
+                if (
+                    data.depth not in (24, 32)
+                    or len(data.data) != rect.width * rect.height * 4
+                ):
+                    raise Stop("Unsupported X11 pixel format.")
+                return Image.frombytes(
+                    "RGB", (rect.width, rect.height), data.data, "raw", "BGRX"
+                )
+            finally:
+                pixmap.free()
+        finally:
+            window.composite_unredirect_window(composite.RedirectAutomatic)
+            self.display.flush()
 
     def check_point(self, x, y, win):
         window = self.display.screen().root

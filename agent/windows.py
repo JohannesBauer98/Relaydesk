@@ -6,7 +6,7 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 
 from .desktop import Window
 from .worker import Stop
@@ -34,6 +34,22 @@ image_name = bind(
 )
 close_handle = bind(kernel.CloseHandle, w.BOOL, w.HANDLE)
 client_rect = bind(u.GetClientRect, w.BOOL, w.HWND, c.POINTER(w.RECT))
+gdi = c.WinDLL("gdi32", use_last_error=True)
+create_dc = bind(gdi.CreateCompatibleDC, w.HDC, w.HDC)
+delete_dc = bind(gdi.DeleteDC, w.BOOL, w.HDC)
+create_bitmap = bind(
+    gdi.CreateDIBSection,
+    w.HBITMAP,
+    w.HDC,
+    c.c_void_p,
+    w.UINT,
+    c.POINTER(c.c_void_p),
+    w.HANDLE,
+    w.DWORD,
+)
+select_object = bind(gdi.SelectObject, w.HANDLE, w.HDC, w.HANDLE)
+delete_object = bind(gdi.DeleteObject, w.BOOL, w.HANDLE)
+print_window = bind(u.PrintWindow, w.BOOL, w.HWND, w.HDC, w.UINT)
 to_screen = bind(u.ClientToScreen, w.BOOL, w.HWND, c.POINTER(w.POINT))
 at_point = bind(u.WindowFromPoint, w.HWND, w.POINT)
 restore = bind(u.ShowWindow, w.BOOL, w.HWND, c.c_int)
@@ -157,7 +173,40 @@ class Windows:
             raise Stop("Target point may be obscured.")
 
     def capture(self, handle):
-        return ImageGrab.grab(window=handle)
+        # Ask the app to render its client area into a private, top-down DIB.
+        # A screen copy can include an overlapping window.
+        rect = w.RECT()
+        if not client_rect(handle, c.byref(rect)):
+            raise Stop("No usable window bounds.")
+        width, height = rect.right, rect.bottom
+        if width <= 0 or height <= 0 or width * height > 32_000_000:
+            raise Stop("Unsupported window size.")
+        # BITMAPINFOHEADER with one plane, 32 bits per pixel and BI_RGB.
+        header = (w.DWORD * 10)(40, width, -height, 1 | (32 << 16))
+        bits = c.c_void_p()
+        dc = create_dc(None)
+        if not dc:
+            raise Stop("Could not allocate window capture.")
+        bitmap = None
+        try:
+            bitmap = create_bitmap(dc, header, 0, c.byref(bits), None, 0)
+            if not bitmap or not bits.value or not select_object(dc, bitmap):
+                raise Stop("Could not allocate window bitmap.")
+            if not print_window(
+                handle, dc, 0x1 | 0x2
+            ):  # CLIENTONLY | RENDERFULLCONTENT
+                raise Stop("Could not capture the approved window.")
+            return Image.frombytes(
+                "RGB",
+                (width, height),
+                c.string_at(bits, width * height * 4),
+                "raw",
+                "BGRX",
+            )
+        finally:
+            delete_dc(dc)
+            if bitmap:
+                delete_object(bitmap)
 
     def move(self, x, y):
         if not u.SetCursorPos(x, y):

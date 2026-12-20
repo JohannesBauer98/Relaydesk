@@ -140,7 +140,7 @@ For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-ap
 | Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. The entire screen is sent to OpenAI. Use a dedicated session. |
+| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. Choose [workflow app permissions](agent/README.md#workflow-app-permissions) for window capture. The unrestricted launcher sends the entire screen to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
@@ -186,7 +186,7 @@ docker compose up -d --no-deps --force-recreate --wait app
 
    > Search the official Python documentation for the exact topic supplied as input. Use the search field and press Enter. Return the first result title and its visible description. Stay on the results page. If no results appear after one wait, stop.
 
-3. Create a workflow named `Search Python documentation`. Select the new skill, `Docs 01`, a 120-second timeout and **Request admin approval of the result**.
+3. Create a workflow named `Search Python documentation`. Select the new skill, `Docs 01`, **App access → Use worker settings** for this browser task, a 120-second timeout and **Request admin approval of the result**.
 4. Choose **Run**, enter `asyncio` and open the run. Expect a result about asynchronous I/O. Compare it with the source page before approving or rejecting the result under **Approvals**.
 5. Check the decision in **Audit log**. Leave the worker running for trigger tests. Stop it with Ctrl+C when finished.
 
@@ -195,6 +195,12 @@ docker compose up -d --no-deps --force-recreate --wait app
 *Illustrative scheduled run with sample data. A manual run shows the initiating user instead.*
 
 For a model-free browser test, use **Google search** with a public query. The query goes to Google, which may require human verification. Use a visible browser for this test. An unresolved challenge can fail the run.
+
+## Limit desktop apps per workflow
+
+Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+
+[Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 
 ## Configure triggers
 

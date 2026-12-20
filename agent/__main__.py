@@ -80,6 +80,8 @@ def main():
             )
         print("Desktop apps: " + ", ".join(sorted(opts.desktop_app)), flush=True)
         if opts.list_desktop_apps:
+            for label, path in opts.desktop_app.items():
+                print(f"{label} = {path}")
             return 0
         opts.mode = "desktop"
     elif opts.desktop_app:
@@ -124,7 +126,18 @@ def main():
     )
     while not opts.stop_file.exists():
         try:
-            job = api.post("claim", {"platform": platform, "mode": opts.mode})["job"]
+            job = api.post(
+                "claim",
+                {
+                    "platform": platform,
+                    "mode": opts.mode,
+                    "path_filter": bool(opts.desktop_app)
+                    and any(
+                        Path(target).is_absolute()
+                        for target in opts.desktop_app.values()
+                    ),
+                },
+            )["job"]
             if job:
                 status = handle(api, opts, job)
                 if opts.once:

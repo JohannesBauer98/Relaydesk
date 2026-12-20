@@ -43,6 +43,76 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def test_app_paths(self):
+        def create(path, **body):
+            r = self.admin.post("/api/" + path, json=body)
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()
+
+        paths = {
+            "linux": ["/usr/bin/evince"],
+            "windows": [r"C:\Program Files\SumatraPDF\SumatraPDF.exe"],
+            "macos": ["/System/Applications/Preview.app"],
+        }
+        machines = [create("agents", name="Apps " + os, platform=os) for os in paths]
+        skill = create(
+            "skills", name="Read document", kind="computer", instructions="Read"
+        )
+        config = dict(
+            name="Review",
+            skill_id=skill["id"],
+            timeout=60,
+            require_approval=False,
+            agent_ids=[a["id"] for a in machines],
+        )
+        for bad in [
+            {},
+            dict(paths, linux=[]),
+            dict(paths, linux=["../evince"]),
+            dict(paths, windows=[r"\\server\app.exe"]),
+            dict(paths, macos=["com.apple.Preview"]),
+            dict(paths, linux=["/bin/a", "/bin/a"]),
+            dict(paths, linux=["/opt/../bin/app"]),
+        ]:
+            self.assertEqual(
+                self.admin.post(
+                    "/api/workflows", json=dict(config, app_paths=bad)
+                ).status_code,
+                422,
+            )
+        flow = create("workflows", **config, app_paths=paths)
+        url = f"/api/workflows/{flow['id']}"
+        self.assertEqual(flow["app_paths"], paths)
+        self.assertEqual(self.admin.put(url, json=config).status_code, 409)
+        with patch("server.queueing.KEY", "fake"):
+            self.assertEqual(
+                self.admin.post(url + "/run", json={"input": "test"}).status_code, 202
+            )
+        auth = {"Authorization": "Bearer " + machines[0]["token"]}
+
+        def claim(**body):
+            return self.admin.post(
+                "/api/agent/claim", headers=auth, json=dict(platform="linux", **body)
+            ).json()["job"]
+
+        self.assertIsNone(claim(mode="desktop"))
+        self.assertIsNone(claim(mode="browser", path_filter=True))
+        job = claim(mode="desktop", path_filter=True)
+        self.assertEqual(job["app_paths"], paths["linux"])
+        config["app_paths"] = None
+        self.assertEqual(self.admin.put(url, json=config).status_code, 409)
+        self.assertEqual(
+            self.admin.post(
+                "/api/agent/finish",
+                headers=auth,
+                json=dict(
+                    id=job["id"], lease=job["lease"], result="", error="Missing app"
+                ),
+            ).status_code,
+            200,
+        )
+        self.assertIsNone(self.admin.put(url, json=config).json()["app_paths"])
+
     def test_trace(self):
         from tests.test_model import call, png, response
         from server import model

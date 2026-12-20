@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+from .catalog import installed
 from .desktop import Desktop
 from .worker import Stop, computer
 
@@ -19,7 +20,10 @@ def approved_apps(values):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,17}", name) or name in apps:
             raise ValueError("Use unique short app names.")
         if sys.platform == "darwin":
-            if not re.fullmatch(r"[\w-]+(?:\.[\w-]+)+", target, re.ASCII):
+            if target.startswith("/") and target.endswith(".app"):
+                if not installed(Path(target)):
+                    raise ValueError("Expected an installed app bundle.")
+            elif not re.fullmatch(r"[\w-]+(?:\.[\w-]+)+", target, re.ASCII):
                 raise ValueError("Expected a bundle ID.")
         else:
             path = Path(target)
@@ -42,10 +46,33 @@ def approved_apps(values):
     return apps
 
 
+def filtered_apps(apps, paths):
+    # Always launch the local value. Never open or resolve a server-supplied path.
+    def key(path):
+        return path.casefold() if sys.platform == "win32" else path
+
+    if (
+        not isinstance(paths, list)
+        or not 1 <= len(paths) <= 6
+        or not all(isinstance(path, str) for path in paths)
+    ):
+        raise Stop("Invalid workflow app permissions.")
+    wanted = {key(path) for path in paths}
+    allowed = {
+        label: target
+        for label, target in apps.items()
+        if Path(target).is_absolute() and key(target) in wanted
+    }
+    if len(paths) != len(wanted) or {key(t) for t in allowed.values()} != wanted:
+        raise Stop("A required workflow app is missing or not approved locally.")
+    return allowed
+
+
 class Workspace(Desktop):
     multi_app = True
 
-    def __init__(self, apps, driver, lease):
+    def __init__(self, apps, driver, lease, restricted=False):
+        self.restricted = restricted
         self.apps = apps
         self.driver = driver
         self.lease = lease
@@ -62,7 +89,11 @@ class Workspace(Desktop):
         self.lease.check()
         if self.window:
             self.check()
-            screen, self.bounds = self.driver.screen()
+            if self.restricted:
+                screen = self.driver.capture(self.window.handle)
+                self.bounds = (self.window.width, self.window.height)
+            else:
+                screen, self.bounds = self.driver.screen()
             self.check()
             screen.thumbnail((1600, 1100), Image.Resampling.LANCZOS)
             self.size = screen.size
@@ -94,7 +125,12 @@ class Workspace(Desktop):
 
     def activate(self, name):
         self.lease.check()
-        self.driver.activate(self.apps[name])
+        if self.restricted and self.window:
+            self.check()
+        target = self.apps[name]
+        if self.restricted and not installed(Path(target)):
+            raise Stop("Approved application unavailable.")
+        self.driver.activate(target)
         for _ in range(40):
             self.lease.check()
             try:
@@ -127,6 +163,11 @@ class Workspace(Desktop):
         x = action["x"] * width // self.size[0]
         y = (action["y"] - self.bar_height) * height // self.size[1]
         win = self.window
+        if self.restricted:
+            if not (0 <= x < width and 0 <= y < height):
+                raise Stop("Outside the approved window.")
+            self.point(action, win.x + x, win.y + y)
+            return
         if not (
             0 <= x < width
             and 0 <= y < height
@@ -137,11 +178,15 @@ class Workspace(Desktop):
         self.point(action, x, y)
 
 
-def workspace(apps, lease):
+def workspace(apps, lease, paths=None):
+    if paths is not None:
+        apps = filtered_apps(apps, paths)
     if sys.platform == "darwin":
         from .mac import Mac as Driver
     elif sys.platform == "win32":
         from .windows import Windows as Driver
     else:
         from .linux import Linux as Driver
-    return computer(Workspace(apps, Driver(""), lease), lease)
+    return computer(
+        Workspace(apps, Driver(""), lease, restricted=paths is not None), lease
+    )

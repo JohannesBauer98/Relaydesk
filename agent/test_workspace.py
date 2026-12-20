@@ -1,9 +1,10 @@
 """Offline app selection and interruption tests, without a display."""
 
 import unittest
+from pathlib import PureWindowsPath
 from unittest.mock import Mock, patch
 
-from agent.workspace import BAR, Workspace, approved_apps
+from agent.workspace import BAR, Workspace, approved_apps, filtered_apps
 from agent.desktop import Window
 from agent.worker import Stop
 
@@ -66,3 +67,73 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(Stop):
             self.target.act(dict(type="type", text="sample"))
         self.driver.type_text.assert_not_called()
+
+    def test_require_every_path(self):
+        apps = {"Editor": "/usr/bin/editor", "Other": "/usr/bin/other"}
+        self.assertEqual(
+            filtered_apps(apps, [apps["Editor"]]), {"Editor": apps["Editor"]}
+        )
+        for paths in (
+            [],
+            "bad",
+            [None],
+            ["editor"],
+            ["/usr/bin/Editor"],
+            [apps["Editor"], "/usr/bin/missing"],
+            [apps["Editor"]] * 2,
+        ):
+            with self.assertRaises(Stop):
+                filtered_apps(apps, paths)
+
+    @patch("sys.platform", "win32")
+    @patch("agent.workspace.Path", PureWindowsPath)
+    def test_windows_match_retains_local_value(self):
+        apps = {"Reader": r"C:\Program Files\Reader.exe"}
+        self.assertEqual(filtered_apps(apps, [apps["Reader"].lower()]), apps)
+        with self.assertRaises(Stop):
+            filtered_apps(apps, [r"D:\Program Files\Reader.exe"])
+
+    @patch("sys.platform", "darwin")
+    @patch("agent.workspace.installed", return_value=True)
+    def test_mac_paths_exclude_bundle_ids(self, installed):
+        path = "/Applications/Reader.app"
+        apps = approved_apps(["Reader=" + path, "Other=com.example.Other"])
+        self.assertEqual(filtered_apps(apps, [path]), {"Reader": path})
+        with self.assertRaises(Stop):
+            filtered_apps(apps, ["com.example.Other"])
+
+    @patch("agent.workspace.installed", return_value=False)
+    def test_removed_app_cannot_launch(self, installed):
+        self.target.restricted = True
+        with self.assertRaises(Stop):
+            self.target.act(self.click)
+        self.driver.activate.assert_not_called()
+
+    def test_restricted_window_coordinates_and_interrupt(self):
+        self.target.restricted = True
+        self.target.window = self.driver.current.return_value
+        self.target.size = (250, 150)
+        self.target.bounds = (500, 300)
+        self.target.act(dict(self.click, y=BAR + 50))
+        self.driver.click.assert_called_once_with(500, 200, False, False)
+        with self.assertRaises(Stop):
+            self.target.act(dict(self.click, x=255, y=BAR + 50))
+        self.driver.current.return_value = Window(100, 1, 0, 0, 640, 480)
+        with self.assertRaises(Stop):
+            self.target.act(self.click)
+        self.driver.activate.assert_not_called()
+
+    def test_restricted_capture(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Requires desktop dependencies")
+        self.target.restricted = True
+        self.target.window = self.driver.current.return_value
+        self.driver.capture.return_value = Image.new("RGB", (500, 300))
+        self.assertEqual(self.target.capture()[1:], (500, 300 + BAR))
+        self.driver.capture.assert_called_once_with(7)
+        self.driver.capture.side_effect = Stop("Unavailable")
+        with self.assertRaises(Stop):
+            self.target.capture()
+        self.driver.screen.assert_not_called()

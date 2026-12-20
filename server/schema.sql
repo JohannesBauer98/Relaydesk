@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS workflows(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, skill_id int REFERENCES skills NOT NULL,
  enabled boolean DEFAULT true NOT NULL, salt text, require_approval boolean NOT NULL, timeout int NOT NULL);
 -- Deleted workflow identities retain run history without retaining the skill.
+ALTER TABLE workflows ADD COLUMN IF NOT EXISTS app_paths jsonb;
 ALTER TABLE workflows ALTER COLUMN skill_id DROP NOT NULL;
 ALTER TABLE workflows ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE workflows DROP CONSTRAINT IF EXISTS workflows_name_key;
