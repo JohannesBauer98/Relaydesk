@@ -132,7 +132,7 @@ This walkthrough first tests job routing without opening a browser or calling Op
 3. Choose **Run** and enter `queue test`. In **Runs**, verify the job is **Queued** with no assigned computer. Select **Cancel run** and confirm cancellation. Check **Audit log** for the events.
 4. Pause the test workflow. **Confirm there are no queued test jobs before starting an agent.** An eligible worker can claim queued jobs immediately.
 
-Admins can open **Computers → Details** to edit the name or operating system, rotate credentials, disable access or delete the computer. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Edit those workflows to assign another computer and resume them. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
+Under **Computers → Workers**, select **View** for status and platform details. Admins can also see connection instructions there. Use **Edit** to change the name or operating system, rotate credentials or disable access. To delete a computer, select the trash icon in its row and confirm **Delete computer**. Changing the OS interrupts active work. Deleting a computer permanently revokes its token and removes it from pools. Workflows that lose their last computer pause and cancel queued jobs. Edit those workflows to assign another computer and resume them. See [upgrade and rollback](docs/contract.md#computer-registration-upgrade).
 
 ### 2. Connect a browser worker
 
@@ -199,13 +199,13 @@ For a model-free browser test, use **Google search** with a public query. The qu
 
 ## Limit desktop apps per workflow
 
-For a combined worker, open **Computers → Details → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+For a combined worker, open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 
 ## Optional power management
 
-Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
+Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Edit → Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
 
 ![Worker and host configuration with sample data](docs/images/power-after.png)
 

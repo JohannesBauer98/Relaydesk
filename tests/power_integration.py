@@ -71,6 +71,20 @@ class Power(TestCase):
             "agent/claim", dict(platform="windows", readiness=ready), 200, self.worker
         )["job"]
 
+    def test_delete_host(self):
+        path = f"hosts/{self.hid}"
+        self.post(path, {}, 401, method="DELETE")
+        self.post("agent/host", {"targets": []}, 200, self.headers)
+        self.admin(path + "/enabled", {"enabled": False})
+        self.assertEqual(self.admin(path, {}, method="DELETE"), {"id": self.hid})
+        self.admin(path, {}, 404, method="DELETE")
+        self.post("agent/host", {"targets": []}, 401, self.headers)
+        self.assertNotIn(self.hid, [h["id"] for h in self.admin("state")["hosts"]])
+        self.assertEqual(
+            sql(f"SELECT count(*) FROM audit WHERE action='host.deleted' AND target='{self.hid}'"),
+            "1",
+        )
+
     def test_power(self):
         admin = self.admin
         api = Api(URL, self.host["token"])
@@ -92,6 +106,7 @@ class Power(TestCase):
             self.post(self.path, self.policy, 401)
             admin(self.path, dict(self.policy, target="missing"), 409)
             admin(self.path, self.policy)
+            admin(f"hosts/{self.hid}", {}, 409, method="DELETE")
             rid = self.enqueue()
             tick()
             tick()

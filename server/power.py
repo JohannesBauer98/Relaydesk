@@ -106,6 +106,18 @@ def create(data: Host, u=Depends(admin)):
         return dict(host, token=secret)
 
 
+@router.delete("/hosts/{hid}")
+def delete_host(hid: int, u=Depends(admin)):
+    with pool.connection() as c:
+        # Serialize with configuration and host polls before checking bindings.
+        host = one(c, "SELECT id FROM hosts WHERE id=%s FOR UPDATE", hid)
+        if c.execute("SELECT 1 FROM power WHERE host_id=%s", (hid,)).fetchone():
+            raise HTTPException(409, "Unlink all computers before deleting this host.")
+        c.execute("DELETE FROM hosts WHERE id=%s", (hid,))
+        audit(c, u["username"], "host.deleted", hid)
+        return host
+
+
 @router.post("/hosts/{hid}/limits")
 def limits(hid: int, data: Limits, u=Depends(admin)):
     with pool.connection() as c:
