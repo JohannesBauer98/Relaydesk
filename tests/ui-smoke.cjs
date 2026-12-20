@@ -280,6 +280,15 @@ async function smoke(browser) {
   assert.equal(new URL(p.url()).search, "");
   const click = (a) => p.click('[data-action="' + a + '"]');
   const nav = (a) => p.click('nav [href="#' + a + '"]');
+  const checkTable = async (name, headers) => {
+    const table = p.getByRole("table", { name, exact: true });
+    assert.deepEqual(await table.getByRole("columnheader").allTextContents(), headers);
+    const row = table.getByRole("row").nth(1);
+    assert.equal(await row.getByRole("rowheader").count(), 1);
+    assert.equal(await row.getByRole("cell").count(), headers.length - 1);
+  };
+  const skillHeaders = ["Skill", "Type", "Workflows", "Status", "Actions"];
+  const workflowHeaders = ["Workflow", "Triggers", "Last run", "Status", "Actions"];
   const field = (n, v) => p.fill('[name="' + n + '"]', v);
   const submit = () => p.click("dialog button[type=submit]");
   const login = async (name) => {
@@ -396,12 +405,21 @@ async function smoke(browser) {
   await field("name", "Search Google");
   await submit();
   await p.waitForSelector('[data-action="view:1"]');
+  await checkTable("Skills", skillHeaders);
+  await click("filter:1");
+  await p.fill("#flow-search", "google");
+  await click("skill");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(await p.inputValue("#flow-search"), "google");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "In use 0");
   await click("skill");
   await field("name", "Read labels");
   await p.selectOption('[name="kind"]', "computer");
   await field("instructions", "Read the title.");
   await submit();
   await p.waitForSelector('[data-action="view:2"]');
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 2");
   await click("editSkill:2");
   assert.equal(await p.inputValue('[name="instructions"]'), "Read the title.");
   await field("name", "Read headings");
@@ -410,6 +428,14 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector("text=Review headings");
   assert.equal(state.skills[1].kind, "computer");
+  await p.fill("#flow-search", "REVIEW");
+  assert.ok(await p.isHidden('[data-action="view:1"]'));
+  await click("filter:1");
+  await p.waitForSelector("#no-flows:text('No matching skills')");
+  await click("filter:2");
+  await p.waitForSelector('[data-action="view:2"]');
+  await p.fill("#flow-search", "");
+  await click("filter:0");
   await click("deleteSkill:2");
   await p.click("dialog form [data-action=close]");
   assert.equal(state.skills.length, 2);
@@ -466,6 +492,21 @@ async function smoke(browser) {
   await p.waitForSelector("text=Use subject as input");
   assert.equal(state.workflows[0].email.input, "");
   await nav("workflows");
+  await nav("skills");
+  await p.waitForSelector(".skills-list");
+  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(3)"), "1");
+  assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:1");
+  await p.fill("#flow-search", "google search");
+  await click("view:1");
+  await p.click("dialog [data-action=close]");
+  await nav("workflows");
+  await p.waitForSelector(".workflows-list");
+  await checkTable("Workflows", workflowHeaders);
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 1");
   await p.fill("#flow-search", "missing");
   await p.waitForSelector("#no-flows");
   await p.fill("#flow-search", "support");
@@ -548,6 +589,8 @@ async function smoke(browser) {
   ]) {
     await nav(page);
     await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
+    if (page === "skills") await checkTable("Skills", skillHeaders);
+    if (page === "workflows") await checkTable("Workflows", workflowHeaders);
     if (page === "settings") {
       assert.equal(await p.locator('[data-action="password"]').count(), 1);
       assert.ok((await p.innerText("main")).includes("Single sign-on"));
@@ -590,6 +633,9 @@ async function smoke(browser) {
         .count(),
       0,
     );
+    await nav("skills");
+    await p.waitForSelector('[data-action="view:1"]');
+    assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');
     assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="manageHost:1"]').count(), 0);
