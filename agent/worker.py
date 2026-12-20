@@ -268,6 +268,8 @@ def handle(api, options, job):
             if job["kind"] != "computer":
                 raise Stop("Unsupported job.")
             paths = job.get("app_paths")
+            if options.managed_apps and not paths:
+                raise Stop("Managed workers require explicit app permissions.")
             if paths is not None and not options.desktop_app:
                 raise Stop("App restrictions require a desktop launcher.")
             if options.desktop_app:

@@ -43,8 +43,17 @@ class GuardTests(unittest.TestCase):
         for body in (b"secret", b'{"detail":"secret"}'):
             self.assertNotIn("secret", model_failure(io.BytesIO(body)))
 
+    def test_managed_worker_rejects_unrestricted_job(self):
+        options, api = Mock(managed_apps=True, desktop_app={"Editor": "/bin/editor"}), Mock()
+        options.stop_file.exists.return_value = False
+        job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
+        with patch("agent.workspace.workspace") as launch, patch("builtins.print"):
+            self.assertEqual(handle(api, options, job), 1)
+        launch.assert_not_called()
+        self.assertIn("explicit app permissions", api.post.call_args.args[1]["error"])
+
     def test_terminated_lease_has_no_finish_call(self):
-        options, api = Mock(desktop_app=None), Mock()
+        options, api = Mock(desktop_app=None, managed_apps=False), Mock()
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with (

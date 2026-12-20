@@ -146,6 +146,115 @@ class ExternalFlows(unittest.TestCase):
         )
         self.assertIsNone(self.admin.put(url, json=config).json()["app_paths"])
 
+    def test_managed_worker(self):
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        machine = create("agents", name="Combined", platform="macos")
+        aid = machine["id"]
+        auth = {"Authorization": "Bearer " + machine["token"]}
+        skill = create("skills", name="Managed test", kind="computer", instructions="Read")
+        calculator = "/System/Applications/Calculator.app"
+        selection = {"paths": [calculator]}
+        apps = f"/api/agents/{aid}/apps"
+
+        def claim(ready="ready", detected=selection):
+            response = self.admin.post("/api/agent/claim", headers=auth, json=dict(
+                mode="managed", platform="macos", readiness="ready",
+                desktop_apps=detected, desktop_readiness=ready,
+            ))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["job"]
+
+        def finish(job):
+            response = self.admin.post("/api/agent/finish", headers=auth, json=dict(
+                id=job["id"], lease=job["lease"], result="Done", error="",
+            ))
+            self.assertEqual(response.status_code, 200)
+
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 422)
+        with patch("server.queueing.KEY", "fake"):
+            for name, paths in [("Native", {"macos": [calculator]}), ("Unrestricted", None)]:
+                flow = create("workflows", name=name, skill_id=skill["id"], timeout=60,
+                              require_approval=False, agent_ids=[aid], app_paths=paths)
+                response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": name})
+                self.assertEqual(response.status_code, 202)
+        self.assertIsNone(claim("locked"))
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        self.assertIsNone(claim("unavailable"))
+        self.assertIsNone(claim(detected={"paths": []}))
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        native = claim()
+        self.assertEqual(native["app_paths"], [calculator])
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 409)
+        finish(native)
+        self.assertIsNone(claim())  # No unrestricted jobs on managed workers.
+        self.assertEqual(self.admin.post(f"/api/runs/{response.json()['id']}/cancel", json={}).status_code, 200)
+        self.assertEqual([r["worker_mode"] for r in query(
+            f"SELECT worker_mode FROM runs WHERE agent_id={aid} ORDER BY id"
+        )], ["desktop"])
+        self.assertEqual(self.admin.put(apps, json={"paths": []}).status_code, 200)
+
+    def test_manual_apps(self):
+        agent = self.admin.post("/api/agents", json={"name":"Manual Mac", "platform":"macos"}).json()
+        url = f"/api/agents/{agent['id']}/apps"
+        path = "/Applications/Sample Reader.app"
+
+        def report(checked):
+            r = self.admin.post("/api/agent/claim", headers={
+                "Authorization": "Bearer " + agent["token"]
+            }, json=dict(mode="managed", platform="macos", readiness="ready",
+                         desktop_apps={"paths":[]}, desktop_readiness="ready", checked_apps=checked))
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()["manual_apps"]
+
+        def update(paths):
+            return self.admin.put(url, json=dict(paths=[], manual=paths))
+
+        self.assertEqual(update([path]).status_code, 422)
+        self.assertEqual(report({}), [])
+        for bad in ["/tmp/Reader.app", "/Applications/../Reader.app", "https://example.org/a.app",
+                    "/Applications/Reader.app/Contents/MacOS/Reader"]:
+            self.assertEqual(update([bad]).status_code, 422)
+        self.assertEqual(update([path]).json()["manual_apps"], {path: "pending"})
+        self.assertEqual(report({}), [path])
+        self.assertEqual(update([path]).json()["paths"], [])
+        self.assertEqual(report({path: True}), [path])
+        self.assertEqual(update([path]).json()["paths"], [path])
+        skill = self.admin.post("/api/skills", json={
+            "name": "Manual reader", "kind": "computer", "instructions": "Read"
+        }).json()
+        workflow = self.admin.post("/api/workflows", json=dict(
+            name="Manual application", skill_id=skill["id"], timeout=60, require_approval=False,
+            agent_ids=[agent["id"]], app_paths={"macos": [path]},
+        )).json()
+        with patch("server.queueing.KEY", "fake"):
+            self.assertEqual(self.admin.post(
+                f"/api/workflows/{workflow['id']}/run", json={"input": "test"}
+            ).status_code, 202)
+        auth = {"Authorization": "Bearer " + agent["token"]}
+        poll = dict(mode="managed", platform="macos", readiness="ready",
+                    desktop_apps={"paths":[]}, desktop_readiness="ready")
+        self.assertIsNone(self.admin.post("/api/agent/claim", headers=auth,
+            json=dict(poll, checked_apps={})).json()["job"])
+        job = self.admin.post("/api/agent/claim", headers=auth,
+            json=dict(poll, checked_apps={path:True})).json()["job"]
+        self.assertEqual(job["app_paths"], [path])
+        self.assertEqual(self.admin.post("/api/agent/finish", headers=auth, json=dict(
+            id=job["id"], lease=job["lease"], result="Done", error="",
+        )).status_code, 200)
+        self.assertEqual(report({path: False}), [])
+        self.assertEqual(update([path]).json()["paths"], [])
+        self.assertEqual(update([]).json()["manual_apps"], {})
+        self.assertEqual(report({path: True}), [])
+        self.assertEqual(update([]).json()["paths"], [])
+
     def test_trace(self):
         from tests.test_model import call, png, response
         from server import model

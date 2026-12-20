@@ -60,7 +60,14 @@ def main():
         action="store_true",
         help="List detected desktop apps locally and exit.",
     )
+    parser.add_argument(
+        "--managed-apps", action="store_true",
+        help="Share supported app paths for restricted desktop jobs.",
+    )
     opts = parser.parse_args()
+    if opts.managed_apps:
+        if opts.desktop or opts.desktop_app or opts.app:
+            parser.error("Use --managed-apps without other desktop options.")
     if opts.desktop or opts.list_desktop_apps:
         from .catalog import discover
 
@@ -85,8 +92,8 @@ def main():
             opts.desktop_app = approved_apps(opts.desktop_app)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
-    elif not opts.app:
-        parser.error("Choose --desktop, --desktop-app or --app.")
+    elif not opts.app and not opts.managed_apps:
+        parser.error("Choose --managed-apps, --desktop, --desktop-app or --app.")
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
     if opts.token_file:
         if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
@@ -105,23 +112,46 @@ def main():
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
-    print(
-        f"Polling for {platform}/desktop. Stop via Ctrl+C or create {opts.stop_file}.",
-        flush=True,
-    )
     poll = {"platform": platform, "mode": "desktop"}
     if opts.desktop_app and any(
         Path(target).is_absolute() for target in opts.desktop_app.values()
     ):
         poll["path_filter"] = True
+    if opts.managed_apps:
+        from .catalog import discover
+
+        catalog = discover()
+        opts.desktop_app = catalog
+        poll.update(mode="managed", desktop_apps={"paths": sorted(catalog.values())})
+        if platform == "macos":
+            from .catalog import manual_bundles
+
+            poll["checked_apps"] = {}
+    print(
+        f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
+        flush=True,
+    )
     while not opts.stop_file.exists():
         try:
-            job = api.post("claim", {**poll, "readiness": readiness(opts)})["job"]
+            ready = readiness(opts) if not opts.managed_apps or opts.desktop_app else "app_missing"
+            if opts.managed_apps:
+                poll["desktop_readiness"] = ready
+            response = api.post("claim", {**poll, "readiness": ready})
+            job = response["job"]
             if job:
+                if "checked_apps" in poll:
+                    # Re-check manual targets at the dispatch boundary. Only use
+                    # paths previously matched on this machine, never job input.
+                    opts.desktop_app, poll["checked_apps"] = manual_bundles(
+                        catalog, list(poll["checked_apps"])
+                    )
                 status = handle(api, opts, job)
                 if opts.once:
                     return status
                 continue
+            if "checked_apps" in poll:
+                requested = response.get("manual_apps", [])
+                opts.desktop_app, poll["checked_apps"] = manual_bundles(catalog, requested)
         except Unauthorized as ex:
             print(
                 ex,
