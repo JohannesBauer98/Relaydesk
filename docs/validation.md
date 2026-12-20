@@ -1,14 +1,12 @@
 # Validation and support
 
-The pilot was exercised on an Apple Silicon Mac with Docker Desktop, PostgreSQL 17 and a local Chrome worker. The results below distinguish live runs from tests using fixtures.
+The pilot was exercised on an Apple Silicon Mac with Docker Desktop, and PostgreSQL 17. The results below distinguish live runs from tests using fixtures.
 
 | Path | Evidence |
 | --- | --- |
 | Fresh install and app restart | Isolated Compose test with generated passwords and empty database, followed by persistence checks. |
 | Access and audit | Tested sign-in, role checks, disabled sessions, password change, secret exclusion, audit paging and restricted database role. |
 | Work distribution | Twelve concurrent deliveries of one signed event yielded one run. Ten concurrent claim requests across two simulated devices assigned two distinct jobs. Tested wrong lease, cancellation, revocation, expired lease, pause and result review. |
-| macOS Chrome and live OpenAI | Manual read-only example returned visible page content. A signed webhook caused the browser to search the Python documentation for asyncio and return the first result. An earlier repeated-screen loop was stopped. The adapter now matches the preceding computer call to the current screenshot and stops repeated screenshot-only requests. |
-| Google | Real Google traffic encountered a human verification page. The unattended attempt returned no results. A fixture verifies extraction of visible headings in Chrome. Google can require manual intervention. |
 | Console | Chrome checks on the live stack verified login, navigation, workflow and result views. A separate mocked smoke test verifies the creation dialogs and role-specific controls. |
 | Native desktop | macOS dependencies loaded. This test environment lacked Accessibility access. Local discovery listed installed macOS apps without launching them. A network-isolated Xvfb/Openbox fixture automatically detected and launched Mousepad and Galculator, exercised pointer and keyboard calls and switched back to the original editor window. macOS and Windows native control, Wayland and live model-driven desktop switching remain unverified. |
 
@@ -17,8 +15,6 @@ Run these from the repository root. Tests do not require a paid model or a conne
 ```sh
 make check
 make integration
-# Optional, with browser worker dependencies and Chrome installed
-RELAYDESK_TEST_CHROME=1 .venv-agent/bin/python -m unittest discover -s agent -p 'test_*.py'
 ```
 
 The isolated integration suite creates a temporary Compose project, binds a random loopback port and tears down its own volume. It does not import server credentials from .env. See [console test instructions](ui-tests.md) and [model tests](openai.md).

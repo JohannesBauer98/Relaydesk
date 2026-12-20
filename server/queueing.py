@@ -24,14 +24,12 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     )
     if not flow["enabled"]:
         raise HTTPException(409, "Workflow disabled")
-    model = None
-    if flow["kind"] == "computer":
-        settings = openai_settings.summary(c, False)
-        if not settings["openai_configured"]:
-            raise HTTPException(409, "Configure OpenAI in Settings")
-        model = settings["model"]
-    if flow["kind"] == "google" and len(data.input) > 300:
-        raise HTTPException(422, "Search queries must be 300 characters or fewer")
+    if flow["kind"] != "computer":
+        raise HTTPException(409, "Retired skill")
+    settings = openai_settings.summary(c, False)
+    if not settings["openai_configured"]:
+        raise HTTPException(409, "Configure OpenAI in Settings")
+    model = settings["model"]
     row = c.execute(
         f"""INSERT INTO runs(workflow_id,input,source,actor,request_id,openai_model)
             VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",

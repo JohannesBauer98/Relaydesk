@@ -1082,7 +1082,7 @@ dialog .between + h3 {
   overflow-wrap: anywhere;
 }
 .skills-list .flow-row {
-  grid-template-columns: minmax(0, 1fr) clamp(175px, 20%, 215px) min(10%, 135px) min(9%, 120px) 190px;
+  grid-template-columns: minmax(0, 1fr) min(10%, 135px) min(9%, 120px) 190px;
 }
 .skills-list strong {
   font-weight: 600;
@@ -1156,12 +1156,13 @@ button.delete-confirm {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .flow-row[data-status] > :nth-child(3)::before {
+  .workflows-list .flow-row[data-status] > :nth-child(3)::before {
     content: "Last run · ";
     color: var(--muted);
   }
-  .skills-list .flow-row[data-status] > :nth-child(3)::before {
+  .skills-list .flow-row[data-status] > :nth-child(2)::before {
     content: "Workflows · ";
+    color: var(--muted);
   }
   .flow-row > :last-child {
     grid-column: 1/-1;

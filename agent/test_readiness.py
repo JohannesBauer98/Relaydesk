@@ -1,4 +1,4 @@
-"""No desktop access, screenshots, input events or real Chrome launches."""
+"""No desktop access, screenshots or input events."""
 
 import ctypes
 import os
@@ -49,17 +49,6 @@ class ReadinessTests(unittest.TestCase):
         driver.return_value.activate.assert_not_called()
         driver.return_value.current.assert_not_called()
 
-    @patch("sys.platform", "linux")
-    @patch.dict(os.environ, {}, clear=True)
-    def test_browser(self):
-        opts = SimpleNamespace(mode="browser", headless=False)
-        with patch.dict(sys.modules, {"playwright.sync_api": Mock()}):
-            self.assertEqual(readiness(opts), "unavailable")
-            opts.headless = True
-            self.assertEqual(readiness(opts), "ready")
-        with patch.dict(sys.modules, {"playwright.sync_api": None}):
-            self.assertEqual(readiness(opts), "unavailable")
-
     @patch("sys.platform", "darwin")
     @patch("sys.argv", ["agent", "--app", "private.app"])
     @patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture")
@@ -77,27 +66,24 @@ class ReadinessTests(unittest.TestCase):
             "claim", {"platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
-    @patch("sys.argv", ["agent", "--managed-apps", "--start-url", "https://example.org", "--once"])
+    @patch("sys.argv", ["agent", "--managed-apps", "--once"])
     @patch("agent.__main__.Api")
     def test_managed_dispatch(self, api):
         apps = {"Editor": "/bin/editor"}
-        for paths, mode in [(None, "browser"), (["/bin/editor"], "desktop")]:
-            with (
-                patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
-                patch("agent.catalog.discover", return_value=apps),
-                patch("agent.__main__.readiness", return_value="ready"),
-                patch("agent.__main__.handle", return_value=0) as handle,
-                patch("pathlib.Path.exists", return_value=False),
-                patch("builtins.print"),
-            ):
-                api.return_value.post.return_value = {"job": {"app_paths": paths}}
-                self.assertEqual(main(), 0)
-                poll = api.return_value.post.call_args.args[1]
-                self.assertEqual(poll["mode"], "managed")
-                self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
-                options = handle.call_args.args[1]
-                self.assertEqual(options.mode, mode)
-                self.assertEqual(options.desktop_app, apps if paths else None)
+        with (
+            patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
+            patch("agent.catalog.discover", return_value=apps),
+            patch("agent.__main__.readiness", return_value="ready"),
+            patch("agent.__main__.handle", return_value=0) as handle,
+            patch("pathlib.Path.exists", return_value=False),
+            patch("builtins.print"),
+        ):
+            api.return_value.post.return_value = {"job": {"app_paths": ["/bin/editor"]}}
+            self.assertEqual(main(), 0)
+            poll = api.return_value.post.call_args.args[1]
+            self.assertEqual(poll["mode"], "managed")
+            self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
+            self.assertEqual(handle.call_args.args[1].desktop_app, apps)
 
     def test_mac_session_and_permissions(self):
         quartz, ax = Mock(), Mock()

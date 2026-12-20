@@ -213,7 +213,7 @@ async function managedApps(browser) {
   p.setDefaultTimeout(5000);
   me = state.users[0];
   state.openai_configured = true;
-  const paths = ["/System/Applications/Calculator.app", "/Applications/Google Chrome.app",
+  const paths = ["/System/Applications/Calculator.app", "/Applications/Sample Viewer.app",
     "/System/Applications/Preview.app", "/System/Applications/TextEdit.app"];
   state.agents = [{id: 1, name: "Office Mac", platform: "macos", enabled: true, online: true,
     desktop_apps: paths, manual_apps: {}, approved_apps: [paths[0]], desktop_readiness: "ready"}];
@@ -223,7 +223,7 @@ async function managedApps(browser) {
   await p.click('[data-action="editComputer:1"]');
   assert.doesNotMatch(await p.innerText("dialog"), /1 of 4/);
   await p.click('[data-action="desktopApps:1"]');
-  assert.doesNotMatch(await p.innerText("dialog"), /Detected apps|Google Chrome|TextEdit/);
+  assert.doesNotMatch(await p.innerText("dialog"), /Detected apps|Sample Viewer|TextEdit/);
   assert.equal(await p.locator("dialog input[type=checkbox]").count(), 0);
   assert.deepEqual(await p.locator("#manual-apps code").allTextContents(), [paths[0]]);
   await p.click("#manual-apps button");
@@ -405,7 +405,7 @@ async function smoke(browser) {
     assert.equal(await row.getByRole("rowheader").count(), 1);
     assert.equal(await row.getByRole("cell").count(), headers.length - 1);
   };
-  const skillHeaders = ["Skill", "Type", "Workflows", "Status", "Actions"];
+  const skillHeaders = ["Skill", "Workflows", "Status", "Actions"];
   const workflowHeaders = ["Workflow", "Triggers", "Last run", "Status", "Actions"];
   const field = (n, v) => p.fill('[name="' + n + '"]', v);
   const submit = () => p.click("dialog button[type=submit]");
@@ -433,10 +433,11 @@ async function smoke(browser) {
   assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
     ["Computer", "Platform", "Last seen", "Status", "Actions"]);
   await p.click(".pairing > summary");
-  await p.click(".pairing summary:text('Desktop apps')");
-  await p.click(".pairing summary:text('Chrome only')");
+  await p.click(".pairing summary:text('Managed desktop apps')");
+  await p.click(".pairing summary:text-is('Desktop apps')");
+  assert.match(await p.innerText("dialog"), /--managed-apps/);
   const pairing = await p.innerText("dialog");
-  assert.match(pairing, /--start-url https:\/\/example.com/);
+  assert.doesNotMatch(pairing, /--start-url/);
   assert.match(pairing, /--desktop\b/);
   assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);
@@ -539,21 +540,20 @@ async function smoke(browser) {
   await p.click("dialog form [data-action=close]");
   await nav("skills");
   await click("skill");
-  assert.equal(await p.inputValue("[name=kind]"), "computer");
-  await p.selectOption("[name=kind]", "google");
-  await field("name", "Search Google");
+  assert.equal(await p.locator("[name=kind]").count(), 0);
+  await field("name", "Read documents");
+  await field("instructions", "Read document titles.");
   await submit();
   await p.waitForSelector('[data-action="viewSkill:1"]');
   await checkTable("Skills", skillHeaders);
   await click("filter:1");
-  await p.fill("#flow-search", "google");
+  await p.fill("#flow-search", "documents");
   await click("skill");
   await p.click("dialog form [data-action=close]");
-  assert.equal(await p.inputValue("#flow-search"), "google");
+  assert.equal(await p.inputValue("#flow-search"), "documents");
   assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "In use 0");
   await click("skill");
   await field("name", "Read labels");
-  await p.selectOption('[name="kind"]', "computer");
   await field("instructions", "Read the title.");
   await submit();
   await p.waitForSelector('[data-action="viewSkill:2"]');
@@ -566,7 +566,7 @@ async function smoke(browser) {
   await field("instructions", "Read headings only.");
   await submit();
   await p.waitForSelector("text=Review headings");
-  assert.equal(state.skills[1].kind, "computer");
+  assert.equal(state.skills[1].kind, undefined);
   await p.fill("#flow-search", "REVIEW");
   assert.ok(await p.isHidden('[data-action="viewSkill:1"]'));
   await click("filter:1");
@@ -582,9 +582,11 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector('[data-action="viewSkill:2"]', { state: "detached" });
   assert.equal(state.skills.length, 1);
+  state.openai_configured = true;
   await nav("workflows");
   await click("flow");
   await field("name", "Search the public docs");
+  await p.selectOption("[name=access]", "local");
   await p.check('[name="require_approval"]');
   await submit();
   await p.waitForSelector(".node");
@@ -633,12 +635,12 @@ async function smoke(browser) {
   await nav("workflows");
   await nav("skills");
   await p.waitForSelector(".skills-list");
-  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(3)"), "1");
+  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(2)"), "1");
   assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
   await click("filter:2");
   await p.waitForSelector("#no-flows");
   await click("filter:1");
-  await p.fill("#flow-search", "google search");
+  await p.fill("#flow-search", "read documents");
   await click("viewSkill:1");
   await p.click("dialog [data-action=close]");
   await nav("workflows");
@@ -761,6 +763,8 @@ async function smoke(browser) {
   await click("approve:1");
   await submit();
   await p.waitForSelector("text=Approved");
+  state.openai_configured = false; // Exercise initial key setup below.
+  await p.reload();
   await p.setViewportSize({ width: 375, height: 815 });
   for (const page of [
     "users",

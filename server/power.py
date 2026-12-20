@@ -321,8 +321,8 @@ def demand(c, row):
         JOIN workflows w ON w.id=r.workflow_id JOIN skills s ON s.id=w.skill_id
         JOIN agents fr ON fr.id=p.agent_id
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-          AND (s.kind='computer' OR %s::text IS DISTINCT FROM 'desktop')
-          AND (fr.poll_mode IS DISTINCT FROM 'managed' OR w.app_paths IS NULL
+          AND s.kind='computer'
+          AND (fr.poll_mode IS DISTINCT FROM 'managed'
                OR (w.app_paths -> fr.platform) <@ fr.approved_apps)
           AND NOT EXISTS (SELECT FROM power b WHERE b.run_id=r.id AND b.phase IN ('starting','waiting'))
           AND NOT EXISTS (
@@ -330,15 +330,14 @@ def demand(c, row):
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
               AND a.last_seen>now()-interval '30 seconds'
-              AND (s.kind='computer' OR a.poll_mode IS DISTINCT FROM 'desktop')
               AND b.phase IS DISTINCT FROM 'stopping'
-              AND CASE WHEN a.poll_mode='managed' AND w.app_paths IS NOT NULL
+              AND CASE WHEN a.poll_mode='managed'
                        THEN a.desktop_readiness='ready' AND (w.app_paths -> a.platform) <@ a.approved_apps
-                       ELSE (b.agent_id IS NULL AND a.poll_mode IS DISTINCT FROM 'managed')
+                       ELSE b.agent_id IS NULL
                             OR a.readiness='ready' END
               AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-        (row["agent_id"], row["poll_mode"]),
+        (row["agent_id"],),
     ).fetchone()
 
 

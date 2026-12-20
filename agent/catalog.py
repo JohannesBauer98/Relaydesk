@@ -108,7 +108,7 @@ def installed(path):
         )
 
 
-def discover(*, managed=False):
+def discover():
     apps = {}
     for folder, entries in locations():
         for label, relative in entries.items():
@@ -118,15 +118,6 @@ def discover(*, managed=False):
                     apps[label] = str(path)
             except (OSError, RuntimeError, ValueError, plistlib.InvalidFileException):
                 continue
-    # Native Chrome uses the signed-in desktop session. Never add it to
-    # existing unrestricted --desktop launchers on upgrade.
-    if managed and sys.platform == "darwin":
-        chrome = Path("/Applications/Google Chrome.app")
-        try:
-            if installed(chrome):
-                apps["Google Chrome"] = str(chrome)
-        except (OSError, RuntimeError, ValueError, plistlib.InvalidFileException):
-            pass
     return apps
 
 

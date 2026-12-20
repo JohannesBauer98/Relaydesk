@@ -26,7 +26,7 @@ class Poll(BaseModel):
     desktop_apps: AppSelection | None = None
     checked_apps: dict[str, StrictBool] | None = Field(default=None, max_length=32)
     platform: Platform
-    mode: Literal["browser", "desktop", "managed"] = "browser"
+    mode: Literal["desktop", "managed"] = "desktop"
 
 
 class Lease(BaseModel):
@@ -65,7 +65,7 @@ def authenticate(c, request, poll=None):
             if poll.desktop_apps is None or poll.desktop_readiness is None:
                 raise HTTPException(422, "Missing desktop inventory or readiness")
             paths = poll.desktop_apps.paths
-            validate_paths({poll.platform: paths}, "computer", {poll.platform})
+            validate_paths({poll.platform: paths}, {poll.platform})
             approved = set(agent["approved_apps"]).intersection(paths)
             approved.difference_update(agent["manual_apps"] or {})
             if poll.platform == "macos" and poll.checked_apps is not None:
@@ -125,16 +125,15 @@ def claim(data: Poll, request: Request):
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-              AND (%s OR s.kind='computer')
+              AND s.kind='computer'
               AND ((w.app_paths IS NULL AND %s)
                 OR (w.app_paths ? %s AND (%s OR
-                    (%s AND s.kind='computer' AND (w.app_paths -> %s::text) <@ %s::jsonb))))
+                    (%s AND (w.app_paths -> %s::text) <@ %s::jsonb))))
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
             (
                 data.platform,
                 aid,
-                data.mode != "desktop",
-                (not managed and not policy) or data.readiness == "ready",
+                not managed and (not policy or data.readiness == "ready"),
                 data.platform,
                 data.mode == "desktop" and data.path_filter
                 and (not policy or data.readiness == "ready"),
@@ -144,15 +143,12 @@ def claim(data: Poll, request: Request):
             ),
         ).fetchone()
         if job:
-            mode = data.mode
-            if managed:
-                mode = "desktop" if job["app_paths"] is not None else "browser"
             lease = token()
             c.execute(
                 """UPDATE runs SET agent_id=%s,worker_mode=%s,status='running',started_at=now(),
                 expires=now()+interval '30 seconds',deadline=now()+%s*interval '1 second',lease=%s
                 WHERE id=%s""",
-                (aid, mode, job["timeout"], digest(lease), job["id"]),
+                (aid, "desktop", job["timeout"], digest(lease), job["id"]),
             )
             job["lease"] = lease
             job["trace_actions"] = True
@@ -163,7 +159,7 @@ def claim(data: Poll, request: Request):
                 job["id"],
                 skill_id=job["skill_id"],
                 version=digest(job["instructions"]),
-                mode=mode,
+                mode="desktop",
                 app_paths=job["app_paths"],
             )
     response = {"job": job}
@@ -310,35 +306,11 @@ class ActionReport(Lease):
     phase: Literal["started", "completed", "failed"]
 
 
-class BrowserReport(Lease):
-    browser: Literal["navigate", "reject_optional"]
-    phase: Literal["started", "completed", "failed"]
-
-
 @router.post("/action")
-def report(data: ActionReport | BrowserReport, request: Request):
+def report(data: ActionReport, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        if isinstance(data, BrowserReport):
-            run = one(
-                c,
-                f"SELECT worker_mode FROM runs WHERE {ACTIVE} AND steps=0 FOR UPDATE",
-                *active(data, aid),
-                code=409,
-                detail="Inactive browser job",
-            )
-            if run["worker_mode"] != "browser":
-                raise HTTPException(403, "Browser agent required")
-            previous = c.execute(
-                """SELECT action FROM audit WHERE run_id=%s AND details->>'kind'=%s AND action LIKE 'action.%%' ORDER BY id DESC LIMIT 1""",
-                (data.id, data.browser),
-            ).fetchone()
-            expected = None if data.phase == "started" else {"action": "action.started"}
-            if previous != expected:
-                raise HTTPException(409, "Unexpected browser action")
-            audit(c, f"agent:{aid}", "action." + data.phase, data.id, kind=data.browser)
-            return {"ok": True}
         row = one(
             c,
             f"""SELECT history, action_cursor FROM runs WHERE {ACTIVE}

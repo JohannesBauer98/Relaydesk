@@ -64,15 +64,15 @@ def next_slot(expression, zone, after):
 def locked_workflow(c, wid):
     return one(
         c,
-        """SELECT s.kind,clock_timestamp() AS instant FROM workflows w
+        """SELECT clock_timestamp() AS instant FROM workflows w
         JOIN skills s ON w.skill_id=s.id WHERE w.id=%s FOR UPDATE OF w""",
         wid,
     )
 
 
-def validate_input(flow, value):
-    if not value or (flow["kind"] == "google" and len(value) > 300):
-        raise HTTPException(422, "Supply an input (up to 300 characters for Google)")
+def validate_input(value):
+    if not value:
+        raise HTTPException(422, "Supply an input")
 
 
 @router.post("/workflows/{wid}/schedule")
@@ -86,7 +86,7 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
             c.execute("DELETE FROM schedules WHERE workflow_id=%s", (wid,))
             audit(c, u["username"], "schedule.removed", wid, before=before, after=None)
             return {"enabled": False}
-        validate_input(flow, data.input)
+        validate_input(data.input)
         due = next_slot(data.cron, data.timezone, flow["instant"])
         c.execute(
             """INSERT INTO schedules(workflow_id,cron,timezone,input,next_at)
@@ -132,7 +132,7 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
         if not re.fullmatch(r"[^\s,;<>@]+@[^\s,;<>@]+", data.sender):
             raise HTTPException(422, "Enter one exact sender address")
         if data.input_mode == "fixed":
-            validate_input(flow, data.input)
+            validate_input(data.input)
         c.execute(
             """INSERT INTO email_rules(workflow_id,mailbox,sender,subject,input_mode,input)
              VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id) DO UPDATE SET

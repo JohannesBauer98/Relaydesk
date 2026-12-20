@@ -28,8 +28,6 @@ const roles = [
   ["admin", "Admin"],
 ];
 const platforms = { macos: "macOS", windows: "Windows", linux: "Linux" };
-const searchInstructions =
-  "Search Google for the run input and return up to five visible result titles and URLs.";
 const roleHelp =
   "Viewers can see workflows, inputs and results. Operators can also run and cancel jobs. Admins can manage users, change configuration and review results.";
 const reviewHelp =
@@ -45,8 +43,7 @@ function find(list, key) {
   return indexes.get(rows).get(key);
 }
 const nameOf = (list, key) => find(list, key)?.name ?? `#${key}`;
-const kindName = (s) =>
-  s?.kind === "google" ? "Google search" : "OpenAI computer use";
+const retired = (s) => s.kind != null && s.kind !== "computer";
 const fmt = (s) =>
   s
     ? new Date(s).toLocaleString("en-GB", {
@@ -387,7 +384,7 @@ const onOff = (status, yes = "Enabled", no = "Disabled") =>
 function onboarding() {
   return `<div class="setup"><div class="over">Getting started</div>
  ${row("monitor", "1. Register a computer", "Pair the worker on an isolated Mac, Windows or Linux machine.", state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
- ${row("blocks", "2. Choose a task", "Start with a Google search or give OpenAI a set of instructions.", state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", state.agents.length ? "primary" : ""), "gold")}
+ ${row("blocks", "2. Choose a task", "Give Computer Use instructions for a desktop task.", state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", state.agents.length ? "primary" : ""), "gold")}
  ${row("workflow", "3. Connect the steps", "Choose a computer pool, then run manually or add a schedule, email rule or webhook.", btn("flow", "New workflow", "plus", state.agents.length && state.skills.length ? "primary" : ""))}
  </div>`;
 }
@@ -873,14 +870,14 @@ function workflow(f) {
       "monitor",
       `${machines.length} registered · ${f.app_paths ? "Restricted apps" : machines.filter((a) => a.enabled && a.online).length + " online"}`,
       "",
-      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill?.kind === "computer" ? appSummary(f) : ""}`,
+      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill && !retired(skill) ? appSummary(f) : ""}`,
     ],
     [
       "Skill",
       "blocks",
       skill?.name,
       "gold",
-      `<h3>${esc(kindName(skill))}</h3>${textBlock(skill?.instructions)}${skill?.kind === "computer" ? note("Model · " + state.model) : ""}`,
+      `<h3>${skill && retired(skill) ? "Retired skill" : "Computer Use"}</h3>${textBlock(skill?.instructions)}${skill && !retired(skill) ? note("Model · " + state.model) : ""}`,
     ],
     [
       "Completion",
@@ -899,7 +896,7 @@ function workflow(f) {
       ? "This workflow is paused."
       : !isActive
         ? "No computers in this pool are online. Jobs may wait in the queue."
-        : skill?.kind === "computer" && !state.openai_configured
+        : skill && !retired(skill) && !state.openai_configured
           ? "The server needs an OpenAI API key."
           : "";
   return (
@@ -1346,12 +1343,12 @@ function pairing(a, expanded = true) {
     <ol>
       <li>Install the worker on this computer using <code>agent/README.md</code>.</li>
       <li>Save the token in <code>${esc(tokenPath)}</code>. Only the worker account should have access.</li>
-      <li>Choose one mode below and run its command from the project directory. For remote computers, use the server’s HTTPS URL.</li>
+      <li>Choose one desktop command below from the project directory. For remote computers, use the server’s HTTPS URL.</li>
     </ol>
     <details>
-      <summary>Browser and desktop</summary>
-      <p>Install both sets of dependencies. Replace the example URL with your approved HTTPS site. This shares supported app paths with administrators. Approve apps here after connecting.</p>
-      ${textBlock(command + " --managed-apps --start-url https://example.com/")}
+      <summary>Managed desktop apps</summary>
+      <p>Share supported app paths with administrators. Approve apps here after connecting and list them in each workflow.</p>
+      ${textBlock(command + " --managed-apps")}
     </details>
     <details>
       <summary>Desktop apps</summary>
@@ -1360,11 +1357,6 @@ function pairing(a, expanded = true) {
       ${textBlock(command + " --desktop")}
       <p>Preview the detected apps locally</p>
       ${textBlock(py + " -m agent --list-desktop-apps")}
-    </details>
-    <details>
-      <summary>Chrome only</summary>
-      <p>Replace <code>https://example.com/</code> with your approved HTTPS start page.</p>
-      ${textBlock(command + " --start-url https://example.com/")}
     </details>
   </details>`;
 }
@@ -1637,8 +1629,8 @@ function managedSummary(a) {
   const status = !a.online ? "Offline" : ({
     ready: "Ready", locked: "Session locked", app_missing: "App missing",
   })[a.desktop_readiness] || "Check desktop permissions";
-  return `<hr><h3>Browser and desktop</h3>
-    <p>Use worker settings for browser jobs. For desktop jobs, list approved apps in each workflow.</p>` +
+  return `<hr><h3>Managed desktop apps</h3>
+    <p>List approved apps in each workflow. This worker skips workflows that use worker settings.</p>` +
     details([["Desktop", status], ["Approved apps", String(a.approved_apps.length)]]);
 }
 
@@ -1780,13 +1772,11 @@ function skillList() {
     .map((s) => {
       const count = usage.get(s.id) || 0;
       if (count) used++;
-      const type = kindName(s);
-      const search = joined([s.name, type, s.description]).toLowerCase();
+      const search = joined([s.name, s.description]).toLowerCase();
       return `<div role="row" class="flow-row" data-status="${count ? 1 : 2}" data-search="${esc(search)}">
         <div role="rowheader" class="flex">${tile("blocks", "gold")}<div><strong>${esc(s.name)}</strong>${s.description ? `<small>${esc(s.description)}</small>` : ""}</div></div>
-        <div role="cell">${tag(type, "blue", s.kind === "google" ? "search" : "monitor")}</div>
         <div role="cell">${count}</div>
-        <div role="cell">${onOff(count, "In use", "Unused")}</div>
+        <div role="cell">${retired(s) ? "Retired" : onOff(count, "In use", "Unused")}</div>
         <div role="cell" class="buttons">${itemActions("Skill", s, count)}</div></div>`;
     })
     .join("");
@@ -1794,14 +1784,14 @@ function skillList() {
     ["In use", "Unused"],
     used,
     state.skills.length,
-    ["Skill", "Type", "Workflows", "Status", "Actions"],
+    ["Skill", "Workflows", "Status", "Actions"],
     rows,
   );
 }
 function itemActions(type, item, used = false) {
   const view = btn("view" + type + ":" + item.id, "View");
   if (!admin()) return view;
-  const edit = btn("edit" + type + ":" + item.id, "Edit", "pencil");
+  const edit = type === "Skill" && retired(item) ? "" : btn("edit" + type + ":" + item.id, "Edit", "pencil");
   return view + edit + (used ? "" : deleteButton(type, item));
 }
 function deleteButton(type, item) {
@@ -1813,15 +1803,10 @@ function skillForm(skill) {
     skill ? "Edit skill" : "Create skill",
     nameInput("Skill name", "Search public documentation") +
       `<label>Description (optional)<input name="description" maxlength="1024" placeholder="What does this skill do and when should it run?"></label>` +
-      select("kind", "Skill type", [
-        ["computer", "OpenAI computer use"],
-        ["google", "Google search"],
-      ]) +
-      `<div id="instructions"></div>`,
+      `<label>Instructions<textarea name="instructions" maxlength="4000" required placeholder="Describe the permitted task and the expected result."></textarea></label>` +
+      note("Computer Use sends instructions, input and screenshots to OpenAI. Use a dedicated session for low-risk tasks. Never include secrets."),
     skill ? "Save changes" : "Create skill",
     async (d) => {
-      if (skill) d.kind = skill.kind;
-      if (d.kind === "google") d.instructions = searchInstructions;
       if (skill) await api("/skills/" + skill.id, d, "PUT");
       else {
         await api("/skills", d);
@@ -1832,28 +1817,15 @@ function skillForm(skill) {
       done(skill ? "Skill updated" : "Skill created", "skills");
     },
   );
-  const kind = dlg.querySelector("[name=kind]");
-  $("#instructions").innerHTML =
-    note(searchInstructions + " This task does not call OpenAI.") +
-    `<div hidden><label>Instructions<textarea name="instructions" maxlength="4000" required placeholder="Describe the permitted task and the expected result."></textarea></label>${note("OpenAI receives the task, user input and screenshots. Limit this skill to low-risk tasks in a dedicated environment. Never include secrets.")}</div>`;
-  const update = () => {
-    const fixed = kind.value === "google";
-    $("#instructions > .note").hidden = !fixed;
-    $("#instructions > div:last-child").hidden = fixed;
-    $("#instructions textarea").disabled = fixed;
-  };
   if (skill) {
     dlg.querySelector("[name=name]").value = skill.name;
     dlg.querySelector("[name=description]").value = skill.description || "";
-    kind.value = skill.kind;
-    kind.disabled = true;
-    $("#instructions textarea").value = skill.instructions;
+    dlg.querySelector("[name=instructions]").value = skill.instructions;
   }
-  kind.onchange = update;
-  update();
 }
 function flowForm(f) {
-  if (!f && (!state.skills.length || !state.agents.some((a) => a.enabled))) {
+  const skills = state.skills.filter((s) => !retired(s));
+  if (!skills.length || !state.agents.some((a) => a.enabled)) {
     const needComputer = !state.agents.some((a) => a.enabled);
     modal(
       "Set up your workspace",
@@ -1873,7 +1845,7 @@ function flowForm(f) {
     select(
       "skill_id",
       "Skill",
-      state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
+      skills.map((s) => [s.id, s.name]),
       f?.skill_id,
     ) +
     `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div></fieldset>
@@ -1899,7 +1871,7 @@ function flowForm(f) {
         <p>Each computer must also allow these apps locally. Only the selected window is captured.</p>
         <div id="app-groups"></div>
       </div>
-      <p id="local-access">Browser and combined workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
+      <p id="local-access">Standalone workers can use all locally approved apps and may share the full screen. Managed workers skip these jobs.</p>
     </fieldset></div>`;
   form(
     f ? "Edit workflow" : "New workflow",
@@ -1934,7 +1906,6 @@ function flowForm(f) {
     },
   );
   if (f) dlg.querySelector("[name=name]").value = f.name;
-  const skill = dlg.querySelector("[name=skill_id]");
   const agents = state.agents.filter((a) => a.enabled);
   $("#pool").innerHTML = agents.map((a) =>
     `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
@@ -1982,37 +1953,30 @@ function flowForm(f) {
     appDialog(os, apps[os], add === undefined ? Number(edit ?? remove) : undefined, remove !== undefined, refresh);
   };
   const update = () => {
-    const google = find("skills", Number(skill.value)).kind === "google";
-    $("#app-policy").hidden = $("#app-policy").disabled = google;
     const restricted = access.value === "paths";
     $("#allowed-apps").hidden = !restricted;
     $("#local-access").hidden = restricted;
     refresh();
-    $("#targetHelp").textContent = google
-      ? "Select computers running Chrome workers. Native workers skip Google search."
-      : "Select computers with access to the site or app described in the skill. One computer runs each job.";
+    $("#targetHelp").textContent = "Select computers with access to the apps described in the skill. One computer runs each job.";
   };
-  $("#pool").onchange = access.onchange = skill.onchange = update;
+  $("#pool").onchange = access.onchange = update;
   update();
 }
 function launchForm(f) {
-  const google = find("skills", f.skill_id).kind === "google";
-  if (!google && !state.openai_configured) {
+  if (!state.openai_configured) {
     return modal(
       "OpenAI key required",
       note(
-        "Ask an administrator to add an API key in Settings → OpenAI. Google search skills work without an API key.",
+        "Ask an administrator to add an API key in Settings → OpenAI.",
       ),
     );
   }
   const computers = f.agent_ids.map((k) => nameOf("agents", k)).join(", ");
-  const caution = google
-    ? "The query will be sent to Google."
-    : "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
+  const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
   form(
     "Run workflow",
     `<h3>${esc(f.name)}</h3><small>${esc(joined([nameOf("skills", f.skill_id), computers]))}</small>
- <label>${google ? "Search query" : "Input"}<textarea name="input" required maxlength="${google ? 300 : 2000}"></textarea></label>` +
+ <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
       note(caution + " All workspace users can see the input and result."),
     "Start run",
     async (d) => {
@@ -2042,15 +2006,12 @@ function lookupForm() {
     },
   );
 }
-function triggerInput(f, value = "") {
-  const search = find("skills", f.skill_id).kind === "google";
-  return `<label class="trigger-input">${search ? "Search query" : "Workflow input"}<textarea name="input" required maxlength="${search ? 300 : 2000}">${esc(value)}</textarea></label>`;
+function triggerInput(value = "") {
+  return `<label class="trigger-input">Workflow input<textarea name="input" required maxlength="2000">${esc(value)}</textarea></label>`;
 }
-function triggerNotice(f) {
+function triggerNotice() {
   return note(
-    (find("skills", f.skill_id).kind === "google"
-      ? "Each run sends the query to Google."
-      : "Each run sends input and screenshots to OpenAI and can incur charges.") +
+    "Each run sends input and screenshots to OpenAI and can incur charges." +
       " All workspace users can see inputs and results.",
   );
 }
@@ -2088,8 +2049,8 @@ function scheduleForm(f) {
       <small>Minute, hour, day of month, month, day of week</small>
       <label>Time zone<input name="timezone" list="timezones" required maxlength="80" spellcheck="false" value="${esc(zone)}"></label>
       <datalist id="timezones">${zones.map((z) => `<option value="${esc(z)}"></option>`).join("")}</datalist>` +
-      triggerInput(f, current?.input) +
-      triggerNotice(f),
+      triggerInput(current?.input) +
+      triggerNotice(),
     "Save schedule",
     async (d) => {
       if (!d.input.trim())
@@ -2144,9 +2105,9 @@ function emailForm(f) {
         ],
         rule?.input_mode,
       ) +
-      triggerInput(f, rule?.input) +
+      triggerInput(rule?.input) +
       '<p id="subject-warning">Treat the subject as untrusted input. Avoid messages containing sensitive information.</p>' +
-      triggerNotice(f),
+      triggerNotice(),
     "Save email rule",
     async (d) => {
       const input = d.input_mode === "fixed" ? d.input.trim() : "";
@@ -2279,7 +2240,7 @@ function action(a, k) {
       const s = find("skills", k);
       return modal(
         s.name,
-        `<p>${esc(joined([kindName(s), s.description].filter(Boolean)))}</p>${textBlock(s.instructions)}`,
+        `<p>${esc(s.description || "")}</p>${textBlock(s.instructions)}`,
       );
     }
     case "host":
