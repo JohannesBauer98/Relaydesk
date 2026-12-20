@@ -12,16 +12,6 @@ from .worker import Api, ApiError, Unauthorized, handle
 def readiness(opts):
     """Read local metadata only. Never send titles, errors or session details."""
     try:
-        if opts.mode == "browser":
-            from playwright.sync_api import sync_playwright
-
-            if (
-                not opts.headless
-                and sys.platform == "linux"
-                and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
-            ):
-                return "unavailable"
-            return "ready" if callable(sync_playwright) else "unavailable"
         if opts.desktop_app:
             # Workspace starts with a local launcher, before any app has focus.
             driver_for("").check_apps(opts.desktop_app.values())
@@ -45,24 +35,6 @@ def main():
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
     )
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument(
-        "--mode", choices=["desktop", "browser"], help=argparse.SUPPRESS
-    )
-    parser.add_argument("--headless", action="store_true")
-    parser.add_argument(
-        "--reject-optional-cookies",
-        action="store_true",
-        help="Google skill only: choose a visible Reject all on a Google consent prompt",
-    )
-    parser.add_argument(
-        "--start-url", help="Initial HTTPS URL for computer skills in browser mode"
-    )
-    parser.add_argument(
-        "--allow-host",
-        action="append",
-        default=[],
-        help="Additional exact HTTPS hostname",
-    )
     parser.add_argument(
         "--app", help="Foreground macOS bundle ID or Windows executable name"
     )
@@ -92,16 +64,8 @@ def main():
     if opts.desktop or opts.list_desktop_apps:
         from .catalog import discover
 
-        if (
-            opts.app
-            or opts.desktop_app
-            or opts.mode == "browser"
-            or opts.start_url
-            or opts.headless
-        ):
-            parser.error(
-                "Use --desktop separately from browser or explicit app options."
-            )
+        if opts.app or opts.desktop_app:
+            parser.error("Use --desktop separately from explicit app options.")
         opts.desktop_app = discover()
         if not opts.desktop_app:
             parser.error(
@@ -112,21 +76,17 @@ def main():
             for label, path in opts.desktop_app.items():
                 print(f"{label} = {path}")
             return 0
-        opts.mode = "desktop"
     elif opts.desktop_app:
         from .workspace import approved_apps
 
-        if opts.app or opts.mode == "browser" or opts.start_url or opts.headless:
-            parser.error(
-                "Use --desktop-app separately from browser and single-window options."
-            )
+        if opts.app:
+            parser.error("Use --desktop-app separately from --app.")
         try:
             opts.desktop_app = approved_apps(opts.desktop_app)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
-        opts.mode = "desktop"
-    if opts.mode is None:
-        opts.mode = "desktop" if opts.app else "browser"
+    elif not opts.app:
+        parser.error("Choose --desktop, --desktop-app or --app.")
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
     if opts.token_file:
         if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
@@ -139,21 +99,17 @@ def main():
     )
     if not platform:
         parser.error("Unsupported platform.")
-    if (
-        opts.mode == "desktop"
-        and not opts.desktop_app
-        and (not opts.app or platform == "linux")
-    ):
-        parser.error("Desktop mode requires --app on macOS or Windows.")
+    if opts.app and platform == "linux":
+        parser.error("Use --desktop or --desktop-app on Linux.")
     try:
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
     print(
-        f"Polling for {platform}/{opts.mode}. Stop via Ctrl+C or create {opts.stop_file}.",
+        f"Polling for {platform}/desktop. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
-    poll = {"platform": platform, "mode": opts.mode}
+    poll = {"platform": platform, "mode": "desktop"}
     if opts.desktop_app and any(
         Path(target).is_absolute() for target in opts.desktop_app.values()
     ):

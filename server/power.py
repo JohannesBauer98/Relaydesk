@@ -308,18 +308,17 @@ def demand(c, row):
         SELECT r.id FROM runs r JOIN pool p ON p.workflow_id=r.workflow_id
         JOIN workflows w ON w.id=r.workflow_id JOIN skills s ON s.id=w.skill_id
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-          AND (s.kind='computer' OR %s::text IS DISTINCT FROM 'desktop')
+          AND s.kind='computer'
           AND NOT EXISTS (SELECT FROM power b WHERE b.run_id=r.id AND b.phase IN ('starting','waiting'))
           AND NOT EXISTS (
             SELECT FROM pool q JOIN agents a ON a.id=q.agent_id
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
               AND a.last_seen>now()-interval '30 seconds'
-              AND (s.kind='computer' OR a.poll_mode IS DISTINCT FROM 'desktop')
               AND (b.agent_id IS NULL OR (a.readiness='ready' AND b.phase IS DISTINCT FROM 'stopping'))
               AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-        (row["agent_id"], row["poll_mode"]),
+        (row["agent_id"],),
     ).fetchone()
 
 

@@ -19,7 +19,7 @@ class Poll(BaseModel):
     path_filter: bool = Field(default=False, strict=True)
     readiness: Literal["ready", "locked", "app_missing", "unavailable"] | None = None
     platform: Platform
-    mode: Literal["browser", "desktop"] = "browser"
+    mode: Literal["desktop"] = "desktop"
 
 
 class Lease(BaseModel):
@@ -87,14 +87,13 @@ def claim(data: Poll, request: Request):
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-              AND (%s OR s.kind='computer')
+              AND s.kind='computer'
               AND (w.app_paths IS NULL OR (%s AND w.app_paths ? %s))
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
             (
                 data.platform,
                 aid,
-                data.mode == "browser",
-                data.mode == "desktop" and data.path_filter,
+                data.path_filter,
                 data.platform,
             ),
         ).fetchone()
@@ -256,35 +255,11 @@ class ActionReport(Lease):
     phase: Literal["started", "completed", "failed"]
 
 
-class BrowserReport(Lease):
-    browser: Literal["navigate", "reject_optional"]
-    phase: Literal["started", "completed", "failed"]
-
-
 @router.post("/action")
-def report(data: ActionReport | BrowserReport, request: Request):
+def report(data: ActionReport, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        if isinstance(data, BrowserReport):
-            run = one(
-                c,
-                f"SELECT worker_mode FROM runs WHERE {ACTIVE} AND steps=0 FOR UPDATE",
-                *active(data, aid),
-                code=409,
-                detail="Inactive browser job",
-            )
-            if run["worker_mode"] != "browser":
-                raise HTTPException(403, "Browser agent required")
-            previous = c.execute(
-                """SELECT action FROM audit WHERE run_id=%s AND details->>'kind'=%s AND action LIKE 'action.%%' ORDER BY id DESC LIMIT 1""",
-                (data.id, data.browser),
-            ).fetchone()
-            expected = None if data.phase == "started" else {"action": "action.started"}
-            if previous != expected:
-                raise HTTPException(409, "Unexpected browser action")
-            audit(c, f"agent:{aid}", "action." + data.phase, data.id, kind=data.browser)
-            return {"ok": True}
         row = one(
             c,
             f"""SELECT history, action_cursor FROM runs WHERE {ACTIVE}

@@ -10,7 +10,7 @@ flowchart LR
     Sender["Webhook sender"] -->|HTTPS| Proxy
     Mac["macOS agent"] -->|HTTPS| Proxy
     Win["Windows agent"] -->|HTTPS| Proxy
-    Linux["Linux browser agent"] -->|HTTPS| Proxy
+    Linux["Linux X11 agent"] -->|HTTPS| Proxy
     Proxy -->|Loopback| API["Console and API"]
     API -->|Private network| DB[("PostgreSQL")]
     API --> AI["OpenAI API"]
@@ -43,7 +43,7 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 - Protect .env and .relaydesk/ with OS access controls. Docker administrators can inspect environment variables. The short-lived migration service holds database owner credentials. The app uses a separate role without schema ownership or permission to edit audit events.
 - Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. Individual user passwords can be changed under Settings. Keep a second authorized administrator available.
 - Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in the provider and server environment, then recreate the app.
-- Apply network egress controls at the OS or VM level. The browser hostname checks and foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
+- Apply network egress controls at the OS or VM level. The foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
 
 ## SSO and automation
 

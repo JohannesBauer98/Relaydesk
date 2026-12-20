@@ -6,13 +6,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from agent.browser import (
-    BrowserTarget,
-    allowed,
-    google,
-    reject_optional,
-    search_results,
-)
 from agent.desktop import Desktop, Window
 from agent.worker import (
     ApiError,
@@ -51,30 +44,18 @@ class GuardTests(unittest.TestCase):
             self.assertNotIn("secret", model_failure(io.BytesIO(body)))
 
     def test_terminated_lease_has_no_finish_call(self):
-        options, api = Mock(mode="browser"), Mock()
+        options, api = Mock(desktop_app=None), Mock()
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with (
             patch(
-                "agent.browser.browser",
+                "agent.desktop.desktop",
                 side_effect=StepStopped("Mocked model failure."),
             ),
             patch("builtins.print"),
         ):
             self.assertEqual(handle(api, options, job), 1)
         api.post.assert_not_called()
-
-    def test_page_scope(self):
-        hosts = {"app.example.org"}
-        self.assertTrue(allowed("https://app.example.org/form", hosts))
-        for value in (
-            "https://app.example.org.evil.example",
-            "https://x@app.example.org",
-            "https://app.example.org:80",
-            "http://app.example.org",
-            "file:///tmp",
-        ):
-            self.assertFalse(allowed(value, hosts))
 
     def test_keys_text_and_coordinates(self):
         invalid = [
@@ -197,44 +178,3 @@ class DriverTests(unittest.TestCase):
         with self.assertRaises(Stop):
             computer(target, lease)
         target.act.assert_not_called()
-
-    def test_wrong_host_does_not_receive_text(self):
-        page = Mock(url="https://other.example.com")
-        with self.assertRaises(Stop):
-            BrowserTarget(page, {"example.com"}).act({"type": "type", "text": "demo"})
-        page.keyboard.insert_text.assert_not_called()
-
-    def test_challenge_is_not_a_search_result(self):
-        page = Mock(url="https://www.google.com/sorry/index")
-        with self.assertRaisesRegex(Stop, "requires user interaction"):
-            google(page, Mock(), True)
-
-    def test_opt_out_only_visible_reject_control(self):
-        page, hidden, button = Mock(url="https://consent.google.com/m"), Mock(), Mock()
-        hidden.is_visible.return_value = False
-        page.get_by_role.return_value.all.return_value = [hidden, button]
-        self.assertTrue(reject_optional(page, Mock()))
-        pattern = page.get_by_role.call_args.kwargs["name"]
-        self.assertTrue(pattern.match("Alle ablehnen"))
-        self.assertTrue(pattern.match("Reject all"))
-        self.assertFalse(pattern.match("Accept all"))
-        hidden.click.assert_not_called()
-        button.click.assert_called_once()
-
-    def test_no_opt_out_on_challenges_or_unknown_pages(self):
-        for url in ("https://www.google.com/sorry/index", "https://other.example.com"):
-            page = Mock(url=url)
-            self.assertFalse(reject_optional(page, Mock()))
-            page.get_by_role.assert_not_called()
-
-    def test_only_visible_links_once(self):
-        page, hidden, link = Mock(), Mock(), Mock()
-        page.locator.return_value.all.return_value = [hidden, link, link]
-        hidden.is_visible.return_value = False
-        link.get_attribute.return_value = "https://example.com"
-        link.locator.return_value.first.inner_text.return_value = "Example"
-        self.assertEqual(search_results(page), "Example\nhttps://example.com")
-
-
-if __name__ == "__main__":
-    unittest.main()

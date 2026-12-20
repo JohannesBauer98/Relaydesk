@@ -49,16 +49,16 @@ class Skill(BaseModel):
         str, StringConstraints(strip_whitespace=True, max_length=1024)
     ] = ""
     name: Label
-    kind: Literal["google", "computer"]
+    kind: Literal["computer"] = "computer"
     instructions: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
     ]
 
 
-def validate_paths(paths, kind, platforms):
+def validate_paths(paths, platforms):
     if paths is None:
         return
-    if kind != "computer" or set(paths) != platforms:
+    if set(paths) != platforms:
         raise HTTPException(
             422,
             "Specify apps for every selected computer platform on a Computer Use skill.",
@@ -272,13 +272,8 @@ def edit_skill(sid: int, data: Skill, u=Depends(admin)):
 
 
 def save_skill(data, actor, sid=None):
-    instructions = (
-        "Search Google for the run input and return up to five visible result titles and URLs."
-        if data.kind == "google"
-        else data.instructions
-    )
     with pool.connection() as c:
-        values = (data.name, data.kind, instructions, data.description)
+        values = (data.name, data.kind, data.instructions, data.description)
         if sid is None:
             row = one(
                 c,
@@ -294,7 +289,7 @@ def save_skill(data, actor, sid=None):
                 sid,
             )
             if old["kind"] != data.kind:
-                raise HTTPException(409, "Skill type cannot change")
+                raise HTTPException(409, "Retired skill. Create a new skill.")
             if c.execute(
                 """SELECT 1 FROM runs r JOIN workflows w ON r.workflow_id=w.id
                    WHERE w.skill_id=%s AND r.status IN ('queued','running') LIMIT 1""",
@@ -389,7 +384,9 @@ def save_workflow(data, u, wid=None):
         ).fetchall()
         if len(agents) != len(ids):
             raise HTTPException(422, "Invalid or disabled computer")
-        validate_paths(data.app_paths, kind, {a["platform"] for a in agents})
+        if kind != "computer":
+            raise HTTPException(409, "Choose an active skill")
+        validate_paths(data.app_paths, {a["platform"] for a in agents})
         policy = Jsonb(data.app_paths) if data.app_paths is not None else None
         values = (data.name, data.skill_id, data.require_approval, data.timeout, policy)
         if wid is None:
@@ -414,14 +411,6 @@ def save_workflow(data, u, wid=None):
                     409,
                     "Specify app permissions explicitly when editing this workflow.",
                 )
-            if kind == "google":
-                for rule in c.execute(
-                    """SELECT input FROM schedules WHERE workflow_id=%s
-                       UNION ALL SELECT input FROM email_rules
-                       WHERE workflow_id=%s AND input_mode='fixed'""",
-                    (wid, wid),
-                ):
-                    triggers.validate_input({"kind": kind}, rule["input"])
             c.execute(
                 """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
                    timeout=%s,app_paths=%s WHERE id=%s""",
@@ -458,6 +447,11 @@ def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
                 raise HTTPException(
                     409, "Edit the workflow to assign a registered computer"
                 )
+            if not c.execute(
+                "SELECT 1 FROM workflows w JOIN skills s ON w.skill_id=s.id WHERE w.id=%s AND s.kind='computer'",
+                (wid,),
+            ).fetchone():
+                raise HTTPException(409, "Choose an active skill before enabling")
             triggers.resume(c, wid)
         row = one(
             c,

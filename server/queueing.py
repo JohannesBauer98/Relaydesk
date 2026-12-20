@@ -23,10 +23,10 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     )
     if not flow["enabled"]:
         raise HTTPException(409, "Workflow disabled")
-    if flow["kind"] == "computer" and not KEY:
+    if flow["kind"] != "computer":
+        raise HTTPException(409, "Retired skill")
+    if not KEY:
         raise HTTPException(409, "Configure OPENAI_API_KEY and recreate the app")
-    if flow["kind"] == "google" and len(data.input) > 300:
-        raise HTTPException(422, "Search queries must be 300 characters or fewer")
     row = c.execute(
         f"""INSERT INTO runs(workflow_id,input,source,actor,request_id)
             VALUES(%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",

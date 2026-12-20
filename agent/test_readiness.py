@@ -1,4 +1,4 @@
-"""No desktop access, screenshots, input events or real Chrome launches."""
+"""No desktop access, screenshots or input events."""
 
 import ctypes
 import os
@@ -48,17 +48,6 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(list(check.call_args.args[0]), ["example.editor"])
         driver.return_value.activate.assert_not_called()
         driver.return_value.current.assert_not_called()
-
-    @patch("sys.platform", "linux")
-    @patch.dict(os.environ, {}, clear=True)
-    def test_browser(self):
-        opts = SimpleNamespace(mode="browser", headless=False)
-        with patch.dict(sys.modules, {"playwright.sync_api": Mock()}):
-            self.assertEqual(readiness(opts), "unavailable")
-            opts.headless = True
-            self.assertEqual(readiness(opts), "ready")
-        with patch.dict(sys.modules, {"playwright.sync_api": None}):
-            self.assertEqual(readiness(opts), "unavailable")
 
     @patch("sys.platform", "darwin")
     @patch("sys.argv", ["agent", "--app", "private.app"])

@@ -1,4 +1,4 @@
-"""Shared lease handling and local checks for browser and native adapters."""
+"""Shared lease handling and local checks for desktop apps."""
 
 import base64
 import json
@@ -265,29 +265,19 @@ def handle(api, options, job):
     with Lease(api, job, options.stop_file) as lease:
         try:
             lease.check()
-            if job["kind"] not in ("google", "computer"):
-                raise Stop("Unknown skill type.")
+            if job["kind"] != "computer":
+                raise Stop("Unsupported job.")
             paths = job.get("app_paths")
-            if paths is not None and (
-                options.mode != "desktop"
-                or not options.desktop_app
-                or job["kind"] != "computer"
-            ):
+            if paths is not None and not options.desktop_app:
                 raise Stop("App restrictions require a desktop launcher.")
-            if options.mode == "browser":
-                from .browser import browser
-
-                result = browser(options, job, lease)
-            elif job["kind"] == "computer" and options.desktop_app:
+            if options.desktop_app:
                 from .workspace import workspace
 
                 result = workspace(options.desktop_app, lease, paths)
-            elif job["kind"] == "computer":
+            else:
                 from .desktop import desktop
 
                 result = desktop(options.app, lease)
-            else:
-                raise Stop("Google search requires a browser worker.")
             lease.check()
             if not isinstance(result, str) or not result.strip():
                 raise Stop("No result returned.")
@@ -300,7 +290,7 @@ def handle(api, options, job):
         except ImportError:
             message = "Worker dependency missing. Check the mode-specific installation."
         except Exception as exc:  # noqa: BLE001 - sanitize third-party errors
-            # Browser exceptions can contain private URLs, headers and application text.
+            # Desktop exceptions can contain private URLs, headers and application text.
             message = f"Local execution failed ({type(exc).__name__}). Check setup and permissions."
     api.post(
         "finish",
