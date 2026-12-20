@@ -1,5 +1,6 @@
 """Uses the real API, queue and session DB, with only external providers mocked."""
 
+import httpx
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -43,6 +44,44 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def configure(self, model="gpt-6.2-sol", key="sample-secret-1234"):
+        state = self.admin.get("/api/state").json()
+        body = dict(model=model, revision=state["openai_revision"], api_key=key)
+        with patch("server.openai_settings.httpx.get") as get:
+            get.return_value.json.return_value = {"id": model}
+            response = self.admin.put("/api/settings/openai", json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertNotIn("sample-secret", response.text)
+            return response.json()
+
+    def test_openai_settings(self):
+        from server.openai_settings import cipher
+
+        saved = self.configure()
+        self.assertEqual(saved["openai_key_suffix"], "1234")
+        encrypted = query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"]
+        self.assertNotIn(b"sample-secret", encrypted)
+        self.assertEqual(cipher().decrypt(encrypted), b"sample-secret-1234")
+        data = dict(model="gpt-6-luna", revision=saved["openai_revision"])
+        path = "/api/settings/openai"
+        with patch("server.openai_settings.httpx.get") as get:
+            get.return_value.status_code = 401
+            rejected = self.admin.put(path, json=dict(data, api_key="sample-secret-5678"))
+            self.assertEqual(rejected.status_code, 422)
+            self.assertNotIn("sample-secret", rejected.text)
+            get.side_effect = httpx.ReadTimeout("sample-secret")
+            self.assertEqual(self.admin.put(path, json=data).status_code, 502)
+            get.side_effect = None
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": data["model"]}
+            self.assertEqual(self.admin.put(path, json=data).status_code, 200)
+            self.assertEqual(get.call_args.kwargs["headers"]["Authorization"],
+                             "Bearer sample-secret-1234")
+            self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+        self.assertEqual(query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"], encrypted)
+        self.assertNotIn("sample-secret", self.admin.get("/api/state").text)
+        self.assertNotIn("sample-secret", self.admin.get("/api/audit").text)
+
     def test_app_paths(self):
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)
@@ -84,10 +123,10 @@ class ExternalFlows(unittest.TestCase):
         url = f"/api/workflows/{flow['id']}"
         self.assertEqual(flow["app_paths"], paths)
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)
-        with patch("server.queueing.KEY", "fake"):
-            self.assertEqual(
-                self.admin.post(url + "/run", json={"input": "test"}).status_code, 202
-            )
+        self.configure()
+        self.assertEqual(
+            self.admin.post(url + "/run", json={"input": "test"}).status_code, 202
+        )
         auth = {"Authorization": "Bearer " + machines[0]["token"]}
 
         def claim(**body):
@@ -142,15 +181,13 @@ class ExternalFlows(unittest.TestCase):
                 json=body,
             )
 
-        with (
-            patch("server.queueing.KEY", "fake"),
-            patch("server.worker.KEY", "fake"),
-            patch.object(model.httpx, "post") as send,
-        ):
+        self.configure()
+        with patch.object(model.httpx, "post") as send:
             run = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "private-input"}
             ).json()
             rid = run["id"]
+            self.configure("gpt-6-luna", "sample-secret-5678")
             job = post("claim", platform="linux", mode="browser").json()["job"]
             auth = dict(id=rid, lease=job["lease"])
             for phase in ["started", "completed"]:
@@ -163,6 +200,9 @@ class ExternalFlows(unittest.TestCase):
             send.return_value = result
             step = post("step", **auth, image=png(), feedback="private-feedback")
             self.assertEqual(step.status_code, 200, step.text)
+            self.assertEqual(send.call_args.kwargs["json"]["model"], "gpt-6.2-sol")
+            self.assertEqual(send.call_args.kwargs["headers"]["Authorization"],
+                             "Bearer sample-secret-5678")
             report = dict(**auth, step=1, index=1)
             for phase, status in [
                 ("completed", 409),
@@ -217,11 +257,8 @@ class ExternalFlows(unittest.TestCase):
             self.assertNotIn(value, timeline.text + csv.text)
 
         # A late response remains attributable but cannot release a decision.
-        with (
-            patch("server.queueing.KEY", "fake"),
-            patch("server.worker.KEY", "fake"),
-            patch.object(model.httpx, "post") as send,
-        ):
+        self.configure()
+        with patch.object(model.httpx, "post") as send:
             late = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "cancel"}
             ).json()["id"]

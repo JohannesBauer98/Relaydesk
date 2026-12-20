@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from . import auth, control, events, power, skill_files, sso, triggers, worker
+from . import auth, control, events, openai_settings, power, skill_files, sso, triggers, worker
 from .db import audit, cleanup, pool, request_id
 
 
@@ -150,6 +150,7 @@ def health():
 for router in (
     auth.router,
     control.router,
+    openai_settings.router,
     events.router,
     power.router,
     worker.router,
