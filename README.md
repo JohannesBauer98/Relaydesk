@@ -177,13 +177,12 @@ Verify that **Computers** shows `Docs 01` as **Available**. The worker polls abo
 
 ### 3. Run a read-only task
 
-**This step calls OpenAI and can incur charges.** On the server, set `OPENAI_API_KEY` in the protected `.env` file or inject it through your deployment environment. The default model is `gpt-6.2-sol`. Verify project access and budget first. Recreate the application from the server directory.
+**This step calls OpenAI and can incur charges.** Verify project access and budget first. When upgrading an existing deployment, follow the [one-time migration instructions](docs/operations.md#openai-settings).
 
-```sh
-docker compose up -d --no-deps --force-recreate --wait app
-```
+1. As an admin, open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-1. Check **Settings → OpenAI**. A configured key confirms that a value is present. The first successful run verifies access.
+   ![Changing the default model and replacing a masked sample key](docs/images/openai-dialog.png)
+
 2. Create an **OpenAI computer use** skill named `Look up a Python topic`. Use these instructions.
 
    > Search the official Python documentation for the exact topic supplied as input. Use the search field and press Enter. Return the first result title and its visible description. Stay on the results page. If no results appear after one wait, stop.

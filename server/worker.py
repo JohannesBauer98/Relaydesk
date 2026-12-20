@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field, StrictBool
 
 from . import model
 from .control import AppSelection, Platform, validate_paths
-from .db import KEY, MODEL, audit, digest, one, pool, token
+from .db import audit, digest, one, pool, token
+from .openai_settings import credentials
 
 router = APIRouter(prefix="/agent")
 
@@ -230,13 +231,14 @@ def decide(data: Step, request: Request):
             c,
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
-             RETURNING input,history,workflow_id,steps""",
+             RETURNING input,history,workflow_id,steps,openai_model""",
             marker,
             *active(data, aid),
             model.MAX_STEPS,
             code=409,
             detail="Lease inactive, decision pending or step limit reached",
         )
+        _, api_key, _ = credentials(c)
         spec = one(
             c,
             """SELECT instructions FROM skills s JOIN workflows w ON w.skill_id=s.id
@@ -261,8 +263,8 @@ def decide(data: Step, request: Request):
 
     try:
         decision, history = model.step(
-            api_key=KEY,
-            model=MODEL,
+            api_key=api_key,
+            model=job["openai_model"],
             instructions=spec["instructions"],
             user_input=job["input"],
             image=data.image,

@@ -119,6 +119,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(view("state")["users"], [])
         self.assertEqual(op("state")["audit"], [])
         self.assertEqual(op("state")["hosts"], [])
+        for client in (op, view):
+            self.assertNotIn("openai_key_suffix", client("state"))
+            client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
         op("agents/1/power", {"host_id":None},403)
         op("audit", expected=403)

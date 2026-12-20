@@ -65,3 +65,8 @@ ALTER TABLE runs ADD COLUMN IF NOT EXISTS action_cursor int NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT false;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS state_read timestamptz;
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS worker_mode text;
+
+CREATE TABLE IF NOT EXISTS openai_settings(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+ model text NOT NULL, encrypted_key bytea, revision bigint NOT NULL DEFAULT 1);
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS openai_model text;

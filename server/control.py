@@ -10,13 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from . import power, skill_files, sso, triggers
+from . import openai_settings, power, skill_files, sso, triggers
 from .auth import COOKIE, admin, member, operator
 from .db import (
     AGENT,
     FLOW,
-    KEY,
-    MODEL,
     RUN,
     USER,
     audit,
@@ -191,8 +189,7 @@ def state(request: Request, u=Depends(member)):
             audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
             if privileged
             else [],
-            openai_configured=bool(KEY),
-            model=MODEL,
+            **openai_settings.summary(c, privileged),
             sso_enabled=sso.enabled(),
             **power.state(c, privileged),
             **triggers.mail_status(c),

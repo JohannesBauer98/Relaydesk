@@ -42,7 +42,7 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 - Use a separate OpenAI project and restrict access and usage. Review screenshot transmission and data retention with the data owner. A self-hosted control plane still sends computer-use requests to OpenAI.
 - Protect .env and .relaydesk/ with OS access controls. Docker administrators can inspect environment variables. The short-lived migration service holds database owner credentials. The app uses a separate role without schema ownership or permission to edit audit events.
 - Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. Individual user passwords can be changed under Settings. Keep a second authorized administrator available.
-- Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in the provider and server environment, then recreate the app.
+- Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in [Settings](#openai-settings).
 - Apply network egress controls at the OS or VM level. The browser hostname checks and foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
 
 ## SSO and automation
@@ -74,6 +74,16 @@ Explicit run, timeline, audit and export reads generate access records. The cons
 Upgrade the server and workers together after draining active runs and taking a backup. The normal migration adds columns and indexes and links existing numeric run targets. Allow time and free space for PostgreSQL to rewrite the audit table under lock. Older records lack new details. Workers predating action reporting cannot confirm individual actions. For rollback, drain jobs, restore the previous worker and app versions and leave the extra columns in place to preserve records. A database restore to a pre-upgrade backup loses subsequent events.
 
 Each traced action adds two control-plane round trips. Monitor latency, database growth and disk space. There is no automatic audit expiry. The runtime cannot change or delete stored events.  Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API does not archive screenshots. The desktop agent uses temporary files on macOS. Temporary model history is cleared on completion. Action types and redacted request metadata remain in the audit stream. Plan storage limits and review access to backups.
+
+## OpenAI settings
+
+Back up PostgreSQL and the protected configuration before upgrading. Drain jobs, stop the app and run `python3 scripts/init.py` before `docker compose up --build -d --wait` (or use `make up`). The initializer adds a random `OPENAI_STORAGE_KEY` to the protected runtime.env once. Back up the updated file separately from the database in encrypted storage. Restore the matching original file before starting a restored database. A different key cannot decrypt existing ciphertext and stops migration.
+
+The first migration imports legacy `OPENAI_MODEL` and `OPENAI_API_KEY` without contacting OpenAI. Subsequent migrations preserve database values. Confirm the model and key suffix in Settings, remove the legacy variables from the deployment and recreate the migration container to clear its old environment. The app stores the key as [Fernet ciphertext](https://cryptography.io/en/latest/fernet/) in PostgreSQL. Protect the host and Docker daemon as well as backups. Anyone with both secrets and database access can decrypt the key.
+
+Use **Settings → OpenAI → Edit settings → Replace key** to save a new project key before revoking the previous one. Model changes apply to newly queued computer runs. Each decision uses the latest saved key, including for previously queued runs. Ensure the new key can access their models or drain jobs first. No app restart is required. Audit events record model changes and whether the key changed.
+
+For rollback, drain jobs, restore the previous code and provide a valid model and key through its protected environment. The extra table and run column may remain. On a subsequent upgrade the stored settings still take precedence, so check the credential before resuming jobs.
 
 ## Backup, restore and upgrades
 
