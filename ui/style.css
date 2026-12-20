@@ -894,7 +894,18 @@ button.delete-confirm {
 .trigger-intro {
   margin-bottom: 20px;
 }
+.computer-table .flex {
+  flex-wrap: nowrap;
+}
+@media (min-width: 1121px) {
+  .computer-table .flow-row {
+    grid-template-columns: 1.4fr 0.8fr 1.2fr 100px 260px;
+  }
+}
 @media (max-width: 1120px) {
+  .computer-table .flow-row > :nth-child(3)::before {
+    content: "Last seen · ";
+  }
   .flow-row {
     grid-template-columns: 1fr 1fr;
   }
@@ -1084,4 +1095,28 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0 12px;
+}
+
+.pairing summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pairing ol {
+  padding-left: 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pairing li + li,
+.pairing details + details,
+.pairing p {
+  margin-top: 8px;
+}
+.pairing details {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pairing pre {
+  margin: 10px 0 0;
 }
