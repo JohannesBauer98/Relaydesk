@@ -3,6 +3,7 @@ import os
 import stat
 import sys
 import time
+from copy import copy
 from pathlib import Path
 
 from .desktop import AppMissing, Locked, driver_for
@@ -88,7 +89,16 @@ def main():
         action="store_true",
         help="List detected desktop apps locally and exit.",
     )
+    parser.add_argument(
+        "--managed-apps", action="store_true",
+        help="Run browser jobs and share supported app paths for restricted desktop jobs.",
+    )
     opts = parser.parse_args()
+    if opts.managed_apps:
+        if opts.desktop or opts.desktop_app or opts.app or opts.mode == "desktop":
+            parser.error("Use --managed-apps without other desktop options.")
+        if not opts.start_url and not opts.list_desktop_apps:
+            parser.error("Set an approved HTTPS --start-url for browser jobs.")
     if opts.desktop or opts.list_desktop_apps:
         from .catalog import discover
 
@@ -102,7 +112,7 @@ def main():
             parser.error(
                 "Use --desktop separately from browser or explicit app options."
             )
-        opts.desktop_app = discover()
+        opts.desktop_app = discover(managed=opts.managed_apps)
         if not opts.desktop_app:
             parser.error(
                 "No supported desktop applications found. See agent/README.md."
@@ -149,20 +159,33 @@ def main():
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
-    print(
-        f"Polling for {platform}/{opts.mode}. Stop via Ctrl+C or create {opts.stop_file}.",
-        flush=True,
-    )
     poll = {"platform": platform, "mode": opts.mode}
     if opts.desktop_app and any(
         Path(target).is_absolute() for target in opts.desktop_app.values()
     ):
         poll["path_filter"] = True
+    if opts.managed_apps:
+        from .catalog import discover
+
+        desktop = copy(opts)
+        desktop.mode = "desktop"
+        desktop.desktop_app = discover(managed=True)
+        poll.update(mode="managed", desktop_apps={"paths": sorted(desktop.desktop_app.values())})
+    print(
+        f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
+        flush=True,
+    )
     while not opts.stop_file.exists():
         try:
+            if opts.managed_apps:
+                poll["desktop_readiness"] = (
+                    readiness(desktop) if desktop.desktop_app else "app_missing"
+                )
             job = api.post("claim", {**poll, "readiness": readiness(opts)})["job"]
             if job:
-                status = handle(api, opts, job)
+                # A managed worker never opens the unrestricted desktop.
+                native = opts.managed_apps and job.get("app_paths") is not None
+                status = handle(api, desktop if native else opts, job)
                 if opts.once:
                     return status
                 continue

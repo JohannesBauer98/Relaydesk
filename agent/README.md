@@ -7,7 +7,7 @@ Run the worker on the registered Mac, Windows PC or VM, separately from the Dock
 Register just the name and operating system. The worker uses Chrome by default. Supply an approved HTTPS page with `--start-url` for Computer Use, or use [automatic app discovery](#approved-desktop-apps) with `--desktop` for native tasks. Stop the worker before changing targets and check the assigned workflows first. Skills cannot expand local permissions.
 
 - **Browser** launches a new, temporary Google Chrome profile per job. It operates the page, without accessing the operator's signed-in Chrome tabs. This works with Chrome installed on macOS, Windows, and Linux. A desktop session is optional when using `--headless`.
-- **Desktop** is experimental on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
+- **Desktop** runs on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
 
 Only use the worker for applications you have permission to automate. Browser routing and foreground checks are safeguards, not isolation boundaries. Use a disposable VM or separate low-privilege account, network controls and test data. Approvals in Relaydesk occur **after** execution. They cannot prevent or reverse clicks.
 
@@ -68,6 +68,22 @@ All computer skills on this worker start at the same local URL. Additional HTTPS
 ## Approved desktop apps
 
 Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **With worker settings and the desktop launcher, the entire display goes to the server and OpenAI after app selection**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+
+### Browser and desktop on one computer
+
+Keep one registration and one worker. Stop the old worker, check queued jobs and install Chrome and both dependency sets in the same environment. For macOS and Linux X11, replace the example site and token path below. On Windows, use `.venv-agent\Scripts\python.exe`.
+
+```sh
+.venv-agent/bin/python -m pip install -r agent/requirements.txt -r agent/requirements-desktop.txt
+.venv-agent/bin/python -m agent --managed-apps --list-desktop-apps
+.venv-agent/bin/python -m agent --managed-apps --start-url https://example.com/ --token-file .relaydesk/agent.token
+```
+
+The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. Discovery uses only the built-in catalog and, on macOS, Google Chrome in /Applications. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account. Native Chrome can interact with existing signed-in tabs and has none of the disposable browser profile’s site restrictions.
+
+1. In **Computers → Details → Manage apps**, approve only the apps needed. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
+2. In **App access**, choose **Only listed desktop apps** for a window-only desktop job. Select one to six approved apps per platform. A worker needs every listed app for its platform. With **Use worker settings**, the combined worker runs the browser on the configured site. Google search also runs in Chrome.
+3. Check desktop readiness in **Details**. Grant the OS permissions described below to the worker host, then restart it. While the desktop is locked or unavailable, eligible browser jobs can still run. The worker takes one job at a time.
 
 ### Workflow app permissions
 

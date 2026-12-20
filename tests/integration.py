@@ -134,6 +134,8 @@ class EndToEnd(unittest.TestCase):
         headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
         extra = admin("agents", dict(name="Spare", platform="windows"))
         self.assertNotIn("mode", extra)
+        op(f"agents/{extra['id']}/apps", {"paths": []}, 403, method="PUT")
+        self.assertNotIn("desktop_apps", op("state")["agents"][0])
         computer_path = f"agents/{extra['id']}"
         edit = dict(name="Linux PC", platform="linux")
         op(computer_path, edit, 403, method="PATCH")

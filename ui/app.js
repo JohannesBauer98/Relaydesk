@@ -1283,7 +1283,12 @@ function pairing(a, expanded = true) {
       <li>Choose one mode below and run its command from the project directory. For remote computers, use the server’s HTTPS URL.</li>
     </ol>
     <details>
-      <summary>Desktop apps <span class="tag">Experimental</span></summary>
+      <summary>Browser and desktop</summary>
+      <p>Install both sets of dependencies. Replace the example URL with your approved HTTPS site. This shares supported app paths with administrators. Approve apps here after connecting.</p>
+      ${textBlock(command + " --managed-apps --start-url https://example.com/")}
+    </details>
+    <details>
+      <summary>Desktop apps</summary>
       <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
       <p>Skills can open and switch between supported apps detected at startup.</p>
       ${textBlock(command + " --desktop")}
@@ -1548,6 +1553,34 @@ function deleteComputer(agent) {
     },
   );
 }
+function managedSummary(a) {
+  if (!a.desktop_apps) return "";
+  const status = !a.online ? "Offline" : ({
+    ready: "Ready", locked: "Session locked", app_missing: "App missing",
+  })[a.desktop_readiness] || "Check desktop permissions";
+  return `<hr><div class="between"><h3>Browser and desktop</h3>
+    ${btn("desktopApps:" + a.id, "Manage apps", "shield-check")}</div>
+    <p>Use worker settings for browser jobs. For desktop jobs, list approved apps in each workflow.</p>` +
+    details([["Desktop", status], ["Approved apps", a.approved_apps.length + " of " + a.desktop_apps.length]]);
+}
+
+function desktopApps(a) {
+  if (!a.desktop_apps) return toast("Refresh the computer details.");
+  const approved = new Set(a.approved_apps);
+  form("Desktop apps · " + a.name,
+    `<p>Allow apps on this computer, then select a subset in each workflow. Browser jobs keep their separate Chrome profile.</p>
+    <div class="app-permissions">${a.desktop_apps.map(path =>
+      `<label class="check"><input type="checkbox" name="path" value="${esc(path)}" ${approved.has(path) ? "checked" : ""}>
+      <span>${esc(appName(path))}<small>${esc(path)}</small></span></label>`
+    ).join("") || note("No supported apps detected. Restart the worker after installing apps.")}</div>` +
+    note("Desktop apps can access signed-in accounts and files. Only the selected window and app launcher are sent to OpenAI."),
+    "Save app access", async (_, fields) => {
+      await api("/agents/" + a.id + "/apps", {paths: fields.getAll("path")}, "PUT");
+      done("App access updated");
+    },
+  );
+}
+
 function agentDetail(a) {
   modal(
     a.name,
@@ -1555,7 +1588,7 @@ function agentDetail(a) {
       ["Platform", platforms[a.platform]],
       ["Status", online(a)],
       ["Last seen", fmt(a.last_seen)],
-    ]) + (admin() ? pairing(a, false) : ""),
+    ]) + (admin() ? managedSummary(a) + pairing(a, false) : ""),
     admin()
       ? btn("editcomputer:" + a.id, "Edit", "pencil") +
           btn(
@@ -1696,7 +1729,7 @@ function flowForm(f) {
         <p>Each computer must also allow these apps locally. Only the selected window is captured.</p>
         <div id="app-groups"></div>
       </div>
-      <p id="local-access">Browser workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
+      <p id="local-access">Browser and combined workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
     </fieldset></div>`;
   form(
     f ? "Edit workflow" : "New workflow",
@@ -1744,7 +1777,26 @@ function flowForm(f) {
   const groups = $("#app-groups");
   const refresh = () => {
     dlg.querySelector("form > [role=alert]").textContent = "";
-    groups.innerHTML = [...selectedPlatforms()].map(os => appGroup(os, apps[os], true)).join("")
+    const selected = Array.from(dlg.querySelectorAll("[name=agent]:checked"),
+      el => find("agents", Number(el.value)));
+    groups.innerHTML = [...selectedPlatforms()].map(os => {
+      const workers = selected.filter(a => a.platform === os && a.desktop_apps);
+      const group = appGroup(os, apps[os], true);
+      if (!workers.length) return group;
+      const allowed = workers.filter(a => apps[os].every(path => a.approved_apps.includes(path)));
+      const choices = [...new Set(allowed.flatMap(a => a.approved_apps))]
+        .filter(path => !apps[os].includes(path));
+      const hint = !allowed.length || !allowed.some(a => a.approved_apps.length)
+        ? "No matching approvals on managed computers. Check Computers → Manage apps."
+        : !allowed.some(a => a.online && a.desktop_readiness === "ready")
+          ? "Managed desktops are offline, locked or missing permissions." : "";
+      return group + `<div class="approved-choices" data-os="${os}">
+        ${hint ? note(hint) : ""}
+        ${choices.length && apps[os].length < 6 ? `<small>Approved on a selected computer</small>
+          <div class="flex">${choices.map(path =>
+            `<button type="button" data-pick="${esc(path)}" title="${esc(path)}">${icon("plus")}${esc(appName(path))}</button>`
+          ).join("")}</div>` : ""}</div>`;
+    }).join("")
       || "<small>Select a computer to add apps.</small>";
     lucide.createIcons();
   };
@@ -1752,6 +1804,10 @@ function flowForm(f) {
     const button = event.target.closest("button");
     if (!button) return;
     const os = button.closest("[data-os]").dataset.os;
+    if (button.dataset.pick) {
+      apps[os].push(button.dataset.pick);
+      return refresh();
+    }
     const { edit, remove, add } = button.dataset;
     appDialog(os, apps[os], add === undefined ? Number(edit ?? remove) : undefined, remove !== undefined, refresh);
   };
@@ -2075,6 +2131,8 @@ function action(a, k) {
       return agentForm(find("agents", k));
     case "deletecomputer":
       return deleteComputer(find("agents", k));
+    case "desktopApps":
+      return desktopApps(find("agents", k));
     case "device":
       return agentDetail(find("agents", k));
     case "rotate": {

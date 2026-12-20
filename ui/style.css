@@ -1365,3 +1365,28 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
 .pairing pre {
   margin: 10px 0 0;
 }
+
+.app-permissions {
+  margin-top: 16px;
+  max-height: 42vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.app-permissions .check {
+  margin: 0;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.app-permissions .check + .check {
+  border-top: 1px solid var(--line);
+}
+.app-permissions .check:has(:checked) {
+  background: #f5f3ff;
+}
+.approved-choices > small {
+  margin: 14px 0 8px;
+}
+.approved-choices .flex {
+  flex-wrap: wrap;
+}

@@ -86,6 +86,12 @@ async function api(route, req) {
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
   }
+  if (url === "agents/1/apps") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "PUT");
+    state.agents[0].approved_apps = body.paths;
+    return ok(body);
+  }
   if (url === "hosts") {
     assert.equal(me.role, "admin");
     state.hosts.push({
@@ -173,6 +179,38 @@ async function mock(route, req) {
     },
   });
 }
+async function managedApps(browser) {
+  const p = await browser.newPage({ viewport: {width: 1360, height: 900} });
+  p.setDefaultTimeout(5000);
+  me = state.users[0];
+  state.openai_configured = true;
+  const paths = ["/System/Applications/Calculator.app", "/Applications/Google Chrome.app",
+    "/System/Applications/Preview.app", "/System/Applications/TextEdit.app"];
+  state.agents = [{id: 1, name: "Office Mac", platform: "macos", enabled: true, online: true,
+    desktop_apps: paths, approved_apps: [paths[0]], desktop_readiness: "ready"}];
+  state.skills = [{id: 1, name: "Read a document", kind: "computer", instructions: "Read the title."}];
+  await p.route("**/*", mock);
+  await p.goto(origin + "/#agents");
+  await p.click('[data-action="device:1"]');
+  assert.match(await p.innerText("dialog"), /1 of 4/);
+  await p.click('[data-action="desktopApps:1"]');
+  await p.locator(".app-permissions input").nth(2).check();
+  await p.click("dialog button[type=submit]");
+  await p.waitForSelector("dialog", {state:"hidden"});
+  assert.deepEqual(state.agents[0].approved_apps, [paths[0], paths[2]]);
+  await p.click('nav [href="#workflows"]');
+  await p.click('[data-action="flow"]');
+  assert.equal(await p.locator("[data-pick]").count(), 2);
+  await p.locator("[data-pick]").filter({hasText:"Preview"}).click();
+  assert.equal(await p.innerText("#app-groups code"), paths[2]);
+  assert.equal(await p.locator("[data-pick]").count(), 1);
+  await p.setViewportSize({width:390,height:844});
+  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.close();
+  me = null;
+  Object.assign(state, {agents: [], skills: [], openai_configured: false});
+}
+
 async function appPermissions(browser) {
   const p = await browser.newPage({ viewport: { width: 1380, height: 1000 } });
   p.setDefaultTimeout(5000);
@@ -705,6 +743,7 @@ async function smoke(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
+    await managedApps(browser);
     await appPermissions(browser);
     await smoke(browser);
   } finally {

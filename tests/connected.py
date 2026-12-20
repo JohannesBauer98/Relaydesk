@@ -113,6 +113,61 @@ class ExternalFlows(unittest.TestCase):
         )
         self.assertIsNone(self.admin.put(url, json=config).json()["app_paths"])
 
+    def test_managed_worker(self):
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        machine = create("agents", name="Combined", platform="macos")
+        aid = machine["id"]
+        auth = {"Authorization": "Bearer " + machine["token"]}
+        skill = create("skills", name="Managed test", kind="computer", instructions="Read")
+        calculator = "/System/Applications/Calculator.app"
+        selection = {"paths": [calculator]}
+        apps = f"/api/agents/{aid}/apps"
+
+        def claim(ready="ready", detected=selection):
+            response = self.admin.post("/api/agent/claim", headers=auth, json=dict(
+                mode="managed", platform="macos", readiness="ready",
+                desktop_apps=detected, desktop_readiness=ready,
+            ))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["job"]
+
+        def finish(job):
+            response = self.admin.post("/api/agent/finish", headers=auth, json=dict(
+                id=job["id"], lease=job["lease"], result="Done", error="",
+            ))
+            self.assertEqual(response.status_code, 200)
+
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 422)
+        with patch("server.queueing.KEY", "fake"):
+            for name, paths in [("Native", {"macos": [calculator]}), ("Web", None)]:
+                flow = create("workflows", name=name, skill_id=skill["id"], timeout=60,
+                              require_approval=False, agent_ids=[aid], app_paths=paths)
+                response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": name})
+                self.assertEqual(response.status_code, 202)
+        web = claim("locked")
+        self.assertEqual(web["input"], "Web")
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 409)
+        finish(web)
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        self.assertIsNone(claim("unavailable"))
+        self.assertIsNone(claim(detected={"paths": []}))
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        native = claim()
+        self.assertEqual(native["app_paths"], [calculator])
+        self.assertIsNone(claim())
+        finish(native)
+        self.assertEqual([r["worker_mode"] for r in query(
+            f"SELECT worker_mode FROM runs WHERE agent_id={aid} ORDER BY id"
+        )], ["desktop", "browser"])
+        self.assertEqual(self.admin.put(apps, json={"paths": []}).status_code, 200)
+
     def test_trace(self):
         from tests.test_model import call, png, response
         from server import model

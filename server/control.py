@@ -99,6 +99,26 @@ AppPaths = Annotated[
 ]
 
 
+class AppSelection(BaseModel):
+    paths: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(max_length=64)
+
+
+@router.put("/agents/{aid}/apps")
+def approve_apps(aid: int, data: AppSelection, u=Depends(admin)):
+    with pool.connection() as c:
+        agent = one(c, """SELECT desktop_apps,approved_apps FROM agents
+                          WHERE id=%s AND NOT deleted FOR UPDATE""", aid)
+        paths = sorted(set(data.paths))
+        if not set(paths).issubset(agent["desktop_apps"] or []):
+            raise HTTPException(422, "Select detected apps only. Refresh the computer details.")
+        if c.execute("SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)).fetchone():
+            raise HTTPException(409, "Stop the active run before changing app access.")
+        c.execute("UPDATE agents SET approved_apps=%s WHERE id=%s", (Jsonb(paths), aid))
+        audit(c, u["username"], "agent.apps_updated", aid,
+              before=agent["approved_apps"], after=paths)
+        return {"paths": paths}
+
+
 class Workflow(BaseModel):
     app_paths: dict[Platform, AppPaths] | None = None
     name: Label
@@ -123,12 +143,13 @@ def state(request: Request, u=Depends(member)):
             (digest(request.cookies.get(COOKIE, "")),),
         ).rowcount:
             audit(c, u["username"], "access.state", "console", role=u["role"])
+        app_fields = ",desktop_apps,approved_apps,desktop_readiness" if privileged else ""
         return dict(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
             else [],
             agents=c.execute(
-                f"SELECT {AGENT} FROM agents WHERE NOT deleted ORDER BY id"
+                f"SELECT {AGENT}{app_fields} FROM agents WHERE NOT deleted ORDER BY id"
             ).fetchall(),
             skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
             workflows=c.execute(
@@ -170,6 +191,8 @@ def add_agent(data: Agent, u=Depends(admin)):
 
 
 def revoke(c, aid, actor):
+    c.execute("""UPDATE agents SET desktop_apps=NULL,approved_apps='[]',
+                 desktop_readiness=NULL WHERE id=%s""", (aid,))
     interrupt(
         c,
         "agent_id=%s AND status='running'",
