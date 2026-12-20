@@ -1,3 +1,2 @@
--r requirements-desktop.txt
-keyring==25.6.0
+-r requirements-profile.txt
 PyInstaller==6.16.0

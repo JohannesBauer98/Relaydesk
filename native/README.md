@@ -2,6 +2,8 @@
 
 These test builds run the same managed desktop worker as `python -m agent --managed-apps`. Use a separate, standard user in a disposable, unlocked session. Install the entire application in a trusted directory. Never run two workers with the same registration.
 
+See the [CLI and desktop parity matrix](../agent/README.md#interface-parity) for equivalent commands, credential handling and platform differences.
+
 ## Connect a computer
 
 1. Deploy the server from this branch first. Stop the CLI worker and check the queue. Register the actual OS in **Computers**.

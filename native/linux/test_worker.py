@@ -30,6 +30,14 @@ def main(executable):
         assert "fixture-token" not in output
         return json.loads(output)
 
+    def cli(*args):
+        output = subprocess.check_output(
+            [sys.executable, "-m", "agent", "profile", *args],
+            stdin=subprocess.DEVNULL, text=True, timeout=15,
+        )
+        assert "fixture-token" not in output
+        return output
+
     with HTTPServer(("127.0.0.1", 0), Console) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         assert run("load")["profile"] is None
@@ -37,6 +45,10 @@ def main(executable):
             "url": f"http://127.0.0.1:{server.server_port}",
         }
         assert run("verify", dict(profile, token="fixture-token"))["profile"] == profile
+        assert run("load")["profile"] == profile
+        # Cross the real OS store boundary in both directions without passing a token.
+        assert profile["url"] in cli("load")
+        assert "Verified and saved" in cli("verify", "--url", profile["url"])
         assert run("load")["profile"] == profile
         assert "checks" in run("checks")
         with subprocess.Popen(
@@ -54,7 +66,7 @@ def main(executable):
                 child.stdin.close()
                 child.wait(timeout=10)
             assert child.returncode == 0
-        run("forget")
+        cli("forget")
         assert run("load")["profile"] is None
         server.shutdown()
 

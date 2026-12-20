@@ -10,6 +10,9 @@ from agent.profile import PLATFORM, Profile, StopSignal
 from agent.worker import ApiError, Unauthorized
 
 
+COMMANDS = ("load", "verify", "checks", "start", "forget")
+
+
 def diagnostics():
     if PLATFORM == "macos":
         from agent.platforms.macos import checks
@@ -26,7 +29,7 @@ def public(profile):
     return None
 
 
-def serve(command, source, send):
+def serve(command, send, request, source):
     if command == "checks":
         checks = diagnostics()
         send(
@@ -49,12 +52,13 @@ def serve(command, source, send):
         )
         return 0
     if command == "verify":
-        line = source.readline(16385)
-        if len(line) > 16384 or not line.endswith(b"\n"):
-            raise ValueError()
-        data = json.loads(line.decode("utf-8-sig"))
-        url = data["url"].strip()
-        token = data["token"].strip()
+        if source is not None:
+            line = source.readline(16385)
+            if len(line) > 16384 or not line.endswith(b"\n"):
+                raise ValueError()
+            request = json.loads(line.decode("utf-8-sig"))
+        url = request["url"].strip()
+        token = request["token"].strip()
         if not token and saved and url == saved.url:
             token = saved.token
         profile = Profile(url, token)
@@ -73,7 +77,9 @@ def serve(command, source, send):
         finally:
             stop.set()
 
-    threading.Thread(target=watch, daemon=True).start()
+    # Only the native apps own a control pipe. A CLI may run with stdin closed.
+    if source is not None:
+        threading.Thread(target=watch, daemon=True).start()
     send("Connecting")
     code = saved.run(stop, send)
     if code:
@@ -86,6 +92,11 @@ def serve(command, source, send):
 
 
 def main(args, source, send):
+    return execute(args[0] if len(args) == 1 else "", send, source=source)
+
+
+def execute(command, send, *, request=None, source=None):
+    """Shared command dispatch and sanitized failures for CLI and native apps."""
     try:
         if PLATFORM == "windows":
             from agent.platforms.windows import standard_user
@@ -96,11 +107,13 @@ def main(args, source, send):
         if not allowed:
             send("Run as a standard user")
             return 1
-        return serve(args[0] if len(args) == 1 else "", source, send)
+        return serve(command, send, request, source)
     except Unauthorized:
         send("Registration refused. Check platform and token.")
     except ApiError:
         send("Verification failed. Check the console address and version.")
+    except ImportError:
+        send("Missing worker dependencies. Check the desktop and profile installation.")
     except (ValueError, TypeError, KeyError, AttributeError):
         send("Check the console address and token.")
     except Exception:  # noqa: BLE001 - never expose raw backend errors

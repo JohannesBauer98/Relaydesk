@@ -37,7 +37,11 @@ class Profile:
 
         origin(self.url)
         server = urlsplit(self.url)
-        if server.port == 0 or any(c.isspace() or c in "\\%" for c in self.url):
+        if (
+            server.port == 0
+            or not self.url.isprintable()
+            or any(c.isspace() or c in "\\%" for c in self.url)
+        ):
             raise ValueError("Invalid server address.")
 
     @classmethod
