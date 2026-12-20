@@ -15,5 +15,5 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS readiness text;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS poll_mode text;
 CREATE INDEX IF NOT EXISTS worker_history ON runs(agent_id,started_at DESC);
 GRANT USAGE ON SEQUENCE hosts_id_seq TO rd_app;
-GRANT SELECT, INSERT, UPDATE ON hosts TO rd_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON hosts TO rd_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON power TO rd_app;

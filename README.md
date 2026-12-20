@@ -150,13 +150,13 @@ Check the decision in **Audit log**. Stop the worker with Ctrl+C when finished.
 
 ## Limit desktop apps per workflow
 
-For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Details → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 
 ## Optional power management
 
-Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
+Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Edit → Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
 
 ![Worker and host configuration with sample data](docs/images/power-after.png)
 

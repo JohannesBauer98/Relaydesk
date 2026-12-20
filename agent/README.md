@@ -53,13 +53,13 @@ Stop the old worker and check queued jobs. Use the commands below on macOS and L
 
 The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. Automatic discovery uses the built-in catalog. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account.
 
-1. In **Computers → Details → Manage apps**, paste a local file URL or installation path into **Local app URL** and choose **Add app**. Save to approve the selection. Windows and Linux paths must match supported installations reported by the worker. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
+1. In **Computers → Workers → Edit → Manage apps**, paste a local file URL or installation path into **Local app URL** and choose **Add app**. Save to approve the selection. Windows and Linux paths must match supported installations reported by the worker. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
 2. In **App access**, choose **Only listed desktop apps** for a window-only desktop job. Select one to six approved apps per platform. A worker needs every listed app for its platform. Managed workers skip workflows with **Use worker settings**.
-3. Check desktop readiness in **Details**. Grant the OS permissions described below to the worker host, then restart it. The worker takes one job at a time.
+3. Check desktop readiness in **View**. Grant the OS permissions described below to the worker host, then restart it. The worker takes one job at a time.
 
 ### Add a Mac app by path
 
-In Finder select the application and press **Option + Command + C**. Paste the path in **Computers → Details → Manage apps → Local app URL**. For example, use `/Applications/Microsoft Excel.app` or `file:///Applications/Microsoft%20Excel.app`. Choose **Add app** and **Save app access**. Open **Manage apps** again to check the status. Remove an entry with its trash button and save to revoke access.
+In Finder select the application and press **Option + Command + C**. Paste the path in **Computers → Workers → Edit → Manage apps → Local app URL**. For example, use `/Applications/Microsoft Excel.app` or `file:///Applications/Microsoft%20Excel.app`. Choose **Add app** and **Save app access**. Open **Manage apps** again to check the status. Remove an entry with its trash button and save to revoke access.
 
 Only the apps you add appear in Manage apps. Previously approved apps stay listed until you remove them or the worker revokes access. You can request up to 32 additional top-level bundles under `/Applications` and `/System/Applications`. The Mac checks for a locally installed GUI bundle with a supported category and an Apple-trusted signature. Links to other hosts, shortcuts, symlinks, unsigned apps, developer tools and utilities are excluded. Review each app before approving it. A signature and category cannot guarantee safe behavior. The worker reports results for requested paths without uploading a list of unrelated apps.
 
@@ -85,7 +85,7 @@ The check limits Relaydesk's launcher, capture and input. An approved applicatio
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → View**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 

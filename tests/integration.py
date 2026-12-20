@@ -123,6 +123,7 @@ class EndToEnd(unittest.TestCase):
             self.assertNotIn("openai_key_suffix", client("state"))
             client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
+        op("hosts/1", {}, 403, method="DELETE")
         op("agents/1/power", {"host_id":None},403)
         op("audit", expected=403)
         op("audit?export=csv", expected=403)
