@@ -15,3 +15,4 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 3. Exercise success, permission failures and interruption paths. No live desktop or billable checks in CI. Describe skipped checks and their impact.
 4. Never commit credentials, local environments, browser profiles, screenshots of user data, or run logs. Do not publish, push, or run a real workflow without user authorization.
 5. For releases verify the documented fresh-install path. Distinguish tested platforms from unverified ports. Never claim enterprise certification.
+6. Include clearly labeled before-and-after screenshots in the description of every pull request that changes the UI so reviewers can verify the changes directly in the PR. Use sample data and keep sensitive information out of screenshots.
