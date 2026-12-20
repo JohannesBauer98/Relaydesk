@@ -16,3 +16,5 @@ node_modules/
 coverage/
 dist/
 .ruff_cache/
+host.json
+*.token

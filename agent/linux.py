@@ -3,11 +3,11 @@
 import os
 import re
 import subprocess
-from Xlib.display import Display
 
 from PIL import ImageGrab
+from Xlib.display import Display
 
-from .desktop import Window
+from .desktop import AppMissing, Locked, Window
 from .worker import Stop
 
 
@@ -32,6 +32,32 @@ class Linux:
             raise Stop("Use an isolated local X11 session.")
         self.display = Display()
         self.windows = {}
+
+    def check_apps(self, targets):
+        try:
+            session = subprocess.run(
+                [
+                    "/usr/bin/loginctl",
+                    "show-session",
+                    "self",
+                    "-p",
+                    "Active",
+                    "-p",
+                    "LockedHint",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=True,
+            ).stdout.splitlines()
+            if "Active=yes" not in session or "LockedHint=no" not in session:
+                raise Locked("No unlocked interactive session.")
+            if not os.access("/usr/bin/xdotool", os.X_OK):
+                raise Stop("Missing xdotool.")
+            if not all(os.access(target, os.X_OK) for target in targets):
+                raise AppMissing("Approved application unavailable.")
+        finally:
+            self.display.close()
 
     def identity(self, handle):
         pid = int(xdo("getwindowpid", handle))

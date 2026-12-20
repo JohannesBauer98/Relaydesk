@@ -6,7 +6,7 @@ import sys
 import time
 from pathlib import Path
 
-from .desktop import Desktop
+from .desktop import Desktop, driver_for
 from .worker import Stop, computer
 
 BAR = 56
@@ -138,10 +138,4 @@ class Workspace(Desktop):
 
 
 def workspace(apps, lease):
-    if sys.platform == "darwin":
-        from .mac import Mac as Driver
-    elif sys.platform == "win32":
-        from .windows import Windows as Driver
-    else:
-        from .linux import Linux as Driver
-    return computer(Workspace(apps, Driver(""), lease), lease)
+    return computer(Workspace(apps, driver_for(""), lease), lease)

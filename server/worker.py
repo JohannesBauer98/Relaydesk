@@ -16,6 +16,7 @@ router = APIRouter(prefix="/agent")
 
 
 class Poll(BaseModel):
+    readiness: Literal["ready", "locked", "app_missing", "unavailable"] | None = None
     platform: Platform
     mode: Literal["browser", "desktop"] = "browser"
 
@@ -36,7 +37,7 @@ class Step(Lease):
     feedback: str = Field(max_length=1000)
 
 
-def authenticate(c, request):
+def authenticate(c, request, poll=None):
     auth = request.headers.get("authorization", "")
     if not auth.startswith("Bearer "):
         raise HTTPException(401, "Agent credentials required")
@@ -50,19 +51,31 @@ def authenticate(c, request):
     request.state.actor = f"agent:{agent['id']}"
     if not agent["connected"]:
         audit(c, request.state.actor, "agent.connected", agent["id"])
-    c.execute(
-        "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s", (agent["id"],)
-    )
+    if poll:
+        c.execute(
+            """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s
+               WHERE id=%s""",
+            (poll.readiness, poll.mode, agent["id"]),
+        )
+    else:
+        c.execute(
+            "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s", (agent["id"],)
+        )
     return agent
 
 
 @router.post("/claim")
 def claim(data: Poll, request: Request):
     with pool.connection() as c:
-        agent = authenticate(c, request)
+        agent = authenticate(c, request, data)
         aid = agent["id"]
         if data.platform != agent["platform"]:
             raise HTTPException(403, "Agent registration mismatch")
+        policy = c.execute(
+            "SELECT phase FROM power WHERE agent_id=%s FOR UPDATE", (aid,)
+        ).fetchone()
+        if policy and (data.readiness != "ready" or policy["phase"] == "stopping"):
+            return {"job": None}
         if c.execute(
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
         ).fetchone():
