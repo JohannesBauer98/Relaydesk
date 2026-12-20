@@ -119,6 +119,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(view("state")["users"], [])
         self.assertEqual(op("state")["audit"], [])
         self.assertEqual(op("state")["hosts"], [])
+        for client in (op, view):
+            self.assertNotIn("openai_key_suffix", client("state"))
+            client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
         op("hosts/1", {}, 403, method="DELETE")
         op("agents/1/power", {"host_id":None},403)
@@ -135,6 +138,8 @@ class EndToEnd(unittest.TestCase):
         headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
         extra = admin("agents", dict(name="Spare", platform="windows"))
         self.assertNotIn("mode", extra)
+        op(f"agents/{extra['id']}/apps", {"paths": []}, 403, method="PUT")
+        self.assertNotIn("desktop_apps", op("state")["agents"][0])
         computer_path = f"agents/{extra['id']}"
         edit = dict(name="Linux PC", platform="linux")
         op(computer_path, edit, 403, method="PATCH")

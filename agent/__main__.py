@@ -3,6 +3,7 @@ import os
 import stat
 import sys
 import time
+from copy import copy
 from pathlib import Path
 
 from .desktop import AppMissing, Locked, driver_for
@@ -88,7 +89,16 @@ def main():
         action="store_true",
         help="List detected desktop apps locally and exit.",
     )
+    parser.add_argument(
+        "--managed-apps", action="store_true",
+        help="Run browser jobs and share supported app paths for restricted desktop jobs.",
+    )
     opts = parser.parse_args()
+    if opts.managed_apps:
+        if opts.desktop or opts.desktop_app or opts.app or opts.mode == "desktop":
+            parser.error("Use --managed-apps without other desktop options.")
+        if not opts.start_url and not opts.list_desktop_apps:
+            parser.error("Set an approved HTTPS --start-url for browser jobs.")
     if opts.desktop or opts.list_desktop_apps:
         from .catalog import discover
 
@@ -102,7 +112,7 @@ def main():
             parser.error(
                 "Use --desktop separately from browser or explicit app options."
             )
-        opts.desktop_app = discover()
+        opts.desktop_app = discover(managed=opts.managed_apps)
         if not opts.desktop_app:
             parser.error(
                 "No supported desktop applications found. See agent/README.md."
@@ -149,23 +159,51 @@ def main():
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
-    print(
-        f"Polling for {platform}/{opts.mode}. Stop via Ctrl+C or create {opts.stop_file}.",
-        flush=True,
-    )
     poll = {"platform": platform, "mode": opts.mode}
     if opts.desktop_app and any(
         Path(target).is_absolute() for target in opts.desktop_app.values()
     ):
         poll["path_filter"] = True
+    if opts.managed_apps:
+        from .catalog import discover
+
+        desktop = copy(opts)
+        desktop.mode = "desktop"
+        catalog = discover(managed=True)
+        desktop.desktop_app = catalog
+        poll.update(mode="managed", desktop_apps={"paths": sorted(catalog.values())})
+        if platform == "macos":
+            from .catalog import manual_bundles
+
+            poll["checked_apps"] = {}
+    print(
+        f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
+        flush=True,
+    )
     while not opts.stop_file.exists():
         try:
-            job = api.post("claim", {**poll, "readiness": readiness(opts)})["job"]
+            if opts.managed_apps:
+                poll["desktop_readiness"] = (
+                    readiness(desktop) if desktop.desktop_app else "app_missing"
+                )
+            response = api.post("claim", {**poll, "readiness": readiness(opts)})
+            job = response["job"]
             if job:
-                status = handle(api, opts, job)
+                # A managed worker never opens the unrestricted desktop.
+                native = opts.managed_apps and job.get("app_paths") is not None
+                if native and "checked_apps" in poll:
+                    # Re-check manual targets at the dispatch boundary. Only use
+                    # paths previously matched on this machine, never job input.
+                    desktop.desktop_app, poll["checked_apps"] = manual_bundles(
+                        catalog, list(poll["checked_apps"])
+                    )
+                status = handle(api, desktop if native else opts, job)
                 if opts.once:
                     return status
                 continue
+            if "checked_apps" in poll:
+                requested = response.get("manual_apps", [])
+                desktop.desktop_app, poll["checked_apps"] = manual_bundles(catalog, requested)
         except Unauthorized as ex:
             print(
                 ex,

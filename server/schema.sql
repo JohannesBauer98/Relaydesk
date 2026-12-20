@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS agents(
  digest text UNIQUE NOT NULL, enabled boolean DEFAULT true NOT NULL, last_seen timestamptz);
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
 ALTER TABLE agents DROP COLUMN IF EXISTS mode;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_apps jsonb;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS manual_apps jsonb;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS approved_apps jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_readiness text;
 ALTER TABLE agents DROP CONSTRAINT IF EXISTS agents_name_key;
 CREATE UNIQUE INDEX IF NOT EXISTS active_agent_name ON agents(name) WHERE NOT deleted;
 CREATE TABLE IF NOT EXISTS skills(
@@ -61,3 +65,8 @@ ALTER TABLE runs ADD COLUMN IF NOT EXISTS action_cursor int NOT NULL DEFAULT 0;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS connected boolean NOT NULL DEFAULT false;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS state_read timestamptz;
 ALTER TABLE runs ADD COLUMN IF NOT EXISTS worker_mode text;
+
+CREATE TABLE IF NOT EXISTS openai_settings(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+ model text NOT NULL, encrypted_key bytea, revision bigint NOT NULL DEFAULT 1);
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS openai_model text;

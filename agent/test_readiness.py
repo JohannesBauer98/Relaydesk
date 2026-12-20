@@ -77,6 +77,28 @@ class ReadinessTests(unittest.TestCase):
             "claim", {"platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
+    @patch("sys.argv", ["agent", "--managed-apps", "--start-url", "https://example.org", "--once"])
+    @patch("agent.__main__.Api")
+    def test_managed_dispatch(self, api):
+        apps = {"Editor": "/bin/editor"}
+        for paths, mode in [(None, "browser"), (["/bin/editor"], "desktop")]:
+            with (
+                patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
+                patch("agent.catalog.discover", return_value=apps),
+                patch("agent.__main__.readiness", return_value="ready"),
+                patch("agent.__main__.handle", return_value=0) as handle,
+                patch("pathlib.Path.exists", return_value=False),
+                patch("builtins.print"),
+            ):
+                api.return_value.post.return_value = {"job": {"app_paths": paths}}
+                self.assertEqual(main(), 0)
+                poll = api.return_value.post.call_args.args[1]
+                self.assertEqual(poll["mode"], "managed")
+                self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
+                options = handle.call_args.args[1]
+                self.assertEqual(options.mode, mode)
+                self.assertEqual(options.desktop_app, apps if paths else None)
+
     def test_mac_session_and_permissions(self):
         quartz, ax = Mock(), Mock()
         quartz.kCGSessionOnConsoleKey = "console"

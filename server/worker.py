@@ -6,20 +6,27 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from . import model
-from .control import Platform
-from .db import KEY, MODEL, audit, digest, one, pool, token
+from .control import AppSelection, Platform, validate_paths
+from .db import audit, digest, one, pool, token
+from .openai_settings import credentials
 
 router = APIRouter(prefix="/agent")
 
 
+Readiness = Literal["ready", "locked", "app_missing", "unavailable"]
+
+
 class Poll(BaseModel):
     path_filter: bool = Field(default=False, strict=True)
-    readiness: Literal["ready", "locked", "app_missing", "unavailable"] | None = None
+    readiness: Readiness | None = None
+    desktop_readiness: Readiness | None = None
+    desktop_apps: AppSelection | None = None
+    checked_apps: dict[str, StrictBool] | None = Field(default=None, max_length=32)
     platform: Platform
-    mode: Literal["browser", "desktop"] = "browser"
+    mode: Literal["browser", "desktop", "managed"] = "browser"
 
 
 class Lease(BaseModel):
@@ -44,7 +51,7 @@ def authenticate(c, request, poll=None):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,connected FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
+        """SELECT id,platform,connected,approved_apps,manual_apps FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -53,11 +60,41 @@ def authenticate(c, request, poll=None):
     if not agent["connected"]:
         audit(c, request.state.actor, "agent.connected", agent["id"])
     if poll:
+        manual = None
+        if poll.mode == "managed":
+            if poll.desktop_apps is None or poll.desktop_readiness is None:
+                raise HTTPException(422, "Missing desktop inventory or readiness")
+            paths = poll.desktop_apps.paths
+            validate_paths({poll.platform: paths}, "computer", {poll.platform})
+            approved = set(agent["approved_apps"]).intersection(paths)
+            approved.difference_update(agent["manual_apps"] or {})
+            if poll.platform == "macos" and poll.checked_apps is not None:
+                manual = agent["manual_apps"] or {}
+                for path, status in manual.items():
+                    if status == "unavailable":
+                        continue
+                    if path not in poll.checked_apps:
+                        manual[path] = "pending"
+                        continue
+                    result = "approved" if poll.checked_apps[path] else "unavailable"
+                    if result != status:
+                        manual[path] = result
+                        audit(c, request.state.actor, "agent.app_checked", agent["id"],
+                              path=path, result=result)
+                    if result == "approved":
+                        approved.add(path)
+            agent["approved_apps"] = sorted(approved)
+        else:
+            paths = None
+            agent["approved_apps"] = []
         c.execute(
-            """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s
-               WHERE id=%s""",
-            (poll.readiness, poll.mode, agent["id"]),
+            """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s,
+               desktop_apps=%s,approved_apps=%s,desktop_readiness=%s,manual_apps=%s WHERE id=%s""",
+            (poll.readiness, poll.mode, Jsonb(paths) if paths is not None else None,
+             Jsonb(agent["approved_apps"]), poll.desktop_readiness,
+             Jsonb(manual) if manual is not None else None, agent["id"]),
         )
+        agent["manual_apps"] = manual
     else:
         c.execute(
             "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s", (agent["id"],)
@@ -75,7 +112,8 @@ def claim(data: Poll, request: Request):
         policy = c.execute(
             "SELECT phase FROM power WHERE agent_id=%s FOR UPDATE", (aid,)
         ).fetchone()
-        if policy and (data.readiness != "ready" or policy["phase"] == "stopping"):
+        managed = data.mode == "managed"
+        if policy and policy["phase"] == "stopping":
             return {"job": None}
         if c.execute(
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
@@ -88,23 +126,33 @@ def claim(data: Poll, request: Request):
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
               AND (%s OR s.kind='computer')
-              AND (w.app_paths IS NULL OR (%s AND w.app_paths ? %s))
+              AND ((w.app_paths IS NULL AND %s)
+                OR (w.app_paths ? %s AND (%s OR
+                    (%s AND s.kind='computer' AND (w.app_paths -> %s::text) <@ %s::jsonb))))
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
             (
                 data.platform,
                 aid,
-                data.mode == "browser",
-                data.mode == "desktop" and data.path_filter,
+                data.mode != "desktop",
+                (not managed and not policy) or data.readiness == "ready",
                 data.platform,
+                data.mode == "desktop" and data.path_filter
+                and (not policy or data.readiness == "ready"),
+                managed and data.desktop_readiness == "ready",
+                data.platform,
+                Jsonb(agent["approved_apps"]),
             ),
         ).fetchone()
         if job:
+            mode = data.mode
+            if managed:
+                mode = "desktop" if job["app_paths"] is not None else "browser"
             lease = token()
             c.execute(
                 """UPDATE runs SET agent_id=%s,worker_mode=%s,status='running',started_at=now(),
                 expires=now()+interval '30 seconds',deadline=now()+%s*interval '1 second',lease=%s
                 WHERE id=%s""",
-                (aid, data.mode, job["timeout"], digest(lease), job["id"]),
+                (aid, mode, job["timeout"], digest(lease), job["id"]),
             )
             job["lease"] = lease
             job["trace_actions"] = True
@@ -115,10 +163,15 @@ def claim(data: Poll, request: Request):
                 job["id"],
                 skill_id=job["skill_id"],
                 version=digest(job["instructions"]),
-                mode=data.mode,
+                mode=mode,
                 app_paths=job["app_paths"],
             )
-    return {"job": job}
+    response = {"job": job}
+    if agent["manual_apps"] is not None:
+        response["manual_apps"] = [
+            path for path, status in agent["manual_apps"].items() if status != "unavailable"
+        ]
+    return response
 
 
 ACTIVE = """id=%s AND agent_id=%s AND lease=%s AND status='running'
@@ -178,13 +231,14 @@ def decide(data: Step, request: Request):
             c,
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
-             RETURNING input,history,workflow_id,steps""",
+             RETURNING input,history,workflow_id,steps,openai_model""",
             marker,
             *active(data, aid),
             model.MAX_STEPS,
             code=409,
             detail="Lease inactive, decision pending or step limit reached",
         )
+        _, api_key, _ = credentials(c)
         spec = one(
             c,
             """SELECT instructions FROM skills s JOIN workflows w ON w.skill_id=s.id
@@ -209,8 +263,8 @@ def decide(data: Step, request: Request):
 
     try:
         decision, history = model.step(
-            api_key=KEY,
-            model=MODEL,
+            api_key=api_key,
+            model=job["openai_model"],
             instructions=spec["instructions"],
             user_input=job["input"],
             image=data.image,

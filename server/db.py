@@ -24,8 +24,6 @@ pool = ConnectionPool(
         options="-c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000",
     ),
 )
-MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
-KEY = os.getenv("OPENAI_API_KEY", "").strip()
 RUN = "id,workflow_id,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor"
 USER = "id,username,role,enabled,sso"
 AGENT = """id,name,platform,enabled,last_seen,

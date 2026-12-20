@@ -141,7 +141,8 @@ For desktop tasks, follow the [native setup](agent/README.md#approved-desktop-ap
 | Local target | Platforms | Validation |
 | --- | --- | --- |
 | Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
-| Native desktop | macOS, Windows and Linux X11 | Experimental. Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. Choose [workflow app permissions](agent/README.md#workflow-app-permissions) for window capture. The unrestricted launcher sends the entire screen to OpenAI. Use a dedicated session. |
+| [Browser and desktop](agent/README.md#browser-and-desktop-on-one-computer) | macOS, Windows and Linux X11 | Use `--managed-apps` with an approved HTTPS start URL. Check desktop permissions on the target machine before running a workflow. |
+| Native desktop | macOS, Windows and Linux X11 | Use [`--desktop`](agent/README.md#approved-desktop-apps) to launch and switch between installed apps in the built-in catalog without per-app setup. Choose [workflow app permissions](agent/README.md#workflow-app-permissions) for window capture. The unrestricted launcher sends the entire screen to OpenAI. Use a dedicated session. |
 
 For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
@@ -176,13 +177,12 @@ Verify that **Computers** shows `Docs 01` as **Available**. The worker polls abo
 
 ### 3. Run a read-only task
 
-**This step calls OpenAI and can incur charges.** On the server, set `OPENAI_API_KEY` in the protected `.env` file or inject it through your deployment environment. The default model is `gpt-6.2-sol`. Verify project access and budget first. Recreate the application from the server directory.
+**This step calls OpenAI and can incur charges.** Verify project access and budget first. When upgrading an existing deployment, follow the [one-time migration instructions](docs/operations.md#openai-settings).
 
-```sh
-docker compose up -d --no-deps --force-recreate --wait app
-```
+1. As an admin, open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-1. Check **Settings → OpenAI**. A configured key confirms that a value is present. The first successful run verifies access.
+   ![Changing the default model and replacing a masked sample key](docs/images/openai-dialog.png)
+
 2. Create an **OpenAI computer use** skill named `Look up a Python topic`. Use these instructions.
 
    > Search the official Python documentation for the exact topic supplied as input. Use the search field and press Enter. Return the first result title and its visible description. Stay on the results page. If no results appear after one wait, stop.
@@ -199,7 +199,7 @@ For a model-free browser test, use **Google search** with a public query. The qu
 
 ## Limit desktop apps per workflow
 
-Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+For a combined worker, open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
 

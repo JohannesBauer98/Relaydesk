@@ -251,7 +251,10 @@ async function sync(force = false) {
     me = user;
     state = fresh;
     const previous = eventView;
-    if (changed) render();
+    if (changed) {
+      render();
+      refreshManualStatus();
+    }
     if (
       previous &&
       previous === eventView &&
@@ -558,12 +561,8 @@ function listPage() {
               "cpu",
               "OpenAI",
               `Model · ${state.model}`,
-              onOff(state.openai_configured, "Key configured", "Key missing"),
-            ) +
-            row(
-              "lock-keyhole",
-              "Server configuration",
-              "Set OPENAI_API_KEY on the server and recreate the app container. Keep API keys out of workflow inputs, skills and worker settings.",
+              onOff(state.openai_configured, "Key configured", "Key missing") +
+                (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
             row("shield-check", "Permissions", roleHelp),
         )
@@ -1270,6 +1269,48 @@ function userForm(user) {
     },
   );
 }
+function openaiForm() {
+  const { model, openai_models, openai_revision, openai_configured, openai_key_suffix } = state;
+  form(
+    "OpenAI settings",
+    select("model", "Default model", openai_models.map(m => [m, m]), model) +
+      `<small>Applies to new runs across all workflows. Existing runs keep their model.</small>
+       <hr>
+       ${openai_configured ? `<div class="between">
+         <div><h3>API key</h3><small>•••• •••• ${esc(openai_key_suffix)}</small></div>
+         <button type="button" id="replace-key">Replace key</button>
+       </div>` : ""}
+       <label id="key-field" ${openai_configured ? "hidden" : ""}>
+         ${openai_configured ? "New API key" : "API key"}
+         <input name="api_key" type="password" placeholder="sk-…" autocomplete="off"
+           spellcheck="false" minlength="12" maxlength="512" required ${openai_configured ? "disabled" : ""}>
+       </label>
+       ${note("Saving checks model access with OpenAI. Relaydesk encrypts your key on the server and never sends it to workers.")}`,
+    "Save changes",
+    async data => {
+      const submit = dlg.querySelector("[type=submit]");
+      submit.textContent = "Checking access…";
+      try {
+        await api("/settings/openai", { ...data, revision: openai_revision }, "PUT");
+      } finally {
+        submit.textContent = "Save changes";
+      }
+      closeModal();
+      await sync(true);
+      toast("OpenAI settings saved");
+    },
+  );
+  const input = $("#key-field input");
+  const toggle = $("#replace-key");
+  if (toggle) toggle.onclick = () => {
+    input.value = "";
+    input.disabled = !input.disabled;
+    $("#key-field").hidden = input.disabled;
+    toggle.textContent = input.disabled ? "Replace key" : "Keep current key";
+    if (!input.disabled) input.focus();
+  };
+}
+
 function passwordForm() {
   form(
     "Change password",
@@ -1308,7 +1349,12 @@ function pairing(a, expanded = true) {
       <li>Choose one mode below and run its command from the project directory. For remote computers, use the server’s HTTPS URL.</li>
     </ol>
     <details>
-      <summary>Desktop apps <span class="tag">Experimental</span></summary>
+      <summary>Browser and desktop</summary>
+      <p>Install both sets of dependencies. Replace the example URL with your approved HTTPS site. This shares supported app paths with administrators. Approve apps here after connecting.</p>
+      ${textBlock(command + " --managed-apps --start-url https://example.com/")}
+    </details>
+    <details>
+      <summary>Desktop apps</summary>
       <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
       <p>Skills can open and switch between supported apps detected at startup.</p>
       ${textBlock(command + " --desktop")}
@@ -1526,6 +1572,7 @@ function powerForm(a) {
 }
 function workerSettings(a) {
   return '<hr><div class="buttons">' +
+    (a.desktop_apps ? btn("desktopApps:" + a.id, "Manage apps", "shield-check") : "") +
     (state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
     btn("switch:" + a.id, a.enabled ? "Disable" : "Enable", a.enabled ? "ban" : "check") +
     btn("rotate:" + a.id, "Rotate token", "refresh-cw") +
@@ -1585,12 +1632,143 @@ function deleteComputer(agent) {
   );
   dlg.querySelector('[type="submit"]').className = "delete-confirm";
 }
+function managedSummary(a) {
+  if (!a.desktop_apps) return "";
+  const status = !a.online ? "Offline" : ({
+    ready: "Ready", locked: "Session locked", app_missing: "App missing",
+  })[a.desktop_readiness] || "Check desktop permissions";
+  return `<hr><h3>Browser and desktop</h3>
+    <p>Use worker settings for browser jobs. For desktop jobs, list approved apps in each workflow.</p>` +
+    details([["Desktop", status], ["Approved apps", String(a.approved_apps.length)]]);
+}
+
+function localAppPath(input, platform) {
+  let path = input.trim();
+  if (/^file:\/\/(localhost)?\//i.test(path)) {
+    if (/[?#]/.test(path)) return "";
+    try {
+      path = decodeURIComponent(path.replace(/^file:\/\/(localhost)?/i, ""));
+    } catch {
+      return "";
+    }
+  }
+  if (/[\x00-\x1f\x7f]/.test(path)) return "";
+  if (platform === "windows") {
+    return path.replace(/^\/(?=[a-z]:\/)/i, "").replaceAll("/", "\\");
+  }
+  if (platform === "linux") return path;
+  path = path.replace(/\/$/, "");
+  return /^\/(System\/)?Applications\/[^/.][^/]*\.app$/.test(path) ? path : "";
+}
+
+function manualStatus(status) {
+  return ({
+    approved: "Approved", pending: "Waiting for Mac", unavailable: "Missing or unsupported",
+  })[status] || "Check on save";
+}
+
+function refreshManualStatus() {
+  const list = $("#manual-apps");
+  if (!list) return;
+  const reported = find("agents", Number(list.dataset.agent))?.manual_apps;
+  for (const row of list.children) {
+    const status = reported?.[row.dataset.path];
+    if (status) row.querySelector("small").textContent = manualStatus(status);
+  }
+}
+
+function bindManualApps(a, selected, catalog) {
+  const list = $("#manual-apps");
+  const input = $("#app-link");
+  const error = $("#app-link-error");
+  const renderList = () => {
+    list.innerHTML = [...selected].map(path =>
+      `<div class="app-entry" data-path="${esc(path)}">
+        <span class="app-initial">${esc(appName(path)[0])}</span>
+        <div><strong>${esc(appName(path))}</strong><code>${esc(path)}</code>
+        <small>${a.approved_apps.includes(path) ? "Approved" : catalog.has(path) ? "Save to approve" : manualStatus(a.manual_apps?.[path])}</small></div>
+        <button type="button" class="bare danger" aria-label="Remove ${esc(appName(path))}">${icon("trash-2")}</button>
+      </div>`).join("");
+    refreshManualStatus();
+    lucide.createIcons();
+  };
+  const add = () => {
+    const value = localAppPath(input.value, a.platform);
+    const same = path => a.platform === "linux" ? path === value : path.toLowerCase() === value.toLowerCase();
+    const path = a.desktop_apps.find(same) || value;
+    if (!value) error.textContent = "Paste a local app path or file link.";
+    else if ([...selected].some(same)) error.textContent = "This app has already been added.";
+    else if (!catalog.has(path) && !a.manual_apps)
+      error.textContent = "This worker has not reported that app. Check the installation path.";
+    else if (!catalog.has(path) && [...selected].filter(p => !catalog.has(p)).length >= 32)
+      error.textContent = "This Mac already has 32 custom apps.";
+    else {
+      selected.add(path);
+      input.value = "";
+      error.textContent = "";
+      renderList();
+    }
+    input.focus();
+  };
+  $("#add-app-link").onclick = add;
+  input.oninput = () => error.textContent = "";
+  input.onkeydown = e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      add();
+    }
+  };
+  list.onclick = e => {
+    const button = e.target.closest("button");
+    if (button) {
+      selected.delete(button.closest("[data-path]").dataset.path);
+      renderList();
+    }
+  };
+  renderList();
+}
+
+function desktopApps(a) {
+  if (!a.desktop_apps) return toast("Refresh the computer details.");
+  const catalog = new Set(a.desktop_apps);
+  const selected = new Set([...a.approved_apps, ...Object.keys(a.manual_apps || {})]);
+  const example = {
+    macos: "file:///Applications/Microsoft%20Excel.app",
+    windows: "file:///C:/Windows/System32/notepad.exe",
+    linux: "file:///usr/bin/evince",
+  }[a.platform];
+  form("Desktop apps · " + a.name,
+    `<p>Add the apps this computer may use. Each workflow can use a subset.</p>
+    <div class="manual-app-section">
+      <label for="app-link">Local app URL</label>
+      <div class="app-link-row"><input id="app-link" maxlength="3072" autocomplete="off" spellcheck="false"
+        placeholder="${example}" aria-describedby="app-link-help app-link-error">
+        <button type="button" id="add-app-link">${icon("plus")}Add app</button></div>
+      <small id="app-link-help">${a.platform === "macos"
+        ? "Paste a file:// link or copy the app’s path in Finder with ⌥⌘C."
+        : "Paste a file:// link or the full installation path on this computer."}</small>
+      <div id="app-link-error" role="status"></div>
+      <div id="manual-apps" data-agent="${a.id}"></div></div>` +
+    note("Desktop apps can access signed-in accounts and files. Only the selected window and app launcher are sent to OpenAI."),
+    "Save app access", async () => {
+      if ($("#app-link").value.trim()) throw new Error("Add the app or clear the URL before saving.");
+      const result = await api("/agents/" + a.id + "/apps", {
+        paths: [...selected].filter(path => catalog.has(path)),
+        manual: [...selected].filter(path => !catalog.has(path)),
+      }, "PUT");
+      done(Object.values(result.manual_apps || {}).includes("pending")
+        ? "Saved. The Mac will check the added apps." : "App access updated");
+    },
+  );
+  bindManualApps(a, selected, catalog);
+}
+
 function agentDetail(a) {
   modal(
     "View computer",
     row("monitor", a.name, "Last seen " + fmt(a.last_seen), computerStatus(a), "blue") +
       details([["Platform", platforms[a.platform]]]) +
-      (admin() ? pairing(a, false) : ""),
+      (admin() ? managedSummary(a) + pairing(a, false) : ""),
   );
 }
 function skillList() {
@@ -1721,7 +1899,7 @@ function flowForm(f) {
         <p>Each computer must also allow these apps locally. Only the selected window is captured.</p>
         <div id="app-groups"></div>
       </div>
-      <p id="local-access">Browser workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
+      <p id="local-access">Browser and combined workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
     </fieldset></div>`;
   form(
     f ? "Edit workflow" : "New workflow",
@@ -1769,7 +1947,26 @@ function flowForm(f) {
   const groups = $("#app-groups");
   const refresh = () => {
     dlg.querySelector("form > [role=alert]").textContent = "";
-    groups.innerHTML = [...selectedPlatforms()].map(os => appGroup(os, apps[os], true)).join("")
+    const selected = Array.from(dlg.querySelectorAll("[name=agent]:checked"),
+      el => find("agents", Number(el.value)));
+    groups.innerHTML = [...selectedPlatforms()].map(os => {
+      const workers = selected.filter(a => a.platform === os && a.desktop_apps);
+      const group = appGroup(os, apps[os], true);
+      if (!workers.length) return group;
+      const allowed = workers.filter(a => apps[os].every(path => a.approved_apps.includes(path)));
+      const choices = [...new Set(allowed.flatMap(a => a.approved_apps))]
+        .filter(path => !apps[os].includes(path));
+      const hint = !allowed.length || !allowed.some(a => a.approved_apps.length)
+        ? "No matching approvals on managed computers. Check Computers → Manage apps."
+        : !allowed.some(a => a.online && a.desktop_readiness === "ready")
+          ? "Managed desktops are offline, locked or missing permissions." : "";
+      return group + `<div class="approved-choices" data-os="${os}">
+        ${hint ? note(hint) : ""}
+        ${choices.length && apps[os].length < 6 ? `<small>Approved on a selected computer</small>
+          <div class="flex">${choices.map(path =>
+            `<button type="button" data-pick="${esc(path)}" title="${esc(path)}">${icon("plus")}${esc(appName(path))}</button>`
+          ).join("")}</div>` : ""}</div>`;
+    }).join("")
       || "<small>Select a computer to add apps.</small>";
     lucide.createIcons();
   };
@@ -1777,6 +1974,10 @@ function flowForm(f) {
     const button = event.target.closest("button");
     if (!button) return;
     const os = button.closest("[data-os]").dataset.os;
+    if (button.dataset.pick) {
+      apps[os].push(button.dataset.pick);
+      return refresh();
+    }
     const { edit, remove, add } = button.dataset;
     appDialog(os, apps[os], add === undefined ? Number(edit ?? remove) : undefined, remove !== undefined, refresh);
   };
@@ -1800,7 +2001,7 @@ function launchForm(f) {
     return modal(
       "OpenAI key required",
       note(
-        "Ask an administrator to set OPENAI_API_KEY in the server configuration and recreate the app container. Google search skills work without an API key.",
+        "Ask an administrator to add an API key in Settings → OpenAI. Google search skills work without an API key.",
       ),
     );
   }
@@ -2051,6 +2252,9 @@ function action(a, k) {
       return userForm();
     case "edit":
       return userForm(find("users", k));
+    case "openai":
+      if (admin()) return openaiForm();
+      return;
     case "password":
       return passwordForm();
     case "skill":
@@ -2111,6 +2315,8 @@ function action(a, k) {
       return agentForm(find("agents", k));
     case "deleteComputer":
       return deleteComputer(find("agents", k));
+    case "desktopApps":
+      return desktopApps(find("agents", k));
     case "viewComputer":
       return agentDetail(find("agents", k));
     case "rotate": {
