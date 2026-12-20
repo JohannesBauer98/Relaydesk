@@ -79,8 +79,19 @@ def sql(statement):
 
 def skill_file(sid, command="cat"):
     return subprocess.check_output(
-        ["docker", "compose", "--env-file", "/dev/null", "-p", PROJECT,
-         "exec", "-T", "app", command, f"/app/skills/skill-{sid}/SKILL.md"],
+        [
+            "docker",
+            "compose",
+            "--env-file",
+            "/dev/null",
+            "-p",
+            PROJECT,
+            "exec",
+            "-T",
+            "app",
+            command,
+            f"/app/skills/skill-{sid}/SKILL.md",
+        ],
         text=True,
     )
 
@@ -153,6 +164,20 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(flow["agent_ids"], [1, 2])
         admin("workflows", config, 409)
         flowpath = "workflows/1"
+        for method in ("PUT", "DELETE"):
+            op(flowpath, config, 403, method=method)
+        draft = dict(config, name="Draft")
+        path = "workflows/" + str(admin("workflows", draft)["id"])
+        updated = admin(path, dict(draft, agent_ids=[2], timeout=90), method="PUT")
+        self.assertEqual(updated["agent_ids"], [2])
+        self.assertEqual(updated["timeout"], 90)
+        admin(path + "/webhook", {"enabled": True})
+        admin(path, {}, method="DELETE")
+        admin(path, {}, 404, method="DELETE")
+        admin(path, {"enabled": True}, 404, method="PATCH")
+        admin(path + "/webhook", {"enabled": True}, 404)
+        admin(path + "/run", {"input": "blocked"}, 404)
+        self.assertEqual(len(admin("state")["workflows"]), 1)
         hook = admin(flowpath + "/webhook", {"enabled": True})["secret"]
         payload = {"input": "public test"}
         body = json.dumps(payload).encode()
@@ -172,6 +197,8 @@ class EndToEnd(unittest.TestCase):
                 )
             )
         self.assertEqual(len(set(ids)), 1)
+        admin(flowpath, config, 409, method="PUT")
+        admin(flowpath, {}, 409, method="DELETE")
         admin("skills/1", skill, 409, method="PUT")
         other = b'{"input":"changed"}'
         public("hooks/1", other, 409, sign(hook, "event-1", other))

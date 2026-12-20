@@ -285,7 +285,7 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(self.admin.post(flow + "/email", json=rule).status_code, 409)
 
         def due():
-            query("UPDATE mail_feed SET next_at=now() RETURNING singleton")
+            query("UPDATE mail_feed SET next_at=now() RETURNING mailbox")
 
         with patch.dict(os.environ, config), patch.object(mail, "fetch") as fetch:
             fetch.return_value = ([], {"next": 1})
@@ -349,7 +349,70 @@ class ExternalFlows(unittest.TestCase):
                 "approved query",
             )
             self.assertIsNone(self.admin.get("/api/state").json()["mail_error"])
+            self.enterContext(patch.dict(os.environ, {}))
+            os.environ["MAIL_ACCOUNTS"] = (
+                '[{"PROVIDER":"imap","IMAP_HOST":"imap.example",'
+                '"IMAP_USERNAME":"second","IMAP_PASSWORD":"private-value"}]'
+            )
+            fetch.return_value = ([], {"next": 10})
+            triggers.poll_mail()
+            state = self.admin.get("/api/state").json()
+            self.assertNotIn("private-value", str(state))
+            first, second = state["mailboxes"]
+            self.assertNotEqual(first["id"], second["id"])
+            self.assertEqual(
+                self.admin.post(
+                    flow + "/email", json=dict(rule, mailbox="unknown")
+                ).status_code,
+                409,
+            )
+            saved = self.admin.post(
+                flow + "/email", json=dict(rule, mailbox=second["id"])
+            )
+            self.assertEqual(saved.json()["mailbox"], second["id"])
+            due()
+            fetch.side_effect = lambda cursor: (
+                [
+                    dict(
+                        message,
+                        id="same",
+                        subject=f"invoice {cursor['next']}",
+                        received=datetime.now(timezone.utc),
+                    )
+                ],
+                {"next": cursor["next"] + 1},
+            )
+            triggers.poll_mail()
+            self.assertEqual(
+                query("SELECT input FROM runs WHERE input LIKE 'invoice %'"),
+                [{"input": "invoice 10"}],
+            )
+            self.assertEqual(len(query("SELECT DISTINCT cursor FROM mail_feed")), 2)
             self.assertEqual(
                 self.admin.post(flow + "/email", json={"enabled": False}).status_code,
                 200,
             )
+
+            # Remove a workflow with real history and all three automatic triggers.
+            self.admin.patch(flow, json={"enabled": False}).raise_for_status()
+            self.admin.post(flow + "/email", json=rule).raise_for_status()
+            self.admin.post(
+                flow + "/schedule",
+                json=dict(
+                    enabled=True, cron="0 9 * * *", timezone="UTC", input="daily"
+                ),
+            ).raise_for_status()
+            self.admin.post(
+                flow + "/webhook", json={"enabled": True}
+            ).raise_for_status()
+            previous = query("SELECT id FROM runs WHERE workflow_id=1 ORDER BY id")
+            self.admin.request("DELETE", flow, json={}).raise_for_status()
+            self.assertTrue(previous)
+            self.assertEqual(
+                previous, query("SELECT id FROM runs WHERE workflow_id=1 ORDER BY id")
+            )
+            self.assertFalse(
+                query("SELECT 1 FROM workflows WHERE id=1 AND salt IS NOT NULL")
+            )
+            for table in ("pool", "schedules", "email_rules"):
+                self.assertFalse(query(f"SELECT 1 FROM {table} WHERE workflow_id=1"))

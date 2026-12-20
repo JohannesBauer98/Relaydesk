@@ -49,6 +49,8 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 
 For sign-in use [the OIDC deployment guide](sso.md). For mailbox permissions, first synchronization and recovery see [email operations](mail.md). Review the [schedule semantics](../README.md#recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
 
+Before upgrading the workflow editor, back up PostgreSQL and stop all app replicas. Run `docker compose up --build -d --wait` with the new revision. Repeatable migrations preserve the original mailbox cursor, key future cursors by mailbox, and allow deleted workflows to retain run references while releasing names and skills. Check mailbox labels and trigger assignments before reconnecting workers. Older versions assume a single cursor and cannot filter deleted workflows. To roll back, restore the pre-upgrade backup and previous configuration together with the old revision.
+
 The migration adds identity fields and an index to users, plus sso_logins, schedules, email_rules and mail_feed. Local accounts remain valid. No triggers are enabled on upgrade. To revert, stop submissions and workers, restore the previous backup into a clean database and run the previous app revision. Reconcile any post-backup business events before reconnecting workers.
 
 ## Queue, scale and recovery

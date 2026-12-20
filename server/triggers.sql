@@ -13,10 +13,13 @@ CREATE TABLE IF NOT EXISTS email_rules(
 CREATE INDEX IF NOT EXISTS email_senders ON email_rules(mailbox,sender);
 -- A shared cursor avoids making one provider request per rule or API replica.
 CREATE TABLE IF NOT EXISTS mail_feed(
- singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
- mailbox text, cursor jsonb, next_at timestamptz NOT NULL DEFAULT now(),
+ mailbox text PRIMARY KEY, cursor jsonb, next_at timestamptz NOT NULL DEFAULT now(),
  checked_at timestamptz, lease text, error text
 );
-INSERT INTO mail_feed(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+-- Preserve the existing cursor when upgrading a single-inbox installation.
+ALTER TABLE mail_feed DROP COLUMN IF EXISTS singleton;
+DELETE FROM mail_feed WHERE mailbox IS NULL;
+ALTER TABLE mail_feed ALTER COLUMN mailbox SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS mail_feed_pkey ON mail_feed(mailbox);
 GRANT SELECT, INSERT, UPDATE, DELETE ON schedules,email_rules TO rd_app;
-GRANT SELECT, UPDATE ON mail_feed TO rd_app;
+GRANT SELECT, INSERT, UPDATE ON mail_feed TO rd_app;

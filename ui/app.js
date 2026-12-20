@@ -202,6 +202,7 @@ async function showSSO(container) {
 }
 function signIn(hint = "") {
   resetEvents();
+  flowFilter = 0;
   me = null;
   state = null;
   outsideRun = null;
@@ -346,8 +347,15 @@ function render() {
   const next = shell(html);
   if (next === lastMarkup && $(".workspace")) return;
   lastMarkup = next;
+  const search = $("#flow-search");
   $("#app").innerHTML = next;
   bindEvents();
+  if ($("#flow-search")) {
+    $("#flow-search").value = search?.value || "";
+    $("#flow-search").oninput = filterFlows;
+    if (search && focus === search) $("#flow-search").focus();
+    filterFlows();
+  }
   lucide.createIcons();
   $("nav").scrollLeft = scroll;
   if (!dlg.open && target) {
@@ -380,7 +388,7 @@ function listPage() {
   switch (page) {
     case "workflows": {
       const bar = head(
-        "Pair a skill with a pool of computers.",
+        "Open a workflow to manage its triggers, or edit its skill and computers.",
         admin() && state.workflows.length
           ? btn("flow", "New workflow", "plus", "primary")
           : "",
@@ -396,33 +404,7 @@ function listPage() {
                 "An administrator can create your first workflow.",
               ))
         );
-      return (
-        bar +
-        list(
-          state.workflows
-            .map((f) => {
-              const machines = f.agent_ids
-                .map((k) => find("agents", k))
-                .filter(Boolean);
-              return row(
-                "workflow",
-                f.name,
-                joined([
-                  `#${f.id}`,
-                  nameOf("skills", f.skill_id),
-                  `${machines.filter((a) => a.online && a.enabled).length}/${f.agent_ids.length} online`,
-                ]),
-                (f.schedule ? tag("Scheduled", "blue", "clock") : "") +
-                  (f.email ? tag("Email", "blue", "mail") : "") +
-                  (f.webhook ? tag("Webhook", "blue", "webhook") : "") +
-                  onOff(f.enabled, "Active", "Paused") +
-                  link("workflows/" + f.id, "Details") +
-                  launch(f),
-              );
-            })
-            .join(""),
-        )
-      );
+      return bar + workflowList();
     }
     case "runs":
     case "approvals": {
@@ -585,20 +567,7 @@ function listPage() {
                 : "Use Microsoft Entra ID or another OpenID Connect provider. See docs/sso.md.",
               onOff(state.sso_enabled, "Enabled", "Not configured"),
             ) +
-            row(
-              "mail",
-              "Email triggers",
-              mailSummary(),
-              state.mail_error
-                ? tag("Check connection", "red")
-                : state.mail_provider && !state.mail_checked_at
-                  ? tag("Connecting", "gold")
-                  : onOff(
-                      state.mail_provider,
-                      mailProvider(),
-                      "Not configured",
-                    ),
-            ) +
+            mailboxStatus() +
             row(
               "cpu",
               "OpenAI",
@@ -615,21 +584,82 @@ function listPage() {
       );
   }
 }
-function mailProvider() {
-  return state.mail_provider === "graph" ? "Microsoft Graph" : "IMAP";
-}
+let flowFilter = 0;
+const mailboxFor = (f) =>
+  state.mailboxes.find((m) => m.id === f.email?.mailbox);
+const readyBoxes = () => state.mailboxes.filter((m) => m.checked_at);
+const providerName = (m) =>
+  m.provider === "graph" ? "Microsoft Graph" : "IMAP";
 function mailSummary() {
-  if (!state.mail_provider)
-    return [
-      state.mail_error,
-      "Set MAIL_PROVIDER to graph or imap in the server’s .env, add the mailbox credentials and recreate the app container. See docs/mail.md.",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  if (state.mail_error) return state.mail_error;
-  return state.mail_checked_at
-    ? "Last checked " + fmt(state.mail_checked_at) + " (local time)"
-    : "Waiting for a mailbox check.";
+  if (state.mailboxes.length)
+    return "Waiting for a successful inbox check. See Settings.";
+  return (
+    state.mail_error ||
+    "Set MAIL_PROVIDER or MAIL_ACCOUNTS on the server. See docs/mail.md."
+  );
+}
+function mailboxStatus() {
+  if (!state.mailboxes.length)
+    return row("mail", "Mailbox connections", mailSummary());
+  return state.mailboxes
+    .map((m) =>
+      row(
+        "mail",
+        m.label,
+        m.error ||
+          (m.checked_at ? "Last checked " + fmt(m.checked_at) : "Connecting…"),
+        tag(providerName(m), m.error ? "red" : m.checked_at ? "green" : "gold"),
+      ),
+    )
+    .join("");
+}
+function flowActions(f) {
+  return admin()
+    ? btn("editFlow:" + f.id, "Edit", "pencil") +
+        `<button type="button" class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete ${esc(f.name)}" title="Delete workflow">${icon("trash-2")}</button>`
+    : "";
+}
+function workflowList() {
+  const tabs = ["All", "Active", "Paused"]
+    .map((label, index) => {
+      const count = state.workflows.filter(
+        (f) => !index || f.enabled === (index === 1),
+      ).length;
+      return `<button data-action="filter:${index}" aria-pressed="${index === flowFilter}">${label} ${count}</button>`;
+    })
+    .join("");
+  const rows = state.workflows
+    .map((f) => {
+      const skill = nameOf("skills", f.skill_id);
+      const mailbox = f.email
+        ? mailboxFor(f)?.label || "Mailbox unavailable"
+        : "";
+      const online = f.agent_ids.filter(
+        (k) => find("agents", k)?.online,
+      ).length;
+      return `<div class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
+      <div class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
+      <div><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
+      <div>${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
+      <div>${onOff(f.enabled, "Active", "Paused")}</div>
+      <div class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
+    })
+    .join("");
+  return `<section class="flow-list"><div class="between"><div class="flow-tabs">${tabs}</div>
+    <input id="flow-search" type="search" aria-label="Search workflows" placeholder="Search workflows"></div>
+    <div class="flow-table"><div class="flow-row flow-head"><span>Workflow</span><span>Triggers</span><span>Last run</span><span>Status</span><span>Actions</span></div>
+    ${rows}<p id="no-flows" hidden>No matching workflows</p></div></section>`;
+}
+function filterFlows() {
+  const query = $("#flow-search").value.toLowerCase().trim();
+  let visible = 0;
+  for (const row of document.querySelectorAll(".flow-row[data-status]")) {
+    row.hidden =
+      (flowFilter !== 0 && Number(row.dataset.status) !== flowFilter) ||
+      !row.dataset.search.includes(query);
+    if (!row.hidden) visible++;
+  }
+  $("#no-flows").hidden = visible > 0;
 }
 function scheduleSummary(schedule, enabled) {
   if (!schedule) return "Start recurring runs in a chosen time zone.";
@@ -664,7 +694,8 @@ function triggerPanel(f) {
   const hookActions = admin()
     ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + id, "Rotate secret", "refresh-cw") + btn("hookoff:" + id, "Disable", "ban") : btn("hookon:" + id, "Enable webhook", "webhook")}</div>`
     : "";
-  const mailReady = state.mail_provider && state.mail_checked_at;
+  const mailReady = readyBoxes().length > 0;
+  const box = mailboxFor(f);
   function controls(kind, label) {
     if (!admin()) return "";
     const active = f[kind];
@@ -683,11 +714,19 @@ function triggerPanel(f) {
       : "";
     return `<div class="buttons">${edit}${remove}</div>`;
   }
-  const section = (i, title, description, actions = "", error = "") =>
-    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
+  const section = (
+    i,
+    title,
+    description,
+    actions = "",
+    error = "",
+    enabled = true,
+  ) =>
+    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}${onOff(enabled, "Enabled", "Off")}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
   const email = f.email;
   const emailDesc = email
     ? joined([
+        box?.label || "Mailbox unavailable",
         "From " + email.sender,
         email.subject
           ? "Subject contains “" + email.subject + "”"
@@ -695,47 +734,54 @@ function triggerPanel(f) {
         email.input_mode === "fixed" ? "Fixed input" : "Use subject as input",
       ])
     : mailReady
-      ? "Run on matching messages via " + mailProvider() + "."
+      ? "Choose an inbox and match a sender and subject."
       : mailSummary();
-  return [
-    section(
-      "play",
-      "Manual",
-      canRun()
-        ? "Select Run to submit a job."
-        : "Operators and admins can start a run.",
-    ),
-    section(
-      "calendar-clock",
-      "Schedule",
-      scheduleSummary(f.schedule, f.enabled),
-      controls("schedule", "schedule"),
-      f.schedule?.error,
-    ),
-    section(
-      "mail",
-      "Email",
-      emailDesc,
-      controls("email", "email rule"),
-      email?.error ||
-        (mailReady ? state.mail_error : email ? mailSummary() : ""),
-    ),
-    section(
-      "webhook",
-      "Signed webhook",
-      f.webhook
-        ? "Sign each request with a unique event ID. See scripts/trigger.py."
-        : "Accept signed requests from another system.",
-      (f.webhook ? textBlock(endpoint) : "") + hookActions,
-    ),
-  ].join("");
+  return (
+    '<p class="trigger-intro">Each trigger can start a run independently. Enable any combination.</p>' +
+    [
+      section(
+        "play",
+        "Manual",
+        canRun()
+          ? "Select Run to submit a job."
+          : "Operators and admins can start a run.",
+      ),
+      section(
+        "calendar-clock",
+        "Schedule",
+        scheduleSummary(f.schedule, f.enabled),
+        controls("schedule", "schedule"),
+        f.schedule?.error,
+        !!f.schedule,
+      ),
+      section(
+        "mail",
+        "Email",
+        emailDesc,
+        controls("email", "email rule"),
+        email?.error ||
+          (email && !box ? "Select a configured mailbox." : box?.error),
+        !!email,
+      ),
+      section(
+        "webhook",
+        "Signed webhook",
+        f.webhook
+          ? "Sign each request with a unique event ID. See scripts/trigger.py."
+          : "Accept signed requests from another system.",
+        (f.webhook ? textBlock(endpoint) : "") + hookActions,
+        "",
+        f.webhook,
+      ),
+    ].join("")
+  );
 }
 function workflow(f) {
   const skill = find("skills", f.skill_id);
   const machines = f.agent_ids.map((k) => find("agents", k)).filter(Boolean);
   const isActive = machines.some((a) => a.enabled && a.online);
   const panels = [
-    ["Trigger", "play", triggerSummary(f), "blue", triggerPanel(f)],
+    ["Triggers", "zap", triggerSummary(f), "blue", triggerPanel(f)],
     [
       "Computer pool",
       "monitor",
@@ -776,13 +822,15 @@ function workflow(f) {
         f.enabled ? "Active" : "Paused",
         `${f.timeout}s timeout`,
       ]),
-      (admin()
-        ? btn(
-            "toggle:" + id,
-            f.enabled ? "Pause" : "Resume",
-            f.enabled ? "pause" : "play",
-          )
-        : "") + launch(f),
+      flowActions(f) +
+        (admin()
+          ? btn(
+              "toggle:" + id,
+              f.enabled ? "Pause" : "Resume",
+              f.enabled ? "pause" : "play",
+            )
+          : "") +
+        launch(f),
     ) +
     (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
     `<div class="editor"><div class="canvas"><div class="over">Workflow</div>${panels.map(([title, i, value, c], k) => `<button data-action="panel:${k}" class="node ${k === step ? "selected" : ""}" aria-pressed="${k === step}">${tile(i, c)}<span>${title}<span class="sub">${esc(value)}</span></span>${icon("chevron-right")}</button>`).join('<div class="connector"></div>')}</div>
@@ -976,7 +1024,7 @@ function runDetail(r) {
         actions +
         (admin() ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
-    `<section class="run"><article><div class="between"><h2>Input</h2>${link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare")}</div>${textBlock(r.input)}
+    `<section class="run"><article><div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
  ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
  ${r.status === "pending" ? note(reviewHelp) : ""}
@@ -1149,8 +1197,8 @@ function skillForm(skill) {
   kind.onchange = update;
   update();
 }
-function flowForm() {
-  if (!state.skills.length || !state.agents.some((a) => a.enabled)) {
+function flowForm(f) {
+  if (!f && (!state.skills.length || !state.agents.some((a) => a.enabled))) {
     const needComputer = !state.agents.some((a) => a.enabled);
     modal(
       "Set up your workspace",
@@ -1167,37 +1215,56 @@ function flowForm() {
       "skill_id",
       "Skill",
       state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
+      f?.skill_id,
     ) +
     `<fieldset><legend>Computer pool</legend><p>Select one or more eligible workers. One computer will run each job.</p><div id="pool"></div></fieldset>
- <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="180" required></label>` +
-    check("require_approval", "Request admin approval of the result") +
+ <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="${f?.timeout ?? 180}" required></label>` +
+    check(
+      "require_approval",
+      "Request admin approval of the result",
+      f?.require_approval,
+    ) +
     note(
       reviewHelp +
-        " Add a schedule, email rule or signed webhook after creating the workflow.",
+        (f
+          ? " Existing triggers stay connected."
+          : " Add triggers after creating the workflow."),
     );
-  form("New workflow", body, "Create workflow", async (d, fields) => {
-    const agent_ids = fields.getAll("agent").map(Number);
-    if (!agent_ids.length) throw new Error("Select at least one computer.");
-    const w = await api("/workflows", {
-      name: d.name,
-      skill_id: Number(d.skill_id),
-      agent_ids,
-      require_approval: !!d.require_approval,
-      timeout: Number(d.timeout),
-    });
-    done("Workflow created", "workflows/" + w.id);
-  });
+  form(
+    f ? "Edit workflow" : "New workflow",
+    body,
+    f ? "Save changes" : "Create workflow",
+    async (d, fields) => {
+      const agent_ids = fields.getAll("agent").map(Number);
+      if (!agent_ids.length) throw new Error("Select at least one computer.");
+      const w = await api(
+        f ? "/workflows/" + f.id : "/workflows",
+        {
+          name: d.name,
+          skill_id: Number(d.skill_id),
+          agent_ids,
+          require_approval: !!d.require_approval,
+          timeout: Number(d.timeout),
+        },
+        f ? "PUT" : "POST",
+      );
+      done(f ? "Workflow updated" : "Workflow created", "workflows/" + w.id);
+    },
+  );
+  if (f) dlg.querySelector("[name=name]").value = f.name;
   const skill = dlg.querySelector("[name=skill_id]");
   function update() {
     const google = find("skills", Number(skill.value)).kind === "google";
     const agents = state.agents.filter(
-      (a) => a.enabled && (!google || a.mode === "browser"),
+      (a) =>
+        (a.enabled || f?.agent_ids.includes(a.id)) &&
+        (!google || a.mode === "browser"),
     );
     $("#pool").innerHTML = agents.length
       ? agents
           .map(
             (a) =>
-              `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${agents.length === 1 ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], a.mode, online(a)]))}</small></span></label>`,
+              `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], a.mode, online(a)]))}</small></span></label>`,
           )
           .join("")
       : note(
@@ -1333,7 +1400,17 @@ function emailForm(f) {
   const rule = f.email;
   form(
     rule ? "Edit email rule" : "Add email rule",
-    `<p>${esc(f.name)} · ${esc(mailProvider())} inbox</p>
+    `<p>${esc(f.name)}</p>` +
+      select(
+        "mailbox",
+        "Mailbox",
+        [
+          ["", "Choose a mailbox"],
+          ...readyBoxes().map((m) => [m.id, m.label + " · " + providerName(m)]),
+        ],
+        rule?.mailbox || (readyBoxes().length === 1 ? readyBoxes()[0].id : ""),
+      ) +
+      `
     <label>Sender address<input name="sender" type="email" placeholder="reports@example.org" required maxlength="254" value="${esc(rule?.sender)}"></label>
     <small>Use one exact address. Sender matching alone cannot verify identity.</small>
     <label>Subject contains (optional)<input name="subject" maxlength="180" placeholder="Any subject" value="${esc(rule?.subject)}"></label>` +
@@ -1356,6 +1433,7 @@ function emailForm(f) {
         throw new Error("Provide a fixed input for matching emails.");
       await api(`/workflows/${f.id}/email`, {
         enabled: true,
+        mailbox: d.mailbox,
         sender: d.sender.trim(),
         subject: d.subject.trim(),
         input_mode: d.input_mode,
@@ -1514,6 +1592,27 @@ function action(a, k) {
           done("Computer updated");
         },
       );
+    }
+    case "filter":
+      flowFilter = k;
+      return render();
+    case "editFlow":
+      return flowForm(find("workflows", k));
+    case "deleteFlow": {
+      const f = find("workflows", k);
+      form(
+        "Delete “" + f.name + "”?",
+        note(
+          "This permanently removes the workflow and all its triggers. Past runs and audit records stay available.",
+        ) + textBlock(triggerSummary(f)),
+        "Delete workflow",
+        async () => {
+          await api("/workflows/" + k, {}, "DELETE");
+          done("Workflow deleted", "workflows");
+        },
+      );
+      dlg.querySelector('[type="submit"]').className = "delete-confirm";
+      return;
     }
     case "flow":
       return flowForm();
