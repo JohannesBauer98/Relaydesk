@@ -68,6 +68,22 @@ def admin(u=Depends(member)):
     return u
 
 
+def issue_session(c, response: Response, user_id: int):
+    sid = token()
+    c.execute(
+        "INSERT INTO sessions VALUES(%s,%s,now()+interval '8 hours')",
+        (digest(sid), user_id),
+    )
+    response.set_cookie(
+        COOKIE,
+        sid,
+        secure=SECURE,
+        httponly=True,
+        samesite="strict",
+        max_age=28800,
+    )
+
+
 @router.post("/login")
 def login(data: Login, response: Response):
     name = data.username.lower()
@@ -81,7 +97,7 @@ def login(data: Login, response: Response):
         if attempts > 10:
             raise HTTPException(429, "Try again in five minutes")
         u = c.execute(
-            f"SELECT {USER},password_hash FROM users WHERE username=%s FOR UPDATE",
+            f"SELECT {USER},password_hash FROM users WHERE username=%s AND NOT sso FOR UPDATE",
             (name,),
         ).fetchone()
         if (
@@ -90,19 +106,7 @@ def login(data: Login, response: Response):
             and u["enabled"]
         ):
             c.execute("DELETE FROM login_limits WHERE username=%s", (name,))
-            sid = token()
-            c.execute(
-                "INSERT INTO sessions VALUES(%s,%s,now()+interval '8 hours')",
-                (digest(sid), u["id"]),
-            )
-            response.set_cookie(
-                COOKIE,
-                sid,
-                secure=SECURE,
-                httponly=True,
-                samesite="strict",
-                max_age=28800,
-            )
+            issue_session(c, response, u["id"])
             audit(c, name, "login", "session")
             del u["password_hash"]
             return u
@@ -128,6 +132,8 @@ def logout(request: Request, response: Response, u=Depends(member)):
 
 @router.post("/password")
 def change(data: Change, request: Request, u=Depends(member)):
+    if u["sso"]:
+        raise HTTPException(403, "SSO passwords are managed by the identity provider")
     with pool.connection() as c:
         row = one(c, "SELECT password_hash FROM users WHERE id=%s FOR UPDATE", u["id"])
         if not check(row["password_hash"], data.current):

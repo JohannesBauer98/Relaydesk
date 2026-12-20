@@ -8,17 +8,17 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from . import auth, control, worker
+from . import auth, control, sso, triggers, worker
 from .db import cleanup, pool
 
 
-async def reaper():
+async def periodic(action, seconds):
     while True:
         try:
-            await asyncio.to_thread(cleanup)
+            await asyncio.to_thread(action)
         except Exception as exc:
-            logging.warning("Lease cleanup failed (%s)", type(exc).__name__)
-        await asyncio.sleep(5)
+            logging.warning("%s failed (%s)", action.__name__, type(exc).__name__)
+        await asyncio.sleep(seconds)
 
 
 @asynccontextmanager
@@ -26,12 +26,20 @@ async def lifespan(app):
     pool.open(wait=True)
     with pool.connection() as c:
         c.execute("SELECT id FROM users LIMIT 1")
-    task = asyncio.create_task(reaper())
+    tasks = [
+        asyncio.create_task(periodic(fn, interval))
+        for fn, interval in (
+            (cleanup, 5),
+            (triggers.dispatch_schedules, 3),
+            (triggers.poll_mail, 5),
+        )
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         pool.close()
 
 
@@ -92,6 +100,6 @@ def health():
     return {"ok": True}
 
 
-for router in (auth.router, control.router, worker.router):
+for router in (auth.router, control.router, worker.router, triggers.router, sso.router):
     app.include_router(router, prefix="/api")
 app.mount("/", StaticFiles(directory="ui", html=True))

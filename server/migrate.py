@@ -35,6 +35,8 @@ def migrate():
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits TO rd_app;
         """)
+        for name in ("sso.sql", "triggers.sql"):
+            c.execute(Path(__file__).with_name(name).read_text())
         if not c.execute("SELECT id FROM users LIMIT 1").fetchone():
             password = os.environ["BOOTSTRAP_PASSWORD"]
             if len(password) < 12:

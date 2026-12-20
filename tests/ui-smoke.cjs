@@ -17,6 +17,10 @@ const state = {
   skills: [],
   model: "example",
   openai_configured: false,
+  sso_enabled: true,
+  mail_provider: "graph",
+  mail_error: null,
+  mail_checked_at: "2026-02-01T10:00:00Z",
 };
 let me = null;
 async function api(route, req) {
@@ -24,6 +28,8 @@ async function api(route, req) {
   const body = req.postDataJSON();
   if (body) assert.equal(req.headers()["x-relaydesk"], "1");
   const ok = (json) => route.fulfill({ json });
+  if (url === "sso/config")
+    return ok({ enabled: state.sso_enabled, label: "Microsoft Entra ID" });
   if (url === "me")
     return me
       ? ok(me)
@@ -51,6 +57,14 @@ async function api(route, req) {
   if (url === "workflows/1/webhook") {
     state.workflows[0].webhook = body.enabled;
     return ok({ secret: "webhook-secret" });
+  }
+  if (["workflows/1/schedule", "workflows/1/email"].includes(url)) {
+    assert.equal(me.role, "admin");
+    const key = url.split("/")[2];
+    const value = { ...body, error: null };
+    if (key === "schedule") value.next_at = "2026-02-02T08:00:00Z";
+    state.workflows[0][key] = body.enabled ? value : null;
+    return ok(value);
   }
   if (url === "workflows/1/run") {
     const r = {
@@ -94,7 +108,15 @@ async function smoke(browser) {
   p.on("pageerror", (error) => errors.push(String(error)));
   p.setDefaultTimeout(5000);
   await p.route("**/*", mock);
-  await p.goto(origin);
+  await p.goto(origin + "/?sso_error=1");
+  await p.waitForSelector("#sso a");
+  assert.equal(await p.getAttribute("#sso a", "href"), "/api/sso/start");
+  assert.match(await p.innerText("#sso a"), /Microsoft Entra ID/);
+  assert.match(
+    await p.innerText(".login [role=alert]"),
+    /Single sign-on failed/,
+  );
+  assert.equal(new URL(p.url()).search, "");
   const click = (a) => p.click('[data-action="' + a + '"]');
   const nav = (a) => p.click('nav [href="#' + a + '"]');
   const field = (n, v) => p.fill('[name="' + n + '"]', v);
@@ -138,6 +160,56 @@ async function smoke(browser) {
   await click("hookon:1");
   await submit();
   await expectSecret("webhook-secret");
+  await click("schedule:1");
+  await field("timezone", "Europe/Berlin");
+  await field("input", "check schedule");
+  await field("cron", "0 9 *");
+  await submit();
+  await p.waitForSelector("dialog [role=alert]:text('five-field')");
+  await p.selectOption('[name="preset"]', "0 9 * * 1-5");
+  await submit();
+  await p.waitForSelector('[data-action="removeschedule:1"]');
+  assert.equal(state.workflows[0].schedule.cron, "0 9 * * 1-5");
+  assert.equal(state.workflows[0].schedule.timezone, "Europe/Berlin");
+  assert.match(await p.innerText(".panel"), /Next run .*09:00/);
+  await click("schedule:1");
+  assert.equal(await p.inputValue('[name="input"]'), "check schedule");
+  await field("cron", "5 15 * * *");
+  assert.equal(await p.inputValue('[name="preset"]'), "custom");
+  await submit();
+  await p.waitForSelector("text=5 15 * * *");
+  await click("email:1");
+  await field("sender", "reports@example.org");
+  await field("subject", unsafe);
+  await field("input", "check email");
+  await submit();
+  await p.waitForSelector('[data-action="removeemail:1"]');
+  assert.equal(state.workflows[0].email.input, "check email");
+  assert.equal(state.workflows[0].email.input_mode, "fixed");
+  assert.ok((await p.innerText(".panel")).includes(unsafe));
+  assert.equal(await p.locator(".panel script").count(), 0);
+  await click("email:1");
+  assert.equal(await p.inputValue('[name="sender"]'), "reports@example.org");
+  await p.selectOption("[name=input_mode]", "subject");
+  assert.ok(await p.isHidden("[name=input]"));
+  await submit();
+  await p.waitForSelector("text=Use subject as input");
+  assert.equal(state.workflows[0].email.input, "");
+  await p.setViewportSize({ width: 375, height: 815 });
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
+  for (const kind of ["schedule", "email"]) {
+    await click("remove" + kind + ":1");
+    await submit();
+    await p.waitForSelector('[data-action="remove' + kind + ':1"]', {
+      state: "detached",
+    });
+    assert.equal(state.workflows[0][kind], null);
+  }
+  state.mail_provider = null;
+  await click("refresh");
+  await p.waitForSelector("text=Set MAIL_PROVIDER");
+  assert.equal(await p.locator('[data-action="email:1"]').count(), 0);
+  await p.setViewportSize({ width: 1290, height: 815 });
   await click("launch:1");
   await field("input", "test query");
   await submit();
@@ -160,6 +232,11 @@ async function smoke(browser) {
   ]) {
     await nav(page);
     await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
+    if (page === "settings") {
+      assert.equal(await p.locator('[data-action="password"]').count(), 1);
+      assert.ok((await p.innerText("main")).includes("Single sign-on"));
+      assert.ok((await p.innerText("main")).includes("MAIL_PROVIDER"));
+    }
     assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   }
   await nav("users");
@@ -171,6 +248,8 @@ async function smoke(browser) {
     await submit();
     await p.waitForSelector('h3:text-is("' + role + '")');
   }
+  state.mail_provider = "graph";
+  state.users.find((u) => u.username === "viewer").sso = true;
   for (const role of ["viewer", "operator"]) {
     await click("logout");
     await login(role);
@@ -186,7 +265,26 @@ async function smoke(browser) {
       await p.locator('[data-action="launch:1"]').count(),
       Number(role === "operator"),
     );
+    await p.click('a[href="#workflows/1"]');
+    await p.waitForSelector(".node");
+    assert.equal(
+      await p
+        .locator('[data-action="schedule:1"],[data-action="email:1"]')
+        .count(),
+      0,
+    );
+    await nav("settings");
+    await p.waitForSelector('nav [aria-current][href="#settings"]');
+    assert.equal(
+      await p.locator('[data-action="password"]').count(),
+      Number(role === "operator"),
+    );
+    assert.match(await p.innerText("main"), /Microsoft Graph/);
   }
+  state.sso_enabled = false;
+  await click("logout");
+  await p.waitForSelector(".login");
+  assert.equal(await p.locator("#sso a").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
     "Relaydesk console smoke passed in Chrome using mock API responses.",

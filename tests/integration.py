@@ -213,3 +213,32 @@ class Persistence(unittest.TestCase):
         state = Client("admin").call("state")
         self.assertEqual(len(state["runs"]), 12)
         self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))
+
+
+class Timer(unittest.TestCase):
+    def test_trigger(self):
+        api = Client("admin").call
+        path = "workflows/1"
+        self.assertFalse(api("sso/config")["enabled"])
+        api("sso/start", expected=404)
+        settings = dict(
+            enabled=True, cron="0 9 * * 1-5", timezone="Europe/Berlin", input="timer"
+        )
+        api(path + "/schedule", dict(settings, cron="invalid"), 422)
+        api(path + "/schedule", dict(settings, timezone="Nowhere/Here"), 422)
+        api(path + "/schedule", dict(settings, input="q" * 301), 422)
+        self.assertTrue(api(path + "/schedule", settings)["next_at"])
+        # Workflow 1 is paused after EndToEnd. No catch-up on resume.
+        sql("UPDATE schedules SET next_at=now()-interval '2 days'")
+        api(path, {"enabled": True}, method="PATCH")
+        self.assertEqual(sql("SELECT count(*) FROM schedules WHERE next_at>now()"), "1")
+        # Simulate API downtime; expect just one catch-up.
+        sql("UPDATE schedules SET next_at=now()-interval '2 days'")
+        for _ in range(25):
+            if sql("SELECT count(*) FROM runs WHERE source='schedule'") == "1":
+                break
+            time.sleep(0.2)
+        self.assertEqual(sql("SELECT input FROM runs WHERE source='schedule'"), "timer")
+        self.assertEqual(sql("SELECT count(*) FROM schedules WHERE next_at>now()"), "1")
+        api(path + "/schedule", {"enabled": False})
+        self.assertIsNone(api("state")["workflows"][0]["schedule"])

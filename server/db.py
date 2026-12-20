@@ -25,11 +25,15 @@ pool = ConnectionPool(
 MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
 KEY = os.getenv("OPENAI_API_KEY", "").strip()
 RUN = "id,workflow_id,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor"
-USER = "id,username,role,enabled"
+USER = "id,username,role,enabled,sso"
 AGENT = """id,name,platform,mode,enabled,last_seen,
  coalesce(enabled AND last_seen > now()-interval '30 seconds',false) AS online,
  EXISTS(SELECT FROM runs r WHERE r.agent_id=agents.id AND status='running') AS busy"""
 FLOW = """id,name,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,timeout,
+ (SELECT jsonb_build_object('enabled',true,'cron',cron,'timezone',timezone,
+   'input',input,'next_at',next_at,'error',error) FROM schedules WHERE workflow_id=workflows.id) AS schedule,
+ (SELECT jsonb_build_object('enabled',true,'sender',sender,'subject',subject,
+   'input',input,'input_mode',input_mode,'error',error) FROM email_rules WHERE workflow_id=workflows.id) AS email,
  ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id ORDER BY agent_id) AS agent_ids"""
 
 
@@ -75,5 +79,6 @@ def cleanup():
             (),
             "Lease expired. Check the target before rerunning.",
         )
+        c.execute("DELETE FROM sso_logins WHERE expires<now()")
         c.execute("DELETE FROM sessions WHERE expires<now()")
         c.execute("DELETE FROM login_limits WHERE since<now()-interval '5 minutes'")

@@ -24,3 +24,9 @@ RELAYDESK_TEST_CHROME=1 .venv-agent/bin/python -m unittest discover -s agent -p 
 The isolated integration suite creates a temporary Compose project, binds a random loopback port and tears down its own volume. It does not import server credentials from .env. See [console test instructions](ui-tests.md) and [model tests](openai.md).
 
 Before handling sensitive data, separately validate application-specific success criteria, recovery after ambiguous writes, access revocation during a live run, backup recovery, network policy and sustained load on each supported operating system.
+
+## SSO, email and timer coverage
+
+The server suite verifies discovery and signed ID token fixtures, PKCE, role assignments, unexpected issuers, nonce mismatch, wrong tenants, wrong audience, single-use state, local/SSO account separation and disabled accounts. It uses a test issuer and synthetic credentials. Verify the actual assignment and Conditional Access policy with an authorized Entra test user before rollout.
+
+The inbox tests include a temporary TLS IMAP server on loopback, Graph HTTP fixtures, immutable IDs, parallel polling, matching and nonmatching metadata, cursor recovery, deduplication and fixed-input automation. No external tenant or production mailbox is used. Provision a separate test mailbox before live acceptance testing. The Compose integration test exercises the actual PostgreSQL-backed scheduler, pause and resume, overdue slots and workflow routing. Calendar tests cover both Berlin daylight saving transitions.

@@ -8,6 +8,9 @@ Use one deployment per organizational trust boundary. The console, REST service 
 flowchart TD
     User[Signed-in operator] --> API[Console and API]
     Sender[Signed webhook] --> API
+    Identity[Entra ID or OIDC] <-->|Sign-in only| API
+    Mail[Graph or IMAP inbox] -->|Metadata| API
+    Timer[Recurring schedules] --> API
     API --> DB[(PostgreSQL jobs and audit)]
     Mac[Mac agent] <-->|Poll and renew lease| API
     Win[Windows agent] <-->|Poll and renew lease| API
@@ -44,6 +47,12 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 - Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in the provider and server environment, then recreate the app.
 - Apply network egress controls at the OS or VM level. The browser hostname checks and foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
 
+## SSO and automation
+
+For sign-in use [the OIDC deployment guide](sso.md). For mailbox permissions, first synchronization and recovery see [email operations](mail.md). Review the [schedule semantics](../README.md#5-add-a-recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
+
+The migration adds identity fields and an index to users, plus sso_logins, schedules, email_rules and mail_feed. Local accounts remain valid. No triggers are enabled on upgrade. To revert, stop submissions and workers, restore the previous backup into a clean database and run the previous app revision. Reconcile any post-backup business events before reconnecting workers.
+
 ## Queue, scale and recovery
 
 PostgreSQL row locks with SKIP LOCKED arbitrate concurrent claims. A partial unique index allows only one running job per agent. A worker polls every three seconds while idle and sends a heartbeat every eight seconds during execution. Renewals expire after 30 seconds. A separate deadline caps execution. The worker stops when it detects loss of permission, focus, lease or deadline. Cancellation is cooperative. A click already in flight cannot be recalled.
@@ -58,7 +67,7 @@ The console displays the latest 100 runs and audit events. Use an admin session 
 
 ## Backup, restore and upgrades
 
-1. Stop submissions and workers, verify no active jobs, and record the deployed Git revision. Use a protected destination outside the repository. Save the original .env and .relaydesk/ separately in encrypted storage. Keep tokens out of support bundles.
+1. Stop external submissions, the app service and workers, verify no active jobs, and record the deployed Git revision. Use a protected destination outside the repository. Save the original .env and .relaydesk/ separately in encrypted storage. Keep tokens out of support bundles.
 2. Take a consistent logical backup. Set BACKUP_DIR to your own restricted directory first.
 
 ```sh
@@ -71,11 +80,11 @@ docker compose exec -T db pg_dump -U relaydesk -Fc relaydesk > "${BACKUP_DIR:?}/
 ```sh
 docker compose up -d --wait db
 docker compose exec -T db pg_restore --exit-on-error -U relaydesk -d relaydesk --no-owner --no-acl < "${BACKUP_DIR:?}/relaydesk.dump"
-docker compose exec -T db psql -U relaydesk -c 'DELETE FROM sessions'
+docker compose exec -T db psql -U relaydesk -c 'DELETE FROM sessions; DELETE FROM sso_logins'
 docker compose up --build -d --wait
 ```
 
-4. Verify accounts and history. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
+4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
 5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. No destructive version migration is shipped. To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting

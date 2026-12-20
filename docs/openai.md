@@ -23,3 +23,18 @@ Each decision sends the skill, input, current PNG, agent feedback and up to six 
 ## Offline check
 
 With the server dependencies installed, run `python -m unittest discover -s tests -p test_model.py -v`. The tests replace the HTTP call and exercise decisions, refusals, malformed responses, action limits and error redaction. They do not measure live model reliability, billing or access.
+
+## Where the model call runs
+
+The scheduler assigns a job to a machine. The agent owns the local control loop. It captures the current screen and sends it to the API with its short-lived run lease. Relaydesk checks the lease, constructs the model request, validates the response, checks the lease again and records the step. The worker validates the proposed input against the local target before acting. Trigger processing, queuing and approvals do not depend on the model.
+
+The pilot keeps the OpenAI project key on the server. A direct agent connection could reduce network transit for computers far from the server and keep screenshot payloads away from the central application. It would also require credential distribution, provider access at each site and a way to enforce spend, revocation and model policy outside a central service. It does not in itself reduce the number of screenshots, model calls or billed tokens.
+
+A loopback measurement on the development Mac compared two sizes of synthetic PNG. The installed Python agent sent 25 sequential step requests per size to a separate Docker deployment with PostgreSQL and an in-process stub replacing the upstream OpenAI HTTP call. Timing began before base64 encoding and ended after parsing the decision. It included local HTTP, leases, request and image validation, database writes and audit. It excluded capture, real upstream transfer, inference and UI input.
+
+| PNG size | Median local step | 95th percentile |
+| --- | ---: | ---: |
+| 197,140 bytes | 4.41 ms | 5.39 ms |
+| 788,094 bytes | 9.33 ms | 9.96 ms |
+
+This is an isolated local measurement, not an estimate of end-to-end inference latency or the exact savings from a direct client. For distributed sites measure agent-to-server upload time, queue wait and upstream decision latency separately at real concurrency. If transit dominates, consider a managed per-site inference gateway with central job control. If small deterministic operations dominate, use a constrained local skill to avoid unnecessary model steps.

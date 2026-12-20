@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
+from . import sso, triggers
 from .auth import admin, member, operator
 from .db import (
     AGENT,
@@ -24,6 +25,7 @@ from .db import (
     pool,
     token,
 )
+from .queueing import Run, enqueue
 
 router = APIRouter()
 Label = Annotated[
@@ -59,12 +61,6 @@ class Workflow(BaseModel):
     timeout: int = Field(ge=30, le=1800)
 
 
-class Run(BaseModel):
-    input: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
-    ]
-
-
 class Review(BaseModel):
     approve: bool
 
@@ -91,6 +87,8 @@ def state(u=Depends(member)):
             else [],
             openai_configured=bool(KEY),
             model=MODEL,
+            sso_enabled=sso.enabled(),
+            **triggers.mail_status(c),
         )
 
 
@@ -202,6 +200,9 @@ def workflow(data: Workflow, u=Depends(admin)):
 @router.patch("/workflows/{wid}")
 def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
     with pool.connection() as c:
+        previous = one(c, "SELECT enabled FROM workflows WHERE id=%s FOR UPDATE", wid)
+        if not previous["enabled"] and data.enabled:
+            triggers.resume(c, wid)
         row = one(
             c,
             f"UPDATE workflows SET enabled=%s WHERE id=%s RETURNING {FLOW}",
@@ -241,40 +242,6 @@ def webhook(wid: int, data: Enable, u=Depends(admin)):
     return dict(secret=signing_secret(salt) if salt else None)
 
 
-def enqueue(c, wid, data, actor, request_id=None):
-    flow = one(
-        c,
-        """SELECT enabled,kind FROM workflows w JOIN skills s ON w.skill_id=s.id
-                  WHERE w.id=%s FOR SHARE OF w""",
-        wid,
-    )
-    if not flow["enabled"]:
-        raise HTTPException(409, "Workflow disabled")
-    if flow["kind"] == "computer" and not KEY:
-        raise HTTPException(409, "Configure OPENAI_API_KEY and recreate the app")
-    if flow["kind"] == "google" and len(data.input) > 300:
-        raise HTTPException(422, "Search queries must be 300 characters or fewer")
-    row = c.execute(
-        f"""INSERT INTO runs(workflow_id,input,source,actor,request_id)
-            VALUES(%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
-        (wid, data.input, "webhook" if request_id else "manual", actor, request_id),
-    ).fetchone()
-    if row:
-        audit(c, actor, "run.queued", row["id"])
-    else:
-        row = one(
-            c,
-            f"SELECT {RUN} FROM runs WHERE workflow_id=%s AND request_id=%s",
-            wid,
-            request_id,
-        )
-        if row["input"] != data.input:
-            raise HTTPException(
-                409, "Idempotency key already used for a different input"
-            )
-    return row
-
-
 @router.post("/workflows/{wid}/run", status_code=202)
 def manual(wid: int, data: Run, u=Depends(operator)):
     with pool.connection() as c:
@@ -312,7 +279,7 @@ def inbound(wid: int, request: Request):
             raise HTTPException(
                 422, "Expected a JSON object with a non-empty input string"
             ) from None
-        return enqueue(c, wid, data, f"hook:{wid}", key)
+        return enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
 
 
 @router.get("/runs/{rid}")

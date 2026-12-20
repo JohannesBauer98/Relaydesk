@@ -426,6 +426,46 @@ nav .push {
   width: 100%;
   min-height: 44px;
 }
+#sso:not(:empty) {
+  margin-top: 20px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+#sso a {
+  min-height: 44px;
+  border-color: #dacffd;
+  color: #5436a4;
+  background: #f7f5ff;
+}
+#sso a:hover {
+  background: var(--soft);
+}
+#sso small {
+  display: block;
+  margin-top: 16px;
+}
+.trigger + .trigger {
+  margin-top: 17px;
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+}
+.trigger h3 svg {
+  color: var(--purple);
+}
+.trigger p {
+  font-size: 13px;
+}
+.trigger .buttons {
+  margin-top: 10px;
+}
+.trigger button,
+.trigger .button {
+  font-size: 13px;
+  padding: 8px 10px;
+}
+.trigger-input textarea {
+  min-height: 70px;
+}
 aside {
   position: sticky;
   top: 0;
