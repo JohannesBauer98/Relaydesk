@@ -5,22 +5,20 @@
 Use one deployment per organizational trust boundary. The console, REST service and PostgreSQL queue live on an always-on server. The worker runs in a user session on a VM or physical computer. It opens outbound HTTPS requests. It has no listening port. Polling, assignment and audit writes use the same database. No Docker socket or hypervisor credentials are required.
 
 ```mermaid
-flowchart TD
-    User[Signed-in operator] --> API[Console and API]
-    Sender[Signed webhook] --> API
-    Identity[Entra ID or OIDC] <-->|Sign-in only| API
-    Mail[Graph or IMAP inbox] -->|Metadata| API
-    Timer[Recurring schedules] --> API
-    API --> DB[(PostgreSQL jobs and audit)]
-    Mac[Mac agent] <-->|Poll and renew lease| API
-    Win[Windows agent] <-->|Poll and renew lease| API
-    Linux[Linux browser agent] <-->|Poll and renew lease| API
-    API <-->|Computer skills only| AI[OpenAI Responses API]
-    Mac --> Target[Allowed window or isolated Chrome]
-    API --> Review[Result and optional review]
+flowchart LR
+    Admin["Operator browser"] -->|HTTPS| Proxy["TLS proxy"]
+    Sender["Webhook sender"] -->|HTTPS| Proxy
+    Mac["macOS agent"] -->|HTTPS| Proxy
+    Win["Windows agent"] -->|HTTPS| Proxy
+    Linux["Linux browser agent"] -->|HTTPS| Proxy
+    Proxy -->|Loopback| API["Console and API"]
+    API -->|Private network| DB[("PostgreSQL")]
+    API --> AI["OpenAI API"]
+    API --> Identity["OIDC issuer"]
+    API --> Mail["Graph or IMAP"]
 ```
 
-The Compose stack is a single-host starting point. The database is a single point of failure. No uptime, throughput or compliance guarantee is implied. Provision machine images, sessions, application logins and licensing separately. Desktop workers cannot start a powered-off machine. Put the control plane on another host if the Mac must sleep.
+The diagram shows a networked pilot with a host reverse proxy. The identity provider and inbox are optional. The Compose stack is a single-host starting point. The database is a single point of failure. No uptime, throughput or compliance guarantee is implied. Provision machine images, sessions, application logins and licensing separately. Desktop workers cannot start a powered-off machine. Put the control plane on another host if the Mac must sleep.
 
 ## HTTPS and credentials
 
@@ -49,7 +47,7 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 
 ## SSO and automation
 
-For sign-in use [the OIDC deployment guide](sso.md). For mailbox permissions, first synchronization and recovery see [email operations](mail.md). Review the [schedule semantics](../README.md#5-add-a-recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
+For sign-in use [the OIDC deployment guide](sso.md). For mailbox permissions, first synchronization and recovery see [email operations](mail.md). Review the [schedule semantics](../README.md#recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
 
 The migration adds identity fields and an index to users, plus sso_logins, schedules, email_rules and mail_feed. Local accounts remain valid. No triggers are enabled on upgrade. To revert, stop submissions and workers, restore the previous backup into a clean database and run the previous app revision. Reconcile any post-backup business events before reconnecting workers.
 

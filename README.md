@@ -1,63 +1,167 @@
 # Relaydesk
 
-Start a desktop task manually, on a schedule, from an incoming email or through a signed webhook. Relaydesk queues the request in PostgreSQL, assigns it to one eligible computer, records the outcome and lets a reviewer accept or reject the result. One self-hosted deployment serves one organization.
+**Self-hosted automation for browser and desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-**Pilot release.** The Docker stack runs the English console, API, scheduler and database. Install a worker on each computer or VM that should execute tasks. The server does not create, power on, sign into or unlock machines. A powered-off worker can receive a queued job when it reconnects. Keep the server running to receive webhooks, check mail and dispatch schedules.
+[Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
-| Skill | Execution | Data sent outside the installation |
+![Relaydesk workflow editor showing four triggers, two online computers, a documentation search skill and a review policy](docs/images/workflow.png)
+
+*The English console with sample data. The example uses two eligible browser workers. Only one claims each run.*
+
+> **Pilot scope**
+>
+> One installation serves one organization. All signed-in users can read workflow inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+
+## Features
+
+| Area | What you can do |
+| --- | --- |
+| Workflows | Bind one reusable skill to a pool of eligible computers. Set a 30–1,800 second execution timeout, require result review, pause or resume the workflow. |
+| Manual runs | Enter a task parameter, start a run, watch its status and request cancellation. |
+| Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
+| Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
+| Email | Monitor one Microsoft 365 or IMAP inbox. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
+| Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
+| OpenAI computer use | Use instructions and screenshots to operate a browser page or an approved foreground window. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
+| Google search | Search in an isolated Chrome profile and return up to five visible result headings and URLs. This built-in skill does not call a model. |
+| Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
+| Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
+| Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
+| Audit and administration | Review sign-ins, configuration changes, run events and decisions. Page through older events using the [HTTP API](docs/contract.md). Check integration status in Settings. |
+
+## Architecture
+
+Docker runs the **control plane**. Each execution machine runs a separate **agent**, also called a worker. The agent initiates outbound requests, so it needs no inbound listening port. A computer can be offline when an event arrives. The server must remain available to receive events and dispatch schedules.
+
+```mermaid
+flowchart LR
+    Mail["Graph or IMAP"] <-->|Inbox polling| Clock["Scheduler and inbox reader"]
+    Clock --> DB[("PostgreSQL")]
+    UI["Web console"] -->|Manual run| API["Relaydesk API"]
+    Hook["External system"] -->|Signed webhook| API
+    IDP["Entra ID or OIDC"] <-->|Sign-in| API
+    API <-->|Computer skills| Model["OpenAI"]
+    API <--> DB
+    Worker["Computer or VM agent"] -->|Poll and report| API
+    Worker --> Browser["Chrome session"]
+    Worker --> Desktop["Desktop window"]
+```
+
+**What leaves your network?** For computer use, the worker sends the target screenshot to Relaydesk. The server sends it to OpenAI with the instructions, input and recent action context. The OpenAI key stays on the server. Google search sends the query to Google. The target application receives the actions performed there. Inputs and results persist in PostgreSQL. Read [model limits and data handling](docs/openai.md) and [mailbox permissions](docs/mail.md).
+
+### How a computer-use run works
+
+```mermaid
+sequenceDiagram
+    participant R as Relaydesk
+    participant A as Agent
+    participant T as Target app
+    participant M as OpenAI
+    A->>R: Poll for work
+    R-->>A: Job, input and temporary lease
+    loop Until a result, stop or timeout
+        A->>T: Capture the allowed page or window
+        A->>R: Send screenshot and feedback
+        R->>M: Request the next decision
+        M-->>R: Proposed actions or final answer
+        R-->>A: Return validated decision
+        opt Action requested and locally permitted
+            A->>T: Perform the action
+        end
+    end
+    A->>R: Report result or error
+    R->>R: Record outcome and optional review
+```
+
+**Approval happens after execution.** It records acceptance of a result. It cannot prevent or reverse an action. Keep consequential decisions under separate controls in the target application.
+
+## Install the server
+
+### Choose a deployment
+
+| | Local evaluation | Shared enterprise pilot |
 | --- | --- | --- |
-| OpenAI computer use | A worker captures its target, checks requested actions, interacts with it and returns a result | The OpenAI Responses API receives instructions, input, screenshots and recent action context. The application or site also receives interactions. |
-| Google search | A separate Chrome profile searches for the input and extracts up to five visible result headings and URLs | The query goes to Google. No model or Google API key is used. Consent or verification may require a person. |
+| Server | Docker and a browser worker on the same Mac | Always-on Docker host on a private network |
+| Console | [http://127.0.0.1:8787](http://127.0.0.1:8787) | HTTPS reverse proxy at a dedicated hostname |
+| Workers | One isolated Chrome profile | Dedicated low-privilege accounts on assigned computers or VMs |
+| Credentials | Local admin, one agent token | Individual accounts, separate agent tokens, optional SSO and mailbox credentials |
 
-OpenAI is the only model provider. A successful run means the worker returned a result. Validate business outcomes separately. **Approvals happen after execution** and cannot prevent or reverse a click.
+On the server, use a macOS or Linux shell, Python 3.9 or later (3.12 recommended) and Docker with a Compose plugin that supports `docker compose up --wait`. The build downloads base images and Python dependencies. Node.js is only needed for development checks. **A model key is optional for installation and the queue test.**
 
-## 1. Start the server
+### Start from source
 
-Use a machine with Docker, Docker Compose v2 with `--wait` support, Git and Python 3.9+ (prefer 3.12). Run these commands in a shell on the server. The examples below use macOS or Linux.
+If you received a source ZIP, extract it and open the directory containing `compose.yaml`. Keep hidden files such as `.env.example`. With repository access, you can instead clone the source.
 
 ```sh
 git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
-python3 scripts/init.py
-# For a fresh installation only, if .env does not already exist
-test -e .env || (umask 077 && cp .env.example .env)
 ```
 
-For computer use, set `OPENAI_API_KEY` in the local `.env` using an editor, or inject it through the deployment environment. Use a project with access to the configured model. The default is `gpt-6.2-sol`. See [model setup, billing and privacy](docs/openai.md). A Google-only installation can leave the key blank.
+Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
 ```sh
+docker compose version
+python3 scripts/init.py
+test -e .env || (umask 077 && cp .env.example .env)
 docker compose up --build -d --wait
-docker compose ps
+docker compose ps -a
 curl -fsS http://127.0.0.1:8787/api/health
 ```
 
-The migration job should exit with code 0. The database and app should be healthy. Open [Relaydesk](http://127.0.0.1:8787) and sign in as **admin** with the generated `BOOTSTRAP_PASSWORD` in `.relaydesk/app.env`. On macOS, copy just the password without echoing it to the terminal.
+**Expected result** — `db` and `app` are healthy, `migrate` has exited with code 0, and the health endpoint returns `{"ok":true}`. If you change `RELAYDESK_PORT`, update the URLs and worker configuration accordingly.
+
+1. Open [the console](http://127.0.0.1:8787) on the Docker host. For remote administration, set up [HTTPS](docs/operations.md#https-and-credentials) before continuing.
+2. Sign in as `admin`. Retrieve only `BOOTSTRAP_PASSWORD` from `.relaydesk/app.env` using a trusted local editor. On macOS you can copy just the value with the command below.
+3. Choose **Settings → Change password**. Store the new password securely. The bootstrap password is used only when the first account is created.
 
 ```sh
 awk -F= '/^BOOTSTRAP_PASSWORD=/{printf "%s",$2}' .relaydesk/app.env | pbcopy
 ```
 
-Change it under **Settings → Change password**. The bootstrap password is used only when creating the first user. Running the installer again preserves existing configuration. Do not copy the whole server directory onto a worker. Keep the ignored files private and backed up. Avoid sharing `docker compose config` output because it can include secrets.
+Keep `.env`, `.relaydesk/`, database backups and resolved Compose configuration private. Distribute only clean source archives. Never copy a configured server checkout to another customer or worker.
 
-The default console is bound to loopback. For other machines, use [the HTTPS deployment guide](docs/operations.md) first.
+## Create your first workflow
 
-## 2. Connect a computer
+This walkthrough first tests job routing without opening a browser or calling OpenAI. Then it uses a read-only documentation search to verify the complete path.
 
-For a first run, use Chrome installed on the same Mac as Docker. For a separate worker clone the source there and run the worker commands from that checkout. No Docker or OpenAI key is needed on that machine.
+### 1. Register a computer and test the queue
 
-1. Open **Computers → Add computer**. Name it `Mac mini · Docs`, select **macOS** and **Browser**. Copy the token while it is displayed. It authenticates only this computer.
-2. On the worker, create a Python environment. Run the following with the token on the Mac clipboard. Use the [worker guide](agent/README.md) for Windows, Linux, alternative token storage and native desktop permissions.
+1. Under **Computers → Add computer**, enter `Docs 01`, select the actual operating system and choose **Isolated Chrome browser**. Register the computer and save its one-time token privately. Leave the agent stopped.
+2. Under **Skills → Create skill**, select **Google search** and name it `Queue check`. Under **Workflows → New workflow**, create `Test routing` with that skill and only `Docs 01` selected.
+3. Choose **Run** and enter `queue test`. In **Runs**, verify the job is **Queued** with no assigned computer. Select **Cancel run** and confirm cancellation. Check **Audit log** for the events.
+4. Pause the test workflow. **Confirm there are no queued test jobs before starting an agent.** An eligible worker can claim queued jobs immediately.
+
+### 2. Connect a browser worker
+
+Install Google Chrome on the execution machine. Use a clean copy of the project there. A remote worker needs no Docker installation or OpenAI key. For Windows PowerShell, native desktop permissions and agent startup options, follow the [worker guide](agent/README.md).
+
+| Mode | Platforms | Validation |
+| --- | --- | --- |
+| Isolated Chrome | macOS, Windows, Linux | Live browser workflow tested on macOS. Qualify Windows and Linux in your environment. |
+| Native desktop | macOS and Windows | Experimental. Requires a dedicated, unlocked session and a pre-opened approved application. Native control has not been validated end to end. |
+
+For a local macOS or Linux browser agent, run these commands from the project root. Paste the one-time token when prompted in an interactive terminal. The token stays hidden and the command refuses to overwrite an existing token file.
 
 ```sh
 python3 -m venv .venv-agent
 .venv-agent/bin/python -m pip install -r agent/requirements.txt
 mkdir -p .relaydesk
 chmod 700 .relaydesk
-(umask 077 && pbpaste > .relaydesk/agent.token)
-chmod 600 .relaydesk/agent.token
+python3 - <<'PYTHON'
+import os
+from getpass import getpass
+from pathlib import Path
+
+os.umask(0o077)
+token = getpass("Agent token: ").strip()
+if not token:
+    raise SystemExit("Token required")
+with Path(".relaydesk/agent.token").open("x") as output:
+    output.write(token)
+PYTHON
 ```
 
-3. Start the worker. Set `RELAYDESK_URL=https://relaydesk.example.com` in its environment if the server is remote. Leave the terminal running.
+For a remote worker, first set `export RELAYDESK_URL=https://relaydesk.example.com` using your actual HTTPS origin. A local worker defaults to `http://127.0.0.1:8787`. Leave this process running in a separate terminal.
 
 ```sh
 .venv-agent/bin/python -m agent --mode browser \
@@ -65,88 +169,113 @@ chmod 600 .relaydesk/agent.token
   --start-url https://docs.python.org/3/search.html
 ```
 
-4. Verify **Computers** shows **Available**. The worker polls outbound every three seconds. Add `--headless` for unattended browser tasks or `--once` to exit after one job. Stop with Ctrl+C. Each job opens and closes an isolated Chrome profile. All computer-use skills on this worker start at the configured URL. Register separate workers for different targets.
+Verify that **Computers** shows `Docs 01` as **Available**. The worker polls about every three seconds. Each job opens a temporary Chrome profile. The start URL applies to every computer-use job assigned to this worker. Register separate pools for different applications. Use `--headless` for unattended browser sessions or `--once` to exit after one job.
 
-## 3. Run a workflow manually
+### 3. Run a read-only task
 
-### A. Search the Python documentation with OpenAI
+**This step calls OpenAI and can incur charges.** On the server, set `OPENAI_API_KEY` in the protected `.env` file or inject it through your deployment environment. The default model is `gpt-6.2-sol`. Verify project access and budget first. Recreate the application from the server directory.
 
-1. Choose **Skills → Create skill → OpenAI computer use**. Name it `Search Python documentation`. Enter the following instructions.
+```sh
+docker compose up -d --no-deps --force-recreate --wait app
+```
 
-   > Use the search box on the official Python documentation site. Search the exact topic from the input by clicking the field, typing the topic, and pressing Enter. Read back the first search result title and its visible description. Stay on the results screen. If no results appear after one wait, stop.
+1. Check **Settings → OpenAI**. A configured key confirms that a value is present. The first successful run verifies access.
+2. Create an **OpenAI computer use** skill named `Look up a Python topic`. Use these instructions.
 
-2. Open **Workflows → New workflow**, choose the skill and the Mac, and set a 120-second timeout. Enable result approval if desired. Create the workflow.
-3. Choose **Run** and enter `asyncio`. Watch **Runs**. Expect a result about asynchronous I/O. This is a billable test. In the pilot the Mac returned “asyncio — (Python module, in asyncio — Asynchronous I/O)” from a signed webhook in around 13 seconds. Timing and wording vary.
-4. If review is enabled, an admin can open **Approvals** and approve or reject the result. The audit log records the decision.
+   > Search the official Python documentation for the exact topic supplied as input. Use the search field and press Enter. Return the first result title and its visible description. Stay on the results page. If no results appear after one wait, stop.
 
-### B. Search Google without a model
+3. Create a workflow named `Search Python documentation`. Select the new skill, `Docs 01`, a 120-second timeout and **Request admin approval of the result**.
+4. Choose **Run**, enter `asyncio` and open the run. Expect a result about asynchronous I/O. Compare it with the source page before approving or rejecting the result under **Approvals**.
+5. Check the decision in **Audit log**. Leave the worker running for trigger tests. Stop it with Ctrl+C when finished.
 
-Create a **Google search** skill and a second workflow assigned to a browser worker. Use a 150-second timeout. Run with `site:python.org Python programming language`. The built-in skill always starts at Google, independent of the computer-use start URL. It returns links only when actual results are visible. A visible browser allows up to 90 seconds to respond to a prompt. A blocked or unanswered challenge fails the run. Do not automate verification challenges. This skill is best suited to attended tests.
+![Sample run awaiting review with the input, result, assigned computer, timestamps and approval controls](docs/images/review.png)
 
-## 4. Trigger from another system
+*Illustrative scheduled run with sample data. A manual run shows the initiating user instead.*
 
-In a workflow open **Trigger → Enable webhook**. Copy the endpoint and one-time signing secret separately. In a second terminal run the example below, replacing `1` with that workflow's actual ID. The script prompts privately for the secret or uses `RELAYDESK_WEBHOOK_SECRET`.
+For a model-free browser test, use **Google search** with a public query. The query goes to Google, which may require human verification. Use a visible browser for this test. An unresolved challenge can fail the run.
+
+## Configure triggers
+
+Manual submission is available on every active workflow. Each successful trigger can start a new billable run for an OpenAI skill. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → Details → Trigger**. All four routes use the same skill, computer pool, timeout and review policy.
+
+**To test delivery without executing actions**, stop the worker and resume `Test routing`. Configure a trigger and confirm that a queued run appears with the expected source and input. Remove the trigger and pause the workflow to cancel queued jobs before reconnecting the worker.
+
+### Signed webhook
+
+Choose **Enable webhook** and store the signing secret when shown. Copy the webhook URL from the workflow. Run the sender from the project root, replacing the example URL with your own. It prompts for the secret or reads `RELAYDESK_WEBHOOK_SECRET`.
 
 ```sh
 python3 scripts/trigger.py http://127.0.0.1:8787/api/hooks/1 asyncio --key docs-example-001
 ```
 
-HTTP 202 returns the run ID. Open **Runs → Find by ID**. Repeating the same event key and input returns the same run. Use a new key for each new business event. The request input is a parameter. It does not choose the agent, instructions or allowed application.
+HTTP 202 means the server accepted the event. The sender prints the event ID, run ID and current status. Use **Runs → Find by ID** to check the outcome. Retry the same event with the same ID and input. A different input with that ID returns 409. Use a new ID for a new event.
 
-| Request part | Value |
+| Request part | Required value |
 | --- | --- |
-| Body | UTF-8 JSON, e.g. `{"input":"asyncio"}` |
-| Content-Type | `application/json` |
-| Idempotency-Key | Stable event ID, 1–120 ASCII letters, digits or `._:-` |
-| X-Relaydesk-Timestamp | Current Unix seconds, within five minutes of the server |
-| X-Relaydesk-Signature | Lowercase hex HMAC-SHA256 with the displayed secret as UTF-8 key, over `timestamp + "." + event_id + "." + raw_body` |
+| Body | UTF-8 JSON such as `{"input":"asyncio"}` with `Content-Type: application/json` |
+| `Idempotency-Key` | Stable event ID, 1–120 ASCII letters, digits or `._:-` |
+| `X-Relaydesk-Timestamp` | Unix seconds within five minutes of server time |
+| `X-Relaydesk-Signature` | Lowercase hex HMAC-SHA256 using the displayed UTF-8 secret and the exact bytes of `timestamp + "." + event_id + "." + raw_body` |
 
-Sign the exact bytes you send. Use a fresh timestamp on late retries. Reusing an event ID with a different input returns 409. Rotate or disable the secret in the workflow. Systems that cannot sign requests need a trusted intermediary. See the [API contract](docs/contract.md) and [reference sender](scripts/trigger.py).
+Refresh the timestamp on late retries. Rotate or disable the secret in the console. See the [reference sender](scripts/trigger.py) and [API contract](docs/contract.md).
 
-## 5. Add a recurring schedule
+### Recurring schedule
 
-An admin can open **Workflows → Details → Trigger → Add schedule**. Choose a preset or a five-field cron expression, an IANA time zone and the input to submit. Save and check the next run time in the selected zone. A schedule uses the workflow's existing pool, timeout and review policy. It can coexist with email, manual and webhook triggers.
+Choose **Add schedule**, set a preset or custom expression, select an IANA time zone, provide a fixed input and check the displayed next run. For a first test with the worker stopped, use `* * * * *` in `UTC`. Look for one queued run with source `schedule` after the next minute, then remove the schedule and pause the workflow.
 
-| Cron | Time zone | Effect |
+| Five-field cron | Zone | Expected behavior |
 | --- | --- | --- |
-| `0 9 * * 1-5` | `Europe/Berlin` | Monday to Friday at 09:00 Berlin time |
+| `0 9 * * 1-5` | `Europe/Berlin` | Weekdays at 09:00 local time |
 | `*/15 * * * *` | `UTC` | Every 15 minutes |
-| `30 7 1 * *` | `Europe/London` | At 07:30 London time on the first of each month |
+| `30 7 1 * *` | `Europe/London` | First day of each month at 07:30 local time |
 
-The fields are minute, hour, day of month, month and day of week. The scheduler checks PostgreSQL about every three seconds. Fixed local times follow [CronSim's DST rules](https://pypi.org/project/cronsim/). In Berlin, a daily 02:30 run moves to 03:00 during the spring gap and occurs only once during the autumn overlap. Use UTC for uniform intervals.
+The fields are minute, hour, day of month, month and day of week. The scheduler checks about every three seconds. For a fixed 02:30 Berlin schedule, a missing spring time moves to 03:00 and the repeated autumn time runs once. Use UTC for uniform intervals.
 
-- To try scheduling without incurring model charges, create a test workflow on an offline worker. Set `* * * * *` and check for a queued run with source `schedule` after the next minute. Pause the workflow and remove the schedule before connecting the worker.
-- A server restart queues at most one overdue slot per workflow and advances to the next future slot. While the server is running, each occurrence can queue work even if all agents are offline. Monitor the queue and model budget.
-- Pausing the workflow cancels queued jobs, allows active runs to finish and skips events during the pause. Editing or removing only a trigger does not cancel jobs it already submitted.
+After server downtime, Relaydesk queues at most one overdue slot per workflow. If only the workers are offline, every occurrence can accumulate in the queue. Pausing a workflow cancels queued jobs, allows active runs to finish and skips events during the pause. Removing a trigger alone does not cancel queued work.
 
-## 6. Connect email and single sign-on
+### Email
 
-These features are optional and have separate credentials. Configure them on the server, never in the worker. Use **Settings** to inspect configuration and mailbox health. Leave the issuer and mail provider empty to keep local sign-in and the existing triggers unchanged.
+Follow the [Microsoft Graph or IMAP setup guide](docs/mail.md). Configure a dedicated inbox on the server and wait for a successful check under **Settings**. Choose **Add email rule**, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
 
-- **[Microsoft Entra ID or another OIDC issuer](docs/sso.md)**. Register a Web callback at `/api/sso/callback`. For a local Mac use `http://localhost:8787/api/sso/callback` and start login at that same origin. Set the issuer, client credentials and redirect URI in the ignored .env file. The default access requirement is the `Relaydesk.User` app role. First sign-in creates a Viewer. An admin grants further access in **Users**. Keep a local admin account for recovery.
-- **[Microsoft 365 via Graph or an IMAP inbox over TLS](docs/mail.md)**. Configure a dedicated inbox. Wait for the first successful check under **Settings**. Open **Workflows → Details → Trigger → Add email rule**. Enter the exact sender and an optional subject substring. Choose a fixed workflow input or the normalized subject. No body or attachments are processed. From addresses alone do not authenticate senders. Use gateway controls and low-risk workflows.
+For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `asyncio`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 
-Mail checks normally run once a minute. Only mail received after the rule was armed is eligible. Each workflow supports one email rule and one schedule. The server persists the mail cursor, deduplicates messages and records failed or skipped checks. A successful poll does not guarantee delivery of messages moved or removed before the check.
+The server checks for new mail about once per minute. Rules ignore historical messages. Sender and subject matching ignores case. Bodies and attachments are excluded. Sender addresses can be spoofed. Restrict delivery at the mail gateway and treat subject text as untrusted input.
 
-For an upgrade, [back up first](docs/operations.md#backup-restore-and-upgrades). Keep the existing .env and .relaydesk directory. Copy only the needed variables from [.env.example](.env.example). Run `docker compose up --build -d --wait` to apply the database migration and update the app.
+## Enterprise deployment
 
-## 7. Operate the installation
+### Access and identity
 
-| Role | Access |
+| Role | Permissions |
 | --- | --- |
-| Viewer | See computers, skills, workflows, all run inputs and results |
-| Operator | Viewer access plus start and cancel jobs |
-| Admin | Manage accounts, computers, skills, workflows, secrets, reviews and audit history |
+| Viewer | Read computers, skills, workflows, all run inputs and results |
+| Operator | Viewer access plus start and cancel runs |
+| Admin | Manage users, devices, skills, workflows, triggers and reviews. Read audit history. |
 
-Add individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. There is no tenant or team separation inside one deployment. Skills and pool membership are fixed at creation. For revisions create a new skill or workflow with a new name, move webhook senders to the new endpoint and pause the old one. Pausing cancels queued jobs and lets active jobs finish.
+Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/sso.md). The default required app role is `Relaydesk.User`. New identities start as Viewers. Mail access uses separate credentials.
 
-- **Scale** by registering distinct workers with equivalent targets and selecting them in one pool. The first free eligible worker claims the job. A stopped pool leaves jobs queued. Timeouts start at claim. Do not share one token between machines.
-- **Interruptions** can cause partial effects. Inspect the target system before retrying failed, cancelled or uncertain jobs. A lost lease does not automatically requeue work.
-- **Stop** with `docker compose down`. The named volume persists. **Restart** with `docker compose up -d --wait`. Rebuild after code changes. Recreate the app after credential changes. Never use `down -v` on an installation you want to keep.
-- **Limits** include one organization per deployment, one trusted SSO issuer, one monitored inbox, no automatic VM provisioning and no native Linux desktop control. Native Windows and macOS control is experimental.
+### Before connecting business applications
 
-Read [operations, backups and scaling](docs/operations.md), [platform support and tests](docs/validation.md), [agent setup](agent/README.md) and [contributor instructions](CONTRIBUTING.md). For local checks use `make check` (Docker, Python, Node.js) and `make integration` (isolated Compose project). Neither requires a live OpenAI account.
+- [ ] Use a dedicated hostname, trusted HTTPS certificate and private network access. Set `COOKIE_SECURE=true`. Keep PostgreSQL private. See the [reverse proxy example](docs/operations.md#https-and-credentials).
+- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and one monitored inbox.
+- [ ] Give each execution session a distinct token, a low-privilege account and restricted network access. Never share an interactive desktop during automation.
+- [ ] Agree which data may appear in screenshots, go to OpenAI or Google, and persist in results, logs and backups. Set retention and spending limits.
+- [ ] Test user revocation, expired leases, duplicate webhook delivery, recovery after a partial write and the actual business success criteria.
+- [ ] Test backup restoration and representative load. The default deployment does not provide automatic failover, VM provisioning, power management, login or MFA handling.
+
+## Operations
+
+| Task | Procedure |
+| --- | --- |
+| Check services | `docker compose ps -a` and `curl -fsS http://127.0.0.1:8787/api/health` on the server |
+| Stop and restart | `docker compose down`, then `docker compose up -d --wait`. The named volume persists. **Do not use `down -v` on a deployment you intend to keep.** |
+| Upgrade | [Back up first](docs/operations.md#backup-restore-and-upgrades). Keep the existing credentials, review new variables in [.env.example](.env.example) and run `docker compose up --build -d --wait`. |
+| Scale execution | Add equivalent workers to a pool at workflow creation. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
+| Revise a skill or pool | Create a new named version and workflow, move trigger senders, then pause the previous workflow. Skills and pool membership are fixed at creation. |
+| Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
+| Retrieve older events | The console shows the latest 100 runs and audit events. Use run lookup or the paginated admin audit endpoint in the [API contract](docs/contract.md). |
+
+For diagnostics, backup commands and recovery steps see [Operations](docs/operations.md). For acceptance evidence and remaining platform checks see [Validation](docs/validation.md). Developers can run `make check` and `make integration` as described in the [contributor guide](AGENTS.md). Both checks run without live OpenAI credentials.
 
 ## License
 
-Relaydesk is licensed under [Apache-2.0](LICENSE). The bundled Lucide 0.468.0 icons have a [separate license](ui/LUCIDE-LICENSE.txt). Model services, Chrome and target applications are supplied separately.
+Relaydesk is licensed under [Apache-2.0](LICENSE). Bundled Lucide icons have a [separate license](ui/LUCIDE-LICENSE.txt). Model services, Chrome and target applications are supplied separately.
