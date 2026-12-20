@@ -624,8 +624,13 @@ function searchableList(labels, active, total, columns, rows) {
     .join("");
   return `<section class="flow-list ${page}-list"><div class="between"><div class="flow-tabs">${tabs}</div>
     <input id="flow-search" data-page="${page}" type="search" aria-label="Search ${page}" placeholder="Search ${page}"></div>
-    <div class="flow-table"><div class="flow-row flow-head">${columns.map((label) => `<span>${label}</span>`).join("")}</div>
-    ${rows}<p id="no-flows" hidden>No matching ${page}</p></div></section>`;
+    <div class="flow-table">
+      <div role="table" aria-label="${pages[page][0]}">
+        <div role="row" class="flow-row flow-head">${columns.map((label) => `<span role="columnheader">${label}</span>`).join("")}</div>
+        ${rows}
+      </div>
+      <p id="no-flows" role="status" hidden>No matching ${page}</p>
+    </div></section>`;
 }
 function workflowList() {
   const rows = state.workflows
@@ -637,12 +642,12 @@ function workflowList() {
       const online = f.agent_ids.filter(
         (k) => find("agents", k)?.online,
       ).length;
-      return `<div class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
-      <div class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
-      <div><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
-      <div>${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
-      <div>${onOff(f.enabled, "Active", "Paused")}</div>
-      <div class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
+      return `<div role="row" class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
+      <div role="rowheader" class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
+      <div role="cell"><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
+      <div role="cell">${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
+      <div role="cell">${onOff(f.enabled, "Active", "Paused")}</div>
+      <div role="cell" class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
     })
     .join("");
   return searchableList(
@@ -1470,12 +1475,12 @@ function skillList() {
       if (count) used++;
       const type = kindName(s);
       const search = joined([s.name, type, s.description]).toLowerCase();
-      return `<div class="flow-row" data-status="${count ? 1 : 2}" data-search="${esc(search)}">
-        <div class="flex">${tile("blocks", "gold")}<div><strong>${esc(s.name)}</strong>${s.description ? `<small>${esc(s.description)}</small>` : ""}</div></div>
-        <div>${tag(type, "blue", s.kind === "google" ? "search" : "monitor")}</div>
-        <div>${count}</div>
-        <div>${onOff(count, "In use", "Unused")}</div>
-        <div class="buttons">${skillActions(s, count)}</div></div>`;
+      return `<div role="row" class="flow-row" data-status="${count ? 1 : 2}" data-search="${esc(search)}">
+        <div role="rowheader" class="flex">${tile("blocks", "gold")}<div><strong>${esc(s.name)}</strong>${s.description ? `<small>${esc(s.description)}</small>` : ""}</div></div>
+        <div role="cell">${tag(type, "blue", s.kind === "google" ? "search" : "monitor")}</div>
+        <div role="cell">${count}</div>
+        <div role="cell">${onOff(count, "In use", "Unused")}</div>
+        <div role="cell" class="buttons">${skillActions(s, count)}</div></div>`;
     })
     .join("");
   return searchableList(
@@ -1511,7 +1516,12 @@ function skillForm(skill) {
       if (skill) d.kind = skill.kind;
       if (d.kind === "google") d.instructions = searchInstructions;
       if (skill) await api("/skills/" + skill.id, d, "PUT");
-      else await api("/skills", d);
+      else {
+        await api("/skills", d);
+        listFilters.skills = 0;
+        const search = $(".skills-list #flow-search");
+        if (search) search.value = "";
+      }
       done(skill ? "Skill updated" : "Skill created", "skills");
     },
   );

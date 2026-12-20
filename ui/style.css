@@ -905,14 +905,20 @@ button.delete-confirm {
   .skills-list .flow-row {
     grid-template-columns: 1fr 1fr;
   }
+  /* Keep the column names available to screen readers in stacked rows. */
   .flow-head {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .flow-row > :nth-child(3)::before {
+  .flow-row[data-status] > :nth-child(3)::before {
     content: "Last run · ";
     color: var(--muted);
   }
-  .skills-list .flow-row > :nth-child(3)::before {
+  .skills-list .flow-row[data-status] > :nth-child(3)::before {
     content: "Workflows · ";
   }
   .flow-row > :last-child {
