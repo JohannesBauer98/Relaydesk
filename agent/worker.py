@@ -267,6 +267,13 @@ def handle(api, options, job):
             lease.check()
             if job["kind"] not in ("google", "computer"):
                 raise Stop("Unknown skill type.")
+            paths = job.get("app_paths")
+            if paths is not None and (
+                options.mode != "desktop"
+                or not options.desktop_app
+                or job["kind"] != "computer"
+            ):
+                raise Stop("App restrictions require a desktop launcher.")
             if options.mode == "browser":
                 from .browser import browser
 
@@ -274,7 +281,7 @@ def handle(api, options, job):
             elif job["kind"] == "computer" and options.desktop_app:
                 from .workspace import workspace
 
-                result = workspace(options.desktop_app, lease)
+                result = workspace(options.desktop_app, lease, paths)
             elif job["kind"] == "computer":
                 from .desktop import desktop
 

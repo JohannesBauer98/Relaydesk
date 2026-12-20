@@ -16,6 +16,7 @@ router = APIRouter(prefix="/agent")
 
 
 class Poll(BaseModel):
+    path_filter: bool = Field(default=False, strict=True)
     readiness: Literal["ready", "locked", "app_missing", "unavailable"] | None = None
     platform: Platform
     mode: Literal["browser", "desktop"] = "browser"
@@ -81,13 +82,21 @@ def claim(data: Poll, request: Request):
         ).fetchone():
             return {"job": None}
         job = c.execute(
-            """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id
+            """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id,
+                   w.app_paths -> %s::text AS app_paths
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
               AND (%s OR s.kind='computer')
+              AND (w.app_paths IS NULL OR (%s AND w.app_paths ? %s))
             ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-            (aid, data.mode == "browser"),
+            (
+                data.platform,
+                aid,
+                data.mode == "browser",
+                data.mode == "desktop" and data.path_filter,
+                data.platform,
+            ),
         ).fetchone()
         if job:
             lease = token()
@@ -107,6 +116,7 @@ def claim(data: Poll, request: Request):
                 skill_id=job["skill_id"],
                 version=digest(job["instructions"]),
                 mode=data.mode,
+                app_paths=job["app_paths"],
             )
     return {"job": job}
 

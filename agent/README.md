@@ -67,11 +67,29 @@ All computer skills on this worker start at the same local URL. Additional HTTPS
 
 ## Approved desktop apps
 
-Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **After app selection the entire display goes to the server and OpenAI**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **With worker settings and the desktop launcher, the entire display goes to the server and OpenAI after app selection**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+
+### Workflow app permissions
+
+1. On each VM, run the local preview below and copy the installation paths. Start the updated worker with `--desktop` or explicit `--desktop-app` paths. Use protected installation directories. Only approve trusted apps.
+2. In **New workflow** or **Edit workflow**, choose a Computer Use skill and a computer pool. Under **App access**, select **Only listed desktop apps**. This is the default for new Computer Use workflows in the console. Choose **Add app** for the relevant platform and enter the full installation path. Add up to six apps per platform. Use the pencil to edit a path or the trash icon to remove permission. Save the workflow to apply changes. Use the same installations on every computer of that platform in the pool. Use separate workflows if installations differ.
+3. Save and review **Computer pool → Allowed desktop apps**. Paths are visible to console members and recorded in the audit log. Avoid sensitive directory names. Recheck permissions after changing a computer's platform.
+
+| Platform | Example path | Capture |
+| --- | --- | --- |
+| Linux X11 | `/usr/bin/evince` | XComposite window pixmap, 24 or 32 bit depth with four bytes per pixel |
+| macOS | `/System/Applications/Preview.app` | Window ID from the foreground bundle |
+| Windows | `C:\Program Files\SumatraPDF\SumatraPDF.exe` | PrintWindow client area, which some applications may render blank |
+
+An eligible worker checks the whole list against its local approvals before offering any launcher buttons. A mismatch fails the job. Windows compares paths case-insensitively. Only local targets can be launched. The launcher shows only matching apps. After selection the worker sends the selected window with the launcher. Capture errors stop execution. Older workers, browser workers, single-window workers and workers configured only with bundle IDs skip these jobs. Without an eligible worker the job remains queued.
+
+The check limits Relaydesk's launcher, capture and input. An approved application may itself access files, the network, embedded content or other processes. A path does not verify the binary's signature. Global input can race focus changes and X11 clients share a display. For strict isolation restrict software, filesystem access and network access inside the VM and use a separate low-privilege session per trust boundary.
+
+**Use worker settings** retains the original behavior for existing workflows and browser tasks. Google search always uses a browser.
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 
@@ -87,13 +105,13 @@ Windows PowerShell
 .venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop
 ```
 
-Discovery checks standard system installation paths on startup. Restart after adding software. The launcher can show multiple rows. Each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are outside this catalog. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Discovery checks standard system installation paths on startup. Restart after adding software. The launcher can show multiple rows. Without workflow restrictions, each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are outside this catalog. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 
 To limit the worker to specific apps or use a trusted installation outside the catalog, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
 
-macOS uses bundle IDs.
+For macOS use absolute bundle paths with workflow permissions, for example `--desktop-app Editor=/System/Applications/TextEdit.app`. Legacy local settings also accept bundle IDs.
 
 ```sh
 .venv-agent/bin/python -m agent --token-file .relaydesk/agent.token --desktop-app Editor=com.apple.TextEdit --desktop-app Calculator=com.apple.calculator
@@ -115,7 +133,7 @@ Use labels shown by the launcher in your skill. For the explicit Editor and Calc
 
 The older `--app` option on macOS and Windows still confines input and capture to one pre-opened window. It waits five seconds for focus. Browser workers and single-window workers never opt into full-screen capture automatically.
 
-- macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. Grant these only on the dedicated machine or account. Restart the host after changing permissions.
+- macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. The worker also checks permission to post keyboard and mouse events. On macOS 27.3 a per-app Accessibility entry set to Ask First did not permit these events. Grant these rights only on a dedicated machine or account. Restart the host after changing permissions.
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
 - Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. Keyboard shortcuts, clipboard, drag, scripts and unrestricted shell execution are not supported.

@@ -7,6 +7,7 @@ import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from . import power, skill_files, sso, triggers
@@ -54,7 +55,52 @@ class Skill(BaseModel):
     ]
 
 
+def validate_paths(paths, kind, platforms):
+    if paths is None:
+        return
+    if kind != "computer" or set(paths) != platforms:
+        raise HTTPException(
+            422,
+            "Specify apps for every selected computer platform on a Computer Use skill.",
+        )
+    for platform, entries in paths.items():
+        seen = set()
+        for path in entries:
+            windows = platform == "windows"
+            if windows:
+                valid = re.fullmatch(r'[A-Za-z]:\\[^<>:"/|?*]+\.exe', path, re.I)
+                parts = path[3:].split("\\")
+            else:
+                valid = path.startswith("/") and (
+                    platform != "macos" or path.endswith(".app")
+                )
+                parts = path[1:].split("/")
+            key = path.casefold() if windows else path
+            if (
+                not valid
+                or not path.isprintable()
+                or key in seen
+                or any(
+                    p in ("", ".", "..")
+                    or p != p.strip()
+                    or (windows and p.endswith("."))
+                    for p in parts
+                )
+            ):
+                raise HTTPException(
+                    422, f"Use unique absolute local app paths for {platform}."
+                )
+            seen.add(key)
+
+
+AppPaths = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=1024)]],
+    Field(min_length=1, max_length=6),
+]
+
+
 class Workflow(BaseModel):
+    app_paths: dict[Platform, AppPaths] | None = None
     name: Label
     skill_id: int
     agent_ids: list[int] = Field(min_length=1, max_length=1000)
@@ -338,23 +384,36 @@ def save_workflow(data, u, wid=None):
             "kind"
         ]
         agents = c.execute(
-            "SELECT id FROM agents WHERE id=ANY(%s) AND enabled AND NOT deleted ORDER BY id FOR SHARE",
+            "SELECT id,platform FROM agents WHERE id=ANY(%s) AND enabled AND NOT deleted ORDER BY id FOR SHARE",
             (ids,),
         ).fetchall()
         if len(agents) != len(ids):
             raise HTTPException(422, "Invalid or disabled computer")
-        values = (data.name, data.skill_id, data.require_approval, data.timeout)
+        validate_paths(data.app_paths, kind, {a["platform"] for a in agents})
+        policy = Jsonb(data.app_paths) if data.app_paths is not None else None
+        values = (data.name, data.skill_id, data.require_approval, data.timeout, policy)
         if wid is None:
             action = "workflow.created"
             wid = one(
                 c,
-                """INSERT INTO workflows(name,skill_id,require_approval,timeout)
-                   VALUES(%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO workflows(name,skill_id,require_approval,timeout,app_paths)
+                   VALUES(%s,%s,%s,%s,%s) RETURNING id""",
                 *values,
             )["id"]
         else:
             action = "workflow.updated"
             lock_idle(c, wid)
+            if (
+                "app_paths" not in data.model_fields_set
+                and one(c, "SELECT app_paths FROM workflows WHERE id=%s", wid)[
+                    "app_paths"
+                ]
+                is not None
+            ):
+                raise HTTPException(
+                    409,
+                    "Specify app permissions explicitly when editing this workflow.",
+                )
             if kind == "google":
                 for rule in c.execute(
                     """SELECT input FROM schedules WHERE workflow_id=%s
@@ -365,7 +424,7 @@ def save_workflow(data, u, wid=None):
                     triggers.validate_input({"kind": kind}, rule["input"])
             c.execute(
                 """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
-                   timeout=%s WHERE id=%s""",
+                   timeout=%s,app_paths=%s WHERE id=%s""",
                 (*values, wid),
             )
             c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
@@ -377,6 +436,7 @@ def save_workflow(data, u, wid=None):
             wid,
             skill_id=data.skill_id,
             agent_ids=ids,
+            app_paths=data.app_paths,
             timeout=data.timeout,
             require_approval=data.require_approval,
         )

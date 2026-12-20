@@ -109,6 +109,8 @@ def main():
             )
         print("Desktop apps: " + ", ".join(sorted(opts.desktop_app)), flush=True)
         if opts.list_desktop_apps:
+            for label, path in opts.desktop_app.items():
+                print(f"{label} = {path}")
             return 0
         opts.mode = "desktop"
     elif opts.desktop_app:
@@ -151,12 +153,14 @@ def main():
         f"Polling for {platform}/{opts.mode}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
+    poll = {"platform": platform, "mode": opts.mode}
+    if opts.desktop_app and any(
+        Path(target).is_absolute() for target in opts.desktop_app.values()
+    ):
+        poll["path_filter"] = True
     while not opts.stop_file.exists():
         try:
-            job = api.post(
-                "claim",
-                {"platform": platform, "mode": opts.mode, "readiness": readiness(opts)},
-            )["job"]
+            job = api.post("claim", {**poll, "readiness": readiness(opts)})["job"]
             if job:
                 status = handle(api, opts, job)
                 if opts.once:
