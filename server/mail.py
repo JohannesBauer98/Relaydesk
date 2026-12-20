@@ -2,6 +2,9 @@
 
 import hashlib
 import imaplib
+import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 import re
 import ssl
@@ -31,8 +34,51 @@ class MailError(Exception):
         self.retry_after = retry_after
 
 
+_account = ContextVar("account", default=None)
+
+
+@contextmanager
+def account(settings):
+    token = _account.set(settings)
+    try:
+        yield
+    finally:
+        _account.reset(token)
+
+
+def _raw(key):
+    settings = _account.get()
+    return os.getenv("MAIL_" + key, "") if settings is None else settings.get(key, "")
+
+
 def _env(key):
-    return os.getenv("MAIL_" + key, "").strip()
+    return _raw(key).strip()
+
+
+def accounts():
+    """Map stable mailbox hashes to isolated, server-only configurations."""
+    result = {}
+    if identity():
+        result[identity()] = None
+    try:
+        extra = json.loads(os.getenv("MAIL_ACCOUNTS") or "[]")
+        if not isinstance(extra, list):
+            raise ValueError
+        for settings in extra:
+            if not isinstance(settings, dict) or not all(
+                isinstance(value, str) for value in settings.values()
+            ):
+                raise ValueError
+            with account(settings):
+                key = identity()
+                if not key or key in result:
+                    raise ValueError
+                result[key] = settings
+    except ValueError:
+        raise MailError(
+            "Check MAIL_ACCOUNTS for invalid or duplicate mailboxes."
+        ) from None
+    return result
 
 
 def provider() -> str | None:
@@ -53,6 +99,10 @@ def provider() -> str | None:
         if all(_env("IMAP_" + field) for field in ("HOST", "USERNAME", "PASSWORD")):
             return name
     return None
+
+
+def label():
+    return _env("LABEL") or f"{provider().upper()} inbox {identity()[:8]}"
 
 
 def identity() -> str:
@@ -226,7 +276,7 @@ def _imap(cursor):
         ssl_context=ssl.create_default_context(),
         timeout=TIMEOUT,
     ) as connection:
-        connection.login(_env("IMAP_USERNAME"), os.environ["MAIL_IMAP_PASSWORD"])
+        connection.login(_env("IMAP_USERNAME"), _raw("IMAP_PASSWORD"))
         status, _ = connection.select("INBOX", readonly=True)
         if status != "OK":
             raise MailError("Cannot open IMAP inbox in read-only mode.")

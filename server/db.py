@@ -33,7 +33,8 @@ FLOW = """id,name,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,
  (SELECT jsonb_build_object('enabled',true,'cron',cron,'timezone',timezone,
    'input',input,'next_at',next_at,'error',error) FROM schedules WHERE workflow_id=workflows.id) AS schedule,
  (SELECT jsonb_build_object('enabled',true,'sender',sender,'subject',subject,
-   'input',input,'input_mode',input_mode,'error',error) FROM email_rules WHERE workflow_id=workflows.id) AS email,
+   'mailbox',mailbox,'input',input,'input_mode',input_mode,'error',error) FROM email_rules WHERE workflow_id=workflows.id) AS email,
+ (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run,
  ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id ORDER BY agent_id) AS agent_ids"""
 
 
