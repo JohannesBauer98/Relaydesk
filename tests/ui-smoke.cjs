@@ -311,7 +311,13 @@ async function smoke(browser) {
   assert.ok(!("mode" in state.agents[0]));
   await nav("agents");
   await click("device:1");
+  assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
+    ["Computer", "Platform", "Last seen", "Status", "Actions"]);
+  await p.click(".pairing > summary");
+  await p.click(".pairing summary:text('Desktop apps')");
+  await p.click(".pairing summary:text('Chrome only')");
   const pairing = await p.innerText("dialog");
+  assert.match(pairing, /--start-url https:\/\/example.com/);
   assert.match(pairing, /--desktop\b/);
   assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);

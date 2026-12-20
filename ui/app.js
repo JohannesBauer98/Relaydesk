@@ -473,25 +473,14 @@ function listPage() {
         bar +
         (admin() ? '<h2 class="group-title">Workers</h2>' : "") +
         (state.agents.length
-          ? list(
-              state.agents
-                .map((a) =>
-                  row(
-                    "monitor",
-                    a.name,
-                    joined([
-                      platforms[a.platform],
-                      ...(admin() && powerFor(a) ? [nameOf("hosts", powerFor(a).host_id) + " / " + powerFor(a).target] : []),
-                      "Last seen " + fmt(a.last_seen),
-                    ]),
-                    computerStatus(a) +
-                      (admin() && state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
-                      btn("device:" + a.id, "Details"),
-                    "blue",
-                  ),
-                )
-                .join(""),
-            )
+          ? computerTable("Computer", "Platform", state.agents.map((a) => {
+              const power = admin() && powerFor(a);
+              return computerRow(a, tile("monitor", "blue"),
+                power ? nameOf("hosts", power.host_id) + " / " + power.target : "",
+                platforms[a.platform], computerStatus(a),
+                (admin() && state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
+                btn("device:" + a.id, "Details"));
+            }))
           : empty(
               "monitor",
               "No computers registered",
@@ -1187,7 +1176,7 @@ function secret(title, label, value, body) {
   );
   void sync(true);
 }
-function pairing(a) {
+function pairing(a, expanded = true) {
   const py =
     a.platform === "windows"
       ? ".venv-agent\\Scripts\\python.exe"
@@ -1197,9 +1186,27 @@ function pairing(a) {
       ? ".relaydesk\\agent.token"
       : ".relaydesk/agent.token";
   const command = `${py} -m agent --url ${location.origin} --token-file ${tokenPath}`;
-  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
-  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. The worker detects supported installed apps at startup. Skills can open and switch between them. Run ${esc(py)} -m agent --list-desktop-apps to preview the list locally.</p>${textBlock(command + " --desktop")}
-  <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
+  return `<hr><details class="pairing" ${expanded ? "open" : ""}>
+    <summary>Connect ${esc(a.name)}</summary>
+    <ol>
+      <li>Install the worker on this computer using <code>agent/README.md</code>.</li>
+      <li>Save the token in <code>${esc(tokenPath)}</code>. Only the worker account should have access.</li>
+      <li>Choose one mode below and run its command from the project directory. For remote computers, use the server’s HTTPS URL.</li>
+    </ol>
+    <details>
+      <summary>Desktop apps <span class="tag">Experimental</span></summary>
+      <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
+      <p>Skills can open and switch between supported apps detected at startup.</p>
+      ${textBlock(command + " --desktop")}
+      <p>Preview the detected apps locally</p>
+      ${textBlock(py + " -m agent --list-desktop-apps")}
+    </details>
+    <details>
+      <summary>Chrome only</summary>
+      <p>Replace <code>https://example.com/</code> with your approved HTTPS start page.</p>
+      ${textBlock(command + " --start-url https://example.com/")}
+    </details>
+  </details>`;
 }
 const providers = {
   parallels: "Parallels Desktop", hyperv: "Hyper-V", proxmox: "Proxmox VE",
@@ -1209,19 +1216,27 @@ const providers = {
 const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
+function computerTable(name, info, rows) {
+  return `<section class="flow-list"><div class="flow-table computer-table">
+    <div class="flow-row flow-head"><span>${name}</span><span>${info}</span><span>Last seen</span><span>Status</span><span>Actions</span></div>
+    ${rows.join("")}</div></section>`;
+}
+function computerRow(item, icon, subtitle, info, status, actions) {
+  return `<div class="flow-row">
+    <div class="flex">${icon}<div><strong>${esc(item.name)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div></div>
+    <div>${esc(info)}</div><div>${esc(fmt(item.last_seen))}</div>
+    <div>${status}</div><div class="buttons">${actions}</div></div>`;
+}
 function hostList() {
   if (!admin()) return "";
   const hosts = state.hosts || [];
   return '<h2 class="group-title">Host agents</h2>' +
-    (hosts.length ? list(hosts.map((h) => row(
-      "server", h.name,
-      joined([
-        ...new Set(h.targets.map((t) => powerProvider(t.provider))),
+    (hosts.length ? computerTable("Host", "Targets", hosts.map((h) =>
+      computerRow(h, tile("server"),
+        joined([...new Set(h.targets.map((t) => powerProvider(t.provider)))]),
         h.targets.length + (h.targets.length === 1 ? " target" : " targets"),
-        "Last seen " + fmt(h.last_seen),
-      ]),
-      hostTag(h) + btn("manageHost:" + h.id, "Manage"),
-    )).join("")) : empty("server", "No hosts connected",
+        hostTag(h), btn("manageHost:" + h.id, "Manage")),
+    )) : empty("server", "No hosts connected",
       "Add a host to start virtual machines or wake physical computers on demand."));
 }
 const numericField = (name, title, min, max, value) =>
@@ -1451,7 +1466,7 @@ function agentDetail(a) {
       ["Platform", platforms[a.platform]],
       ["Status", online(a)],
       ["Last seen", fmt(a.last_seen)],
-    ]) + (admin() ? pairing(a) : ""),
+    ]) + (admin() ? pairing(a, false) : ""),
     admin()
       ? btn("editcomputer:" + a.id, "Edit", "pencil") +
           btn(
