@@ -267,10 +267,11 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 | Task | Procedure |
 | --- | --- |
 | Check services | `docker compose ps -a` and `curl -fsS http://127.0.0.1:8787/api/health` on the server |
-| Stop and restart | `docker compose down`, then `docker compose up -d --wait`. The named volume persists. **Do not use `down -v` on a deployment you intend to keep.** |
+| Stop and restart | `docker compose down`, then `docker compose up -d --wait`. Named volumes persist. **Do not use `down -v` on a deployment you intend to keep.** |
 | Upgrade | [Back up first](docs/operations.md#backup-restore-and-upgrades). Keep the existing credentials, review new variables in [.env.example](.env.example) and run `docker compose up --build -d --wait`. |
 | Scale execution | Add equivalent workers to a pool at workflow creation. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
-| Revise a skill or pool | Create a new named version and workflow, move trigger senders, then pause the previous workflow. Skills and pool membership are fixed at creation. |
+| Manage skills | Under **Skills**, admins can create, edit or delete unused skills. Edits affect future runs of every linked workflow. Wait for queued and running jobs to finish before editing. See [SKILL.md storage](docs/operations.md#skill-files). |
+| Change a pool or skill type | Create a replacement workflow and, for a different type, a new skill. Move trigger senders and pause the previous workflow. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
 | Retrieve older events | The console shows the latest 100 runs and audit events. Use run lookup or the paginated admin audit endpoint in the [API contract](docs/contract.md). |
 

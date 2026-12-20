@@ -95,3 +95,11 @@ docker compose up --build -d --wait
 | HTTP 409 when starting a task | Check workflow state and model configuration. |
 | OpenAI failure or repeated screenshots | Check the model, rate limits, focus and target screen. Inspect the result before deciding whether a new run is appropriate. |
 | API unavailable | Inspect `docker compose ps -a` and `docker compose logs --tail=80 migrate app` locally. Keep diagnostic material private. |
+
+## Skill files
+
+The app writes one [Agent Skills](https://agentskills.io/specification) file per skill in the dedicated Compose volume `skills`. For example, run `docker compose exec app cat /app/skills/skill-1/SKILL.md` to inspect skill 1. The directory and YAML name use a stable database ID so renaming a skill preserves its path. Supply a description explaining when to use the skill. If omitted, Relaydesk generates one from the display name. The Markdown body contains the instructions.
+
+PostgreSQL is authoritative. Edit skills through the console or API. Manual file edits are overwritten on restart. The app replaces each file atomically and rebuilds exports on startup, including after a database restore or an interruption between writing a file and committing the transaction. Restrict access to the volume like a database backup. Only the app needs write access (UID 10001). No scripts or external skill directories are loaded.
+
+The normal upgrade adds a description column, grants the runtime role update and delete on skills, and exports existing rows at startup. For rollback, stop the new app, restore the previous Compose file and image, and revoke UPDATE and DELETE on skills from rd_app as the database owner. The extra column can remain. Keep the unused volume protected. Restore a pre-upgrade backup if you need to undo edits or deletions.

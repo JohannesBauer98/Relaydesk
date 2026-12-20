@@ -54,6 +54,8 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    volumes:
+      - skills:/app/skills
     ports:
       - "127.0.0.1:${RELAYDESK_PORT:-8787}:8787"
     read_only: true
@@ -67,3 +69,4 @@ services:
       retries: 15
 volumes:
   data:
+  skills:

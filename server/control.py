@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from . import sso, triggers
+from . import skill_files, sso, triggers
 from .auth import admin, member, operator
 from .db import (
     AGENT,
@@ -46,6 +46,9 @@ class Agent(BaseModel):
 
 
 class Skill(BaseModel):
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=1024)
+    ] = ""
     name: Label
     kind: Literal["google", "computer"]
     instructions: Annotated[
@@ -154,28 +157,69 @@ def toggle_agent(aid: int, data: Enable, u=Depends(admin)):
 
 @router.post("/skills")
 def skill(data: Skill, u=Depends(admin)):
+    return save_skill(data, u["username"])
+
+
+@router.put("/skills/{sid}")
+def edit_skill(sid: int, data: Skill, u=Depends(admin)):
+    return save_skill(data, u["username"], sid)
+
+
+def save_skill(data, actor, sid=None):
     instructions = (
         "Search Google for the run input and return up to five visible result titles and URLs."
         if data.kind == "google"
         else data.instructions
     )
     with pool.connection() as c:
-        row = one(
-            c,
-            "INSERT INTO skills(name,kind,instructions) VALUES(%s,%s,%s) RETURNING *",
-            data.name,
-            data.kind,
-            instructions,
-        )
-        audit(c, u["username"], "skill.created", row["id"])
+        values = (data.name, data.kind, instructions, data.description)
+        if sid is None:
+            row = one(
+                c,
+                """INSERT INTO skills(name,kind,instructions,description)
+                   VALUES(%s,%s,%s,%s) RETURNING *""",
+                *values,
+            )
+            action = "skill.created"
+        else:
+            old = one(c, "SELECT kind FROM skills WHERE id=%s FOR UPDATE", sid)
+            if old["kind"] != data.kind:
+                raise HTTPException(409, "Skill type cannot change")
+            if c.execute(
+                """SELECT 1 FROM runs r JOIN workflows w ON r.workflow_id=w.id
+                   WHERE w.skill_id=%s AND r.status IN ('queued','running') LIMIT 1""",
+                (sid,),
+            ).fetchone():
+                raise HTTPException(409, "Wait for queued and running jobs to finish")
+            row = one(
+                c,
+                """UPDATE skills SET name=%s,kind=%s,instructions=%s,description=%s
+                   WHERE id=%s RETURNING *""",
+                *values, sid,
+            )
+            action = "skill.updated"
+        audit(c, actor, action, row["id"])
+        skill_files.write_skill(row)
         return row
+
+
+@router.delete("/skills/{sid}")
+def delete_skill(sid: int, u=Depends(admin)):
+    with pool.connection() as c:
+        one(c, "SELECT id FROM skills WHERE id=%s FOR UPDATE", sid)
+        if c.execute("SELECT 1 FROM workflows WHERE skill_id=%s", (sid,)).fetchone():
+            raise HTTPException(409, "A workflow still uses this skill")
+        c.execute("DELETE FROM skills WHERE id=%s", (sid,))
+        audit(c, u["username"], "skill.deleted", sid)
+        skill_files.remove_skill(sid)
+        return {"id": sid}
 
 
 @router.post("/workflows")
 def workflow(data: Workflow, u=Depends(admin)):
     ids = sorted(set(data.agent_ids))
     with pool.connection() as c:
-        kind = one(c, "SELECT kind FROM skills WHERE id=%s", data.skill_id)["kind"]
+        kind = one(c, "SELECT kind FROM skills WHERE id=%s FOR SHARE", data.skill_id)["kind"]
         agents = c.execute(
             "SELECT mode FROM agents WHERE id=ANY(%s)", (ids,)
         ).fetchall()

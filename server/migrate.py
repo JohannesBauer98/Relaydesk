@@ -31,9 +31,9 @@ def migrate():
         c.execute("""
             GRANT USAGE ON SCHEMA public TO rd_app;
             GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO rd_app;
-            GRANT SELECT, INSERT ON audit,skills,pool TO rd_app;
+            GRANT SELECT, INSERT ON audit,pool TO rd_app;
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits TO rd_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
         for name in ("sso.sql", "triggers.sql"):
             c.execute(Path(__file__).with_name(name).read_text())

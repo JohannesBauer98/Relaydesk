@@ -478,7 +478,7 @@ function listPage() {
     }
     case "skills": {
       const bar = head(
-        "Skills are fixed once created. Use a new name to publish a revision.",
+        "Each skill is saved as SKILL.md. Edits apply to future runs.",
         admin() ? btn("skill", "Create skill", "plus", "primary") : "",
       );
       return (
@@ -490,8 +490,8 @@ function listPage() {
                   row(
                     "blocks",
                     s.name,
-                    kindName(s),
-                    btn("view:" + s.id, "View"),
+                    joined([kindName(s), s.description].filter(Boolean)),
+                    skillActions(s),
                     "gold",
                   ),
                 )
@@ -908,22 +908,32 @@ function agentDetail(a) {
       : "",
   );
 }
-function skillForm() {
+function skillActions(s) {
+  const view = btn("view:" + s.id, "View");
+  if (!admin()) return view;
+  const used = state.workflows.some((w) => w.skill_id === s.id);
+  return `<div class="buttons">${view}${btn("editSkill:" + s.id, "Edit")}${
+    used ? "<small>In use</small>" : btn("deleteSkill:" + s.id, "Delete", "", "red")
+  }</div>`;
+}
+
+function skillForm(skill) {
   form(
-    "Create skill",
+    skill ? "Edit skill" : "Create skill",
     nameInput("Skill name", "Search public documentation") +
+      `<label>Description (optional)<input name="description" maxlength="1024" placeholder="What does this skill do and when should it run?"></label>` +
       select("kind", "Skill type", [
         ["google", "Google search"],
         ["computer", "OpenAI computer use"],
       ]) +
       `<div id="instructions"></div>`,
-    "Create skill",
+    skill ? "Save changes" : "Create skill",
     async (d) => {
-      await api("/skills", {
-        ...d,
-        instructions: d.kind === "google" ? searchInstructions : d.instructions,
-      });
-      done("Skill created", "skills");
+      if (skill) d.kind = skill.kind;
+      if (d.kind === "google") d.instructions = searchInstructions;
+      if (skill) await api("/skills/" + skill.id, d, "PUT");
+      else await api("/skills", d);
+      done(skill ? "Skill updated" : "Skill created", "skills");
     },
   );
   const kind = dlg.querySelector("[name=kind]");
@@ -936,6 +946,13 @@ function skillForm() {
     $("#instructions > div:last-child").hidden = fixed;
     $("#instructions textarea").disabled = fixed;
   };
+  if (skill) {
+    dlg.querySelector("[name=name]").value = skill.name;
+    dlg.querySelector("[name=description]").value = skill.description || "";
+    kind.value = skill.kind;
+    kind.disabled = true;
+    $("#instructions textarea").value = skill.instructions;
+  }
   kind.onchange = update;
   update();
 }
@@ -1227,11 +1244,25 @@ function action(a, k) {
       return passwordForm();
     case "skill":
       return skillForm();
+    case "editSkill":
+      return skillForm(find("skills", k));
+    case "deleteSkill": {
+      const s = find("skills", k);
+      return form(
+        "Delete skill",
+        note(`Delete “${s.name}” and its SKILL.md file? This cannot be undone.`),
+        "Delete skill",
+        async () => {
+          await api("/skills/" + k, {}, "DELETE");
+          done("Skill deleted", "skills");
+        },
+      );
+    }
     case "view": {
       const s = find("skills", k);
       return modal(
         s.name,
-        `<p>${esc(kindName(s))}</p>${textBlock(s.instructions)}`,
+        `<p>${esc(joined([kindName(s), s.description].filter(Boolean)))}</p>${textBlock(s.instructions)}`,
       );
     }
     case "agent":
