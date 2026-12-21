@@ -44,6 +44,35 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def test_run_history(self):
+        guest = TestClient(app)
+        self.addCleanup(guest.close)
+        self.assertEqual(guest.get("/api/runs").status_code, 401)
+        ids = query("""
+            INSERT INTO runs(workflow_id,actor,source,input,status,created_at)
+            SELECT (SELECT min(id) FROM workflows),'History%Tester','manual','private',
+                   'failed','2026-02-01T10:00:00Z' FROM generate_series(1,111)
+            RETURNING id
+        """)
+        params = dict(q="history%test", source="manual", status="failed",
+                      since="2026-02-01T11:00:00+01:00", page=12)
+        def history(**filters):
+            response = self.admin.get("/api/runs", params=filters)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        result = history(**params)
+        self.assertEqual(result["total"], 111)
+        self.assertEqual([r["id"] for r in result["rows"]], [ids[0]["id"]])
+        self.assertNotIn("input", result["rows"][0])
+        self.assertEqual(history(q="#" + str(ids[0]["id"]))["total"], 1)
+        self.assertEqual(history(**params, until="2026-02-01T10:00:00Z")["total"], 0)
+        self.assertEqual(history(q="History%Tester", source="email")["total"], 0)
+        self.assertEqual(history(q="History%Tester", size=250, sort="id",
+                                 direction="asc")["rows"][-1]["id"], ids[-1]["id"])
+        for invalid in ("page=0", "size=251", "sort=input", "since=2026-01-01"):
+            self.assertEqual(self.admin.get("/api/runs?" + invalid).status_code, 422)
+
     def test_retired_skill_upgrade(self):
         from psycopg.rows import tuple_row
         from server.migrate import retire_skills
