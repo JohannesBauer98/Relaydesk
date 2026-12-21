@@ -103,7 +103,7 @@ Stop the old worker and check queued jobs. Use the commands below on macOS and L
 .venv-agent/bin/python -m agent --managed-apps --token-file .relaydesk/agent.token --allow-app "/usr/bin/evince"
 ```
 
-Replace the example with an exact path from the managed preview. Repeat `--allow-app` for additional apps. Without this flag standalone managed polling reports zero apps. Token-file and environment starts never read the saved profile. Stop and restart with the revised list to change a standalone session.
+Replace the example with an exact path from the managed preview. Repeat `--allow-app` for additional apps. An unsupported path exits with code 1 before polling. Without this flag standalone managed polling reports zero apps. Token-file and environment starts never read the saved profile. Stop and restart with the revised list to change a standalone session.
 
 With a verified managed profile, run `python -m agent profile apps` to list supported apps and their current state. Use `python -m agent profile apps --allow "/usr/bin/evince"` or `python -m agent profile apps --deny "/usr/bin/evince"`. The same choices appear in the native **App access** tab. Refresh the list after edits from another client. Changes apply locally while polling. Revoking a required app stops a job at its next lease check. Inspect any partial changes.
 

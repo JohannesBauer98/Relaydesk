@@ -96,6 +96,14 @@ class ReadinessTests(unittest.TestCase):
             self.assertEqual(poll["allowed_apps"], {"paths": ["/bin/editor"]})
             self.assertEqual(handle.call_args.args[3], apps)
 
+    @patch("sys.argv", ["agent", "--managed-apps", "--allow-app", "/missing"])
+    @patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture")
+    @patch("agent.cli.commands.Api")
+    def test_unsupported_local_grant(self, api):
+        with patch("agent.discovery.discover", return_value={}), patch("sys.stderr"):
+            self.assertEqual(main(), 1)
+        api.return_value.claim.assert_not_called()
+
     def test_mac_session_and_permissions(self):
         quartz, ax = Mock(), Mock()
         quartz.kCGSessionOnConsoleKey = "console"

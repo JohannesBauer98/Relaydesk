@@ -190,6 +190,13 @@ class Window(Gtk.ApplicationWindow):
             self.diagnostics(sample, dict.fromkeys(sample, "Sample instructions"))
             self.status.set_text("Verified and saved · Ready to start")
             self.controls()
+            self.entries = [
+                dict(name=name, path="/usr/bin/" + name.lower(), allowed=name in ("Evince", "Okular"))
+                for name in ("Evince", "Okular", "Inkscape", "GIMP")
+            ]
+            self.render_apps()
+            self.access_status.set_text("2 allowed · Saved locally")
+            self.tabs.set_current_page(1)
             self.set_focus(None)
             self.resize(496, box.get_preferred_height().natural_height)
             GLib.timeout_add(450, self.capture, screenshot)

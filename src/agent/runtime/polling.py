@@ -43,6 +43,12 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         from agent.discovery import discover
 
         inventory = discover(managed=True)
+        if set(opts.allowed_paths).difference(inventory.values()):
+            print(
+                "Use exact supported paths from --managed-apps --list-desktop-apps.",
+                file=sys.stderr,
+            )
+            return 1
         reconcile(opts.revision, inventory)
         poll["mode"] = "managed"
     print(

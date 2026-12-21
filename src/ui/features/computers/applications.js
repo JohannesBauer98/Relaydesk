@@ -10,11 +10,12 @@ import { desktopModes } from "./inventory.js";
 import { admin } from "../../core/permissions.js";
 import { pairing } from "./pairing.js";
 
-function accessReport(a) {
+function accessReport(a, showComputer = true) {
   if (!a || a.poll_mode !== "managed" || !a.approved_apps)
     return note("No managed app report available.");
   const apps = a.approved_apps;
-  return row("monitor", a.name, platforms[a.platform] + " · Managed desktop apps", computerStatus(a), "blue") +
+  const computer = row("monitor", a.name, platforms[a.platform] + " · Managed desktop apps", computerStatus(a), "blue");
+  return (showComputer ? computer : "") +
     `<hr><div class="between"><h3>Allowed apps (${apps.length})</h3>${tag("Read only", "", "lock-keyhole")}</div>` +
     note("Manage access in Relaydesk Agent → App access on " + a.name + ".") +
     `<section class="app-list">${apps.map(path => appRow(path)).join("") || "<small>No apps allowed on this computer.</small>"}</section>
@@ -28,7 +29,9 @@ function desktopApps(a) {
 
 function refreshAppAccess() {
   const panel = $("#app-report");
-  if (panel) panel.innerHTML = accessReport(find("agents", Number(panel.dataset.agent)));
+  if (!panel) return;
+  panel.innerHTML = accessReport(find("agents", Number(panel.dataset.agent)));
+  lucide.createIcons();
 }
 
 function agentDetail(a) {
@@ -36,7 +39,7 @@ function agentDetail(a) {
     "View computer",
     row("monitor", a.name, "Last seen " + fmt(a.last_seen), computerStatus(a), "blue") +
       details([["Platform", platforms[a.platform]], ["Desktop mode", desktopModes[a.poll_mode]?.[0] || "Not reported"]]) +
-      (admin() ? (a.poll_mode === "managed" ? accessReport(a) : "") + pairing(a, false) : ""),
+      (admin() ? (a.poll_mode === "managed" ? accessReport(a, false) : "") + pairing(a, false) : ""),
   );
 }
 

@@ -89,6 +89,10 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(allowed(revision), set())
         self.post.assert_not_called()
         self.cli("profile", "apps", "--allow", "/reader")
+        discover.return_value = {"Other": "/other"}
+        self.cli("profile", "apps")
+        self.assertEqual(allowed(revision), set())
+        self.cli("profile", "apps", "--allow", "/other")
         self.helper("verify", url=self.url, token="", mode="desktop")
         self.assertEqual(allowed(revision), set())
         self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]

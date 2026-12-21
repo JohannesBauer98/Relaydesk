@@ -16,6 +16,8 @@ class Console(BaseHTTPRequestHandler):
             response = {"verified": True}
         else:
             assert self.path == "/api/agent/claim" and data["mode"] == "managed"
+            assert data["allowed_apps"] == {"paths": []}
+            assert "desktop_apps" not in data
             response = {"job": None}
         self.send_response(200)
         self.end_headers()
@@ -52,6 +54,8 @@ def main(executable):
         assert "Verified and saved" in cli("verify", "--url", profile["url"])
         assert run("load")["profile"] == profile
         assert "checks" in run("checks")
+        listing = run("apps", {"revision": run("load")["revision"]})
+        assert all(not app["allowed"] for app in listing["apps"])
         with subprocess.Popen(
             [executable, "start", "managed", run("load")["revision"]],
             stdin=subprocess.PIPE,
