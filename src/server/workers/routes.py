@@ -77,14 +77,7 @@ def claim(data: Poll, request: Request):
         ).fetchone()
         if job:
             lifecycle.start(c, aid, job)
-    response = {"job": job}
-    if agent["manual_apps"] is not None:
-        response["manual_apps"] = [
-            path
-            for path, status in agent["manual_apps"].items()
-            if status != "unavailable"
-        ]
-    return response
+    return {"job": job}
 
 
 @router.post("/heartbeat")

@@ -15,8 +15,7 @@ class Poll(BaseModel):
     path_filter: bool = Field(default=False, strict=True)
     readiness: Readiness | None = None
     desktop_readiness: Readiness | None = None
-    desktop_apps: AppSelection | None = None
-    checked_apps: dict[str, StrictBool] | None = Field(default=None, max_length=32)
+    allowed_apps: AppSelection | None = None
     platform: Platform
     mode: Literal["desktop", "managed"] = "desktop"
 

@@ -64,7 +64,7 @@ async function smoke(browser) {
   const pairing = await p.innerText("dialog");
   assert.doesNotMatch(pairing, /--start-url/);
   assert.match(pairing, /--desktop\b/);
-  assert.doesNotMatch(pairing, /--list-desktop-apps/);
+  assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);
   await p.keyboard.press("Escape");
   await click("editComputer:1");

@@ -1,71 +1,8 @@
-import re
-
-from fastapi import HTTPException
-from psycopg.types.json import Jsonb
-
-from server.agents.validation import validate_paths
 from server.core.audit import audit
 from server.core.database import AGENT, digest, one, pool, token
 from server.runs.lifecycle import interrupt
 
 from .schemas import Agent
-
-
-def approve_apps(aid, data, u):
-    with pool.connection() as c:
-        agent = one(
-            c,
-            """SELECT desktop_apps,approved_apps,manual_apps FROM agents
-                          WHERE id=%s AND NOT deleted FOR UPDATE""",
-            aid,
-        )
-        previous = agent["manual_apps"]
-        if data.manual and previous is None:
-            raise HTTPException(422, "Update the managed macOS worker to add apps.")
-        validate_paths({"macos": data.manual}, {"macos"})
-        for path in data.manual:
-            if not re.fullmatch(r"/(?:System/)?Applications/[^/.][^/]*[.]app", path):
-                raise HTTPException(
-                    422, "Use a top-level application bundle in Applications."
-                )
-        catalog = set(agent["desktop_apps"] or [])
-        if catalog.intersection(data.manual):
-            raise HTTPException(
-                422,
-                "The app inventory changed. Reopen Manage apps and add the URL again.",
-            )
-        manual = (
-            None
-            if previous is None
-            else {path: previous.get(path, "pending") for path in data.manual}
-        )
-        paths = sorted(
-            set(data.paths)
-            | {path for path, status in (manual or {}).items() if status == "approved"}
-        )
-        if not set(data.paths).issubset(catalog):
-            raise HTTPException(
-                422,
-                "The worker no longer reports this app. Refresh the computer details.",
-            )
-        if c.execute(
-            "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
-        ).fetchone():
-            raise HTTPException(409, "Stop the active run before changing app access.")
-        c.execute(
-            "UPDATE agents SET approved_apps=%s,manual_apps=%s WHERE id=%s",
-            (Jsonb(paths), Jsonb(manual) if manual is not None else None, aid),
-        )
-        audit(
-            c,
-            u["username"],
-            "agent.apps_updated",
-            aid,
-            before=agent["approved_apps"],
-            after=paths,
-            requested=data.manual,
-        )
-        return {"paths": paths, "manual_apps": manual}
 
 
 def add_agent(data, u):
@@ -84,7 +21,7 @@ def add_agent(data, u):
 
 def revoke(c, aid, actor):
     c.execute(
-        """UPDATE agents SET desktop_apps=NULL,manual_apps=NULL,approved_apps='[]',
+        """UPDATE agents SET apps_reported_at=NULL,approved_apps='[]',
                  desktop_readiness=NULL,poll_mode=NULL WHERE id=%s""",
         (aid,),
     )

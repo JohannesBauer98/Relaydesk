@@ -68,6 +68,12 @@ struct Tests {
     assert(fixture.canStart && fixture.status == "Verified")
     fixture.launch(.start)
     waitFor { fixture.status == "Connected" }
+    fixture.access()
+    waitFor { !fixture.accessBusy }
+    assert(fixture.apps.first?.allowed == true && fixture.running)
+    fixture.access(fixture.apps.first)
+    waitFor { !fixture.accessBusy }
+    assert(fixture.apps.first?.allowed == false && fixture.running)
     fixture.stop()
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Stopped" && fixture.canStart)
@@ -92,7 +98,11 @@ struct Tests {
       "Screen Recording": true, "Accessibility": true, "Mouse and keyboard control": true,
       "Unlocked session": true,
     ]
-    let view = NSHostingView(rootView: SettingsPanel(model: model))
+    model.apps = ["Preview", "TextEdit", "Calculator", "Notes"].map {
+      LocalApp(name: $0, path: "/System/Applications/" + $0 + ".app", allowed: ["Preview", "TextEdit"].contains($0))
+    }
+    model.accessStatus = "Changes are saved on this Mac."
+    let view = NSHostingView(rootView: SettingsPanel(model: model, tab: "App access"))
     view.setFrameSize(view.fittingSize)
     view.layoutSubtreeIfNeeded()
     let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!

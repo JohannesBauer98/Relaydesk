@@ -19,8 +19,8 @@ function pairing(a, expanded = true) {
     </ol>
     <details>
       <summary>Managed desktop apps</summary>
-      <p>Share supported app paths with administrators. Approve apps here after connecting and list them in each workflow.</p>
-      ${textBlock(command + " --managed-apps")}
+      <p>Choose apps locally in Relaydesk Agent → App access. For the CLI, run --managed-apps --list-desktop-apps first. Repeat --allow-app with each required path.</p>
+      ${textBlock(command + ' --managed-apps --allow-app "PATH"')}
     </details>
     <details>
       <summary>Desktop apps</summary>

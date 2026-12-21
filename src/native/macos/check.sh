@@ -13,6 +13,15 @@ case "$1" in
   load)
     echo '{"status":"Connect this computer","profile":null}'
     ;;
+  apps)
+    read -r line
+    [[ "$line" == *'"revision":"fixture"'* ]]
+    if [[ "$line" == *'"allow":false'* ]]; then
+      echo '{"status":"App access saved","allowed":[]}'
+      exit 0
+    fi
+    echo '{"status":"Local app access","apps":[{"name":"Preview","path":"/System/Applications/Preview.app","allowed":true}]}'
+    ;;
   checks)
     echo '{"status":"Check desktop permissions","checks":{"Screen Recording":false}}'
     ;;

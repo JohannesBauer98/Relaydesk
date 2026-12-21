@@ -157,10 +157,10 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
 
 Use a dedicated, unlocked desktop session. Open a non-sensitive sample document in the viewer. For this walkthrough, connect `Docs 01` in managed mode using **one** of these options.
 
-- **CLI** — [Pair the worker](src/agent/README.md#pair-an-agent) and start it with [`--managed-apps`](src/agent/README.md#managed-desktop-apps).
-- **Graphical agent** — Follow the [native setup](src/native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, then **Start agent**.
+- **CLI** — [Pair the worker](src/agent/README.md#pair-an-agent) and start it with [`--managed-apps --allow-app "PATH"`](src/agent/README.md#managed-desktop-apps).
+- **Graphical agent** — Follow the [native setup](src/native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, allow the viewer in **App access**, then **Start agent**.
 
-In **Computers → Workers**, wait for `Docs 01` to report **Managed desktop apps**. [Approve the viewer](#limit-desktop-apps-per-workflow) and confirm the worker is available before submitting the task.
+In **Computers → Workers**, wait for `Docs 01` to report **Managed desktop apps**. [Verify the reported viewer](#limit-desktop-apps-per-workflow) and confirm the worker is available before submitting the task.
 
 **This run sends screenshots to OpenAI and can incur charges.** Choose **Run**, enter `Read the title` and compare the result with your sample document before approving or rejecting it under **Approvals**.
 Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or choose **Stop agent** in the app.
@@ -175,18 +175,20 @@ Choose the mode on the computer that runs the agent. The console shows the last 
 
 | Desktop mode | Standalone CLI flag | App access |
 | --- | --- | --- |
-| Managed desktop apps | `--managed-apps` | The default for new agent profiles. The worker shares supported paths with the console. An admin must approve each app. The worker skips workflows set to **Use worker settings**. |
+| Managed desktop apps | `--managed-apps` | The default for new agent profiles. Choose apps locally. Only allowed paths are reported to the console. The worker skips workflows set to **Use worker settings**. |
 | Desktop apps | `--desktop` | The model controls the full desktop from the first screenshot, including the Dock or taskbar. Use **Use worker settings**. For restricted jobs, use a managed worker or explicit local approvals. |
 
 ![Computers showing reported desktop modes, worker availability and a host with two linked computers](docs/images/desktop-modes/overview-after.png)
 
 Under **Host agents**, **Desktop mode** summarizes linked workers and **Power control** lists the providers reported by the host. Admins can choose **Edit** to inspect links or **Edit → More actions** to view details, rotate tokens, change access or delete a registration.
 
-**Switching to Desktop apps clears managed approvals on the first poll.** Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](src/agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
+**Saving Desktop apps clears the local profile’s grants.** The console updates on the next poll. Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](src/agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
 
 ## Limit desktop apps per workflow
 
-For a [managed desktop worker](src/agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app.
+In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Workers → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
+
+**Upgrade:** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](src/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
 
 In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
 

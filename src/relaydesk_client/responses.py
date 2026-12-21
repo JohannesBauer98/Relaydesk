@@ -17,7 +17,7 @@ def paths(value, limit):
 
 
 def claim(reply):
-    require("job" in reply and paths(reply.get("manual_apps", []), 32))
+    require("job" in reply and "manual_apps" not in reply)
     job = reply["job"]
     if job is not None:
         require(

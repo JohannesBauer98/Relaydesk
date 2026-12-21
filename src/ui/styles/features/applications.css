@@ -144,36 +144,3 @@
 .approved-choices .flex {
   flex-wrap: wrap;
 }
-
-.manual-app-section {
-  margin: 18px 0;
-  padding: 14px;
-  background: #f7f7fc;
-  border-radius: 10px;
-}
-.manual-app-section label {
-  margin: 0;
-}
-.app-link-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  margin: 8px 0;
-}
-.app-link-row input {
-  margin: 0;
-}
-#app-link-error:not(:empty) {
-  color: #ac231a;
-  margin-top: 8px;
-}
-#manual-apps {
-  max-height: 32vh;
-  overflow: auto;
-}
-#manual-apps .app-entry {
-  margin-top: 10px;
-  background: white;
-  padding: 10px;
-  border-radius: 8px;
-}

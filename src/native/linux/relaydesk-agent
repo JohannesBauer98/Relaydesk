@@ -80,7 +80,11 @@ class Window(Gtk.ApplicationWindow):
         self.form = Gtk.Grid(row_spacing=10, column_spacing=16)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         card.set_name("card")
-        box.add(card)
+        self.tabs = Gtk.Notebook()
+        box.add(self.tabs)
+        general = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.tabs.append_page(general, Gtk.Label(label="General"))
+        general.add(card)
         card.add(self.form)
 
         def field(row, name, hint):
@@ -105,8 +109,33 @@ class Window(Gtk.ApplicationWindow):
         self.note.get_style_context().add_class("dim-label")
         card.add(self.note)
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        card.add(Gtk.Separator())
-        card.add(self.panel)
+        self.entries = []
+        self.access_busy = False
+        access = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        access.set_name("card")
+        self.tabs.append_page(access, Gtk.Label(label="App access"))
+        bar = Gtk.Box()
+        bar.add(Gtk.Label(label="<b>Managed desktop apps</b>", use_markup=True))
+        self.reload = Gtk.Button(label="Refresh")
+        self.reload.connect("clicked", lambda _: self.access())
+        bar.pack_end(self.reload, False, False, 0)
+        access.add(bar)
+        access.add(Gtk.Label(label="Only allowed paths are shared with the console. "
+                             "Revoking access can interrupt a running job.",
+                             wrap=True, xalign=0, max_width_chars=52))
+        self.search = Gtk.SearchEntry(placeholder_text="Search supported apps")
+        self.search.connect("search-changed", self.render_apps)
+        access.add(self.search)
+        area = Gtk.ScrolledWindow(min_content_height=275)
+        area.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.app_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        area.add(self.app_list)
+        access.add(area)
+        self.access_status = Gtk.Label(xalign=0, wrap=True, max_width_chars=50)
+        access.add(self.access_status)
+        self.panel.set_name("card")
+        self.tabs.append_page(self.panel, Gtk.Label(label="Permissions"))
+        self.tabs.connect("switch-page", lambda _, page, index: self.access() if index == 1 else None)
         row = Gtk.Box()
         self.panel.add(row)
         row.add(Gtk.Label(label="<b>Desktop permissions</b>", use_markup=True))
@@ -120,7 +149,7 @@ class Window(Gtk.ApplicationWindow):
         self.login = Gtk.CheckButton(label="Run saved settings at login")
         background = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         background.set_name("card")
-        box.add(background)
+        general.add(background)
         background.add(Gtk.Label(label="<b>Background activity</b>", use_markup=True, xalign=0))
         background.add(self.login)
         background.add(Gtk.Separator())
@@ -244,9 +273,9 @@ class Window(Gtk.ApplicationWindow):
         same = self.saved and self.saved["url"] == self.url.get_text().strip()
         self.token.set_placeholder_text("Saved · Paste to replace" if same else "Paste the token from Computers")
         self.note.set_text(
-            "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
+            "Choose apps in App access. The server and OpenAI receive the selected window and launcher."
             if self.mode.get_active_id() == "managed" else
-            "Computer Use controls the full desktop directly. Starting clears managed approvals. "
+            "Computer Use controls the full desktop directly. Saving clears managed approvals. "
             "The server and OpenAI receive full-screen screenshots."
         )
         idle = self.action is None
@@ -256,7 +285,59 @@ class Window(Gtk.ApplicationWindow):
         self.forget.set_sensitive(idle and bool(self.saved))
         self.go.set_label("Stop agent" if self.action == "start" else "Start agent")
         clean = self.saved == self.profile() and not self.token.get_text()
+        editable = clean and self.mode.get_active_id() == "managed" and (idle or self.action == "start")
+        self.reload.set_sensitive(editable and not self.access_busy)
+        self.app_list.set_sensitive(editable and not self.access_busy)
+        if not editable:
+            self.access_status.set_text("In General, verify and save Managed desktop apps to choose apps here.")
         self.go.set_sensitive((idle and clean) or (self.action == "start" and not self.stopping))
+
+    def render_apps(self, *_):
+        for widget in self.app_list.get_children():
+            widget.destroy()
+        query = self.search.get_text().casefold()
+        for app in self.entries:
+            if query not in app["name"].casefold():
+                continue
+            row = Gtk.Box(spacing=10)
+            label = Gtk.Label(label=app["name"], xalign=0, wrap=True, max_width_chars=32)
+            label.set_tooltip_text(app["path"])
+            row.add(label)
+            switch = Gtk.Switch(active=app["allowed"])
+            switch.get_accessible().set_name(app["name"])
+            switch.connect("state-set", self.set_access, app["path"])
+            row.pack_end(switch, False, False, 0)
+            self.app_list.add(row)
+        self.app_list.show_all()
+
+    def set_access(self, _, active, path):
+        self.access(path=path, allow=active)
+        return True
+
+    def access(self, **change):
+        if self.preview or not self.reload.get_sensitive() or self.closing:
+            return
+        self.access_busy = True
+        self.controls()
+        self.access_status.set_text("Checking local app access…")
+        payload = dict(revision=self.revision, **change)
+        threading.Thread(target=self.worker, args=("apps", payload, None, self.revision), daemon=True).start()
+
+    def received_apps(self, revision, success, result):
+        self.access_busy = False
+        if self.closing:
+            return
+        if revision == self.revision:
+            if success and "allowed" in result:
+                for app in self.entries:
+                    app["allowed"] = app["path"] in result["allowed"]
+            else:
+                self.entries = result.get("apps", []) if success else []
+            count = sum(app["allowed"] for app in self.entries)
+            status = f"{count} allowed · Saved locally" if self.entries else "No supported apps found."
+            self.access_status.set_text(status if success else result.get("status", "Cannot update app access."))
+            self.render_apps()
+        self.controls()
 
     def diagnostics(self, checks, guidance):
         for widget in self.results.get_children():
@@ -315,7 +396,10 @@ class Window(Gtk.ApplicationWindow):
                 success = child.wait() == 0
         except (OSError, ValueError, KeyError):
             result = {}
-        GLib.idle_add(self.finished, success, result)
+        if action == "apps":
+            GLib.idle_add(self.received_apps, revision, success, result)
+        else:
+            GLib.idle_add(self.finished, success, result)
 
     def progress(self, text):
         if not self.stopping:
@@ -341,6 +425,9 @@ class Window(Gtk.ApplicationWindow):
                 self.initial_checks = False
                 self.launch("load")
         if success:
+            if action in ("forget", "verify", "load"):
+                self.entries = []
+                self.render_apps()
             if action == "forget":
                 self.saved = None
                 self.revision = ""

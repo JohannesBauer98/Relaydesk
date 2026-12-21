@@ -108,14 +108,14 @@ function flowForm(f) {
     const selected = Array.from(dlg.querySelectorAll("[name=agent]:checked"),
       el => find("agents", Number(el.value)));
     groups.innerHTML = [...selectedPlatforms()].map(os => {
-      const workers = selected.filter(a => a.platform === os && a.desktop_apps);
+      const workers = selected.filter(a => a.platform === os && a.poll_mode === "managed" && a.approved_apps);
       const group = appGroup(os, apps[os], true);
       if (!workers.length) return group;
       const allowed = workers.filter(a => apps[os].every(path => a.approved_apps.includes(path)));
       const choices = [...new Set(allowed.flatMap(a => a.approved_apps))]
         .filter(path => !apps[os].includes(path));
       const hint = !allowed.length || !allowed.some(a => a.approved_apps.length)
-        ? "No matching approvals on managed computers. Check Computers → Manage apps."
+        ? "No matching approvals on managed computers. Check App access in Relaydesk Agent."
         : !allowed.some(a => a.online && a.desktop_readiness === "ready")
           ? "Managed desktops are offline, locked or missing permissions." : "";
       return group + `<div class="approved-choices" data-os="${os}">

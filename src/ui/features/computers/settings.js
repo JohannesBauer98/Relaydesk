@@ -1,6 +1,6 @@
 import { powerFor } from "../../core/computers.js";
-import { desktopModes, modeBadge } from "./inventory.js";
-import { btn, esc, icon, nameInput, note, select, tag, textBlock } from "../../components/markup.js";
+import { modeBadge } from "./inventory.js";
+import { btn, esc, nameInput, note, select, tag, textBlock } from "../../components/markup.js";
 import { setting } from "../../components/setting.js";
 import { nameOf } from "../../core/selectors.js";
 import { dlg } from "../../components/dom.js";
@@ -15,55 +15,13 @@ import { session } from "../../core/state.js";
 
 function workerSettings(a) {
   const p = powerFor(a);
-  const description = a.poll_mode === "managed" ? "Only apps approved in Relaydesk can be used." :
-    a.poll_mode === "desktop" ? "The worker selects apps locally." : "Waiting for a worker report.";
   return `<div class="agent-access"><strong>Desktop mode</strong>
-    <div class="between">${modeBadge(a.poll_mode)}${btn("mode:" + a.id, a.poll_mode ? "Change mode" : "Set up mode", "chevron-right")}</div>
-    <small>${description}</small></div>
-    <div class="agent-settings">${a.desktop_apps ? setting("desktopApps:" + a.id, "blocks", "Manage apps",
-      a.approved_apps.length + (a.approved_apps.length === 1 ? " approved app" : " approved apps")) : ""}
+    <div class="between">${modeBadge(a.poll_mode)}${tag("Read only", "", "lock-keyhole")}</div>
+    <small>Change desktop mode in Relaydesk Agent on this computer.</small></div>
+    <div class="agent-settings">${a.poll_mode === "managed" ? setting("desktopApps:" + a.id, "blocks", "App access",
+      a.approved_apps.length + (a.approved_apps.length === 1 ? " allowed app" : " allowed apps")) : ""}
     ${setting("power:" + a.id, "power", "Power management",
       p ? esc(nameOf("hosts", p.host_id) + " / " + p.target) : "Not configured")}</div>`;
-}
-function modeGuide(a) {
-  const form = dlg.querySelector("form");
-  const heading = dlg.querySelector("#modal-title");
-  const title = heading.textContent;
-  heading.textContent = a.poll_mode ? "Change desktop mode" : "Set up desktop mode";
-  form.hidden = true;
-  const guide = document.createElement("section");
-  const target = a.poll_mode === "managed" ? "desktop" : "managed";
-  guide.innerHTML = `<p>${esc(a.name)} · ${esc(platforms[a.platform])}</p>
-    ${Object.keys(desktopModes).map(mode => `<label class="mode-choice">
-      <input type="radio" name="mode" value="${mode}" ${mode === target ? "checked" : ""}>
-      <span>${modeBadge(mode)} ${mode === a.poll_mode ? tag("Current", "green") : ""}
-      <small>${mode === "managed" ? "Admins approve apps in Relaydesk. Each workflow uses a subset." :
-        "Computer Use can interact with the full desktop."}</small></span></label>`).join("")}
-    <div class="mode-steps" aria-live="polite"></div><hr><button type="button">${icon("arrow-left")}Back to settings</button>`;
-  function explain() {
-    const mode = guide.querySelector(":checked").value;
-    const desktop = mode === "desktop";
-    guide.querySelector("[aria-live]").innerHTML = mode === a.poll_mode ?
-      note("This is the last mode reported by the worker.") :
-      `<h3>Set up on the computer</h3><ol>
-      <li>Wait for active work to finish, then stop the agent.</li>
-      <li>In Relaydesk Agent, select <strong>${desktopModes[mode][0]}</strong> under Desktop mode. Choose Verify and save, then Start agent.
-      For a standalone CLI worker, restart with <code>${desktop ? "--desktop" : "--managed-apps"}</code> and the same server URL and token.</li>
-      <li>Check the mode here after reconnecting.${desktop ? "" : " Approve apps under Manage apps."}</li></ol>` +
-      note(desktop ? "Starting clears managed approvals. OpenAI receives full-screen screenshots. Use a dedicated session." :
-        "The worker shares supported app paths with admins. OpenAI receives the selected window and launcher.");
-  }
-  guide.onchange = explain;
-  guide.querySelector("button").onclick = () => {
-    guide.remove();
-    heading.textContent = title;
-    form.hidden = false;
-    form.querySelector('[data-action^="mode:"]').focus();
-  };
-  dlg.append(guide);
-  explain();
-  lucide.createIcons();
-  guide.querySelector(":checked").focus();
 }
 function agentForm(agent) {
   form(
@@ -128,4 +86,4 @@ function deleteComputer(agent) {
   dlg.querySelector('[type="submit"]').className = "delete-confirm";
 }
 
-export { agentForm, deleteComputer, modeGuide };
+export { agentForm, deleteComputer };

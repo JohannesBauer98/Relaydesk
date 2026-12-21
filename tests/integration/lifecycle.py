@@ -52,8 +52,8 @@ class EndToEnd(unittest.TestCase):
         headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
         extra = admin("agents", dict(name="Spare", platform="windows"))
         self.assertNotIn("mode", extra)
-        op(f"agents/{extra['id']}/apps", {"paths": []}, 403, method="PUT")
-        self.assertNotIn("desktop_apps", op("state")["agents"][0])
+        op(f"agents/{extra['id']}/apps", {"paths": []}, 405, method="PUT")
+        self.assertNotIn("approved_apps", op("state")["agents"][0])
         computer_path = f"agents/{extra['id']}"
         edit = dict(name="Linux PC", platform="linux")
         op(computer_path, edit, 403, method="PATCH")
@@ -72,7 +72,7 @@ class EndToEnd(unittest.TestCase):
         public("agent/claim", dict(platform="linux"), 200, bearer)
         reported = next(a for a in op("state")["agents"] if a["id"] == extra["id"])
         self.assertEqual(reported["poll_mode"], "desktop")
-        self.assertNotIn("desktop_apps", reported)
+        self.assertNotIn("approved_apps", reported)
         skill = admin(
             "skills", dict(name="Search", instructions="Read headings")
         )

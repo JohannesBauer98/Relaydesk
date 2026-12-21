@@ -3,6 +3,7 @@ import sys
 import time
 from pathlib import Path
 
+from agent.access import allowed, reconcile
 from agent.desktop import AppMissing, Locked, driver_for
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.worker import handle
@@ -42,12 +43,8 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         from agent.discovery import discover
 
         inventory = discover(managed=True)
-        apps = inventory
-        poll.update(mode="managed", desktop_apps={"paths": sorted(inventory.values())})
-        if platform == "macos":
-            from agent.discovery import manual_bundles
-
-            poll["checked_apps"] = {}
+        reconcile(opts.revision, inventory)
+        poll["mode"] = "managed"
     print(
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
@@ -55,6 +52,14 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     failures = 0
     while not opts.stop_file.exists():
         try:
+            if opts.mode is ExecutionMode.MANAGED_APPS:
+                selected = (
+                    allowed(opts.revision) if opts.revision else opts.allowed_paths
+                )
+                apps = {
+                    name: path for name, path in inventory.items() if path in selected
+                }
+                poll["allowed_apps"] = {"paths": sorted(apps.values())}
             ready = readiness(opts, apps)
             if opts.mode is ExecutionMode.MANAGED_APPS:
                 poll["desktop_readiness"] = ready
@@ -63,12 +68,11 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             job = response["job"]
             if job:
                 notify("Running a job")
-                if "checked_apps" in poll:
-                    # Re-check manual targets at the dispatch boundary. Only use
-                    # paths previously matched on this machine, never job input.
-                    apps, poll["checked_apps"] = manual_bundles(
-                        inventory, list(poll["checked_apps"])
-                    )
+                if opts.mode is ExecutionMode.MANAGED_APPS:
+                    # Revalidate installations at dispatch. Never trust a path from a job.
+                    inventory = discover(managed=True)
+                    reconcile(opts.revision, inventory)
+                    apps = {k: v for k, v in apps.items() if inventory.get(k) == v}
                 status = handle(api, opts, job, apps)
                 if opts.once:
                     return status
@@ -77,13 +81,12 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                 {
                     "ready": "Connected · Waiting for work",
                     "locked": "Connected · Unlock the desktop",
-                    "app_missing": "Connected · Check installed apps",
+                    "app_missing": "Connected · Allow apps in App access"
+                    if opts.mode is ExecutionMode.MANAGED_APPS and not apps
+                    else "Connected · Check installed apps",
                     "unavailable": "Connected · Check desktop permissions",
                 }[ready]
             )
-            if "checked_apps" in poll:
-                requested = response.get("manual_apps", [])
-                apps, poll["checked_apps"] = manual_bundles(inventory, requested)
         except Unauthorized as ex:
             print(
                 ex,

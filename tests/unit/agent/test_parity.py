@@ -23,10 +23,12 @@ class InterfaceParity(unittest.TestCase):
     secret = "sample-private-token"
 
     def setUp(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
         self.vault = Mock()
         self.vault.get_password.return_value = None
         for context in (
-            patch.object(Path, "home", return_value=Path.cwd()),
+            patch.object(Path, "home", return_value=Path(home.name)),
             patch.dict(os.environ, {}, clear=True),
             patch("os.geteuid", return_value=501, create=True),
             patch("agent.platforms.windows.standard_user", return_value=True),
@@ -62,6 +64,65 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn(self.secret, repr(events))
         return events[-1]
+
+    @patch("agent.discovery.discover", return_value={"Reader": "/reader", "Other": "/other"})
+    def test_local_app_access(self, discover):
+        from agent.access import allowed
+
+        self.post.return_value = {"verified": True}
+        self.helper("verify", url=self.url, token=self.secret)
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        revision = self.helper("load")[1]["revision"]
+        self.post.reset_mock()
+        self.assertIn("[ ] Reader", self.cli("profile", "apps"))
+        self.cli("profile", "apps", "--allow", "/unknown", expected=1)
+        self.assertIn("[x] /reader", self.cli("profile", "apps", "--allow", "/reader"))
+        self.assertEqual(allowed(revision), {"/reader"})
+        self.assertEqual(allowed("another-registration"), set())
+        request = dict(revision="stale", path="/other", allow=True)
+        self.assertEqual(bridge.main(["apps"], io.BytesIO(json.dumps(request).encode()+b"\n"), Mock()), 1)
+        self.assertEqual(allowed(revision), {"/reader"})
+        self.helper("apps", revision=revision, path="/reader", allow=False)
+        self.assertIn("[ ] Reader", self.cli("profile", "apps"))
+        self.helper("apps", revision=revision, path="/other", allow=True)
+        self.cli("profile", "apps", "--deny", "/other")
+        self.assertEqual(allowed(revision), set())
+        self.post.assert_not_called()
+        self.cli("profile", "apps", "--allow", "/reader")
+        self.helper("verify", url=self.url, token="", mode="desktop")
+        self.assertEqual(allowed(revision), set())
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        self.cli("profile", "apps", "--allow", "/reader", expected=1)
+
+    @patch("agent.discovery.discover", return_value={"Reader": "/reader", "Other": "/other"})
+    def test_local_revocation_during_work(self, discover):
+        from agent.runtime.worker import handle
+        from agent.runtime.options import WorkerOptions
+        from agent.profile import StopSignal
+
+        self.post.return_value = {"verified": True}
+        self.helper("verify", url=self.url, token=self.secret)
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        revision = self.helper("load")[1]["revision"]
+        self.cli("profile", "apps", "--allow", "/reader")
+        opts = WorkerOptions(ExecutionMode.MANAGED_APPS, StopSignal(), revision=revision)
+        api = Mock()
+        job = dict(id=1, lease="fixture", timeout=60, kind="computer", app_paths=["/other"])
+        with patch("agent.runtime.worker.execute") as execute:
+            self.assertEqual(handle(api, opts, job, discover.return_value), 1)
+            execute.assert_not_called()
+
+            def revoke(options, apps, paths, lease):
+                lease.check()
+                self.cli("profile", "apps", "--deny", "/reader")
+                lease.check()
+                self.fail("continued after revocation")
+
+            execute.side_effect = revoke
+            job["app_paths"] = ["/reader"]
+            self.assertEqual(handle(api, opts, job, discover.return_value), 1)
+            execute.assert_called_once()
+            self.assertIn("stop", api.finish.call_args.args[0]["error"])
 
     def test_round_trip_between_clients(self):
         self.post.return_value = {"verified": True}
@@ -221,7 +282,7 @@ class InterfaceParity(unittest.TestCase):
             self.assertEqual(legacy.args[1]["desktop_readiness"], "locked")
 
     def test_profile_commands_are_explicit(self):
-        self.assertEqual(set(bridge.COMMANDS), {"checks", "load", "verify", "start", "forget"})
+        self.assertEqual(set(bridge.COMMANDS), {"checks", "load", "verify", "start", "forget", "apps"})
         with patch.object(Profile, "run") as run:
             self.cli("profile", "unknown", expected=2)
             self.cli("profile", "start", expected=1)

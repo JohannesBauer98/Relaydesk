@@ -39,7 +39,16 @@ def profile_command(args):
         choices=("managed", "desktop"),
         help="Save a desktop mode with verify. Desktop shares full-screen screenshots and clears managed approvals.",
     )
+    change = parser.add_mutually_exclusive_group()
+    change.add_argument(
+        "--allow", metavar="PATH", help="Allow a supported app with profile apps"
+    )
+    change.add_argument(
+        "--deny", metavar="PATH", help="Revoke an app with profile apps"
+    )
     opts = parser.parse_args(args)
+    if opts.command != "apps" and (opts.allow is not None or opts.deny is not None):
+        parser.error("--allow and --deny apply only to profile apps.")
     if opts.mode and opts.command != "verify":
         parser.error("--mode applies only to profile verify.")
     request = None
@@ -54,18 +63,30 @@ def profile_command(args):
             request["mode"] = opts.mode
             if opts.mode == "desktop":
                 print(
-                    "Desktop apps shares full-screen screenshots and clears managed approvals on connection."
+                    "Desktop apps shares full-screen screenshots and clears managed approvals when saved."
                 )
     else:
         if opts.url is not None or opts.token_file is not None:
             parser.error("--url and --token-file apply only to profile verify.")
         os.environ.pop("RELAYDESK_AGENT_TOKEN", None)
 
+    if opts.command == "apps":
+        request = {}
+        if opts.allow is not None or opts.deny is not None:
+            request = {
+                "path": opts.allow if opts.allow is not None else opts.deny,
+                "allow": opts.allow is not None,
+            }
+
     failed_checks = False
 
     def display(status, **fields):
         nonlocal failed_checks
         print(status, flush=True)
+        for path in fields.get("allowed", []):
+            print("[x]", path)
+        for app in fields.get("apps", []):
+            print("[x]" if app["allowed"] else "[ ]", app["name"], "=", app["path"])
         if fields.get("profile"):
             print(fields["profile"]["url"])
             print("Desktop mode:", fields["profile"]["mode"])
@@ -122,9 +143,20 @@ def main():
         dest="mode",
         action="store_const",
         const=ExecutionMode.MANAGED_APPS,
-        help="Share supported app paths for restricted desktop jobs.",
+        help="Report only locally allowed apps for restricted desktop jobs.",
+    )
+    parser.add_argument(
+        "--allow-app",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Allow a discovered path for this managed session. Repeat per app.",
     )
     opts = parser.parse_args()
+    if opts.allow_app and (
+        opts.mode is not ExecutionMode.MANAGED_APPS or opts.list_desktop_apps
+    ):
+        parser.error("--allow-app requires --managed-apps polling.")
     if opts.list_desktop_apps:
         from agent.discovery import discover
 
@@ -156,7 +188,14 @@ def main():
         mode = ExecutionMode.SINGLE_APP
     elif mode is None:
         parser.error("Choose --managed-apps, --desktop, --desktop-app or --app.")
-    config = WorkerOptions(mode, opts.stop_file, opts.once, opts.app, local_apps)
+    config = WorkerOptions(
+        mode,
+        opts.stop_file,
+        opts.once,
+        opts.app,
+        local_apps,
+        allowed_paths=tuple(opts.allow_app),
+    )
     token = read_token(parser, opts.token_file)
     if not token or not token.isascii() or not token.isprintable():
         parser.error("Set RELAYDESK_AGENT_TOKEN or use --token-file.")

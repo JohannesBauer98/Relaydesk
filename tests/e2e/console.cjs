@@ -103,13 +103,6 @@ async function api(route, req) {
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
   }
-  if (url === "agents/1/apps") {
-    assert.equal(me.role, "admin");
-    assert.equal(req.method(), "PUT");
-    assert.deepEqual(body.manual, ["/Applications/Microsoft Excel.app"]);
-    state.agents[0].approved_apps = body.paths;
-    return ok(body);
-  }
   if (url === "hosts") {
     assert.equal(me.role, "admin");
     state.hosts.push({

@@ -52,9 +52,11 @@
     <TextBlock x:Name="Status" Foreground="#5336B5" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                Text="Connect this computer to your Relaydesk console."/>
    </Border>
+   <TabControl SelectionChanged="OpenAccess" Margin="0,0,0,15" Background="Transparent" BorderThickness="0">
+    <TabItem Header="General" Padding="14,7">
+     <StackPanel>
    <Border CornerRadius="12" Background="White" Padding="18" BorderBrush="#E3E5EC" BorderThickness="1">
-    <StackPanel>
-     <StackPanel x:Name="Fields">
+    <StackPanel x:Name="Fields">
      <TextBlock Text="Console URL" FontWeight="SemiBold"/>
      <TextBox x:Name="Url" AutomationProperties.Name="Console URL"/>
      <TextBlock Text="Computer token" FontWeight="SemiBold"/>
@@ -68,7 +70,41 @@
      </ComboBox>
      <TextBlock x:Name="ModeNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#5F677A"
                 Text=""/>
+    </StackPanel>
+   </Border>
+   <Border CornerRadius="12" Background="White" Padding="18" Margin="0,14" BorderBrush="#E3E5EC" BorderThickness="1">
+    <StackPanel>
+     <TextBlock Text="Background activity" FontWeight="SemiBold"/>
+     <CheckBox x:Name="Login" Content="Run saved settings at sign-in" Margin="0,10,0,0" Click="ChangeLogin"/>
+     <Separator Margin="0,9"/>
+     <CheckBox x:Name="TaskbarIcon" Content="Show on taskbar" IsChecked="True" Click="ChangeIcons"/>
+     <CheckBox x:Name="TrayIcon" Content="Show in notification area" IsChecked="True" Margin="0,9" Click="ChangeIcons"/>
+     <TextBlock Text="The agent keeps running when you close this window. To reopen it, launch Relaydesk.exe again."
+                TextWrapping="Wrap" Foreground="#5F677A" FontSize="13"/>
+    </StackPanel>
+   </Border>
      </StackPanel>
+    </TabItem>
+    <TabItem Header="App access" Padding="14,7" x:Name="AppTab">
+     <Border CornerRadius="12" Background="White" Padding="18" BorderBrush="#E3E5EC" BorderThickness="1">
+      <StackPanel>
+       <DockPanel>
+        <Button Content="Refresh" DockPanel.Dock="Right" x:Name="Reload" Click="ReloadAccess"/>
+        <TextBlock Text="Managed desktop apps" FontWeight="SemiBold" VerticalAlignment="Center"/>
+       </DockPanel>
+       <TextBlock Text="Only allowed paths are shared with the console. Revoking access can interrupt a running job."
+                  TextWrapping="Wrap" Foreground="#5F677A" Margin="0,10"/>
+       <Label Target="{Binding ElementName=Search}" Content="Search supported apps" Padding="0"/>
+       <TextBox x:Name="Search" TextChanged="FilterApps"/>
+       <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="AppList"/>
+       </ScrollViewer>
+       <TextBlock x:Name="AccessStatus" Margin="0,10" TextWrapping="Wrap"/>
+      </StackPanel>
+     </Border>
+    </TabItem>
+    <TabItem Header="Permissions" Padding="14,7">
+     <StackPanel Margin="16">
      <DockPanel Margin="0,12,0,4">
       <Button x:Name="Recheck" DockPanel.Dock="Right" Content="Recheck" Click="Check" Style="{StaticResource PermissionButton}"/>
       <TextBlock Text="Desktop permissions" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -93,19 +129,9 @@
        </DataTemplate>
       </ItemsControl.ItemTemplate>
      </ItemsControl>
-    </StackPanel>
-   </Border>
-   <Border CornerRadius="12" Background="White" Padding="18" Margin="0,14" BorderBrush="#E3E5EC" BorderThickness="1">
-    <StackPanel>
-     <TextBlock Text="Background activity" FontWeight="SemiBold"/>
-     <CheckBox x:Name="Login" Content="Run saved settings at sign-in" Margin="0,10,0,0" Click="ChangeLogin"/>
-     <Separator Margin="0,9"/>
-     <CheckBox x:Name="TaskbarIcon" Content="Show on taskbar" IsChecked="True" Click="ChangeIcons"/>
-     <CheckBox x:Name="TrayIcon" Content="Show in notification area" IsChecked="True" Margin="0,9" Click="ChangeIcons"/>
-     <TextBlock Text="The agent keeps running when you close this window. To reopen it, launch Relaydesk.exe again."
-                TextWrapping="Wrap" Foreground="#5F677A" FontSize="13"/>
-    </StackPanel>
-   </Border>
+     </StackPanel>
+    </TabItem>
+   </TabControl>
    <DockPanel LastChildFill="False">
     <Button Content="Quit" Click="Quit" Margin="0,0,8,0"/>
     <Button x:Name="Forget" Content="Forget" Click="Remove"/>

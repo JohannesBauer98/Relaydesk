@@ -92,4 +92,4 @@ function appDialog(os, paths, index, removing, refresh) {
   editor.showModal();
 }
 
-export { appDialog, appGroup, appName, appSummary, pathExamples };
+export { appDialog, appGroup, appName, appRow, appSummary, pathExamples };

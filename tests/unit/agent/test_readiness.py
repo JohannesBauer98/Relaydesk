@@ -77,13 +77,13 @@ class ReadinessTests(unittest.TestCase):
             {"platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
-    @patch("sys.argv", ["agent", "--managed-apps", "--once"])
+    @patch("sys.argv", ["agent", "--managed-apps", "--allow-app", "/bin/editor", "--once"])
     @patch("agent.cli.commands.Api")
     def test_managed_dispatch(self, api):
         apps = {"Editor": "/bin/editor"}
         with (
             patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
-            patch("agent.discovery.discover", return_value=apps),
+            patch("agent.discovery.discover", return_value=dict(apps, Private="/bin/private")),
             patch("agent.runtime.polling.readiness", return_value="ready"),
             patch("agent.runtime.polling.handle", return_value=0) as handle,
             patch("pathlib.Path.exists", return_value=False),
@@ -93,7 +93,7 @@ class ReadinessTests(unittest.TestCase):
             self.assertEqual(main(), 0)
             poll = api.return_value.claim.call_args.args[0]
             self.assertEqual(poll["mode"], "managed")
-            self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
+            self.assertEqual(poll["allowed_apps"], {"paths": ["/bin/editor"]})
             self.assertEqual(handle.call_args.args[3], apps)
 
     def test_mac_session_and_permissions(self):
