@@ -5,6 +5,7 @@ import os
 import sys
 import threading
 from uuid import uuid4
+from agent.permissions.guidance import GUIDANCE
 from agent.permissions.user import standard_user
 from contextlib import redirect_stdout
 
@@ -36,6 +37,7 @@ def serve(command, send, request, source):
         send(
             "Desktop ready" if all(checks.values()) else "Check desktop permissions",
             checks=checks,
+            guidance={name: GUIDANCE[name] for name in checks if name in GUIDANCE},
         )
         return 0
     if command == "forget":

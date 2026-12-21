@@ -45,3 +45,12 @@ foreach (bool tray in new[] { false, true })
     var icons = new IconSettings(taskbar, tray);
     if (IconSettings.Read(icons.Value) != icons) throw new Exception("Icon settings lost.");
 }
+
+var diagnostics = Reply.Parse("""
+    {"status":"Check desktop permissions","checks":{"Elevation":false,"Session":true},
+     "guidance":{"Session":"Unlock","Elevation":"Restart"}}
+    """).Rows.ToArray();
+if (diagnostics[0] != new DesktopCheck("Elevation", false, "Restart") ||
+    diagnostics[1] != new DesktopCheck("Session", true, "Unlock") ||
+    Reply.Parse("""{"status":"Ready","checks":{"Session":true}}""").Rows.Single().Hint != null)
+    throw new Exception("Check guidance must match by name and remain optional.");

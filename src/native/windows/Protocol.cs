@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace Relaydesk;
@@ -10,8 +11,18 @@ internal sealed record Settings(string url, string mode = "managed")
         JsonSerializer.Serialize(new { url, mode, token = token.Trim() });
 }
 
-internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks, string? revision = null)
+internal sealed record DesktopCheck(string Name, bool Ready, string? Hint)
 {
+    public string Status => Ready ? "✓ Ready" : "⚠ Check";
+}
+
+internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks, string? revision = null,
+    Dictionary<string, string>? guidance = null)
+{
+    internal IEnumerable<DesktopCheck> Rows =>
+        checks?.Select(pair => new DesktopCheck(pair.Key, pair.Value, guidance?.GetValueOrDefault(pair.Key)))
+        ?? Enumerable.Empty<DesktopCheck>();
+
     internal static Reply Parse(string line)
     {
         var reply = JsonSerializer.Deserialize<Reply>(line);

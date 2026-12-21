@@ -1,30 +1,21 @@
 import AppKit
-import ApplicationServices
 import ServiceManagement
 
-struct Permissions {
-  var capture = false
-  var accessibility = false
-  var input = false
+enum PrivacyPane: String {
+  case accessibility = "Privacy_Accessibility"
+  case screenRecording = "Privacy_ScreenCapture"
 
-  var ready: Bool { capture && accessibility && input }
-
-  static func check() -> Self {
-    Self(
-      capture: CGPreflightScreenCaptureAccess(),
-      accessibility: AXIsProcessTrusted(),
-      input: CGPreflightPostEventAccess())
+  init?(check: String) {
+    switch check {
+    // Posting events uses Accessibility. Input Monitoring is for listening.
+    case "Accessibility", "Mouse and keyboard control": self = .accessibility
+    case "Screen Recording": self = .screenRecording
+    default: return nil
+    }
   }
 
-  static func request() {
-    let state = check()
-    if !state.capture { CGRequestScreenCaptureAccess() }
-    if !state.accessibility {
-      let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-      AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-    } else if !state.input {
-      CGRequestPostEventAccess()
-    }
+  var url: URL {
+    URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?" + rawValue)!
   }
 }
 

@@ -71,6 +71,8 @@ def profile_command(args):
             print("Desktop mode:", fields["profile"]["mode"])
         for name, ready in fields.get("checks", {}).items():
             print(f"{name}: {'ready' if ready else 'unavailable'}")
+            if not ready and (hint := fields.get("guidance", {}).get(name)):
+                print(f"  {hint}", file=sys.stderr)
             failed_checks |= not ready
 
     return bridge.execute(opts.command, display, request=request) or int(failed_checks)

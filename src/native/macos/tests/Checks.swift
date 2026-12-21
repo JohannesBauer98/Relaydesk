@@ -50,7 +50,13 @@ struct Tests {
     model.profile.url = "https://different.example.com"
     assert(!model.canStart && !model.canVerify)
     model.profile = model.saved!
-    assert(!Permissions(capture: true, accessibility: true, input: false).ready)
+    let privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_"
+    for label in ["Accessibility", "Mouse and keyboard control"] {
+      assert(PrivacyPane(check: label)?.url.absoluteString == privacy + "Accessibility")
+    }
+    assert(PrivacyPane(check: "Screen Recording")?.url.absoluteString == privacy + "ScreenCapture")
+    assert(PrivacyPane(check: "Unlocked session") == nil)
+    assert(PrivacyPane(check: "https://example.com") == nil)
     let fixture = Model()
     fixture.launch(.load)
     waitFor { fixture.worker == nil }

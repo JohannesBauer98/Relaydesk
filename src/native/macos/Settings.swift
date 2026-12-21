@@ -20,6 +20,7 @@ private struct Card: GroupBoxStyle {
 
 struct SettingsPanel: View {
   @ObservedObject var model: Model
+  @State private var settingsError = false
   @State private var confirmForget = false
   @Environment(\.colorScheme) private var scheme
   private let purple = Color(red: 102/255, green: 70/255, blue: 206/255)
@@ -68,7 +69,12 @@ struct SettingsPanel: View {
       .disabled(model.worker != nil)
       GroupBox {
         VStack(alignment: .leading, spacing: 10) {
-          Text("Desktop permissions").font(.headline)
+          HStack {
+            Text("Desktop permissions").font(.headline)
+            Spacer()
+            Button("Recheck") { model.launch(.checks) }
+              .disabled(model.worker != nil)
+          }
           Text(
             model.profile.mode == .managed
               ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
@@ -76,29 +82,45 @@ struct SettingsPanel: View {
           )
           .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           Divider()
-          ForEach(model.checks.keys.sorted(), id: \.self) { label in
-            HStack {
-              let ok = model.checks[label] == true
-              Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? .green : .orange)
-              Text(verbatim: label)
-              Spacer()
-              Text(ok ? "Ready" : "Needs attention").foregroundStyle(.secondary)
+          Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+            ForEach(model.checks.keys.sorted(), id: \.self) { label in
+              GridRow {
+                let ok = model.checks[label] == true
+                HStack {
+                  Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? .green : .orange)
+                  Text(verbatim: label)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Text(ok ? "Ready" : "Needs attention").foregroundStyle(.secondary)
+                if let pane = PrivacyPane(check: label) {
+                  Button {
+                    settingsError = !NSWorkspace.shared.open(pane.url)
+                  } label: {
+                    HStack(spacing: 4) {
+                      Text("Open Settings")
+                      Image(systemName: "arrow.up.right")
+                    }
+                  }
+                  .accessibilityLabel("Open Settings for " + label)
+                  .help(pane == .accessibility ? "Privacy & Security → Accessibility" :
+                    "Privacy & Security → Screen & System Audio Recording")
+                }
+              }
+              if label != model.checks.keys.max() { Divider() }
             }
           }
-          HStack {
-            Button("Request permissions") {
-              Permissions.request()
-              model.launch(.checks)
-            }
-            Button("Recheck") { model.launch(.checks) }
+          .alert("Could not open System Settings", isPresented: $settingsError) {
+            Button("OK", role: .cancel) {}
+          } message: {
+            Text("In Privacy & Security, open Accessibility for control or Screen Recording for capture.")
           }
           Text("After changes in Privacy & Security, quit and reopen Relaydesk.")
             .font(.callout).foregroundStyle(.secondary)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
       }
-      .disabled(model.worker != nil)
+      .buttonStyle(.bordered)
+      .controlSize(.regular)
       GroupBox {
         VStack(alignment: .leading, spacing: 10) {
           Text("Background activity").font(.headline)

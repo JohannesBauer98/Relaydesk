@@ -172,9 +172,13 @@ class InterfaceParity(unittest.TestCase):
             self.post.assert_not_called()
 
     def test_platform_checks_and_failures(self):
-        for platform in ("macos", "windows", "linux"):
+        for platform, label in (
+            ("macos", "Mouse and keyboard control"),
+            ("windows", "Running without elevation"),
+            ("linux", "XTEST input"),
+        ):
             for ready in (True, False):
-                checks = {"Input": ready}
+                checks = {label: ready, "Unknown": True}
                 with (
                     self.subTest(platform=platform, ready=ready),
                     patch.object(bridge, "PLATFORM", platform),
@@ -188,7 +192,9 @@ class InterfaceParity(unittest.TestCase):
                     self.assertEqual(fields["checks"], checks)
                     output = self.cli("profile", "checks", expected=int(not ready))
                     self.assertIn(status, output)
-                    self.assertIn("Input", output)
+                    self.assertIn(label, output)
+                    self.assertEqual(list(fields["guidance"]), [label])
+                    self.assertEqual(fields["guidance"][label] in output, not ready)
         self.assertFalse(self.vault.mock_calls)
         self.post.assert_not_called()
 

@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
@@ -65,7 +64,9 @@ public partial class MainWindow : Window
             Login.IsChecked = Equals(key?.GetValue(RunName), Command);
         }
         catch (Exception) { Login.IsEnabled = false; }
-        if (await Execute("load") && saved != null && login && Login.IsChecked == true)
+        if (!await Execute("load") || quitting) return;
+        await Execute("checks");
+        if (!quitting && saved != null && login && Login.IsChecked == true)
         {
             if (!revealed) Hide();
             await Execute("start");
@@ -143,6 +144,7 @@ public partial class MainWindow : Window
     {
         bool idle = worker == null;
         Fields.IsEnabled = idle;
+        Recheck.IsEnabled = idle;
         ModeNote.Text = Current.mode == "managed"
             ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
             : "Computer Use controls the full desktop directly. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots.";
@@ -171,6 +173,7 @@ public partial class MainWindow : Window
         }
         using var child = new Process { StartInfo = info };
         worker = child;
+        if (action == "checks") Checks.ItemsSource = null;
         running = action == "start";
         Status.Text = running ? "Starting agent…" : "Checking settings…";
         Refresh();
@@ -196,7 +199,7 @@ public partial class MainWindow : Window
                     tray.Text = text.Length > 63 ? text[..63] : text;
                 }
                 if (reply.checks != null)
-                    Checks.Text = string.Join("\n", reply.checks.Select(kv => (kv.Value ? "✓ " : "× ") + kv.Key));
+                    Checks.ItemsSource = reply.Rows;
             }
             await child.WaitForExitAsync();
             await drain;
@@ -237,6 +240,12 @@ public partial class MainWindow : Window
     }
 
     private async void Verify(object sender, RoutedEventArgs e) => await Execute("verify");
+    private void Explain(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DesktopCheck { Hint: string hint } check })
+            MessageBox.Show(this, hint, check.Name, MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private async void Check(object sender, RoutedEventArgs e) => await Execute("checks");
 
     private async void Remove(object sender, RoutedEventArgs e)
@@ -251,7 +260,10 @@ public partial class MainWindow : Window
         Apply(new Settings("https://relaydesk.example.com"));
         Login.IsChecked = true;
         Status.Text = "Verified and saved · Ready to start";
-        Checks.Text = "✓ Running without elevation\n✓ Active, unlocked Windows desktop";
+        Checks.ItemsSource = new[] {
+            new DesktopCheck("Running without elevation", true, "Sample instructions"),
+            new DesktopCheck("Active, unlocked Windows desktop", true, "Sample instructions")
+        };
         Refresh();
         var root = (System.Windows.Controls.ScrollViewer)Content;
         root.Background = Background;
