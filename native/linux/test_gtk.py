@@ -51,6 +51,7 @@ else:
                 Window.worker.__globals__, WORKER=worker
             ):
                 window = Window(app)
+                self.assertIsNotNone(window.get_icon())
                 wait_until(lambda: not window.action)
                 self.assertFalse(window.go.get_sensitive())
                 self.assertTrue(window.panel.get_visible())

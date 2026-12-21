@@ -50,6 +50,8 @@ Use the distribution's GTK 3 bindings for the launcher. On Debian install `pytho
 ```sh
 mkdir dist/Relaydesk
 cp native/linux/relaydesk-agent native/linux/login.py dist/Relaydesk/
+mkdir dist/Relaydesk/branding
+cp native/branding/waypoints.png ui/LUCIDE-LICENSE.txt dist/Relaydesk/branding/
 mv dist/relaydesk-worker dist/Relaydesk/worker
 dist/Relaydesk/relaydesk-agent
 ```

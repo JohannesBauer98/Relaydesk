@@ -6,6 +6,7 @@ app="${2:?Supply the output directory}/Relaydesk Agent.app"
 [[ ! -e "$app" ]] || { echo "Use a clean output directory" >&2; exit 1; }
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$here"/../branding/{Agent.icns,waypoints.png} "$here/../../ui/LUCIDE-LICENSE.txt" "$app/Contents/Resources/"
 ditto "$worker" "$app/Contents/Resources/worker"
 cp "$here/Info.plist" "$app/Contents/"
 xcrun swiftc -O -target "$(uname -m)-apple-macosx13.0" "$here"/*.swift -o "$app/Contents/MacOS/Relaydesk"

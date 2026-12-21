@@ -44,7 +44,7 @@ public partial class MainWindow : Window
         menu.Items.Add("Stop agent", null, (_, _) => Stop());
         menu.Items.Add("Quit", null, (_, _) => { quitting = true; Close(); });
         tray = new Forms.NotifyIcon {
-            Text = Title, Icon = System.Drawing.SystemIcons.Application,
+            Text = Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
             Visible = true, ContextMenuStrip = menu
         };
         tray.DoubleClick += (_, _) => Reveal();

@@ -11,6 +11,7 @@ struct Tests {
   }
 
   @MainActor static func main() throws {
+    assert(Brand.logo?.isValid == true)
     let model = Model()
     assert(!model.canVerify && !model.canStart)
     model.profile = Profile(
