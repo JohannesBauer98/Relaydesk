@@ -71,7 +71,8 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(store[:2], (SERVICE, ACCOUNT))
         self.vault.get_password.return_value = store[2]
         self.assertEqual(self.helper("load")[1]["profile"], {"url": self.url, "mode": "managed"})
-        self.helper("verify", url=self.url, token="")
+        # Icon choices belong to each native UI, never the shared worker profile.
+        self.helper("verify", url=self.url, token="", showDock=False, showMenuBar=False)
         self.assertEqual(store, self.vault.set_password.call_args.args)
         self.assertIn(self.url, self.cli("profile", "load"))
         self.cli("profile", "forget")

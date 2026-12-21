@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../IconSettings.cs"/>
     <Compile Include="../Protocol.cs"/>
   </ItemGroup>
 </Project>

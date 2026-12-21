@@ -8,6 +8,8 @@ namespace Relaydesk;
 public partial class App : Application
 {
     private Mutex? instance;
+    private EventWaitHandle? reveal;
+    private RegisteredWaitHandle? listener;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -27,21 +29,31 @@ public partial class App : Application
             return;
         }
 
+        // A second launch can only request that the existing window be shown.
+        reveal = new EventWaitHandle(false, EventResetMode.AutoReset,
+            @"Local\RelaydeskReveal-" + identity.User.Value, out bool newSignal);
         instance = new Mutex(false, @"Global\RelaydeskAgent-" + identity.User.Value, out bool first);
         if (!first)
         {
-            MessageBox.Show("Relaydesk is already running. Check the notification area.", "Relaydesk Agent");
+            if (newSignal)
+                MessageBox.Show("Relaydesk is running in another session.", "Relaydesk Agent");
+            else if (e.Args is not ["--login"])
+                reveal.Set();
             Shutdown();
             return;
         }
 
         var window = new MainWindow();
+        listener = ThreadPool.RegisterWaitForSingleObject(reveal,
+            (_, _) => Dispatcher.InvokeAsync(window.Reveal), null, Timeout.Infinite, false);
         window.Show();
         window.Initialize(e.Args is ["--login"]);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        listener?.Unregister(null);
+        reveal?.Dispose();
         instance?.Dispose();
         base.OnExit(e);
     }

@@ -18,7 +18,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
       return
     }
     signal(SIGPIPE, SIG_IGN)
-    let controller = NSHostingController(rootView: SettingsPanel(model: model))
+    let panel = SettingsPanel(model: model)
+    let available = (NSScreen.main?.visibleFrame.height ?? 900) - 48
+    let controller = NSHostingController(rootView:
+      ViewThatFits(in: .vertical) {
+        panel.fixedSize()
+        ScrollView { panel }.frame(width: 550, height: available)
+      }.frame(maxHeight: available).fixedSize()
+    )
     window = NSWindow(contentViewController: controller)
     window.styleMask = [.titled, .closable, .miniaturizable]
     window.title = "Relaydesk Agent"
@@ -55,9 +62,20 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     bar.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
     NSApp.mainMenu = bar
+    model.visibilityChanged = { [weak self] in self?.applyVisibility() }
+    applyVisibility()
     model.login = Login.enabled
     show()
     model.launch(.load)
+  }
+
+  private func applyVisibility() {
+    item.isVisible = model.showMenuBar
+    let policy: NSApplication.ActivationPolicy = model.showDock ? .regular : .accessory
+    if NSApp.activationPolicy() != policy {
+      NSApp.setActivationPolicy(policy)
+      if window.isVisible { show() }
+    }
   }
 
   @objc func stop() { model.stop() }
@@ -83,7 +101,7 @@ struct RelaydeskApp {
     let app = NSApplication.shared
     let delegate = Delegate()
     app.delegate = delegate
-    app.setActivationPolicy(.regular)
+    app.setActivationPolicy(.accessory)
     withExtendedLifetime(delegate) { app.run() }
   }
 }

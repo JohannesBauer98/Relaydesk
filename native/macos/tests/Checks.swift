@@ -12,7 +12,17 @@ struct Tests {
 
   @MainActor static func main() throws {
     assert(Brand.logo?.isValid == true)
-    let model = Model()
+    let suite = "relaydesk.tests." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let model = Model(defaults: defaults)
+    assert(model.showDock && model.showMenuBar)
+    var changes = 0
+    model.visibilityChanged = { changes += 1 }
+    model.showDock = false
+    assert(!Model(defaults: defaults).showDock && Model(defaults: defaults).showMenuBar)
+    model.showMenuBar = false
+    assert(changes == 2 && !Model(defaults: defaults).showMenuBar)
     assert(!model.canVerify && !model.canStart)
     model.profile = Profile(
       url: "https://relaydesk.example.com")
@@ -68,7 +78,9 @@ struct Tests {
     guard CommandLine.arguments.count == 2 else { return }
     _ = NSApplication.shared
     NSApp.appearance = NSAppearance(named: .aqua)
-    model.status = "Verified and saved · Ready to start"
+    model.login = true
+    model.worker = Worker(.start)  // Render only, never launch the helper.
+    model.status = "Connected · Agent running"
     model.checks = [
       "Screen Recording": true, "Accessibility": true, "Mouse and keyboard control": true,
       "Unlocked session": true,

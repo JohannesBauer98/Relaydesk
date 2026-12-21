@@ -43,7 +43,13 @@ class Window(Gtk.ApplicationWindow):
         header.set_custom_title(title)
         self.set_titlebar(header)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
-        self.add(box)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_propagate_natural_height(True)
+        monitor = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        scroll.set_max_content_height(max(300, monitor.get_workarea().height - 110))
+        scroll.add(box)
+        self.add(scroll)
         self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
         self.status.set_name("status")
         box.add(self.status)
@@ -107,12 +113,32 @@ class Window(Gtk.ApplicationWindow):
         self.panel.add(self.results)
 
         self.login = Gtk.CheckButton(label="Run saved settings at login")
-        box.add(self.login)
+        background = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        background.set_name("card")
+        box.add(background)
+        background.add(Gtk.Label(label="<b>Background activity</b>", use_markup=True, xalign=0))
+        background.add(self.login)
+        background.add(Gtk.Separator())
+        self.taskbar = Gtk.CheckButton(label="Show on taskbar")
+        self.tray = Gtk.CheckButton(label="Show in system tray (where supported)")
+        background.add(self.taskbar)
+        background.add(self.tray)
+        hint = Gtk.Label(label="A running agent stays active when you close this window. "
+                         "Launch Relaydesk Agent again to reopen it.", xalign=0, wrap=True,
+                         max_width_chars=52)
+        hint.get_style_context().add_class("dim-label")
+        background.add(hint)
+        self.taskbar.set_active(True)
+        if not screenshot:
+            self.setup_icons()
         actions = Gtk.Box(spacing=8)
         box.add(actions)
         self.forget = Gtk.Button(label="Forget")
         self.forget.connect("clicked", lambda _: self.launch("forget"))
         actions.add(self.forget)
+        self.quit_button = Gtk.Button(label="Quit")
+        self.quit_button.connect("clicked", lambda _: self.quit_app())
+        actions.add(self.quit_button)
         self.go = Gtk.Button(label="Start agent")
         self.go.get_style_context().add_class("suggested-action")
         self.go.connect("clicked", lambda _: self.stop() if self.action else self.launch("start"))
@@ -130,6 +156,7 @@ class Window(Gtk.ApplicationWindow):
             self.status.set_text("Verified and saved · Ready to start")
             self.controls()
             self.set_focus(None)
+            self.resize(496, box.get_preferred_height().natural_height)
             GLib.timeout_add(450, self.capture, screenshot)
         else:
             try:
@@ -141,6 +168,43 @@ class Window(Gtk.ApplicationWindow):
             self.run_at_login = self.login.get_active()
             self.initial_checks = True
             self.launch("checks")
+
+    def setup_icons(self):
+        config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+        if not config.is_absolute():
+            config = Path.home() / ".config"
+        self.icon_path = config / "relaydesk" / "icons.json"
+        try:
+            values = json.loads(self.icon_path.read_text(encoding="utf-8"))
+            if isinstance(values, dict):
+                self.taskbar.set_active(values.get("taskbar") is not False)
+                self.tray.set_active(values.get("tray") is True)
+        except (OSError, ValueError):
+            pass
+        self.indicator = Gtk.StatusIcon.new_from_pixbuf(self.get_icon())
+        self.indicator.set_tooltip_text("Relaydesk Agent")
+        self.indicator.connect("activate", lambda _: self.present())
+        self.connect("destroy", lambda _: self.indicator.set_visible(False))
+        self.apply_icons()
+        for button in (self.taskbar, self.tray):
+            button.connect("toggled", self.save_icons)
+
+    def apply_icons(self):
+        self.set_skip_taskbar_hint(not self.taskbar.get_active())
+        self.indicator.set_visible(self.tray.get_active())
+
+    def save_icons(self, button):
+        values = dict(taskbar=self.taskbar.get_active(), tray=self.tray.get_active())
+        try:
+            self.icon_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            GLib.file_set_contents(str(self.icon_path), json.dumps(values).encode())
+        except (OSError, GLib.Error):
+            button.handler_block_by_func(self.save_icons)
+            button.set_active(not button.get_active())
+            button.handler_unblock_by_func(self.save_icons)
+            self.status.set_text("Cannot save icon settings.")
+            return
+        self.apply_icons()
 
     def capture(self, path):
         window = self.get_window()
@@ -274,10 +338,26 @@ class Window(Gtk.ApplicationWindow):
             self.child.stdin.close()
 
     def close_request(self, *_):
+        if self.action == "start" and not self.closing:
+            self.hide()
+        else:
+            self.quit_app()
+        return True
+
+    def quit_app(self):
         self.closing = True
-        if self.action == "start":
+        if self.action == "start" and not self.stopping:
             self.stop()
-        return self.action is not None
+        elif not self.action:
+            self.destroy()
+
+
+def activate(application, screenshot=None):
+    windows = application.get_windows()
+    if windows:
+        windows[0].present()
+    else:
+        Window(application, screenshot)
 
 
 def main():
@@ -288,19 +368,13 @@ def main():
                           flags=Gio.ApplicationFlags.NON_UNIQUE if args.screenshot else Gio.ApplicationFlags.FLAGS_NONE)
     app.captured = False
 
-    def activate(application):
-        if application.get_active_window():
-            application.get_active_window().present()
-        else:
-            Window(application, args.screenshot)
-
     if not args.screenshot and (os.geteuid() == 0 or not os.getenv("DBUS_SESSION_BUS_ADDRESS")):
         sys.exit("Relaydesk requires a standard user and a D-Bus desktop session.")
     if not args.screenshot:
         app.register(None)
         if not app.get_dbus_connection():
             sys.exit("Relaydesk requires a D-Bus desktop session.")
-    app.connect("activate", activate)
+    app.connect("activate", activate, args.screenshot)
     code = app.run([sys.argv[0]])
     return code or int(bool(args.screenshot and not app.captured))
 

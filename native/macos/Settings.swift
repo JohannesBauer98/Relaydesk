@@ -99,11 +99,21 @@ struct SettingsPanel: View {
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
       }
       .disabled(model.worker != nil)
-      Toggle(
-        "Open and run saved settings at login",
-        isOn: Binding(get: { model.login }, set: model.setLogin)
-      )
-      .disabled(model.worker != nil || model.saved == nil)
+      GroupBox {
+        VStack(alignment: .leading, spacing: 10) {
+          Text("Background activity").font(.headline)
+          Toggle(
+            "Open and run saved settings at login",
+            isOn: Binding(get: { model.login }, set: model.setLogin)
+          )
+          .disabled(model.saved == nil || (model.worker != nil && !model.running))
+          Divider()
+          Toggle("Show in Dock", isOn: $model.showDock)
+          Toggle("Show in menu bar", isOn: $model.showMenuBar)
+          Text("The agent keeps running when you close this window. To reopen it, launch Relaydesk Agent from Applications or Spotlight.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+      }
       Divider()
       HStack {
         Button("Forget…") { confirmForget = true }

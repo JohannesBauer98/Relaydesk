@@ -11,7 +11,19 @@ See the [CLI and desktop parity matrix](../agent/README.md#interface-parity) for
 3. Review desktop permissions. On macOS, use **Request permissions**, grant Screen Recording and Accessibility in System Settings, quit and reopen the app. Recheck all indicators, including input. Windows requires the standard interactive desktop and unelevated apps. Linux requires a local X11 session, logind, xdotool, XTEST, Composite and an EWMH window manager. Wayland is unsupported.
 4. **Start agent** can immediately accept queued work. **Managed desktop apps** (default) shares supported paths with the console. Approve only required apps in Computers and restrict each workflow. **Desktop apps** scans local GUI installations at startup (see [discovery and upgrade notes](../agent/README.md#automatic-discovery)) and allows full-screen capture. The first standalone poll clears managed approvals. Desktop jobs send screenshots to the console and OpenAI. Keep other windows and notifications free of private data.
 5. Enable login startup only after a supervised test. On macOS and Linux this also resumes polling when the application is reopened. On Windows the registered sign-in command enables automatic polling. A locked session cannot perform desktop work.
-6. **Stop agent** requests a cooperative stop. In-flight requests can take time to finish. Inspect partial changes. Closing the window on Mac or Windows leaves the app in the menu bar or tray. On Linux minimize the window to keep it running. Closing it stops the worker.
+6. **Stop agent** requests a cooperative stop. In-flight requests can take time to finish. Inspect partial changes. Closing the window keeps a running agent active on all three platforms. On Linux, closing an idle window exits the app.
+
+### Background activity
+
+Choose which icons to show independently of login startup. Changes take effect immediately and persist for the current OS user, even after **Forget**. Both icons can be hidden. Closing the window or hiding icons does not pause polling or change desktop permissions. Use **Stop agent** before leaving an unattended session if you want to stop work.
+
+| Platform | Default icons | Reopen with both icons hidden | Quit |
+| --- | --- | --- | --- |
+| macOS | Dock and menu bar | Open Relaydesk Agent from Applications or Spotlight | Press Command-Q in the window or enable the menu bar icon and choose Quit Relaydesk |
+| Windows | Taskbar and notification area | Launch Relaydesk.exe in the same session | Choose Quit in the window |
+| Linux X11 | Taskbar only | Run the same relaydesk-agent launcher in the same D-Bus session | Choose Quit in the window |
+
+Linux taskbar visibility depends on the window manager. The optional tray icon requires an XEmbed tray host. Relaunching the app while it is running brings back the existing window without starting a second worker. The CLI has no window or icons. Use a supervisor for background operation with `python -m agent profile start` and the existing stop file for cooperative shutdown.
 
 To switch modes, wait for work to finish, stop the worker, select the new mode, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. When returning to managed mode, approve apps again. If another client changed the profile, reopen the app before starting. Profiles saved before mode selection load as managed. Before downgrading the helper, forget the new profile and re-pair with the earlier build.
 
