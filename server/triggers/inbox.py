@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from server.core.audit import audit
 from server.core.database import digest, pool, token
 from server.integrations import mail
-from server.queueing import Run, enqueue
+from server.runs.queueing import Run, enqueue
 
 logger = logging.getLogger(__name__)
 

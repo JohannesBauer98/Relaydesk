@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from server.core.audit import audit
 from server.core.database import one, pool, token
-from server.queueing import Run, enqueue
+from server.runs.queueing import Run, enqueue
 
 
 def signing_secret(salt):

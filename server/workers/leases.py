@@ -76,11 +76,3 @@ def authenticate(c, request, poll=None):
             (agent["id"],),
         )
     return agent
-
-
-ACTIVE = """id=%s AND agent_id=%s AND lease=%s AND status='running'
-          AND expires>clock_timestamp() AND deadline>clock_timestamp()"""
-
-
-def active(data, aid):
-    return data.id, aid, digest(data.lease)

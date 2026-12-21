@@ -1,10 +1,8 @@
 import re
 
-from fastapi import HTTPException
-
 from server.core.audit import audit
-from server.core.database import RUN, interrupt, one, pool
-from server.queueing import enqueue
+from server.core.database import RUN, one, pool
+from server.runs.queueing import enqueue
 
 
 def manual(wid, data, u):
@@ -66,32 +64,3 @@ def get_run(rid, u):
     with pool.connection() as c:
         audit(c, u["username"], "access.run", rid)
         return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
-
-
-def cancel(rid, u):
-    with pool.connection() as c:
-        if not interrupt(
-            c,
-            "id=%s AND status IN ('queued','running')",
-            (rid,),
-            "Cancellation requested; check for partial effects.",
-            u["username"],
-            "cancelled",
-        ):
-            raise HTTPException(409, "Run is not active")
-        return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
-
-
-def review(rid, data, u):
-    status = "approved" if data.approve else "rejected"
-    with pool.connection() as c:
-        row = one(
-            c,
-            f"UPDATE runs SET status=%s WHERE id=%s AND status='pending' RETURNING {RUN}",
-            status,
-            rid,
-            code=409,
-            detail="Run is not pending review",
-        )
-        audit(c, u["username"], "run." + status, rid)
-        return row

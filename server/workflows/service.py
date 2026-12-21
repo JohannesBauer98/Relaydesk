@@ -4,7 +4,8 @@ from psycopg.types.json import Jsonb
 from server import triggers
 from server.agents.validation import validate_paths
 from server.core.audit import audit
-from server.core.database import FLOW, interrupt, one, pool
+from server.core.database import FLOW, one, pool
+from server.runs.lifecycle import interrupt
 
 from .repository import lock_idle
 

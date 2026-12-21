@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from server.core.audit import audit
 from server.core.database import pool
-from server.queueing import Run, enqueue
+from server.runs.queueing import Run, enqueue
 
 
 def next_slot(expression, zone, after):

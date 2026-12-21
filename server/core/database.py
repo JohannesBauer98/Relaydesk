@@ -7,8 +7,6 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from .audit import audit
-
 hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 pool = ConnectionPool(
     open=False,
@@ -51,34 +49,3 @@ def one(c, sql, *args, code=404, detail="Not found"):
     if not row:
         raise HTTPException(code, detail)
     return row
-
-
-def interrupt(c, where, args, reason, actor="system", status="uncertain"):
-    # Never reissue a lease after an ambiguous desktop side effect.
-    rows = c.execute(
-        f"""UPDATE runs SET status=%s,error=%s,finished_at=now(),history='[]',
-                       lease=NULL,step_token=NULL WHERE ({where}) RETURNING id""",
-        (status, reason, *args),
-    )
-    for row in rows:
-        audit(c, actor, "run." + status, row["id"], reason=reason)
-    return rows.rowcount
-
-
-def cleanup():
-    with pool.connection() as c:
-        interrupt(
-            c,
-            "status='running' AND (expires<=now() OR deadline<=now())",
-            (),
-            "Lease expired. Check the target before rerunning.",
-        )
-        c.execute("DELETE FROM sso_logins WHERE expires<now()")
-        for row in c.execute(
-            "DELETE FROM sessions WHERE expires<now() RETURNING user_id"
-        ):
-            audit(c, "system", "session.expired", row["user_id"])
-        for row in c.execute("""UPDATE agents SET connected=false WHERE connected AND
-            (last_seen IS NULL OR last_seen <= now()-interval '30 seconds') RETURNING id"""):
-            audit(c, "system", "agent.disconnected", row["id"])
-        c.execute("DELETE FROM login_limits WHERE since<now()-interval '5 minutes'")

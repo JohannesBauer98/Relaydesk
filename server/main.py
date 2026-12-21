@@ -8,7 +8,8 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
 from server.core.audit import audit
-from server.core.database import cleanup, pool
+from server.core.database import pool
+from server.maintenance import cleanup
 
 from . import auth, events, power, skill_files, state, triggers
 from .agents import routes as agents

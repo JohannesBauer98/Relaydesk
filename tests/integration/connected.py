@@ -184,7 +184,7 @@ class ExternalFlows(unittest.TestCase):
         url = f"/api/workflows/{flow['id']}"
         self.assertEqual(flow["app_paths"], paths)
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)
-        with patch("server.queueing.openai_settings.summary", return_value={"openai_configured": False}):
+        with patch("server.runs.queueing.openai_settings.summary", return_value={"openai_configured": False}):
             self.assertEqual(
                 self.admin.post(url + "/run", json={"input": "test"}).status_code, 409
             )

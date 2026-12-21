@@ -10,6 +10,7 @@ from server.auth import admin
 from server.core.audit import audit
 from server.core.database import FLOW, one, pool
 from server.integrations import mail
+from server.workflows.repository import locked_workflow
 
 from .schedules import next_slot
 
@@ -40,13 +41,6 @@ class Email(Trigger):
     input: str = Field(default="", max_length=2000)
 
 
-def locked_workflow(c, wid):
-    return one(
-        c,
-        """SELECT clock_timestamp() AS instant FROM workflows w
-        JOIN skills s ON w.skill_id=s.id WHERE w.id=%s FOR UPDATE OF w""",
-        wid,
-    )
 
 
 def validate_input(value):

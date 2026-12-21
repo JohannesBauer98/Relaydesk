@@ -4,10 +4,12 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 
 from server.core.audit import audit
-from server.core.database import digest, one, pool, token
+from server.core.database import digest, one, pool
+from server.runs import lifecycle
+from server.runs.lifecycle import ACTIVE, active
 
 from .inference import decide
-from .leases import ACTIVE, active, authenticate
+from .leases import authenticate
 from .schemas import ActionReport, Finish, Lease, Poll, Step, Verify
 
 router = APIRouter(prefix="/agent")
@@ -74,25 +76,7 @@ def claim(data: Poll, request: Request):
             ),
         ).fetchone()
         if job:
-            lease = token()
-            c.execute(
-                """UPDATE runs SET agent_id=%s,worker_mode=%s,status='running',started_at=now(),
-                expires=now()+interval '30 seconds',deadline=now()+%s*interval '1 second',lease=%s
-                WHERE id=%s""",
-                (aid, "desktop", job["timeout"], digest(lease), job["id"]),
-            )
-            job["lease"] = lease
-            job["trace_actions"] = True
-            audit(
-                c,
-                f"agent:{aid}",
-                "run.started",
-                job["id"],
-                skill_id=job["skill_id"],
-                version=digest(job["instructions"]),
-                mode="desktop",
-                app_paths=job["app_paths"],
-            )
+            lifecycle.start(c, aid, job)
     response = {"job": job}
     if agent["manual_apps"] is not None:
         response["manual_apps"] = [
@@ -120,21 +104,7 @@ def finish(data: Finish, request: Request):
         raise HTTPException(422, "Empty result")
     with pool.connection() as c:
         aid = authenticate(c, request)["id"]
-        row = one(
-            c,
-            f"""UPDATE runs SET status=CASE WHEN %s THEN 'failed'
-            WHEN (SELECT require_approval FROM workflows WHERE id=runs.workflow_id) THEN 'pending'
-            ELSE 'succeeded' END, result=%s,error=%s,finished_at=now(),history='[]',lease=NULL
-            WHERE {ACTIVE} AND step_token IS NULL RETURNING status""",
-            bool(data.error),
-            data.result,
-            data.error,
-            *active(data, aid),
-            code=409,
-            detail="Lease inactive",
-        )
-        audit(c, f"agent:{aid}", "run." + row["status"], data.id)
-        return row
+        return lifecycle.finish(c, data, aid)
 
 
 @router.post("/step")

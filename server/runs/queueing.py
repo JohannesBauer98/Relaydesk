@@ -7,8 +7,7 @@ from pydantic import BaseModel, StringConstraints
 
 from server.core.audit import audit
 from server.core.database import RUN, one
-
-from .integrations.openai import settings as openai_settings
+from server.integrations.openai import settings as openai_settings
 
 
 class Run(BaseModel):

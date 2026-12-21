@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 
 from server.auth import admin, member, operator
-from server.queueing import Run
+from server.runs.queueing import Run
 
-from . import service
+from . import lifecycle, service
 from .schemas import Review
 
 router = APIRouter()
@@ -55,9 +55,9 @@ def get_run(rid: int, u=Depends(member)):
 
 @router.post("/runs/{rid}/cancel")
 def cancel(rid: int, u=Depends(operator)):
-    return service.cancel(rid, u)
+    return lifecycle.cancel(rid, u)
 
 
 @router.post("/runs/{rid}/review")
 def review(rid: int, data: Review, u=Depends(admin)):
-    return service.review(rid, data, u)
+    return lifecycle.review(rid, data, u)

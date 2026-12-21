@@ -7,8 +7,9 @@ from server.core.audit import audit
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
+from server.runs.lifecycle import ACTIVE, active
 
-from .leases import ACTIVE, active, authenticate
+from .leases import authenticate
 from .schemas import Step
 
 
