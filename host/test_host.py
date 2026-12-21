@@ -66,3 +66,13 @@ class HostTests(unittest.TestCase):
             tick()
             self.assertEqual(receipts, [])
             perform.assert_called_once_with("start")
+
+    def test_bad_reply_keeps_receipts(self):
+        from relaydesk_client.api import Api
+
+        receipts = [{"id": "sample", "ok": True}]
+        with patch("urllib.request.build_opener") as build:
+            build.return_value.open.return_value.__enter__.return_value.read.return_value = b"{}"
+            with self.assertRaises(ApiError):
+                poll(Api("https://example.invalid", "sample"), {}, None, receipts)
+        self.assertEqual(receipts, [{"id": "sample", "ok": True}])

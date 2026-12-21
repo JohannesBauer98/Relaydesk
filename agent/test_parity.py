@@ -219,3 +219,26 @@ class InterfaceParity(unittest.TestCase):
             self.cli("profile", "unknown", expected=2)
             self.cli("profile", "start", expected=1)
             run.assert_not_called()
+
+    def test_direct_start_denies_elevation(self):
+        with (
+            patch("os.geteuid", return_value=0, create=True),
+            patch("agent.platforms.windows.standard_user", return_value=False),
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
+            patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
+        ):
+            self.cli("--desktop", expected=1)
+            poll.assert_not_called()
+
+    def test_native_requires_current_registration(self):
+        self.post.return_value = {"verified": True}
+        self.helper("verify", url=self.url, token=self.secret)
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        shown = self.helper("load")[1]["revision"]
+        for url in (self.url, "https://other.example.com"):
+            self.helper("verify", url=url, token="replacement")
+            self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+            with patch.object(Profile, "run", return_value=0) as run:
+                for args in (["start"], ["start", "managed"], ["start", "managed", shown]):
+                    self.assertEqual(bridge.main(args, io.BytesIO(), Mock()), 1)
+                run.assert_not_called()

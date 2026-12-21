@@ -52,3 +52,12 @@ class ContractTests(unittest.TestCase):
 if __name__ == "__main__":
     for path, data in snapshots():
         path.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")
+
+
+class ActionContract(unittest.TestCase):
+    def test_allowed_actions(self):
+        from server.integrations.openai.actions import _allowed
+
+        for expected, action in json.loads((ROOT / "examples/actions.json").read_text()):
+            with self.subTest(action=action):
+                self.assertEqual(_allowed(action, 20, 20), expected)
