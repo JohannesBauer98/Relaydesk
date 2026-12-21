@@ -271,6 +271,12 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(public("agent/heartbeat", auth, 200, headers[1 - i])["cancel"])
         self.assertIsNone(claim(h))
         public("agent/step", dict(**auth, image="fake", feedback=""), 409, headers[1 - i])
+        public(
+            "agent/step",
+            dict(**auth, image="fake", feedback="", full_desktop=True, multi_app=True),
+            422,
+            h,
+        )
         done = dict(**auth, result="Verified", error="")
         public("agent/finish", done, 409, headers[1 - i])
         public("agent/finish", done, 200, h)

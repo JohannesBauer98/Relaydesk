@@ -6,12 +6,13 @@ from unittest.mock import Mock, patch
 
 from agent.workspace import BAR, Workspace, approved_apps, filtered_apps
 from agent.desktop import Window
-from agent.worker import Stop
+from agent.worker import Stop, computer
 
 
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.driver = Mock()
+        self.driver.handles.return_value = {7}
         self.lease = Mock()
         self.target = Workspace({"Test": "org.example.Test"}, self.driver, self.lease)
         self.driver.current.return_value = Window(42, 7, 100, 100, 500, 300)
@@ -30,26 +31,47 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 approved_apps(args)
 
-    @patch("agent.workspace.time.sleep")
-    def test_browser_window_ownership(self, sleep):
-        self.target.apps["Test"] = "com.apple.safari"
+    def test_application_window_ownership(self):
         self.driver.handles.return_value = {7}
         self.target.act(self.click)
-        modifier = self.target.browser_modifier
+        modifier = self.target.shortcut_modifier
         self.target.act({"type": "keypress", "keys": [modifier, "l"]})
         self.driver.shortcut.assert_called_once_with("l")
         with self.assertRaises(Stop):
             self.target.shortcut("w")
         old = self.target.window
         new = old._replace(handle=10)
-        self.driver.current.side_effect = [old, old, new, new, new]
+        self.driver.current.side_effect = [old, new, new]
+        self.driver.foreground.return_value = (new.pid, new.handle)
         self.target.shortcut("n")
         self.assertTrue(self.target.can_close)
         self.target.shortcut("w")
         self.assertIsNone(self.target.window)
 
+    def test_approval_scope_after_focus_change(self):
+        self.target.restricted = True
+        self.target.window = self.driver.current.return_value
+        self.target.active = "Test"
+        self.driver.current.return_value = self.target.window._replace(handle=99)
+        self.lease.auth = {}
+        self.lease.api.post.side_effect = [
+            {"actions": [{"type": "type", "text": "never sent"}], "result": None},
+            {"actions": [], "result": "reassessed"},
+        ]
+        screens = []
+
+        def observe():
+            screens.append(self.target.focus)
+            return b"png", 640, 480
+
+        with patch.object(self.target, "capture", side_effect=observe):
+            self.assertEqual(computer(self.target, self.lease), "reassessed")
+        self.assertEqual(screens, [(42, 7), None])
+        self.assertIsNone(self.target.active)
+        self.driver.type_text.assert_not_called()
+        self.assertNotIn("shortcut_modifier", self.lease.api.post.call_args.args[1])
+
     def test_shortcut_rechecks_focus(self):
-        self.target.apps["Test"] = "com.apple.safari"
         self.driver.handles.return_value = set()
         self.target.act(self.click)
         self.driver.current.return_value = self.target.window._replace(handle=99)
@@ -96,7 +118,7 @@ class WorkspaceTests(unittest.TestCase):
         self.driver.type_text.assert_not_called()
 
     @patch("agent.workspace.Path", PurePosixPath)
-    @patch("sys.platform","linux")
+    @patch("sys.platform", "linux")
     def test_require_every_path(self):
         apps = {"Editor": "/usr/bin/editor", "Other": "/usr/bin/other"}
         self.assertEqual(
@@ -163,7 +185,7 @@ class WorkspaceTests(unittest.TestCase):
         _, width, height = target.capture()
         self.assertLess(height, 1100)
         self.assertNotIn("App 48", target.buttons)
-        target.act(dict(self.click, x=width-30, y=height-20))
+        target.act(dict(self.click, x=width - 30, y=height - 20))
         self.driver.activate.assert_not_called()
         self.driver.click.assert_not_called()
         target.capture()
@@ -172,7 +194,7 @@ class WorkspaceTests(unittest.TestCase):
         self.driver.activate.assert_called_once_with("example.app48")
         self.lease.check.side_effect = Stop("Cancelled")
         with self.assertRaises(Stop):
-            target.act(dict(self.click, x=25, y=height-20))
+            target.act(dict(self.click, x=25, y=height - 20))
 
     def test_restricted_capture(self):
         try:

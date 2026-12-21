@@ -44,6 +44,7 @@ struct Tests {
     model.token = ""
     assert(model.canStart && model.canVerify)
     model.profile.mode = .desktop
+    assert(model.profile.mode.rawValue == "desktop")
     assert(!model.canStart && model.canVerify)
     model.profile.mode = .managed
     model.profile.url = "https://different.example.com"

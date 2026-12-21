@@ -240,7 +240,7 @@ class Window(Gtk.ApplicationWindow):
         self.note.set_text(
             "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
             if self.mode.get_active_id() == "managed" else
-            "All detected apps are available. Starting clears managed approvals. "
+            "Computer Use controls the full desktop directly. Starting clears managed approvals. "
             "The server and OpenAI receive full-screen screenshots."
         )
         idle = self.action is None

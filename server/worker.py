@@ -40,7 +40,11 @@ class Finish(Lease):
 
 
 class Step(Lease):
+    full_desktop: StrictBool = False
     multi_app: bool = False
+    shortcut_modifier: Literal["cmd", "ctrl"] | None = None
+    can_close_window: StrictBool = False
+    # Accept legacy workers during rolling upgrades.
     can_close_browser: StrictBool = False
     browser_modifier: Literal["cmd", "ctrl"] | None = None
     image: str = Field(max_length=model.MAX_IMAGE_CHARS)
@@ -244,7 +248,8 @@ async def step(data: Step, request: Request):
 def decide(data: Step, request: Request):
     marker = token()
     with pool.connection() as c:
-        aid = authenticate(c, request)["id"]
+        agent = authenticate(c, request)
+        aid = agent["id"]
         job = one(
             c,
             f"""UPDATE runs SET step_token=%s,steps=steps+1
@@ -259,12 +264,15 @@ def decide(data: Step, request: Request):
         _, api_key, _ = credentials(c)
         spec = one(
             c,
-            """SELECT instructions FROM skills s JOIN workflows w ON w.skill_id=s.id
+            """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id
                WHERE w.id=%s AND kind='computer'""",
             job["workflow_id"],
             code=403,
             detail="Not a computer skill",
         )
+
+        if data.full_desktop and (data.multi_app or spec["app_paths"] is not None):
+            raise HTTPException(422, "Full desktop is incompatible with app restrictions")
 
     def trace(status, metadata):
         # Commit independently so a late response survives cancellation.
@@ -288,8 +296,9 @@ def decide(data: Step, request: Request):
             image=data.image,
             feedback=data.feedback,
             multi_app=data.multi_app,
-            browser_modifier=data.browser_modifier,
-            can_close_browser=data.can_close_browser,
+            desktop_platform=agent["platform"] if data.full_desktop else None,
+            shortcut_modifier=data.shortcut_modifier or data.browser_modifier,
+            can_close_window=data.can_close_window if data.shortcut_modifier else data.can_close_browser,
             history=job["history"],
             trace=trace,
         )
@@ -321,6 +330,8 @@ def decide(data: Step, request: Request):
             step=job["steps"],
             actions=[a["type"] for a in decision["actions"]],
         )
+    if data.browser_modifier and not data.shortcut_modifier and decision.get("close_window"):
+        decision["close_browser"] = decision.pop("close_window")
     return decision
 
 
@@ -333,8 +344,7 @@ class ActionReport(Lease):
 @router.post("/action")
 def report(data: ActionReport, request: Request):
     with pool.connection() as c:
-        agent = authenticate(c, request)
-        aid = agent["id"]
+        aid = authenticate(c, request)["id"]
         row = one(
             c,
             f"""SELECT history, action_cursor FROM runs WHERE {ACTIVE}

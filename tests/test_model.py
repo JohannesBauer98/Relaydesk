@@ -72,29 +72,53 @@ class TestModel(unittest.TestCase):
             "history": [],
         }
 
-    def test_browser_shortcuts_require_matching_worker(self):
+    def test_application_shortcuts_require_matching_worker(self):
         for modifier, alias in [("cmd", "Command"), ("ctrl", "Control")]:
             for key in "LNWAR":
                 action = {"type": "keypress", "keys": [alias, key]}
                 self.post.return_value = response(call(action))
-                decision, _ = model.step(**self.args, multi_app=True, browser_modifier=modifier)
+                decision, _ = model.step(
+                    **self.args, multi_app=True, shortcut_modifier=modifier
+                )
                 self.assertEqual(decision["actions"], [action])
                 with self.assertRaises(model.ModelError):
                     model.step(**self.args, multi_app=True)
         for keys in [["cmd", "q"], ["ctrl", "l"], ["cmd", "shift", "n"], [None, "l"]]:
             self.post.return_value = response(call({"type": "keypress", "keys": keys}))
             with self.assertRaises(model.ModelError):
-                model.step(**self.args, multi_app=True, browser_modifier="cmd")
+                model.step(**self.args, multi_app=True, shortcut_modifier="cmd")
 
     def test_close_only_with_verified_window_and_result(self):
         self.post.return_value = response(message("RESULT: [close-window] sample"))
-        args = dict(self.args, multi_app=True, browser_modifier="cmd")
+        args = dict(self.args, multi_app=True, shortcut_modifier="cmd")
         with self.assertRaises(model.ModelError):
             model.step(**args)
-        decision, history = model.step(**args, can_close_browser=True)
+        decision, history = model.step(**args, can_close_window=True)
         self.assertEqual(decision["result"], "sample")
-        self.assertTrue(decision["close_browser"])
+        self.assertTrue(decision["close_window"])
         self.assertEqual(history[-1]["actions"][0]["keys"], ["cmd", "w"])
+
+    def test_skipped_cleanup_uses_fresh_screen_without_fake_call(self):
+        self.post.return_value = response(message("RESULT: [close-window] sample"))
+        args = dict(self.args, desktop_platform="linux", shortcut_modifier="ctrl")
+        _, history = model.step(**args, can_close_window=True)
+        args.update(history=history, feedback="Focus changed. Action skipped.")
+        self.post.return_value = response(call(CLICK))
+        model.step(**args, trace=lambda *_: None)
+        payload = self.post.call_args.kwargs["json"]
+        self.assertEqual(len(payload["input"]), 1)
+        self.assertEqual(payload["input"][0]["content"][-1]["type"], "input_image")
+        self.assertNotIn("Browser shortcuts", payload["instructions"])
+
+    def test_direct_screen_uses_computer_without_launcher(self):
+        for platform in ("macos", "windows", "linux"):
+            self.post.return_value = response(call(CLICK, CLICK))
+            step, history = model.step(**self.args, desktop_platform=platform)
+            request = self.post.call_args.kwargs["json"]
+            self.assertIn("actual " + platform + " desktop", request["instructions"])
+            self.assertNotIn("blue and green", request["instructions"])
+            self.assertEqual(step["actions"], [CLICK])
+            self.assertEqual(history[0]["actions"], [CLICK])
 
     def test_desktop_switch_requires_fresh_observation(self):
         self.post.return_value = response(call(CLICK, {"type": "type", "text": "old"}))
@@ -226,15 +250,20 @@ class TestModel(unittest.TestCase):
                 self.post.return_value = httpx.Response(
                     200,
                     request=reply.request,
-                    json=dict(reply.json(), usage={
-                        "input_tokens": inputs,
-                        "input_tokens_details": {"cached_tokens": cached},
-                        "output_tokens": 4,
-                    }),
+                    json=dict(
+                        reply.json(),
+                        usage={
+                            "input_tokens": inputs,
+                            "input_tokens_details": {"cached_tokens": cached},
+                            "output_tokens": 4,
+                        },
+                    ),
                 )
                 events = []
-                model.step(**dict(self.args, model="gpt-6.2-sol"),
-                           trace=lambda phase, data: events.append(data))
+                model.step(
+                    **dict(self.args, model="gpt-6.2-sol"),
+                    trace=lambda phase, data: events.append(data),
+                )
                 self.assertNotIn("estimated_cost_usd", events[0])
                 self.assertEqual(events[1].get("estimated_cost_usd"), expected)
 

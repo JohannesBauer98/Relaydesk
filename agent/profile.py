@@ -69,22 +69,13 @@ class Profile:
 
         opts = SimpleNamespace(
             managed_apps=self.mode == "managed",
+            desktop=self.mode == "desktop",
             desktop_app=None,
             app=None,
             once=False,
             stop_file=stop,
         )
-        if not opts.managed_apps:
-            from .discovery import discover
-
-            opts.desktop_app = discover()
-            if not opts.desktop_app:
-                raise NoDesktopApps()
         return poll_jobs(Api(self.url, self.token), opts, PLATFORM, notify, stop.wait)
-
-
-class NoDesktopApps(Exception):
-    """Automatic discovery found no usable apps."""
 
 
 class StopSignal(threading.Event):

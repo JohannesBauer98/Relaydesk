@@ -1476,10 +1476,8 @@ function pairing(a, expanded = true) {
     <details>
       <summary>Desktop apps</summary>
       <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
-      <p>Skills can open and switch between supported apps detected at startup.</p>
+      <p>Computer Use controls the desktop directly. Use managed mode for app restrictions.</p>
       ${textBlock(command + " --desktop")}
-      <p>Preview the detected apps locally</p>
-      ${textBlock(py + " -m agent --list-desktop-apps")}
     </details>
   </details>`;
 }
@@ -1745,7 +1743,7 @@ function modeGuide(a) {
       <input type="radio" name="mode" value="${mode}" ${mode === target ? "checked" : ""}>
       <span>${modeBadge(mode)} ${mode === a.poll_mode ? tag("Current", "green") : ""}
       <small>${mode === "managed" ? "Admins approve apps in Relaydesk. Each workflow uses a subset." :
-        "The worker can use all supported apps detected at startup."}</small></span></label>`).join("")}
+        "Computer Use can interact with the full desktop."}</small></span></label>`).join("")}
     <div class="mode-steps" aria-live="polite"></div><hr><button type="button">${icon("arrow-left")}Back to settings</button>`;
   function explain() {
     const mode = guide.querySelector(":checked").value;
@@ -2081,7 +2079,7 @@ function flowForm(f) {
         <p>Each computer must also allow these apps locally. Only the selected window is captured.</p>
         <div id="app-groups"></div>
       </div>
-      <p id="local-access">Standalone workers can use all locally approved apps and may share the full screen. Managed workers skip these jobs.</p>
+      <p id="local-access">Full desktop workers control the entire desktop and send full-screen screenshots. Managed workers skip these jobs.</p>
     </fieldset></div>`;
   form(
     f ? "Edit workflow" : "New workflow",

@@ -82,7 +82,7 @@ class Mac:
             if not path.is_dir():
                 raise AppMissing("Approved application unavailable.")
 
-    def current(self):
+    def foreground_app(self):
         # NSWorkspace refreshes its foreground application on the main run loop.
         # The polling CLI has no AppKit event loop of its own.
         NSRunLoop.currentRunLoop().runUntilDate_(
@@ -92,10 +92,22 @@ class Mac:
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
         if not app:
             raise AppMissing("No foreground application.")
+        return app
+
+    def foreground(self):
+        app = self.foreground_app()
+        pid = app.processIdentifier()
+        for info in self.windows():
+            if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0:
+                return pid, info["kCGWindowNumber"]
+        return pid, None
+
+    def current(self):
+        app = self.foreground_app()
         if Path(self.bundle).is_absolute():
             url = app.bundleURL()
             if not url or Path(url.path()).resolve() != Path(self.bundle).resolve():
-                raise Stop("Unexpected foreground application path.")
+                raise AppMissing("Unexpected foreground application path.")
         elif app.bundleIdentifier() != self.bundle:
             raise AppMissing("The approved macOS app must remain in front.")
         pid = app.processIdentifier()

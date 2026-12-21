@@ -72,7 +72,7 @@ struct SettingsPanel: View {
           Text(
             model.profile.mode == .managed
               ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
-              : "All detected apps are available. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots."
+              : "Computer Use controls the full desktop directly. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots."
           )
           .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           Divider()
