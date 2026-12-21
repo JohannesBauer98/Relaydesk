@@ -262,3 +262,25 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
     inset: 0 -21px;
   }
 }
+
+.creation label {
+  margin: 0;
+  max-width: 720px;
+  flex: 0 1 56%;
+}
+.creation input {
+  font-size: 15px;
+}
+.creation input:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 0;
+}
+#access-label svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+@media (max-width: 675px) {
+  .creation label {
+    flex-basis: 100%;
+  }
+}

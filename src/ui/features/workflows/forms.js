@@ -15,7 +15,7 @@ function triggerNotice() {
       " All workspace users can see inputs and results.",
   );
 }
-function scheduleForm(f) {
+function scheduleForm(f, stage) {
   const current = f.schedule;
   const presets = [
     ["0 9 * * 1-5", "Weekdays at 09:00"],
@@ -58,12 +58,14 @@ function scheduleForm(f) {
       const cron = d.cron.trim().replace(/\s+/g, " ");
       if (cron.split(" ").length !== 5)
         throw new Error("Use a five-field cron expression.");
-      await api(`/workflows/${f.id}/schedule`, {
+      const payload = {
         enabled: true,
         cron,
         timezone: d.timezone.trim(),
         input: d.input.trim(),
-      });
+      };
+      if (stage) return stage(payload);
+      await api(`/workflows/${f.id}/schedule`, payload);
       done("Schedule saved");
     },
   );
@@ -78,7 +80,7 @@ function scheduleForm(f) {
       presets.find(([v]) => v === expression.value)?.[0] || "custom";
   };
 }
-function emailForm(f) {
+function emailForm(f, stage) {
   const rule = f.email;
   form(
     rule ? "Edit email rule" : "Add email rule",
@@ -113,14 +115,16 @@ function emailForm(f) {
       const input = d.input_mode === "fixed" ? d.input.trim() : "";
       if (d.input_mode === "fixed" && !input)
         throw new Error("Provide a fixed input for matching emails.");
-      await api(`/workflows/${f.id}/email`, {
+      const payload = {
         enabled: true,
         mailbox: d.mailbox,
         sender: d.sender.trim(),
         subject: d.subject.trim(),
         input_mode: d.input_mode,
         input,
-      });
+      };
+      if (stage) return stage(payload);
+      await api(`/workflows/${f.id}/email`, payload);
       done("Email rule saved");
     },
   );
@@ -165,16 +169,16 @@ function updateHook(f, action) {
     title,
     async () => {
       const res = await api(`/workflows/${f.id}/webhook`, { enabled });
-      if (enabled)
-        secret(
-          "Webhook enabled",
-          "Signing secret",
-          res.secret,
-          `<hr><h3>POST endpoint</h3>${textBlock(endpoint)}<p>Sign the request with this secret. See scripts/trigger.py for a working example.</p>`,
-        );
+      if (enabled) showHook(f.id, res.secret);
       else done("Webhook disabled");
     },
   );
+}
+
+export function showHook(id, value, warning = "") {
+  const endpoint = `${location.origin}/api/hooks/${id}`;
+  secret("Webhook enabled", "Signing secret", value,
+    warning + `<hr><h3>POST endpoint</h3>${textBlock(endpoint)}<p>Sign each request with a unique event ID. See scripts/trigger.py for a working example.</p>`);
 }
 
 export { emailForm, removeTrigger, scheduleForm, updateHook };

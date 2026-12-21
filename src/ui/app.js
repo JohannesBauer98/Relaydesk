@@ -35,6 +35,11 @@ window.addEventListener("beforeunload", e => {
 });
 window.addEventListener("hashchange", () => {
   if (!session.state) return;
+  if (view.editor?.creating && view.editor.saving && view.editor.dirty && location.hash !== view.lastRoute) {
+    history.replaceState(null, "", view.lastRoute);
+    toast("Wait for the workflow and triggers to finish saving.");
+    return;
+  }
   if (view.editor?.dirty && location.hash !== view.lastRoute &&
       !window.confirm("Discard unsaved workflow changes?")) {
     history.replaceState(null, "", view.lastRoute);

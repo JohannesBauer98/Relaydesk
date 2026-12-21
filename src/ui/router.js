@@ -20,7 +20,7 @@ import {
 } from "./features/audit/events.js";
 import { filterList, listFilters } from "./components/search.js";
 
-function shell(content) {
+function shell(content, creating) {
   const pending = pendingRuns().length;
   const nav = Object.entries(pages)
     .filter(([k]) => admin() || !["users", "audit"].includes(k))
@@ -33,7 +33,7 @@ function shell(content) {
     )
     .join("");
   return `<div class="workspace"><aside>${logo()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
- <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
+ <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
  <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
  ${content}</main></div>`;
 }
@@ -54,8 +54,11 @@ function render() {
       ? Number(raw)
       : 0;
   document.title = `${pages[view.page][0]} · Relaydesk`;
+  const creating = key === "workflows" && raw === "new" && admin();
+  const entering = location.hash !== view.lastRoute;
   let html;
-  if (view.page === "workflows" && view.id) {
+  if (creating) html = workflow();
+  else if (view.page === "workflows" && view.id) {
     const f = find("workflows", view.id);
     html = f ? workflow(f) : note("Workflow not found.");
   } else if (view.page === "runs" && view.id) {
@@ -71,7 +74,7 @@ function render() {
   const target = focus?.dataset?.action || focus?.getAttribute("href");
   // Agent heartbeats update last_seen frequently. Preserve text selection and
   // keyboard focus when a poll has not changed the visible view.
-  const next = shell(html);
+  const next = shell(html, creating);
   // Two audit URLs can render identical shells but need distinct filter bindings.
   if (
     location.hash === view.lastRoute &&
@@ -84,7 +87,8 @@ function render() {
   const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
   bindWorkflow(render);
-  if (focus?.closest(".editor") && focus.id && !dlg.open) {
+  if (creating && entering) $("#workflow-name").focus();
+  else if (focus?.closest(".editor, .creation") && focus.id && !dlg.open) {
     const field = document.getElementById(focus.id);
     field?.focus({ preventScroll: true });
     if (field && focus.selectionStart != null)
@@ -101,7 +105,7 @@ function render() {
   }
   lucide.createIcons();
   $("nav").scrollLeft = scroll;
-  if (!dlg.open && target) {
+  if (!dlg.open && target && !(creating && entering)) {
     [...document.querySelectorAll("#app button,#app a")]
       .find((el) => (el.dataset.action || el.getAttribute("href")) === target)
       ?.focus({ preventScroll: true });

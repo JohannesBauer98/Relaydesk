@@ -3,7 +3,7 @@ import { platforms } from "../../core/navigation.js";
 import { fmt } from "../../core/selectors.js";
 import { admin } from "../../core/permissions.js";
 
-function appName(path) {
+export function appName(path) {
   return path.split(/[\\/]/).pop().replace(/\.(app|exe)$/i, "") || path;
 }
 

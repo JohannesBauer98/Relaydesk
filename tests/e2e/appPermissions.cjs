@@ -18,9 +18,10 @@ async function appPermissions(browser) {
   await p.goto(origin + "/#workflows");
   const click = a => p.click(`[data-action="${a}"]`);
   await click("flow");
-  await p.fill("[name=step]", "Review PDF");
-  await p.fill("[name=instructions]", "Read the title.");
-  await p.fill("[name=name]", "Review incoming reports");
+  await p.fill("#step-name", "Review PDF");
+  await p.fill("#instructions", "Read the title.");
+  await p.fill("#workflow-name", "Review incoming reports");
+  await p.click("#show-settings");
   for (const box of await p.locator("[name=agent]").all()) await box.check();
   const policy = p.locator("#app-policy");
   const mac = policy.locator('[data-os="macos"]');
@@ -43,9 +44,9 @@ async function appPermissions(browser) {
   assert.equal(await mac.locator(".app-entry").count(), 0);
   assert.equal(await policy.locator("input,button,select").count(), 0);
   await p.setViewportSize({width:390,height:844});
-  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
-  await p.click("dialog button[type=submit]");
-  await p.waitForSelector(".node");
+  assert.ok(await p.locator("body").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.click("#save-workflow");
+  await p.waitForSelector("#edit-text");
   assert.ok(!("app_paths" in state.workflows[0]));
   await p.click("#settings-tab");
   await p.waitForSelector(".app-list");

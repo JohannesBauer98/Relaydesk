@@ -1,10 +1,10 @@
-import { form } from "../../components/modal.js";
+import { form, modal } from "../../components/modal.js";
 import { dlg } from "../../components/dom.js";
 import { api } from "../../core/api.js";
 import { find } from "../../core/selectors.js";
-import { note, textBlock } from "../../components/markup.js";
+import { btn, note, textBlock } from "../../components/markup.js";
 import { done } from "../../commands.js";
-import { flowForm } from "./editor.js";
+import { session } from "../../core/state.js";
 import { triggerSummary } from "./triggers.js";
 import { emailForm, removeTrigger, scheduleForm, updateHook } from "./forms.js";
 import { launchForm } from "./launch.js";
@@ -30,7 +30,10 @@ export const workflowsActions = {
     return;
   },
   flow() {
-    return flowForm();
+    if (!session.state.agents.some(a => a.enabled))
+      return modal("Set up your workspace", note("Register an enabled computer first."),
+        btn("agent", "Add computer", "plus", "primary"));
+    location.hash = "workflows/new";
   },
   schedule(k) {
     return scheduleForm(find("workflows", k));
