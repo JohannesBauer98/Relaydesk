@@ -32,6 +32,7 @@ class Profile:
     url: str
     token: str = field(repr=False)
     mode: str = "managed"
+    revision: str = ""
 
     def __post_init__(self):
         if self.mode not in ("managed", "desktop"):

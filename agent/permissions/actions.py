@@ -43,8 +43,22 @@ def shortcut_key(keys, modifier):
     return None
 
 
+FIELDS = {
+    "wait": {"type"},
+    "screenshot": {"type"},
+    "type": {"type", "text"},
+    "keypress": {"type", "keys"},
+    "click": {"type", "x", "y", "button"},
+    "double_click": {"type", "x", "y"},
+    "move": {"type", "x", "y"},
+    "scroll": {"type", "x", "y", "scroll_x", "scroll_y"},
+}
+
+
 def validate(action, width, height, modifier=None):
-    kind = action["type"]
+    kind = action.get("type") if isinstance(action, dict) else None
+    if not isinstance(kind, str) or action.keys() != FIELDS.get(kind):
+        raise Stop("Invalid action fields.")
     if kind in ("wait", "screenshot"):
         return
     if kind == "type":
@@ -58,26 +72,23 @@ def validate(action, width, height, modifier=None):
         return
     if kind == "keypress":
         keys = action.get("keys")
-        if action.keys() != {"type", "keys"}:
-            raise Stop("Invalid key action.")
         if shortcut_key(keys, modifier):
             return
         if (
             not isinstance(keys, list)
             or len(keys) != 1
             or not isinstance(keys[0], str)
+            or not keys[0].isascii()
             or keys[0].lower() not in KEYS
         ):
             raise Stop("Blocked keyboard shortcut.")
         return
-    if kind not in ("click", "double_click", "move", "scroll"):
-        raise Stop("Unsupported action.")
     for value, limit in ((action["x"], width), (action["y"], height)):
         if type(value) is not int or not 0 <= value < limit:
             raise Stop("Blocked out-of-window pointer action.")
-    if kind == "click" and action.get("button", "left") not in ("left", "right"):
+    if kind == "click" and action["button"] not in ("left", "right"):
         raise Stop("Unsupported mouse button.")
     if kind == "scroll":
         for delta in (action["scroll_x"], action["scroll_y"]):
-            if type(delta) is not int or abs(delta) > 4096:
+            if type(delta) is not int or abs(delta) > 4000:
                 raise Stop("Scroll out of bounds.")

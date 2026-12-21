@@ -90,7 +90,7 @@ class InterfaceParity(unittest.TestCase):
         with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
             self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
             poll.assert_not_called()
-            self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+            self.assertEqual(bridge.main(["start", "desktop", self.helper("load")[1]["revision"]], io.BytesIO(), Mock()), 0)
             self.cli("profile", "start")
             self.assertEqual(poll.call_count, 2)
             for call in poll.call_args_list:
@@ -103,7 +103,7 @@ class InterfaceParity(unittest.TestCase):
 
     def test_full_desktop_skips_discovery_on_cli_and_native_starts(self):
         self.vault.get_password.return_value = json.dumps(
-            {"url": self.url, "token": self.secret, "mode": "desktop"}
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
         )
         apps = {"New editor": "/Applications/New editor.app"}
         with (
@@ -114,7 +114,7 @@ class InterfaceParity(unittest.TestCase):
         ):
             self.cli("--desktop")
             self.cli("profile", "start")
-            self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+            self.assertEqual(bridge.main(["start", "desktop", self.helper("load")[1]["revision"]], io.BytesIO(), Mock()), 0)
             discover.assert_not_called()
             self.assertEqual(poll.call_count, 3)
             for call in poll.call_args_list:
@@ -124,7 +124,7 @@ class InterfaceParity(unittest.TestCase):
 
     def test_saved_desktop_uses_standalone_claim_and_no_managed_paths(self):
         self.vault.get_password.return_value = json.dumps(
-            {"url": self.url, "token": self.secret, "mode": "desktop"}
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
         )
         self.post.side_effect = Unauthorized("revoked")
         with (

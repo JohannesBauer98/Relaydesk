@@ -88,7 +88,7 @@ class BridgeTests(unittest.TestCase):
         post.assert_not_called()
 
     def test_parent_disconnect_stops_polling(self):
-        self.store.get_password.return_value = json.dumps(self.data)
+        self.store.get_password.return_value = json.dumps(dict(self.data, revision="fixture"))
 
         def run(profile, stop, send):
             self.assertTrue(stop.wait(2))
@@ -96,7 +96,7 @@ class BridgeTests(unittest.TestCase):
             return 0
 
         with patch.object(Profile, "run", run):
-            self.assertEqual(self.invoke("start")["status"], "Stopped")
+            self.assertEqual(bridge.main(["start", "managed", "fixture"], io.BytesIO(), Mock()), 0)
 
     @patch("builtins.print")
     @patch("agent.runtime.polling.random.uniform", side_effect=lambda low, high: high)

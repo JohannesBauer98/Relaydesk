@@ -24,6 +24,7 @@ struct Request: Encodable {
 struct Update: Decodable {
   let status: String
   let profile: Profile?
+  let revision: String?
   let checks: [String: Bool]?
 }
 
@@ -45,7 +46,7 @@ final class Worker {
   }
 
   func run(
-    request: Request?, mode: DesktopMode, update: @escaping (Update) -> Void,
+    request: Request?, mode: DesktopMode, revision: String, update: @escaping (Update) -> Void,
     finished: @escaping (Bool) -> Void
   ) throws {
     let data = try request.map { try JSONEncoder().encode($0) + Data([10]) }
@@ -53,7 +54,7 @@ final class Worker {
     let output = Pipe()
     process.executableURL = Bundle.main.resourceURL?.appendingPathComponent(
       "worker/relaydesk-worker")
-    process.arguments = action == .start ? [action.rawValue, mode.rawValue] : [action.rawValue]
+    process.arguments = action == .start ? [action.rawValue, mode.rawValue, revision] : [action.rawValue]
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice

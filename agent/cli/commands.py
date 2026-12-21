@@ -4,6 +4,7 @@ import stat
 import sys
 from pathlib import Path
 
+from agent.permissions.user import standard_user
 from agent.runtime import polling
 from relaydesk_client.api import Api
 
@@ -161,4 +162,7 @@ def main():
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
+    if not standard_user():
+        print("Run as a standard user", file=sys.stderr)
+        return 1
     return polling.poll_jobs(api, opts, platform)

@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon? tray;
     private Process? worker;
     private Settings? saved;
+    private string revision = "";
     private bool running, quitting, stopping;
     private Settings Current => new(Url.Text.Trim(), Mode.SelectedIndex == 1 ? "desktop" : "managed");
 
@@ -128,8 +129,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Apply(Settings? profile)
+    private void Apply(Settings? profile, string? version = null)
     {
+        revision = version ?? "";
         saved = profile;
         Mode.SelectedIndex = saved?.mode == "desktop" ? 1 : 0;
         Url.Text = saved?.url ?? "";
@@ -154,13 +156,19 @@ public partial class MainWindow : Window
     {
         if (worker != null) return false;
         var path = Path.Combine(AppContext.BaseDirectory, "worker", "relaydesk-worker.exe");
-        var info = new ProcessStartInfo(path, action == "start" ? "start " + Current.mode : action) {
+        var info = new ProcessStartInfo(path) {
             UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = AppContext.BaseDirectory,
             RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false),
             RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
             RedirectStandardError = true
         };
+        info.ArgumentList.Add(action);
+        if (action == "start")
+        {
+            info.ArgumentList.Add(Current.mode);
+            info.ArgumentList.Add(revision);
+        }
         using var child = new Process { StartInfo = info };
         worker = child;
         running = action == "start";
@@ -194,7 +202,7 @@ public partial class MainWindow : Window
             await drain;
             if (reply == null) throw new InvalidDataException();
             if (child.ExitCode != 0) return false;
-            if (action is "load" or "verify" or "forget") Apply(reply.profile);
+            if (action is "load" or "verify" or "forget") Apply(reply.profile, reply.revision);
             return true;
         }
         catch (Exception)

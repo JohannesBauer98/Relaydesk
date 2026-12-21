@@ -15,6 +15,8 @@ if (data.RootElement.GetProperty("token").GetString() != "test-token"
 var loaded = Reply.Parse("""
     {"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com"}}
     """);
+if (Reply.Parse("""{"status":"Verified","revision":"fixture"}""").revision != "fixture")
+    throw new Exception("Start requires the revision of the displayed registration.");
 var desktop = profile with { mode = "desktop" };
 if (Reply.Parse("""{"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com","mode":"desktop"}}""").profile != desktop)
     throw new Exception("Direct desktop must survive profile reload.");

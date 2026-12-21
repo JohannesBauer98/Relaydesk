@@ -8,7 +8,7 @@ trap 'rm "$temp/waypoints.png" "$temp/tests" "$temp/worker/relaydesk-worker"; rm
 cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
 #!/bin/bash
 set -eu
-[[ $# == 1 || ( "$1" == start && ( "$2" == managed || "$2" == desktop ) ) ]]
+[[ $# == 1 || ( "$1" == start && "$3" == fixture && ( "$2" == managed || "$2" == desktop ) ) ]]
 case "$1" in
   load)
     echo '{"status":"Connect this computer","profile":null}'
@@ -19,9 +19,10 @@ case "$1" in
   verify)
     read -r line
     [[ "$line" == *'"token":"sample"'* ]]
-    echo '{"status":"Verified","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}'
+    echo '{"status":"Verified","revision":"fixture","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}'
     ;;
   start)
+    [[ $# == 3 ]]
     echo '{"status":"Connected"}'
     if read -r line; then exit 1; fi
     echo '{"status":"Stopped"}'

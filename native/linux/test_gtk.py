@@ -33,11 +33,11 @@ if command == "verify":
     profile = json.load(sys.stdin)
     assert profile.pop("token") == "fixture"
     assert profile == {"url": "https://example.com", "mode": "desktop"}
-    print(json.dumps(dict(profile=profile, status="Saved")))
+    print(json.dumps(dict(profile=profile, status="Saved", revision="fixture")))
 elif command == "checks":
     print(json.dumps(dict(status="Ready", checks={"X11": True})))
 elif command == "start":
-    assert sys.argv[2:] == ["desktop"]
+    assert sys.argv[2:] == ["desktop", "fixture"]
     print(json.dumps(dict(status="Online")), flush=True)
     sys.stdin.read()
     print(json.dumps(dict(status="Stopped")))
@@ -107,6 +107,7 @@ else:
                     window.taskbar.clicked()
                 self.assertFalse(window.taskbar.get_active())
                 window.mode.set_active_id("desktop")
+                window.revision = "fixture"
                 window.launch("start")
                 wait_until(lambda: window.status.get_text() == "Online")
                 window.quit_button.clicked()

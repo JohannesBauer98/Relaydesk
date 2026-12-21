@@ -25,6 +25,7 @@ final class Model: ObservableObject {
   @Published var profile = Profile()
   @Published var token = ""
   @Published var saved: Profile?
+  private var revision = ""
   @Published var status = "Connect this Mac to your console."
   @Published var checks: [String: Bool] = [:]
   @Published var login = false
@@ -66,7 +67,7 @@ final class Model: ObservableObject {
     let request = action == .verify ? Request(profile, token: token) : nil
     var received: Update?
     do {
-      try next.run(request: request, mode: profile.mode) { [self] event in
+      try next.run(request: request, mode: profile.mode, revision: revision) { [self] event in
         received = event
         if !stopping { status = event.status }
       } finished: { [self] success in
@@ -87,6 +88,7 @@ final class Model: ObservableObject {
         switch action {
         case .load, .verify:
           saved = event.profile
+          revision = event.revision ?? ""
           profile = saved ?? Profile()
           token = ""
           if action == .load {
@@ -98,6 +100,7 @@ final class Model: ObservableObject {
         case .forget:
           profile = Profile()
           saved = nil
+          revision = ""
           token = ""
           if login { setLogin(false) }
         case .start:

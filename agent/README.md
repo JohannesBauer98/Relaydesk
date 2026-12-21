@@ -14,6 +14,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Check desktop | Check desktop |
+| Standard user required | All starts | Required | Required | Required |
+| Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
@@ -25,6 +27,13 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 ### Use the app profile from the CLI
+
+Native starts check a public revision returned by the bundled helper. After
+upgrading a legacy profile, use **Verify and save** once in the app before
+starting. If another client edits the registration, reopen the app to review
+the current settings. CLI profile starts read the current registration directly.
+Direct CLI starts still accept token files and environment authentication.
+Use a standard user for every start. Elevated starts exit with code 1.
 
 For optional profile storage install `agent/requirements-profile.txt` in the worker environment. It includes the desktop dependencies and the keyring library. The following examples assume the environment is active and the console already supports `/api/agent/verify`.
 
