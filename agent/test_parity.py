@@ -25,6 +25,7 @@ class InterfaceParity(unittest.TestCase):
         self.vault = Mock()
         self.vault.get_password.return_value = None
         for context in (
+            patch.object(Path, "home", return_value=Path.cwd()),
             patch.dict(os.environ, {}, clear=True),
             patch("os.geteuid", return_value=501, create=True),
             patch("agent.platforms.windows.standard_user", return_value=True),

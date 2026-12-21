@@ -96,6 +96,7 @@ class WorkspaceTests(unittest.TestCase):
             filtered_apps(apps, [r"D:\Program Files\Reader.exe"])
 
     @patch("sys.platform", "darwin")
+    @patch("agent.workspace.Path", PurePosixPath)
     @patch("agent.workspace.installed", return_value=True)
     def test_mac_paths_exclude_bundle_ids(self, installed):
         path = "/Applications/Reader.app"
