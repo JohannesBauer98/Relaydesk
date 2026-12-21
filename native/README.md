@@ -68,8 +68,6 @@ xvfb-run -a dbus-run-session -- sh -ec '
 '
 ```
 
-The [CI template](ci.yml.example) describes platform builds, sample screenshots and artifact collection. It is inactive until installed as a GitHub Actions workflow. Sample screenshots render fixture states and do not establish OS authorization.
-
 Before rollout, verify installation on clean accounts, denial and regrant, login and logout, lock and unlock, token rotation, interrupted work, signed upgrades and uninstall. Measure queue latency, database connections and recovery during a simultaneous fleet reconnect before choosing a deployment size.
 
 ## Local protocol
