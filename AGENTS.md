@@ -23,3 +23,11 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 - Implement shared agent capabilities once in `agent/`. Expose changes to user-facing agent behavior through all four interfaces in the same PR. Keep permission boundaries, verification, managed polling, cancellation, retries and failure handling consistent.
 - Update the [parity matrix](agent/README.md#interface-parity), shared contract tests and affected native tests with every capability change. Document unavoidable OS or interaction differences and their verification status. Never weaken a safety restriction to match another interface.
 - Before merging, check all four interfaces. Include CLI examples, platform test results and outstanding gaps in the PR. Treat an unexplained difference as a regression.
+
+## Navigating changes
+
+Start with [architecture](docs/architecture/overview.md) and read the nearest
+component guide. Keep changes scoped to the owning feature and its consumers.
+Use `make doctor` for prerequisites, `make setup` for optional development
+tools and `make test-contracts` to check API compatibility. Never accept
+snapshot churn without explaining the wire change.
