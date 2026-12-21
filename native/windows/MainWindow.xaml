@@ -1,7 +1,7 @@
 <Window x:Class="Relaydesk.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Relaydesk Agent" Width="520" Height="690" MinWidth="470" MinHeight="460"
+ Title="Relaydesk Agent" Width="520" Height="840" MinWidth="470" MinHeight="460"
  WindowStartupLocation="CenterScreen" Background="#F8F9FB" Foreground="#20232E"
  FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
  <Window.Resources>
@@ -67,8 +67,19 @@
      </DockPanel>
     </StackPanel>
    </Border>
-   <CheckBox x:Name="Login" Content="Run saved settings at sign-in" Margin="1,16,0,19" Click="ChangeLogin"/>
+   <Border CornerRadius="12" Background="White" Padding="18" Margin="0,14" BorderBrush="#E3E5EC" BorderThickness="1">
+    <StackPanel>
+     <TextBlock Text="Background activity" FontWeight="SemiBold"/>
+     <CheckBox x:Name="Login" Content="Run saved settings at sign-in" Margin="0,10,0,0" Click="ChangeLogin"/>
+     <Separator Margin="0,9"/>
+     <CheckBox x:Name="TaskbarIcon" Content="Show on taskbar" IsChecked="True" Click="ChangeIcons"/>
+     <CheckBox x:Name="TrayIcon" Content="Show in notification area" IsChecked="True" Margin="0,9" Click="ChangeIcons"/>
+     <TextBlock Text="The agent keeps running when you close this window. To reopen it, launch Relaydesk.exe again."
+                TextWrapping="Wrap" Foreground="#5F677A" FontSize="13"/>
+    </StackPanel>
+   </Border>
    <DockPanel LastChildFill="False">
+    <Button Content="Quit" Click="Quit" Margin="0,0,8,0"/>
     <Button x:Name="Forget" Content="Forget" Click="Remove"/>
     <Button DockPanel.Dock="Right" x:Name="Go" Content="Start agent" Background="#6646CE" Foreground="White"
             BorderBrush="#6646CE" FontWeight="SemiBold" Click="Toggle"/>

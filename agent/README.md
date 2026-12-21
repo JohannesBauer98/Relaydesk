@@ -17,6 +17,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
+| Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
 | Browser shortcuts | Desktop launcher | Command | Control | Control |
 | Installed app discovery | `--list-desktop-apps`, `--desktop` | Desktop apps | Desktop apps | Desktop apps |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |

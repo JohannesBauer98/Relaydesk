@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "Relaydesk Agent";
     private static readonly string Command = $"\"{Environment.ProcessPath}\" --login";
+    private const string Preferences = @"Software\Relaydesk\Agent";
+    private IconSettings icons = new(true, true);
+    private bool revealed;
     private Forms.NotifyIcon? tray;
     private Process? worker;
     private Settings? saved;
@@ -42,11 +45,18 @@ public partial class MainWindow : Window
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Show Relaydesk", null, (_, _) => Reveal());
         menu.Items.Add("Stop agent", null, (_, _) => Stop());
-        menu.Items.Add("Quit", null, (_, _) => { quitting = true; Close(); });
+        menu.Items.Add("Quit", null, (_, _) => QuitApp());
         tray = new Forms.NotifyIcon {
             Text = Title, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
-            Visible = true, ContextMenuStrip = menu
+            ContextMenuStrip = menu
         };
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Preferences);
+            icons = IconSettings.Read(key?.GetValue("Icons"));
+        }
+        catch (Exception) { TaskbarIcon.IsEnabled = TrayIcon.IsEnabled = false; }
+        ApplyIcons();
         tray.DoubleClick += (_, _) => Reveal();
         try
         {
@@ -56,13 +66,43 @@ public partial class MainWindow : Window
         catch (Exception) { Login.IsEnabled = false; }
         if (await Execute("load") && saved != null && login && Login.IsChecked == true)
         {
-            Hide();
+            if (!revealed) Hide();
             await Execute("start");
         }
     }
 
-    private void Reveal()
+    private void ApplyIcons()
     {
+        TaskbarIcon.IsChecked = ShowInTaskbar = icons.Taskbar;
+        TrayIcon.IsChecked = icons.Tray;
+        if (tray != null) tray.Visible = icons.Tray;
+    }
+
+    private void ChangeIcons(object sender, RoutedEventArgs e)
+    {
+        var next = new IconSettings(TaskbarIcon.IsChecked == true, TrayIcon.IsChecked == true);
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(Preferences);
+            key.SetValue("Icons", next.Value);
+            icons = next;
+        }
+        catch (Exception) { Status.Text = "Cannot save icon settings."; }
+        ApplyIcons();
+    }
+
+    private void Quit(object sender, RoutedEventArgs e) => QuitApp();
+
+    private void QuitApp()
+    {
+        quitting = true;
+        Close();
+    }
+
+    internal void Reveal()
+    {
+        if (quitting) return;
+        revealed = true;
         Show();
         WindowState = WindowState.Normal;
         Activate();

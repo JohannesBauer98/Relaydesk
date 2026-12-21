@@ -1,6 +1,27 @@
 import SwiftUI
 
 final class Model: ObservableObject {
+  private let defaults: UserDefaults
+  var visibilityChanged: (() -> Void)?
+  @Published var showDock: Bool {
+    didSet {
+      defaults.set(showDock, forKey: "showDock")
+      visibilityChanged?()
+    }
+  }
+  @Published var showMenuBar: Bool {
+    didSet {
+      defaults.set(showMenuBar, forKey: "showMenuBar")
+      visibilityChanged?()
+    }
+  }
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    showDock = defaults.object(forKey: "showDock") as? Bool ?? true
+    showMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
+  }
+
   @Published var profile = Profile()
   @Published var token = ""
   @Published var saved: Profile?

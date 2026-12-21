@@ -31,3 +31,13 @@ try
 }
 catch (InvalidDataException) { }
 Console.WriteLine("Windows bridge protocol checks passed.");
+
+if (IconSettings.Read(null) != new IconSettings(true, true) ||
+    IconSettings.Read(-1) != new IconSettings(true, true))
+    throw new Exception("Missing or invalid preferences must keep both icons visible.");
+foreach (bool taskbar in new[] { false, true })
+foreach (bool tray in new[] { false, true })
+{
+    var icons = new IconSettings(taskbar, tray);
+    if (IconSettings.Read(icons.Value) != icons) throw new Exception("Icon settings lost.");
+}
