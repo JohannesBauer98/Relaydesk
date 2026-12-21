@@ -21,6 +21,40 @@ private struct Card: GroupBoxStyle {
   }
 }
 
+struct SettingsTabs: NSViewRepresentable {
+  @Binding var selection: String
+  let tint: Color
+  private let labels = ["General", "App access", "Permissions"]
+
+  func makeNSView(context: Context) -> NSSegmentedControl {
+    let control = NSSegmentedControl(
+      labels: labels, trackingMode: .selectOne, target: context.coordinator,
+      action: #selector(Coordinator.selectTab))
+    control.segmentDistribution = .fillEqually
+    control.selectedSegmentBezelColor = NSColor(tint)
+    control.setAccessibilityLabel("Settings")
+    control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    return control
+  }
+
+  func updateNSView(_ control: NSSegmentedControl, context: Context) {
+    control.selectedSegment = labels.firstIndex(of: selection) ?? 0
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+  final class Coordinator {
+    @Binding var selection: String
+
+    init(selection: Binding<String>) { _selection = selection }
+
+    @objc func selectTab(_ sender: NSSegmentedControl) {
+      guard sender.selectedSegment >= 0 else { return }
+      if let label = sender.label(forSegment: sender.selectedSegment) { selection = label }
+    }
+  }
+}
+
 struct SettingsPanel: View {
   @ObservedObject var model: Model
   @State private var settingsError = false
@@ -129,9 +163,7 @@ struct SettingsPanel: View {
         .background(
           scheme == .dark ? purple.opacity(0.3) : Color(red: 240 / 255, green: 236 / 255, blue: 1),
           in: RoundedRectangle(cornerRadius: 8))
-      Picker("Settings", selection: $tab) {
-        ForEach(["General", "App access", "Permissions"], id: \.self) { Text($0) }
-      }.labelsHidden().pickerStyle(.segmented)
+      SettingsTabs(selection: $tab, tint: purple)
       if tab == "General" {
         GroupBox {
           Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
