@@ -7,7 +7,7 @@ temporarily binds one running job to one agent. Audit writes accompany the
 mutation. A host manages configured power targets independently of desktop
 authorization.
 
-The schema owner runs server/migrate.py under an advisory lock. The app uses
+The schema owner runs src/server/migrate.py under an advisory lock. The app uses
 rd_app with limited grants. The numbered SQL files retain repeatable execution
 on startup, including the existing retirement and grant steps between files.
 Keep migration order explicit and test both fresh and existing volumes.

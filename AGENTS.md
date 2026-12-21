@@ -3,9 +3,9 @@
 Relaydesk is a self-hosted control plane for audited, trigger-driven desktop work. One deployment serves one organization. Use English for project files, UI, and docs.
 
 ## Where to work
-- `server/` implements the Python API, PostgreSQL queue, authorization, audit and OpenAI integration. Keep API credentials in the control plane.
-- `agent/` is the outbound-only worker. Keep machine permissions narrow. Never implement an arbitrary shell, arbitrary scripts, or model-selected remote code execution.
-- `ui/` is the same-origin web console. Render user and model data as text. Avoid remote assets and browser storage of secrets.
+- `src/server/` implements the Python API, PostgreSQL queue, authorization, audit and OpenAI integration. Keep API credentials in the control plane.
+- `src/agent/` is the outbound-only worker. Keep machine permissions narrow. Never implement an arbitrary shell, arbitrary scripts, or model-selected remote code execution.
+- `src/ui/` is the same-origin web console. Render user and model data as text. Avoid remote assets and browser storage of secrets.
 - `docs/` records the API contract, operating model and validation notes. Treat README.md as the operator entry point.
 - `tests/` and `scripts/` contain local checks. Run `make check` for offline checks and `make integration` for the isolated Compose test. Keep test resources separate from operator data.
 
@@ -20,8 +20,8 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 ## Agent interface parity
 
 - Keep the CLI (`python -m agent`) and the native Windows, macOS and Linux interfaces supported together. Preserve existing CLI automation, exit codes, token-file and environment authentication, and operation without GUI packages.
-- Implement shared agent capabilities once in `agent/`. Expose changes to user-facing agent behavior through all four interfaces in the same PR. Keep permission boundaries, verification, managed polling, cancellation, retries and failure handling consistent.
-- Update the [parity matrix](agent/README.md#interface-parity), shared contract tests and affected native tests with every capability change. Document unavoidable OS or interaction differences and their verification status. Never weaken a safety restriction to match another interface.
+- Implement shared agent capabilities once in `src/agent/`. Expose changes to user-facing agent behavior through all four interfaces in the same PR. Keep permission boundaries, verification, managed polling, cancellation, retries and failure handling consistent.
+- Update the [parity matrix](src/agent/README.md#interface-parity), shared contract tests and affected native tests with every capability change. Document unavoidable OS or interaction differences and their verification status. Never weaken a safety restriction to match another interface.
 - Before merging, check all four interfaces. Include CLI examples, platform test results and outstanding gaps in the PR. Treat an unexplained difference as a regression.
 
 ## Navigating changes

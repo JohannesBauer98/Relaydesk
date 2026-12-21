@@ -13,7 +13,7 @@ args = [
     "--name",
     "relaydesk-worker",
     "--paths",
-    ".",
+    "src",
     "--workpath",
     "dist/build",
     "--specpath",
@@ -23,4 +23,4 @@ if sys.platform == "linux":
     args.extend(["--collect-submodules", "Xlib"])
 if sys.platform == "darwin" and os.getenv("CODESIGN_IDENTITY"):
     args.extend(["--codesign-identity", os.environ["CODESIGN_IDENTITY"]])
-run([*args, "agent/bridge.py"])
+run([*args, "src/agent/bridge.py"])

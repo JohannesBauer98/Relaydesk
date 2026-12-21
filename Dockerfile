@@ -3,8 +3,8 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server server
-COPY ui ui
+COPY src/server server
+COPY src/ui ui
 RUN mkdir /app/skills && chown 10001:10001 /app/skills
 USER 10001:10001
 EXPOSE 8787

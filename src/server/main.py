@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -89,4 +90,4 @@ for router in (
     sso.router,
 ):
     app.include_router(router, prefix="/api")
-app.mount("/", StaticFiles(directory="ui", html=True))
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "ui", html=True))

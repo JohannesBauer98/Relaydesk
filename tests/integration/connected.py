@@ -336,7 +336,7 @@ class ExternalFlows(unittest.TestCase):
 
     def test_trace(self):
         from server.integrations.openai import client
-        from tests.unit.test_model import call, png, response
+        from tests.unit.server.test_model import call, png, response
 
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)

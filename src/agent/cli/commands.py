@@ -133,7 +133,7 @@ def main():
         apps = discover(managed=opts.mode is ExecutionMode.MANAGED_APPS)
         if not apps:
             parser.error(
-                "No supported desktop applications found. See agent/README.md."
+                "No supported desktop applications found. See src/agent/README.md."
             )
         print("Desktop apps: " + ", ".join(sorted(apps)), flush=True)
         for label, path in apps.items():

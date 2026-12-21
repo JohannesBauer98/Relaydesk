@@ -57,6 +57,7 @@ async function smoke(browser) {
   assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
     ["Computer", "Desktop mode", "Last seen", "Status", "Actions"]);
   await p.click(".pairing > summary");
+  assert.match(await p.innerText("dialog"), /src\/agent\/README\.md/);
   await p.click(".pairing summary:text('Managed desktop apps')");
   await p.click(".pairing summary:text-is('Desktop apps')");
   assert.match(await p.innerText("dialog"), /--managed-apps/);

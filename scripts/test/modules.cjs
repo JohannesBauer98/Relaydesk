@@ -2,7 +2,7 @@
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { SourceTextModule } = require("node:vm");
-const root = path.resolve("ui");
+const root = path.resolve("src/ui");
 const modules = new Map();
 for (const file of readdirSync(root, {recursive: true})) {
   if (!file.endsWith(".js") || file === "lucide.js") continue;
