@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import httpx
 
-from server import mail
+from server.integrations import mail
 
 GRAPH = {
     "MAIL_PROVIDER": "graph",

@@ -1,0 +1,172 @@
+"""One stateless, bounded OpenAI computer-use decision per fresh screenshot."""
+
+import json
+import time
+
+from .client import _send
+from .errors import ModelError
+from .policy import DESKTOP, FULL_DESKTOP, MAX_STEPS, POLICY
+from .validation import _dimensions, _validate
+
+
+def step(
+    *,
+    api_key: str,
+    model: str,
+    instructions: str,
+    user_input: str,
+    image: str,
+    feedback: str,
+    history: list,
+    multi_app: bool = False,
+    desktop_platform: str | None = None,
+    shortcut_modifier: str | None = None,
+    can_close_window: bool = False,
+    trace=None,
+) -> tuple[dict, list]:
+    """The caller serializes decisions for each lease and keeps the returned history."""
+    if not api_key or not api_key.strip() or not model:
+        raise ModelError("Configure the OpenAI API key and computer-use model.")
+    if len(history) >= MAX_STEPS:
+        raise ModelError("Computer-use step limit reached.")
+    width, height = _dimensions(image)
+    context = {
+        "skill": instructions,
+        "input": user_input,
+        "recent_requests": [entry["actions"] for entry in history[-6:]],
+        "feedback": feedback,
+        "screenshot_pixels": [width, height],
+        "decision_number": len(history) + 1,
+    }
+    direct = desktop_platform is not None
+    guidance = (
+        FULL_DESKTOP.format(platform=desktop_platform)
+        if direct
+        else (DESKTOP if multi_app else "")
+    )
+    modifier = shortcut_modifier if multi_app or direct else None
+    controls = (
+        f"Shortcuts use keypress with keys [{modifier}, letter]. "
+        "Only use L, N, A, R or W when their effect is known in the active app "
+        "and required by the skill. N requires a new window. W may only close a "
+        "window opened by this run. Use lowercase letters."
+        if modifier
+        else "No shortcuts available on this screen. Use visible controls."
+    )
+    if modifier:
+        controls += (
+            " This window was opened during this run. If the skill requires "
+            "closing it after reading a result, reply RESULT: [close-window] followed "
+            "by the result while the evidence is visible. The agent will close and "
+            "verify the window before returning the result. Do not close it manually first."
+            if can_close_window
+            else " The active surface is not verified for closure. Never close an existing "
+            "window. For fresh-window tasks create a new window once. Suggestions "
+            "may temporarily cover it. Continue the current task from the visible screen."
+        )
+    request = {
+        "model": model,
+        "store": False,
+        "tools": [{"type": "computer"}],
+        "instructions": POLICY + guidance + "\n" + controls,
+        "max_output_tokens": 2048,
+        "input": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "input_text", "text": json.dumps(context)},
+                    {
+                        "type": "input_image",
+                        "detail": "original",
+                        "image_url": "data:image/png;base64," + image,
+                    },
+                ],
+            }
+        ],
+    }
+    # Local cleanup records carry no Responses API call ID. After a focus
+    # change, send the new image directly instead of inventing a tool call.
+    paired = bool(history and history[-1].get("call_id"))
+    if paired:
+        # Keep the latest call paired with the current screen in stateless mode.
+        # A standalone user image can elicit a fresh screenshot request forever.
+        last = history[-1]
+        shot = request["input"][0]["content"].pop()
+        shot["type"] = "computer_screenshot"
+        request["input"].extend(
+            [
+                last,
+                {
+                    "type": "computer_call_output",
+                    "call_id": last["call_id"],
+                    "output": shot,
+                },
+            ]
+        )
+    metadata = dict(
+        endpoint="POST /v1/responses",
+        model=model,
+        store=request["store"],
+        tool="computer",
+        max_output_tokens=request["max_output_tokens"],
+        screenshot_pixels=[width, height],
+        history_count=len(history),
+        input_types=[item.get("type", "message") for item in request["input"]],
+    )
+    if trace:
+        # Construct a preview from allowed fields. Never copy text, image URLs or headers.
+        content = [
+            {"type": item["type"], "value": "[redacted]"}
+            for item in request["input"][0]["content"]
+        ]
+        inputs = [{"role": "user", "content": content}]
+        if paired:
+            inputs.extend(
+                [
+                    {
+                        "type": "computer_call",
+                        "actions": [a["type"] for a in history[-1]["actions"]],
+                    },
+                    {
+                        "type": "computer_call_output",
+                        "output": {
+                            "type": "computer_screenshot",
+                            "image_url": "[redacted]",
+                        },
+                    },
+                ]
+            )
+        preview = dict(
+            model=model,
+            store=request["store"],
+            tools=[{"type": "computer"}],
+            instructions="[redacted]",
+            max_output_tokens=request["max_output_tokens"],
+            input=inputs,
+        )
+        trace("requested", dict(metadata, request_preview=preview))
+    started = time.monotonic()
+    try:
+        try:
+            body = _send(api_key, request, metadata)
+            decision, records = _validate(
+                body, width, height, history, multi_app, modifier, direct=direct
+            )
+            result = decision["result"]
+            if result and result.startswith("[close-window]"):
+                result = result.removeprefix("[close-window]").strip()
+                if not (modifier and can_close_window and result):
+                    raise ModelError("Cannot verify a run-owned window and result.")
+                close = {"type": "keypress", "keys": [modifier, "w"]}
+                decision = {"actions": [close], "result": result, "close_window": True}
+                records = [*history, {"actions": [close]}]
+        except ModelError as exc:
+            metadata["reason"] = str(exc)
+            raise
+        metadata["decision"] = "result" if decision["result"] is not None else "actions"
+        metadata["actions"] = [action["type"] for action in decision["actions"]]
+        return decision, records
+    finally:
+        if trace:
+            metadata["duration_ms"] = round((time.monotonic() - started) * 1000)
+            trace("completed" if "decision" in metadata else "failed", metadata)

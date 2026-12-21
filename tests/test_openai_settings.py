@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 
-from server.openai_settings import initialize
+from server.integrations.openai.settings import initialize
 
 
 class OpenAIUpgrade(unittest.TestCase):

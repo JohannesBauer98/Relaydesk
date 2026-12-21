@@ -9,7 +9,9 @@ from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
 from server.core.database import audit, cleanup, pool
 
-from . import auth, events, openai_settings, power, skill_files, sso, state, triggers
+from . import auth, events, power, skill_files, state, triggers
+from .integrations import sso
+from .integrations.openai import settings as openai_settings
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
 from .runs import routes as runs

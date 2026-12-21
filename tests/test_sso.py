@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from server import sso
+from server.integrations import sso
 
 TENANT = "12345678-9abc-4def-8123-456789abcdef"
 ISSUER = "https://login.microsoftonline.com/" + TENANT + "/v2.0"

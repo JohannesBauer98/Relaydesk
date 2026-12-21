@@ -10,7 +10,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 
-from server import mail, sso, triggers
+from server.integrations import mail, sso
+from server import triggers
 from server.core.database import pool
 from server.main import app
 
@@ -106,7 +107,7 @@ class ExternalFlows(unittest.TestCase):
     def configure(self, model="gpt-6.2-sol", key="sample-secret-1234"):
         state = self.admin.get("/api/state").json()
         body = dict(model=model, revision=state["openai_revision"], api_key=key)
-        with patch("server.openai_settings.httpx.get") as get:
+        with patch("server.integrations.openai.settings.httpx.get") as get:
             get.return_value.json.return_value = {"id": model}
             response = self.admin.put("/api/settings/openai", json=body)
             self.assertEqual(response.status_code, 200, response.text)
@@ -114,7 +115,7 @@ class ExternalFlows(unittest.TestCase):
             return response.json()
 
     def test_openai_settings(self):
-        from server.openai_settings import cipher
+        from server.integrations.openai.settings import cipher
 
         saved = self.configure()
         self.assertEqual(saved["openai_key_suffix"], "1234")
@@ -123,7 +124,7 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(cipher().decrypt(encrypted), b"sample-secret-1234")
         data = dict(model="gpt-6-luna", revision=saved["openai_revision"])
         path = "/api/settings/openai"
-        with patch("server.openai_settings.httpx.get") as get:
+        with patch("server.integrations.openai.settings.httpx.get") as get:
             get.return_value.status_code = 401
             rejected = self.admin.put(path, json=dict(data, api_key="sample-secret-5678"))
             self.assertEqual(rejected.status_code, 422)
@@ -334,7 +335,7 @@ class ExternalFlows(unittest.TestCase):
 
     def test_trace(self):
         from tests.test_model import call, png, response
-        from server import model
+        from server.integrations.openai import client
 
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)
@@ -362,7 +363,7 @@ class ExternalFlows(unittest.TestCase):
             )
 
         self.configure()
-        with patch.object(model.httpx, "post") as send:
+        with patch.object(client.httpx, "post") as send:
             run = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "private-input"}
             ).json()
@@ -431,7 +432,7 @@ class ExternalFlows(unittest.TestCase):
 
         # A late response remains attributable but cannot release a decision.
         self.configure()
-        with patch.object(model.httpx, "post") as send:
+        with patch.object(client.httpx, "post") as send:
             late = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "cancel"}
             ).json()["id"]

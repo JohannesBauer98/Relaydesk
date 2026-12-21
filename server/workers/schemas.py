@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
-from server import model
+from server.integrations.openai import policy
 from server.agents.schemas import AppSelection
 from server.core.schemas import Platform
 
@@ -39,7 +39,7 @@ class Step(Lease):
     # Accept legacy workers during rolling upgrades.
     can_close_browser: StrictBool = False
     browser_modifier: Literal["cmd", "ctrl"] | None = None
-    image: str = Field(max_length=model.MAX_IMAGE_CHARS)
+    image: str = Field(max_length=policy.MAX_IMAGE_CHARS)
     feedback: str = Field(max_length=1000)
 
 
@@ -48,6 +48,6 @@ class Verify(BaseModel):
 
 
 class ActionReport(Lease):
-    step: int = Field(ge=1, le=model.MAX_STEPS)
-    index: int = Field(ge=1, le=model.MAX_ACTIONS)
+    step: int = Field(ge=1, le=policy.MAX_STEPS)
+    index: int = Field(ge=1, le=policy.MAX_ACTIONS)
     phase: Literal["started", "completed", "failed"]

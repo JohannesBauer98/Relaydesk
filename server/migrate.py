@@ -8,7 +8,7 @@ from psycopg import sql
 
 from server.core.database import audit, hasher
 
-from .openai_settings import initialize
+from server.integrations.openai.settings import initialize
 
 
 def retire_skills(c):

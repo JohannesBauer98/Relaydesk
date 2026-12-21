@@ -14,9 +14,8 @@ import jwt
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from server.auth import SECURE, issue_session
 from server.core.database import audit, digest, one, pool, token
-
-from .auth import SECURE, issue_session
 
 router = APIRouter(prefix="/sso")
 FLOW_COOKIE = "__Host-rd_oidc" if SECURE else "rd_oidc"

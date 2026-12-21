@@ -8,9 +8,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
+from server.auth import admin
 from server.core.database import audit, one, pool
-
-from .auth import admin
 
 router = APIRouter()
 MODELS = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra")
@@ -23,7 +22,9 @@ def cipher():
 def initialize(c):
     # The migration job alone receives legacy environment values.
     if not os.getenv("OPENAI_STORAGE_KEY"):
-        raise RuntimeError("Run scripts/init.py or restore runtime.env before upgrading.")
+        raise RuntimeError(
+            "Run scripts/init.py or restore runtime.env before upgrading."
+        )
     box = cipher()
     existing = c.execute("SELECT encrypted_key FROM openai_settings").fetchone()
     if existing:
@@ -85,7 +86,9 @@ def verify(model, key):
             follow_redirects=False,
         )
         if response.status_code in (401, 403, 404):
-            raise HTTPException(422, "Check the API key and project access to this model.")
+            raise HTTPException(
+                422, "Check the API key and project access to this model."
+            )
         response.raise_for_status()
         data = response.json()
         if isinstance(data, dict) and data.get("id") == model:
@@ -115,11 +118,20 @@ def update(data: Settings, u=Depends(admin)):
         if not c.execute(
             """UPDATE openai_settings SET model=%s, encrypted_key=coalesce(%s,encrypted_key),
                revision=revision+1 WHERE revision=%s""",
-            (data.model, cipher().encrypt(key.encode()) if replacement else None, revision),
+            (
+                data.model,
+                cipher().encrypt(key.encode()) if replacement else None,
+                revision,
+            ),
         ).rowcount:
             raise conflict
         audit(
-            c, u["username"], "settings.openai", "deployment",
-            previous_model=current, model=data.model, key_changed=replacement,
+            c,
+            u["username"],
+            "settings.openai",
+            "deployment",
+            previous_model=current,
+            model=data.model,
+            key_changed=replacement,
         )
         return summary(c, True)

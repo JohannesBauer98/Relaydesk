@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, Request
 
-from server import openai_settings, power, sso, triggers
+from server import power, triggers
+from server.integrations import sso
+from server.integrations.openai import settings as openai_settings
 from server.auth import COOKIE, member
 from server.core.database import (
     AGENT,

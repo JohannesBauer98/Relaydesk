@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import httpx
 
-from server import model
+from server.integrations.openai import model, client
 
 
 def png(width=20, height=10):
@@ -59,7 +59,7 @@ CLICK = {"type": "click", "button": "left", "x": 19, "y": 9}
 
 class TestModel(unittest.TestCase):
     def setUp(self):
-        mocked = patch.object(model.httpx, "post")
+        mocked = patch.object(client.httpx, "post")
         self.post = mocked.start()
         self.addCleanup(mocked.stop)
         self.args = {
