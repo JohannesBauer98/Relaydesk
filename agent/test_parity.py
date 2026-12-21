@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 from agent import bridge
 from agent.__main__ import main
 from agent.profile import ACCOUNT, SERVICE, Profile
+from agent.runtime.options import ExecutionMode
 from relaydesk_client.errors import Unauthorized
 
 
@@ -94,9 +95,8 @@ class InterfaceParity(unittest.TestCase):
             self.cli("profile", "start")
             self.assertEqual(poll.call_count, 2)
             for call in poll.call_args_list:
-                self.assertFalse(call.args[1].managed_apps)
-                self.assertTrue(call.args[1].desktop)
-                self.assertIsNone(call.args[1].desktop_app)
+                self.assertIs(call.args[1].mode, ExecutionMode.FULL_DESKTOP)
+                self.assertFalse(call.args[1].local_apps)
         self.helper("verify", url=self.url, token="", mode="managed")
         self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
         self.assertIn("managed", self.cli("profile", "load"))
@@ -118,9 +118,8 @@ class InterfaceParity(unittest.TestCase):
             discover.assert_not_called()
             self.assertEqual(poll.call_count, 3)
             for call in poll.call_args_list:
-                self.assertTrue(call.args[1].desktop)
-                self.assertIsNone(call.args[1].desktop_app)
-                self.assertFalse(call.args[1].managed_apps)
+                self.assertIs(call.args[1].mode, ExecutionMode.FULL_DESKTOP)
+                self.assertFalse(call.args[1].local_apps)
 
     def test_saved_desktop_uses_standalone_claim_and_no_managed_paths(self):
         self.vault.get_password.return_value = json.dumps(
@@ -166,7 +165,8 @@ class InterfaceParity(unittest.TestCase):
                 self.cli("--managed-apps", "--token-file", str(path), "--once")
                 api, opts, _ = poll.call_args.args
                 self.assertEqual(api.token, self.secret)
-                self.assertTrue(opts.once and opts.managed_apps)
+                self.assertTrue(opts.once)
+                self.assertIs(opts.mode, ExecutionMode.MANAGED_APPS)
             self.assertFalse(self.vault.mock_calls)
             self.post.assert_not_called()
 
@@ -242,3 +242,20 @@ class InterfaceParity(unittest.TestCase):
                 for args in (["start"], ["start", "managed"], ["start", "managed", shown]):
                     self.assertEqual(bridge.main(args, io.BytesIO(), Mock()), 1)
                 run.assert_not_called()
+
+    def test_mode_choices_are_exclusive_and_local_apps_repeat(self):
+        for other in (("--app", "Editor"), ("--desktop-app", "A=one"), ("--managed-apps",)):
+            with self.subTest(other=other):
+                self.cli("--desktop", *other, expected=2)
+        apps = {"A": "/bin/one", "B": "/bin/two"}
+        with (
+            patch("agent.workspace.approved_apps", return_value=apps) as approve,
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
+            patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
+        ):
+            self.cli("--desktop-app", "A=one", "--desktop-app", "B=two")
+            approve.assert_called_once_with(["A=one", "B=two"])
+            config = poll.call_args.args[1]
+            self.assertIs(config.mode, ExecutionMode.LOCAL_APPS)
+            apps.clear()
+            self.assertEqual(len(config.local_apps), 2)

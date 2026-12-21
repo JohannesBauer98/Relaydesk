@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from agent import bridge
 from agent.profile import Profile, StopSignal
+from agent.runtime.options import ExecutionMode
 from relaydesk_client.errors import ApiError, Unauthorized
 
 
@@ -123,7 +124,7 @@ class BridgeTests(unittest.TestCase):
         with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
             Profile(**self.data).run(stop, notify)
             api, opts, platform, callback, wait = poll.call_args.args
-            self.assertTrue(opts.managed_apps)
+            self.assertIs(opts.mode, ExecutionMode.MANAGED_APPS)
             self.assertIs(opts.stop_file, stop)
             self.assertIs(callback, notify)
             self.assertEqual(wait, stop.wait)

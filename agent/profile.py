@@ -5,9 +5,9 @@ import sys
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 
+from agent.runtime.options import ExecutionMode, WorkerOptions
 from relaydesk_client.api import Api, origin
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
@@ -66,14 +66,7 @@ class Profile:
     def run(self, stop, notify):
         from .runtime.polling import poll_jobs
 
-        opts = SimpleNamespace(
-            managed_apps=self.mode == "managed",
-            desktop=self.mode == "desktop",
-            desktop_app=None,
-            app=None,
-            once=False,
-            stop_file=stop,
-        )
+        opts = WorkerOptions(ExecutionMode(self.mode), stop)
         return poll_jobs(Api(self.url, self.token), opts, PLATFORM, notify, stop.wait)
 
 

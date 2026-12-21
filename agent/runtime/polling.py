@@ -4,19 +4,22 @@ import time
 from pathlib import Path
 
 from agent.desktop import AppMissing, Locked, driver_for
+from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.worker import handle
 from relaydesk_client.errors import ApiError, Unauthorized
 
 
-def readiness(opts):
+def readiness(opts: WorkerOptions, apps=None):
     """Read local metadata only. Never send titles, errors or session details."""
     try:
-        if getattr(opts, "desktop", False):
+        if opts.mode is ExecutionMode.FULL_DESKTOP:
             driver_for("").check_apps(())
             return "ready"
-        if opts.desktop_app:
+        if opts.mode in (ExecutionMode.MANAGED_APPS, ExecutionMode.LOCAL_APPS):
+            if not apps:
+                return "app_missing"
             # Workspace starts with a local launcher, before any app has focus.
-            driver_for("").check_apps(opts.desktop_app.values())
+            driver_for("").check_apps(apps.values())
             return "ready"
         window = driver_for(opts.app).current()
         return "ready" if window.width > 0 and window.height > 0 else "app_missing"
@@ -32,15 +35,14 @@ def readiness(opts):
 def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     """Use the same claim, readiness and lease logic for CLI and desktop apps."""
     poll = {"platform": platform, "mode": "desktop"}
-    if opts.desktop_app and any(
-        Path(target).is_absolute() for target in opts.desktop_app.values()
-    ):
+    apps = dict(opts.local_apps)
+    if any(Path(target).is_absolute() for target in apps.values()):
         poll["path_filter"] = True
-    if opts.managed_apps:
+    if opts.mode is ExecutionMode.MANAGED_APPS:
         from agent.discovery import discover
 
         inventory = discover(managed=True)
-        opts.desktop_app = inventory
+        apps = inventory
         poll.update(mode="managed", desktop_apps={"paths": sorted(inventory.values())})
         if platform == "macos":
             from agent.discovery import manual_bundles
@@ -53,12 +55,8 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     failures = 0
     while not opts.stop_file.exists():
         try:
-            ready = (
-                readiness(opts)
-                if not opts.managed_apps or opts.desktop_app
-                else "app_missing"
-            )
-            if opts.managed_apps:
+            ready = readiness(opts, apps)
+            if opts.mode is ExecutionMode.MANAGED_APPS:
                 poll["desktop_readiness"] = ready
             response = api.claim({**poll, "readiness": ready})
             failures = 0
@@ -68,10 +66,10 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                 if "checked_apps" in poll:
                     # Re-check manual targets at the dispatch boundary. Only use
                     # paths previously matched on this machine, never job input.
-                    opts.desktop_app, poll["checked_apps"] = manual_bundles(
+                    apps, poll["checked_apps"] = manual_bundles(
                         inventory, list(poll["checked_apps"])
                     )
-                status = handle(api, opts, job)
+                status = handle(api, opts, job, apps)
                 if opts.once:
                     return status
                 continue
@@ -85,9 +83,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             )
             if "checked_apps" in poll:
                 requested = response.get("manual_apps", [])
-                opts.desktop_app, poll["checked_apps"] = manual_bundles(
-                    inventory, requested
-                )
+                apps, poll["checked_apps"] = manual_bundles(inventory, requested)
         except Unauthorized as ex:
             print(
                 ex,

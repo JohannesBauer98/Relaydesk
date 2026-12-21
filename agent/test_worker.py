@@ -10,6 +10,7 @@ from agent.desktop import Desktop, FullDesktop, Window
 from agent.permissions.actions import validate
 from agent.runtime.execution import computer
 from agent.runtime.lease import Lease
+from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.worker import handle
 from relaydesk_client.api import RefuseRedirects, origin
 from relaydesk_client.errors import (
@@ -45,18 +46,18 @@ class GuardTests(unittest.TestCase):
 
     def test_managed_worker_rejects_unrestricted_job(self):
         options, api = (
-            Mock(managed_apps=True, desktop_app={"Editor": "/bin/editor"}),
+            WorkerOptions(ExecutionMode.MANAGED_APPS, Mock()),
             Mock(),
         )
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with patch("agent.workspace.workspace") as launch, patch("builtins.print"):
-            self.assertEqual(handle(api, options, job), 1)
+            self.assertEqual(handle(api, options, job, {}), 1)
         launch.assert_not_called()
         self.assertIn("explicit app permissions", api.finish.call_args.args[0]["error"])
 
     def test_direct_worker_rejects_restricted_job(self):
-        options = Mock(desktop=True, managed_apps=False, desktop_app=None)
+        options = WorkerOptions(ExecutionMode.FULL_DESKTOP, Mock())
         options.stop_file.exists.return_value = False
         api = Mock()
         job = {
@@ -67,12 +68,12 @@ class GuardTests(unittest.TestCase):
             "app_paths": ["/bin/editor"],
         }
         with patch("agent.desktop.full_desktop") as launch, patch("builtins.print"):
-            self.assertEqual(handle(api, options, job), 1)
+            self.assertEqual(handle(api, options, job, {}), 1)
         launch.assert_not_called()
         self.assertIn("restrictions", api.finish.call_args.args[0]["error"])
 
     def test_terminated_lease_has_no_finish_call(self):
-        options, api = Mock(desktop_app=None, managed_apps=False), Mock()
+        options, api = WorkerOptions(ExecutionMode.SINGLE_APP, Mock(), app="Editor"), Mock()
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with (
@@ -82,7 +83,7 @@ class GuardTests(unittest.TestCase):
             ),
             patch("builtins.print"),
         ):
-            self.assertEqual(handle(api, options, job), 1)
+            self.assertEqual(handle(api, options, job, {}), 1)
         api.finish.assert_not_called()
 
     def test_application_result_waits_for_cleanup(self):

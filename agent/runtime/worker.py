@@ -1,34 +1,37 @@
 from relaydesk_client.errors import StepStopped, Stop
 
 from .lease import Lease
+from .options import ExecutionMode, WorkerOptions
 
 
-def handle(api, options, job):
+def execute(options: WorkerOptions, apps, paths, lease):
+    if options.mode is ExecutionMode.MANAGED_APPS and not paths:
+        raise Stop("Managed workers require explicit app permissions.")
+    if options.mode in (ExecutionMode.MANAGED_APPS, ExecutionMode.LOCAL_APPS):
+        if not apps:
+            raise Stop("No desktop apps available.")
+        from agent.workspace import workspace
+
+        return workspace(apps, lease, paths)
+    if paths is not None:
+        raise Stop("App restrictions require a desktop launcher.")
+    if options.mode is ExecutionMode.FULL_DESKTOP:
+        from agent.desktop import full_desktop
+
+        return full_desktop(lease)
+    from agent.desktop import desktop
+
+    return desktop(options.app, lease)
+
+
+def handle(api, options, job, apps):
     result = message = ""
     with Lease(api, job, options.stop_file) as lease:
         try:
             lease.check()
             if job["kind"] != "computer":
                 raise Stop("Unsupported job.")
-            paths = job.get("app_paths")
-            if options.managed_apps and not paths:
-                raise Stop("Managed workers require explicit app permissions.")
-            if paths is not None and not options.desktop_app:
-                raise Stop("App restrictions require a desktop launcher.")
-            if getattr(options, "desktop", False) is True:
-                if options.managed_apps or paths is not None or options.desktop_app:
-                    raise Stop("Full desktop cannot run restricted jobs.")
-                from agent.desktop import full_desktop
-
-                result = full_desktop(lease)
-            elif options.desktop_app:
-                from agent.workspace import workspace
-
-                result = workspace(options.desktop_app, lease, paths)
-            else:
-                from agent.desktop import desktop
-
-                result = desktop(options.app, lease)
+            result = execute(options, apps, job.get("app_paths"), lease)
             lease.check()
             if not isinstance(result, str) or not result.strip():
                 raise Stop("No result returned.")

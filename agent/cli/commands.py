@@ -6,6 +6,7 @@ from pathlib import Path
 
 from agent.permissions.user import standard_user
 from agent.runtime import polling
+from agent.runtime.options import ExecutionMode, WorkerOptions
 from relaydesk_client.api import Api
 
 
@@ -86,7 +87,8 @@ def main():
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
     )
     parser.add_argument("--token-file", type=Path)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
         "--app", help="Foreground macOS bundle ID or Windows executable name"
     )
     parser.add_argument(
@@ -95,15 +97,17 @@ def main():
     parser.add_argument(
         "--stop-file", type=Path, default=Path.home() / ".relaydesk-stop"
     )
-    parser.add_argument(
+    modes.add_argument(
         "--desktop-app",
         action="append",
         metavar="NAME=TARGET",
         help="Approve a desktop app locally. Repeat for each allowed app.",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--desktop",
-        action="store_true",
+        dest="mode",
+        action="store_const",
+        const=ExecutionMode.FULL_DESKTOP,
         help="Control the full desktop directly. Use an isolated session.",
     )
     parser.add_argument(
@@ -111,43 +115,46 @@ def main():
         action="store_true",
         help="List detected desktop apps locally and exit.",
     )
-    parser.add_argument(
+    modes.add_argument(
         "--managed-apps",
-        action="store_true",
+        dest="mode",
+        action="store_const",
+        const=ExecutionMode.MANAGED_APPS,
         help="Share supported app paths for restricted desktop jobs.",
     )
     opts = parser.parse_args()
-    if opts.managed_apps:
-        if opts.desktop or opts.desktop_app or opts.app:
-            parser.error("Use --managed-apps without other desktop options.")
-    if opts.desktop and (opts.app or opts.desktop_app):
-        parser.error("Use --desktop separately from explicit app options.")
     if opts.list_desktop_apps:
         from agent.discovery import discover
 
         if opts.app or opts.desktop_app:
-            parser.error("Use --desktop separately from explicit app options.")
-        opts.desktop_app = discover(managed=opts.managed_apps)
-        if not opts.desktop_app:
+            parser.error(
+                "List installed applications separately from explicit targets."
+            )
+        apps = discover(managed=opts.mode is ExecutionMode.MANAGED_APPS)
+        if not apps:
             parser.error(
                 "No supported desktop applications found. See agent/README.md."
             )
-        print("Desktop apps: " + ", ".join(sorted(opts.desktop_app)), flush=True)
-        if opts.list_desktop_apps:
-            for label, path in opts.desktop_app.items():
-                print(f"{label} = {path}")
-            return 0
-    elif opts.desktop_app:
+        print("Desktop apps: " + ", ".join(sorted(apps)), flush=True)
+        for label, path in apps.items():
+            print(f"{label} = {path}")
+        return 0
+
+    mode = opts.mode
+    local_apps = ()
+    if opts.desktop_app:
         from agent.workspace import approved_apps
 
-        if opts.app:
-            parser.error("Use --desktop-app separately from --app.")
+        mode = ExecutionMode.LOCAL_APPS
         try:
-            opts.desktop_app = approved_apps(opts.desktop_app)
+            local_apps = tuple(approved_apps(opts.desktop_app).items())
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
-    elif not opts.app and not opts.managed_apps and not opts.desktop:
+    elif opts.app:
+        mode = ExecutionMode.SINGLE_APP
+    elif mode is None:
         parser.error("Choose --managed-apps, --desktop, --desktop-app or --app.")
+    config = WorkerOptions(mode, opts.stop_file, opts.once, opts.app, local_apps)
     token = read_token(parser, opts.token_file)
     if not token or not token.isascii() or not token.isprintable():
         parser.error("Set RELAYDESK_AGENT_TOKEN or use --token-file.")
@@ -165,4 +172,4 @@ def main():
     if not standard_user():
         print("Run as a standard user", file=sys.stderr)
         return 1
-    return polling.poll_jobs(api, opts, platform)
+    return polling.poll_jobs(api, config, platform)

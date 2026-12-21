@@ -4,18 +4,18 @@ import ctypes
 import os
 import sys
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from agent.__main__ import main
 from agent.desktop import AppMissing, Locked, Window
+from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.polling import readiness
 from relaydesk_client.errors import Stop
 
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
-        self.opts = SimpleNamespace(mode="desktop", desktop_app=None, app="Editor")
+        self.opts = WorkerOptions(ExecutionMode.SINGLE_APP, Mock(), app="Editor")
 
     @patch("agent.runtime.polling.driver_for")
     def test_foreground_check_and_recovery(self, driver):
@@ -41,7 +41,7 @@ class ReadinessTests(unittest.TestCase):
 
     @patch("agent.runtime.polling.driver_for")
     def test_direct_session_needs_no_application(self, driver):
-        opts = SimpleNamespace(desktop=True, desktop_app=None, app=None)
+        opts = WorkerOptions(ExecutionMode.FULL_DESKTOP, Mock())
         driver.return_value.check_apps.side_effect = [Locked(), None]
         self.assertEqual(readiness(opts), "locked")
         self.assertEqual(readiness(opts), "ready")
@@ -50,11 +50,12 @@ class ReadinessTests(unittest.TestCase):
 
     @patch("agent.runtime.polling.driver_for")
     def test_workspace_checks_inventory_without_launch(self, driver):
-        self.opts.desktop_app = {"Editor": "example.editor"}
+        apps = {"Editor": "example.editor"}
+        opts = WorkerOptions(ExecutionMode.LOCAL_APPS, Mock(), local_apps=tuple(apps.items()))
         check = driver.return_value.check_apps
         check.side_effect = [Locked(), AppMissing(), None]
         for expected in ("locked", "app_missing", "ready"):
-            self.assertEqual(readiness(self.opts), expected)
+            self.assertEqual(readiness(opts, apps), expected)
         self.assertEqual(list(check.call_args.args[0]), ["example.editor"])
         driver.return_value.activate.assert_not_called()
         driver.return_value.current.assert_not_called()
@@ -93,7 +94,7 @@ class ReadinessTests(unittest.TestCase):
             poll = api.return_value.claim.call_args.args[0]
             self.assertEqual(poll["mode"], "managed")
             self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
-            self.assertEqual(handle.call_args.args[1].desktop_app, apps)
+            self.assertEqual(handle.call_args.args[3], apps)
 
     def test_mac_session_and_permissions(self):
         quartz, ax = Mock(), Mock()
