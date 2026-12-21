@@ -12,3 +12,40 @@ jobs:
           persist-credentials: false
       - run: make check
       - run: make integration
+
+  desktop-discovery:
+    name: Discovery and native checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r agent/requirements-gui.txt
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnome-calculator python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 native/linux/test_gtk.py
+      - if: runner.os == 'Windows'
+        run: |
+          dotnet run --project native/windows/tests/ProtocolTests.csproj
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build native/windows/Relaydesk.csproj -c Release
+      - if: runner.os == 'macOS'
+        run: native/macos/check.sh
+      - run: python -m unittest agent.test_discovery agent.test_workspace agent.test_parity agent.test_bridge agent.test_readiness
+      - name: Check installed applications without launching them
+        run: python -m tests.installed_apps
+      - run: python scripts/build_worker.py
+      - if: runner.os == 'macOS'
+        run: |
+          native/macos/build.sh dist/relaydesk-worker dist
+          codesign --verify --deep --strict "dist/Relaydesk Agent.app"

@@ -35,7 +35,9 @@ KEYS = frozenset(
     ]
 )
 DESKTOP = """
-The blue and green buttons above the desktop are the local app launcher. On the first image choose an app.
+The blue and green buttons above the desktop are the local app launcher.
+Select the required app before interacting with its window. Use Next apps or
+Previous apps if present. Stop if the app is absent after checking all pages.
 Use a single left click on a launcher button to launch or switch to an app
 needed for the skill. The selected button turns green. Use one action per
 desktop decision and wait for a fresh screenshot. Only interact inside the
@@ -140,7 +142,7 @@ def _allowed(action: dict, width: int, height: int) -> bool:
     return kind in ("double_click", "move") and action.keys() == fields
 
 
-def _decision(body: dict, width: int, height: int) -> dict:
+def _decision(body: dict, width: int, height: int, *, launcher=False) -> dict:
     if (
         not isinstance(body, dict)
         or body.get("status") != "completed"
@@ -181,6 +183,11 @@ def _decision(body: dict, width: int, height: int) -> dict:
                     c.isprintable() or c in "\n\r\t" for c in result
                 ):
                     return {"actions": [], "result": result}
+    if launcher:
+        raise ModelError(
+            "No app selected. Check that the required app is in the agent launcher "
+            "and the skill allows selecting it."
+        )
     raise ModelError("OpenAI could not confirm completion. Review the target app.")
 
 
@@ -371,7 +378,7 @@ def _estimate_cost(metadata):
 
 
 def _validate(body, width, height, history, multi_app):
-    decision = _decision(body, width, height)
+    decision = _decision(body, width, height, launcher=multi_app and not history)
     if decision["result"] is not None:
         return decision, []
     if multi_app:

@@ -8,7 +8,7 @@ trap 'rm "$temp/waypoints.png" "$temp/tests" "$temp/worker/relaydesk-worker"; rm
 cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
 #!/bin/bash
 set -eu
-[[ $# == 1 || ( "$1" == start && "$2" == managed ) ]]
+[[ $# == 1 || ( "$1" == start && ( "$2" == managed || "$2" == desktop ) ) ]]
 case "$1" in
   load)
     echo '{"status":"Connect this computer","profile":null}'

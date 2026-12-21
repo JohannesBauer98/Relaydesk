@@ -176,7 +176,7 @@ Choose the mode on the computer that runs the agent. The console shows the last 
 | Desktop mode | Standalone CLI flag | App access |
 | --- | --- | --- |
 | Managed desktop apps | `--managed-apps` | The default for new agent profiles. The worker shares supported paths with the console. An admin must approve each app. The worker skips workflows set to **Use worker settings**. |
-| Desktop apps | `--desktop` | The worker discovers supported apps locally. Workflows using **Use worker settings** can access the local catalog and capture the full screen. Use **Only listed desktop apps** to restrict capture to approved windows. |
+| Desktop apps | `--desktop` | The worker discovers supported apps locally. Workflows using **Use worker settings** can access the locally discovered apps and capture the full screen. Use **Only listed desktop apps** to restrict capture to approved windows. |
 
 ![Computers showing reported desktop modes, worker availability and a host with two linked computers](docs/images/desktop-modes/overview-after.png)
 

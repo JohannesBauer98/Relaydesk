@@ -1,7 +1,7 @@
 """Offline app selection and interruption tests, without a display."""
 
 import unittest
-from pathlib import PureWindowsPath
+from pathlib import PurePosixPath, PureWindowsPath
 from unittest.mock import Mock, patch
 
 from agent.workspace import BAR, Workspace, approved_apps, filtered_apps
@@ -68,6 +68,8 @@ class WorkspaceTests(unittest.TestCase):
             self.target.act(dict(type="type", text="sample"))
         self.driver.type_text.assert_not_called()
 
+    @patch("agent.workspace.Path", PurePosixPath)
+    @patch("sys.platform","linux")
     def test_require_every_path(self):
         apps = {"Editor": "/usr/bin/editor", "Other": "/usr/bin/other"}
         self.assertEqual(
@@ -94,6 +96,7 @@ class WorkspaceTests(unittest.TestCase):
             filtered_apps(apps, [r"D:\Program Files\Reader.exe"])
 
     @patch("sys.platform", "darwin")
+    @patch("agent.workspace.Path", PurePosixPath)
     @patch("agent.workspace.installed", return_value=True)
     def test_mac_paths_exclude_bundle_ids(self, installed):
         path = "/Applications/Reader.app"
@@ -122,6 +125,27 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(Stop):
             self.target.act(self.click)
         self.driver.activate.assert_not_called()
+
+    def test_large_launcher_pages_do_not_send_os_input(self):
+        try:
+            __import__("PIL.Image")
+        except ImportError:
+            self.skipTest("Requires desktop dependencies")
+        apps = {f"App {i}": f"example.app{i}" for i in range(500)}
+        target = Workspace(apps, self.driver, self.lease)
+        _, width, height = target.capture()
+        self.assertLess(height, 1100)
+        self.assertNotIn("App 48", target.buttons)
+        target.act(dict(self.click, x=width-30, y=height-20))
+        self.driver.activate.assert_not_called()
+        self.driver.click.assert_not_called()
+        target.capture()
+        self.assertIn("App 48", target.buttons)
+        target.act(dict(self.click, x=35))
+        self.driver.activate.assert_called_once_with("example.app48")
+        self.lease.check.side_effect = Stop("Cancelled")
+        with self.assertRaises(Stop):
+            target.act(dict(self.click, x=25, y=height-20))
 
     def test_restricted_capture(self):
         try:

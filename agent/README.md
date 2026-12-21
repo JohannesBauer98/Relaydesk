@@ -17,6 +17,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
+| Installed app discovery | `--list-desktop-apps`, `--desktop` | Desktop apps | Desktop apps | Desktop apps |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 ### Use the app profile from the CLI
@@ -85,7 +86,7 @@ Stop the old worker and check queued jobs. Use the commands below on macOS and L
 .venv-agent/bin/python -m agent --managed-apps --token-file .relaydesk/agent.token
 ```
 
-The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. Automatic discovery uses the built-in catalog. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account.
+The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. The worker reads local installation metadata at startup. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account.
 
 1. In **Computers → Workers → Edit → Manage apps**, paste a local file URL or installation path into **Local app URL** and choose **Add app**. Save to approve the selection. Windows and Linux paths must match supported installations reported by the worker. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
 2. In **App access**, choose **Only listed desktop apps** for a window-only desktop job. Select one to six approved apps per platform. A worker needs every listed app for its platform. Managed workers skip workflows with **Use worker settings**.
@@ -97,7 +98,7 @@ In Finder select the application and press **Option + Command + C**. Paste the p
 
 Only the apps you add appear in Manage apps. Previously approved apps stay listed until you remove them or the worker revokes access. You can request up to 32 additional top-level bundles under `/Applications` and `/System/Applications`. The Mac checks for a locally installed GUI bundle with a supported category and an Apple-trusted signature. Links to other hosts, shortcuts, symlinks, unsigned apps, developer tools and utilities are excluded. Review each app before approving it. A signature and category cannot guarantee safe behavior. The worker reports results for requested paths without uploading a list of unrelated apps.
 
-Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `agent/catalog.py`. After correcting the installation, remove the entry, save and add it again.
+Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `agent/discovery.py`. After correcting the installation, remove the entry, save and add it again.
 
 ### Workflow app permissions
 
@@ -119,7 +120,7 @@ The check limits Relaydesk's launcher, capture and input. An approved applicatio
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` to discover installed graphical apps locally for Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 
@@ -135,11 +136,19 @@ Windows PowerShell
 .venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop
 ```
 
-Discovery checks standard system installation paths on startup. Restart after adding software. The launcher can show multiple rows. Without workflow restrictions, each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are outside this catalog. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Restart the agent after installing or removing apps. The launcher shows up to 48 apps at a time with **Next apps** and **Previous apps** for longer lists. No executable or launch argument is taken from model output.
+
+- macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed discovery automatically reports system apps only. Request third-party bundles through Manage apps.
+- Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
+- Linux reads system application entries under `/usr/share/applications`. Only plain native GUI binaries under `/usr/bin` in supported categories are launched. Entry arguments and shell commands never run.
+
+Review the local preview before upgrading. Existing unrestricted workflows can see newly discovered apps. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Some formerly listed apps may need an explicit path or a new approval after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
+
+Without workflow restrictions, each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 
-To limit the worker to specific apps or use a trusted installation outside the catalog, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
+To limit the worker to specific apps or use a trusted installation outside automatic discovery, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
 
 For macOS use absolute bundle paths with workflow permissions, for example `--desktop-app Editor=/System/Applications/TextEdit.app`. Legacy local settings also accept bundle IDs.
 

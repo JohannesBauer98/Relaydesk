@@ -94,7 +94,7 @@ class Mac:
             raise AppMissing("No foreground application.")
         if Path(self.bundle).is_absolute():
             url = app.bundleURL()
-            if not url or url.path() != self.bundle:
+            if not url or Path(url.path()).resolve() != Path(self.bundle).resolve():
                 raise Stop("Unexpected foreground application path.")
         elif app.bundleIdentifier() != self.bundle:
             raise AppMissing("The approved macOS app must remain in front.")
