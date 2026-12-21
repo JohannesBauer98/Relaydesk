@@ -30,7 +30,7 @@ class HostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Target("vm", dict(EC2, actions=["suspend"]))
         t = Target("vm", dict(EC2, actions=["start"]))
-        with ThreadPoolExecutor(1) as executor, patch("host.providers.run") as cli:
+        with ThreadPoolExecutor(1) as executor, patch("host.providers.base.run") as cli:
             with self.assertRaises(ValueError):
                 t.submit(executor, {"id": "1", "action": "shutdown"})
             cli.assert_not_called()

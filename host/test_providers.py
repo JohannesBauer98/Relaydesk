@@ -25,7 +25,7 @@ WOL = dict(provider="wol", mac="02:00:00:00:00:01", broadcast="192.168.1.255")
 
 class Providers(unittest.TestCase):
     @patch.dict(os.environ, BMC_LOGIN="example:test")
-    @patch("host.providers.HTTPSConnection")
+    @patch("host.providers.base.HTTPSConnection")
     def test_redfish(self, connect):
         machine = build(
             dict(
@@ -61,7 +61,7 @@ class Providers(unittest.TestCase):
         self.assertEqual(conn.request.call_count, 3)
 
     @patch.dict(os.environ, BMC_PASSWORD="sample-password")
-    @patch("host.providers.subprocess.run")
+    @patch("host.providers.base.subprocess.run")
     def test_ipmi(self, run):
         machine = build(
             dict(
@@ -106,7 +106,7 @@ class Providers(unittest.TestCase):
     def test_wol(self):
         vm = build(WOL)
         self.assertEqual(vm.status(), "unknown")
-        with patch("host.providers.socket.socket") as sock:
+        with patch("host.providers.wake_on_lan.socket.socket") as sock:
             with self.assertRaises(ValueError):
                 vm.perform("shutdown")
             sock.assert_not_called()
@@ -115,7 +115,7 @@ class Providers(unittest.TestCase):
                 bytes.fromhex("ff" * 6 + "020000000001" * 16), ("192.168.1.255", 9)
             )
 
-    @patch("host.providers.run")
+    @patch("host.providers.base.run")
     def test_local_cli(self, run):
         for provider, state, action, argv in [
             ("parallels", "suspended", "resume", ("prlctl", "resume", UUID)),
@@ -133,7 +133,7 @@ class Providers(unittest.TestCase):
                 build(dict(provider=provider, uuid=UUID)).perform(action)
                 run.assert_called_with(*argv)
 
-    @patch("host.providers.run")
+    @patch("host.providers.base.run")
     def test_hyperv(self, run):
         vm = build(dict(provider="hyperv", uuid=UUID))
         run.return_value = "Saved"
@@ -144,8 +144,8 @@ class Providers(unittest.TestCase):
         vm.perform("suspend")
         self.assertIn("Save-VM", run.call_args.args[-1])
 
-    @patch("host.providers.subprocess.Popen")
-    @patch("host.providers.run")
+    @patch("host.providers.base.subprocess.Popen")
+    @patch("host.providers.base.run")
     def test_tart(self, run, launch):
         vm = build(dict(provider="tart", name="test-vm"))
         run.return_value = '{"State":"stopped"}'
@@ -160,7 +160,7 @@ class Providers(unittest.TestCase):
             vm.perform("start")
         launch.assert_called_once()
 
-    @patch("host.providers.run")
+    @patch("host.providers.base.run")
     def test_cloud(self, run):
         aws = build(EC2)
         run.return_value = "stopped"
@@ -189,7 +189,7 @@ class Providers(unittest.TestCase):
         self.assertIn("--no-wait", run.call_args.args)
 
     @patch.dict(os.environ, PVE_TOKEN="example")
-    @patch("host.providers.HTTPSConnection")
+    @patch("host.providers.base.HTTPSConnection")
     def test_proxmox(self, connect):
         vm = build(PVE)
         conn = connect.return_value
@@ -212,7 +212,7 @@ class Providers(unittest.TestCase):
             self.assertEqual(conn.request.call_args.args[0], "GET")
 
     @patch.dict(os.environ, VC_LOGIN="example:test")
-    @patch("host.providers.VSphere._request")
+    @patch("host.providers.vsphere.VSphere._request")
     def test_vsphere(self, request):
         vm = build(VSPHERE)
         request.side_effect = ["s1", {"state": "POWERED_ON"}, None, "s2", None, None]
@@ -229,7 +229,7 @@ class Providers(unittest.TestCase):
             "DELETE", "/api/session", {"vmware-api-session-id": "s2"}
         )
 
-    @patch("host.providers.subprocess.run")
+    @patch("host.providers.base.subprocess.run")
     def test_permission_and_timeout(self, run):
         for error in [PermissionError(), subprocess.TimeoutExpired("aws", 20)]:
             run.side_effect = error
