@@ -5,7 +5,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from .db import USER, audit, digest, hasher, one, pool, token
+from server.core.database import USER, audit, digest, hasher, one, pool, token
 
 router = APIRouter()
 Name = Annotated[str, Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")]

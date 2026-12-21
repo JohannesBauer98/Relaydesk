@@ -8,8 +8,9 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
+from server.core.database import audit, one, pool
+
 from .auth import admin
-from .db import audit, one, pool
 
 router = APIRouter()
 MODELS = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra")

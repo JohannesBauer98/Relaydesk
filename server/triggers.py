@@ -12,9 +12,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from server.core.database import FLOW, audit, digest, one, pool, token
+
 from . import mail
 from .auth import admin
-from .db import FLOW, audit, digest, one, pool, token
 from .queueing import Run, enqueue
 
 router = APIRouter()
@@ -109,7 +110,7 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
 @router.post("/workflows/{wid}/email")
 def email(wid: int, data: Email | Remove, u=Depends(admin)):
     with pool.connection() as c:
-        flow = locked_workflow(c, wid)
+        locked_workflow(c, wid)
         before = c.execute(
             "SELECT input_mode FROM email_rules WHERE workflow_id=%s", (wid,)
         ).fetchone()

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi.testclient import TestClient
 
 from server import mail, sso, triggers
-from server.db import pool
+from server.core.database import pool
 from server.main import app
 
 HEADERS = {"X-Relaydesk": "1"}

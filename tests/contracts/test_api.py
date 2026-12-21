@@ -1,4 +1,5 @@
 """Regenerate reviewed snapshots with make contracts."""
+
 import json
 import unittest
 from pathlib import Path
@@ -9,10 +10,23 @@ ROOT = Path("/app/contracts")
 
 
 def snapshots():
-    api = app.openapi()
+    # FastAPI resolves duplicate class names using module paths and import
+    # order. Keep the two Poll schema references stable across file moves.
+    api = json.loads(json.dumps(app.openapi()))
+    schemas = api["components"]["schemas"]
+    polls = {}
+    for action, name in (("claim", "Poll"), ("host", "server__power__Poll")):
+        endpoint = api["paths"][f"/api/agent/{action}"]["post"]
+        ref = endpoint["requestBody"]["content"]["application/json"]["schema"]
+        polls[name] = schemas.pop(ref["$ref"].split("/")[-1])
+        ref["$ref"] = f"#/components/schemas/{name}"
+    schemas.update(polls)
     yield ROOT / "api/openapi.json", api
     for action in ("claim", "heartbeat", "step", "finish", "action", "verify"):
-        yield ROOT / f"agent/{action}.schema.json", app_model(action).model_json_schema()
+        yield (
+            ROOT / f"agent/{action}.schema.json",
+            app_model(action).model_json_schema(),
+        )
 
 
 def app_model(action):
@@ -24,7 +38,9 @@ class ContractTests(unittest.TestCase):
     def test_wire_contracts(self):
         for path, data in snapshots():
             with self.subTest(path=path):
-                self.assertEqual(path.read_text(), json.dumps(data, sort_keys=True, indent=2) + "\n")
+                self.assertEqual(
+                    path.read_text(), json.dumps(data, sort_keys=True, indent=2) + "\n"
+                )
 
     def test_examples(self):
         for name in ("claim", "finish"):

@@ -5,8 +5,9 @@ from typing import Annotated
 from fastapi import HTTPException
 from pydantic import BaseModel, StringConstraints
 
+from server.core.database import RUN, audit, one
+
 from . import openai_settings
-from .db import RUN, audit, one
 
 
 class Run(BaseModel):

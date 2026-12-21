@@ -3,13 +3,13 @@
 import hashlib
 import imaplib
 import json
-from contextlib import contextmanager
-from contextvars import ContextVar
 import os
 import re
 import ssl
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from email import policy
 from email.parser import BytesHeaderParser

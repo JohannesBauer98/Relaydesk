@@ -6,8 +6,9 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
+from server.core.database import audit, hasher
+
 from .openai_settings import initialize
-from .db import audit, hasher
 
 
 def retire_skills(c):
@@ -26,6 +27,9 @@ def retire_skills(c):
         audit(c, "system", "run.cancelled", rid, reason="Retired skill")
 
 
+MIGRATIONS = Path(__file__).with_name("migrations")
+
+
 def migrate():
     if len(os.environ["HOOK_MASTER"]) < 32:
         raise RuntimeError("Missing webhook master secret")
@@ -36,7 +40,7 @@ def migrate():
         password=os.environ["POSTGRES_PASSWORD"],
     ) as c:
         c.execute("SELECT pg_advisory_xact_lock(481231)")
-        c.execute(Path(__file__).with_name("schema.sql").read_text())
+        c.execute((MIGRATIONS / "001_schema.sql").read_text())
         retire_skills(c)
         if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='rd_app'").fetchone():
             c.execute("CREATE ROLE rd_app LOGIN")
@@ -56,8 +60,8 @@ def migrate():
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
         initialize(c)
-        for name in ("sso.sql", "triggers.sql", "power.sql"):
-            c.execute(Path(__file__).with_name(name).read_text())
+        for name in ("002_sso.sql", "003_triggers.sql", "004_power.sql"):
+            c.execute((MIGRATIONS / name).read_text())
         if not c.execute("SELECT id FROM users LIMIT 1").fetchone():
             password = os.environ["BOOTSTRAP_PASSWORD"]
             if len(password) < 12:

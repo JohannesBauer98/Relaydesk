@@ -1,0 +1,109 @@
+"""Lease protocol. Never keep a database transaction open during inference."""
+
+from fastapi import HTTPException, Request
+from psycopg.types.json import Jsonb
+
+from server import model
+from server.core.database import audit, one, pool, token
+from server.openai_settings import credentials
+
+from .leases import ACTIVE, active, authenticate
+from .schemas import Step
+
+
+def decide(data: Step, request: Request):
+    marker = token()
+    with pool.connection() as c:
+        agent = authenticate(c, request)
+        aid = agent["id"]
+        job = one(
+            c,
+            f"""UPDATE runs SET step_token=%s,steps=steps+1
+             WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
+             RETURNING input,history,workflow_id,steps,openai_model""",
+            marker,
+            *active(data, aid),
+            model.MAX_STEPS,
+            code=409,
+            detail="Lease inactive, decision pending or step limit reached",
+        )
+        _, api_key, _ = credentials(c)
+        spec = one(
+            c,
+            """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id
+               WHERE w.id=%s AND kind='computer'""",
+            job["workflow_id"],
+            code=403,
+            detail="Not a computer skill",
+        )
+
+        if data.full_desktop and (data.multi_app or spec["app_paths"] is not None):
+            raise HTTPException(
+                422, "Full desktop is incompatible with app restrictions"
+            )
+
+    def trace(status, metadata):
+        # Commit independently so a late response survives cancellation.
+        with pool.connection() as c:
+            audit(
+                c,
+                "system",
+                "openai." + status,
+                data.id,
+                step=job["steps"],
+                agent_id=aid,
+                **metadata,
+            )
+
+    try:
+        decision, history = model.step(
+            api_key=api_key,
+            model=job["openai_model"],
+            instructions=spec["instructions"],
+            user_input=job["input"],
+            image=data.image,
+            feedback=data.feedback,
+            multi_app=data.multi_app,
+            desktop_platform=agent["platform"] if data.full_desktop else None,
+            shortcut_modifier=data.shortcut_modifier or data.browser_modifier,
+            can_close_window=data.can_close_window
+            if data.shortcut_modifier
+            else data.can_close_browser,
+            history=job["history"],
+            trace=trace,
+        )
+    except model.ModelError as exc:
+        with pool.connection() as c:
+            if c.execute(
+                """UPDATE runs SET status='failed',finished_at=now(),error=%s,lease=NULL,
+                         history='[]',step_token=NULL WHERE id=%s AND step_token=%s""",
+                (str(exc), data.id, marker),
+            ).rowcount:
+                audit(c, f"agent:{aid}", "run.model_failed", data.id)
+        raise HTTPException(502, str(exc)) from None
+    with pool.connection() as c:
+        authenticate(c, request)
+        one(
+            c,
+            f"UPDATE runs SET history=%s,step_token=NULL,action_cursor=0 WHERE {ACTIVE} AND step_token=%s RETURNING id",
+            Jsonb(history),
+            *active(data, aid),
+            marker,
+            code=409,
+            detail="Lease inactive",
+        )
+        audit(
+            c,
+            f"agent:{aid}",
+            "run.step",
+            data.id,
+            step=job["steps"],
+            actions=[a["type"] for a in decision["actions"]],
+        )
+    if (
+        data.browser_modifier
+        and not data.shortcut_modifier
+        and decision.get("close_window")
+    ):
+        decision["close_browser"] = decision.pop("close_window")
+    return decision
