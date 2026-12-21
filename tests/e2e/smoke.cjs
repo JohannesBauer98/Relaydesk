@@ -1,0 +1,517 @@
+const { assert, origin, password, unsafe, state, mock } = require("./console.cjs");
+
+async function smoke(browser) {
+  const p = await browser.newPage({ viewport: { width: 1290, height: 815 } });
+  const errors = [];
+  p.on("pageerror", (error) => errors.push(String(error)));
+  p.setDefaultTimeout(5000);
+  await p.route("**/*", mock);
+  await p.goto(origin + "/?sso_error=1");
+  await p.waitForSelector("#sso a");
+  assert.equal(await p.getAttribute("#sso a", "href"), "/api/sso/start");
+  assert.match(await p.innerText("#sso a"), /Microsoft Entra ID/);
+  assert.match(
+    await p.innerText(".login [role=alert]"),
+    /Single sign-on failed/,
+  );
+  assert.equal(new URL(p.url()).search, "");
+  const click = (a) => p.click('[data-action="' + a + '"]');
+  const nav = (a) => p.click('nav [href="#' + a + '"]');
+  const checkTable = async (name, headers) => {
+    const table = p.getByRole("table", { name, exact: true });
+    assert.deepEqual(await table.getByRole("columnheader").allTextContents(), headers);
+    const row = table.getByRole("row").nth(1);
+    assert.equal(await row.getByRole("rowheader").count(), 1);
+    assert.equal(await row.getByRole("cell").count(), headers.length - 1);
+  };
+  const skillHeaders = ["Skill", "Workflows", "Status", "Actions"];
+  const workflowHeaders = ["Workflow", "Triggers", "Last run", "Status", "Actions"];
+  const field = (n, v) => p.fill('[name="' + n + '"]', v);
+  const submit = () => p.click("dialog button[type=submit]");
+  const login = async (name) => {
+    await field("username", name);
+    await field("password", password);
+    await p.click(".login button");
+    await p.waitForSelector("nav");
+  };
+  const expectSecret = async (value) => {
+    await p.waitForSelector(".secret");
+    assert.equal(await p.inputValue(".secret"), value);
+    await p.click("dialog .primary");
+    assert.equal(await p.locator(".secret").count(), 0);
+  };
+  await login("admin");
+  await click("agent");
+  await field("name", "Mac mini");
+  await submit();
+  await expectSecret("agent-token");
+  assert.ok(!("mode" in state.agents[0]));
+  await nav("agents");
+  async function more(type, action) {
+    await click("edit" + type + ":1");
+    await p.click(".more-actions summary");
+    await click(action + type + ":1");
+  }
+  await more("Computer", "view");
+  assert.equal(await p.locator("dialog button").count(), 1);
+  assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
+    ["Computer", "Desktop mode", "Last seen", "Status", "Actions"]);
+  await p.click(".pairing > summary");
+  await p.click(".pairing summary:text('Managed desktop apps')");
+  await p.click(".pairing summary:text-is('Desktop apps')");
+  assert.match(await p.innerText("dialog"), /--managed-apps/);
+  const pairing = await p.innerText("dialog");
+  assert.doesNotMatch(pairing, /--start-url/);
+  assert.match(pairing, /--desktop\b/);
+  assert.doesNotMatch(pairing, /--list-desktop-apps/);
+  assert.doesNotMatch(pairing, /--desktop-app /);
+  await p.keyboard.press("Escape");
+  await click("editComputer:1");
+  assert.equal(await p.locator('[data-action="power:1"]').count(), 1);
+  assert.equal(await p.locator('[data-action="switch:1"], [data-action="rotate:1"]').count(), 2);
+  assert.equal(await p.inputValue("[name=name]"), "Mac mini");
+  await field("name", "Linux PC");
+  await p.selectOption("[name=platform]", "linux");
+  await submit();
+  await p.waitForSelector("text=Linux PC");
+  assert.equal(state.agents[0].platform, "linux");
+  await more("Computer", "delete");
+  assert.match(await p.innerText("dialog"), /Linux PC/);
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.agents.length, 1);
+  await more("Computer", "delete");
+  await submit();
+  await p.waitForSelector("text=No computers registered");
+  await click("agent");
+  await field("name", "Mac mini");
+  await submit();
+  await expectSecret("agent-token");
+  await click("host");
+  await field("name", "Office host");
+  await field("max_running", "3");
+  await p.selectOption("[name=example]", "aws");
+  await submit();
+  await p.waitForSelector("#host-example");
+  assert.match(await p.innerText("#host-example"), /eu-central-1/);
+  for (const code of ["parallels", "hyperv", "wol", "proxmox", "vsphere", "tart", "libvirt", "azure", "redfish", "ipmi"]) {
+    await p.selectOption("[name=example]", code);
+    const example = JSON.parse(await p.innerText("#host-example"));
+    assert.equal(example.targets.office.provider, code);
+    assert.ok(Object.keys(example.targets.office).length > 1);
+  }
+  await expectSecret("host-token");
+  assert.deepEqual(await p.locator(".host-table .flow-head span").allTextContents(),
+    ["Host", "Desktop mode", "Power control", "Last seen", "Status", "Actions"]);
+  assert.match(await p.innerText(".provider-cell"), /Wake-on-LAN/);
+  await more("Host", "view");
+  assert.equal(await p.locator("dialog input[readonly]").count(), 2);
+  assert.equal(await p.locator("dialog button").count(), 1);
+  assert.equal(await p.locator("dialog script").count(), 0);
+  await p.keyboard.press("Escape");
+  await more("Host", "delete");
+  assert.match(await p.innerText("dialog"), /Office host/);
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.hosts.length, 1);
+  await click("editHost:1");
+  assert.equal(await p.inputValue("[name=max_running]"), "3");
+  await field("max_starts", "2");
+  await submit();
+  await p.waitForSelector("text=Host limits saved");
+  assert.equal(state.hosts[0].max_starts, 2);
+  await click("editHost:1");
+  await p.click(".more-actions summary");
+  await click("rotateHost:1");
+  await submit();
+  await expectSecret("replacement");
+  for (const enabled of [false, true]) {
+    await click("editHost:1");
+    await p.click(".more-actions summary");
+    await click("enableHost:1");
+    await submit();
+    await p.waitForSelector(enabled ? "text=Host enabled" : "text=Host disabled");
+    assert.equal(state.hosts[0].enabled, enabled);
+  }
+  await click("editComputer:1");
+  await click("power:1");
+  assert.equal(await p.inputValue("[name=target]"), "");
+  await p.selectOption("[name=target]", "Office");
+  assert.equal(await p.locator("[name=idle_action]").count(), 0);
+  await p.check("[name=auto_start]");
+  await submit();
+  await p.waitForSelector("text=Power settings saved");
+  await click("editHost:1");
+  assert.equal(await p.locator('[data-action="deleteHost:1"]').count(), 0);
+  assert.match(await p.innerText("dialog"), /Not reported/);
+  await p.keyboard.press("Escape");
+  assert.equal(state.power[0].idle_action, "none");
+  assert.equal(state.power[0].auto_start, true);
+  await click("editComputer:1");
+  await click("power:1");
+  await click("unlink:1");
+  await submit();
+  await p.waitForSelector("text=Target unlinked");
+  assert.equal(state.power.length, 0);
+  await click("editComputer:1");
+  await click("power:1");
+  for (const target of ["Cloud", "EC2"]) {
+    await p.selectOption("[name=target]", target);
+    assert.equal(await p.locator("[name=auto_resume]").count(), 0);
+    await p.selectOption("[name=idle_action]", "shutdown");
+  }
+  await p.selectOption("[name=target]", unsafe);
+  assert.equal(await p.locator("dialog script").count(), 0);
+  await p.selectOption("[name=idle_action]", "suspend");
+  await field("idle_minutes", "15");
+  await submit();
+  await p.waitForSelector("text=Suspended");
+  assert.equal(await p.locator("main script").count(), 0);
+  assert.equal(state.power[0].auto_resume, true);
+  await click("editComputer:1");
+  await click("power:1");
+  assert.equal(await p.inputValue("[name=idle_minutes]"), "15");
+  await p.click("dialog form [data-action=close]");
+  await nav("skills");
+  await click("skill");
+  assert.equal(await p.locator("[name=kind]").count(), 0);
+  await field("name", "Read documents");
+  await field("instructions", "Read document titles.");
+  await submit();
+  await p.waitForSelector('[data-action="viewSkill:1"]');
+  await checkTable("Skills", skillHeaders);
+  await click("filter:1");
+  await p.fill("#flow-search", "documents");
+  await click("skill");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(await p.inputValue("#flow-search"), "documents");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "In use 0");
+  await click("skill");
+  await field("name", "Read labels");
+  await field("instructions", "Read the title.");
+  await submit();
+  await p.waitForSelector('[data-action="viewSkill:2"]');
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 2");
+  await click("editSkill:2");
+  assert.equal(await p.inputValue('[name="instructions"]'), "Read the title.");
+  await field("name", "Read headings");
+  await field("description", "Review headings");
+  await field("instructions", "Read headings only.");
+  await submit();
+  await p.waitForSelector("text=Review headings");
+  assert.equal(state.skills[1].kind, undefined);
+  await p.fill("#flow-search", "REVIEW");
+  assert.ok(await p.isHidden('[data-action="viewSkill:1"]'));
+  await click("filter:1");
+  await p.waitForSelector("#no-flows:text('No matching skills')");
+  await click("filter:2");
+  await p.waitForSelector('[data-action="viewSkill:2"]');
+  await p.fill("#flow-search", "");
+  await click("filter:0");
+  await click("deleteSkill:2");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.skills.length, 2);
+  await click("deleteSkill:2");
+  await submit();
+  await p.waitForSelector('[data-action="viewSkill:2"]', { state: "detached" });
+  assert.equal(state.skills.length, 1);
+  state.openai_configured = true;
+  await nav("workflows");
+  await click("flow");
+  await field("name", "Search the public docs");
+  await p.selectOption("[name=access]", "local");
+  await p.check('[name="require_approval"]');
+  await submit();
+  await p.waitForSelector(".node");
+  assert.deepEqual(state.workflows[0].agent_ids, [1]);
+  assert.equal(state.workflows[0].skill_id, 1);
+  await click("hookon:1");
+  await submit();
+  await expectSecret("webhook-secret");
+  await click("schedule:1");
+  await field("timezone", "Europe/Berlin");
+  await field("input", "check schedule");
+  await field("cron", "0 9 *");
+  await submit();
+  await p.waitForSelector("dialog [role=alert]:text('five-field')");
+  await p.selectOption('[name="preset"]', "0 9 * * 1-5");
+  await submit();
+  await p.waitForSelector('[data-action="removeschedule:1"]');
+  assert.equal(state.workflows[0].schedule.cron, "0 9 * * 1-5");
+  assert.equal(state.workflows[0].schedule.timezone, "Europe/Berlin");
+  assert.match(await p.innerText(".panel"), /Next run .*09:00/);
+  await click("schedule:1");
+  assert.equal(await p.inputValue('[name="input"]'), "check schedule");
+  await field("cron", "5 15 * * *");
+  assert.equal(await p.inputValue('[name="preset"]'), "custom");
+  await submit();
+  await p.waitForSelector("text=5 15 * * *");
+  await click("email:1");
+  await p.selectOption("[name=mailbox]", "support");
+  await field("sender", "reports@example.org");
+  await field("subject", unsafe);
+  await field("input", "check email");
+  await submit();
+  await p.waitForSelector('[data-action="removeemail:1"]');
+  assert.equal(state.workflows[0].email.input, "check email");
+  assert.equal(state.workflows[0].email.input_mode, "fixed");
+  assert.ok((await p.innerText(".panel")).includes(unsafe));
+  assert.equal(await p.locator(".panel script").count(), 0);
+  await click("email:1");
+  assert.equal(await p.inputValue('[name="sender"]'), "reports@example.org");
+  assert.equal(await p.inputValue("[name=mailbox]"), "support");
+  await p.selectOption("[name=input_mode]", "subject");
+  assert.ok(await p.isHidden("[name=input]"));
+  await submit();
+  await p.waitForSelector("text=Use subject as input");
+  assert.equal(state.workflows[0].email.input, "");
+  await nav("workflows");
+  await nav("skills");
+  await p.waitForSelector(".skills-list");
+  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(2)"), "1");
+  assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:1");
+  await p.fill("#flow-search", "read documents");
+  await click("viewSkill:1");
+  await p.click("dialog [data-action=close]");
+  await nav("workflows");
+  await p.waitForSelector(".workflows-list");
+  await checkTable("Workflows", workflowHeaders);
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 1");
+  await p.fill("#flow-search", "missing");
+  await p.waitForSelector("#no-flows");
+  await p.fill("#flow-search", "support");
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:0");
+  await click("editFlow:1");
+  assert.ok(await p.isChecked("[name=require_approval]"));
+  await field("name", "Updated workflow");
+  await submit();
+  await p.waitForSelector("h1:text-is('Updated workflow')");
+  assert.equal(state.workflows[0].email.mailbox, "support");
+  assert.ok(state.workflows[0].schedule && state.workflows[0].webhook);
+  await click("deleteFlow:1");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.workflows.length, 1);
+  await p.setViewportSize({ width: 375, height: 815 });
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
+  for (const kind of ["schedule", "email"]) {
+    await click("remove" + kind + ":1");
+    await submit();
+    await p.waitForSelector('[data-action="remove' + kind + ':1"]', {
+      state: "detached",
+    });
+    assert.equal(state.workflows[0][kind], null);
+  }
+  const boxes = state.mailboxes;
+  state.mailboxes = [];
+  state.mail_provider = null;
+  await click("refresh");
+  await p.waitForSelector("text=Set MAIL_PROVIDER");
+  assert.equal(await p.locator('[data-action="email:1"]').count(), 0);
+  await p.setViewportSize({ width: 1290, height: 815 });
+  await click("launch:1");
+  await field("input", "test query");
+  await submit();
+  await p.waitForSelector(".run");
+  assert.ok((await p.innerText(".run")).includes(unsafe));
+  await click("onlyAI");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.innerText("#run-cost"), "$0.0008");
+  const completed = p.locator('[data-event="12"] summary');
+  assert.match(await completed.innerText(), /121 tokens · \$0.0004/);
+  assert.doesNotMatch(await p.innerText("#history"), /Estimated input cost/);
+  await completed.click();
+  assert.match(await p.innerText("#history"), /Estimated output cost/);
+  assert.match(await p.innerText("#history"), /req_test/);
+  assert.match(await p.innerText("#history pre"), /"store": false/);
+  await p.setViewportSize({ width: 375, height: 815 });
+  assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
+  await p.setViewportSize({ width: 1290, height: 815 });
+  assert.equal(await p.locator("#history details").count(), 4);
+  assert.ok((await p.innerText("#history")).includes(unsafe));
+  await p.click('a[href="#audit/1"]');
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.inputValue("#filters [name=run_id]"), "1");
+  await p.selectOption("#filters [name=range]", "24");
+  await p.selectOption("#filters [name=outcome]", "succeeded");
+  await p.fill("#filters [name=actor]", "system");
+  await p.click('[aria-controls="advanced"]');
+  await p.fill("#filters [name=workflow_id]", "3");
+  await p.fill("#filters [name=agent_id]", "5");
+  await p.fill("#filters [name=q]", unsafe);
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips script").count(), 0);
+  assert.ok((await p.innerText("#chips")).includes(unsafe));
+  await p.click("#audit-export summary");
+  for (const format of ["csv", "json"]) {
+    const url = new URL(await p.locator(`#audit-export a[href$="${format}"]`).getAttribute("href"), origin);
+    const params = url.searchParams;
+    assert.ok(Math.abs(Date.now() - Date.parse(params.get("since")) - 86400000) < 10000);
+    params.delete("since");
+    assert.deepEqual(Object.fromEntries(params), {
+      run_id: "1", workflow_id: "3", agent_id: "5", q: unsafe,
+      actor: "system", outcome: "succeeded", before: "13", export: format,
+    });
+  }
+  await p.click('[data-remove="actor"]');
+  assert.equal(await p.inputValue("#filters [name=actor]"), "");
+  await p.selectOption("#filters [name=range]", "custom");
+  await p.fill("[name=since]", "2026-02-02T10:00");
+  await p.fill("[name=until]", "2026-02-01T10:00");
+  await p.waitForSelector("#history .note");
+  assert.ok(await p.isHidden("#audit-export"));
+  await p.fill("[name=until]", "2026-02-03T10:00");
+  await p.waitForSelector("#history summary");
+  const since = await p.evaluate(() => new Date("2026-02-02T10:00").toISOString());
+  const csv = new URL(await p.locator("#audit-export a").first().getAttribute("href"), origin);
+  assert.equal(csv.searchParams.get("since"), since);
+  await click("clearEvents");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips button").count(), 0);
+  assert.equal(await p.inputValue("#filters [name=range]"), "");
+  assert.equal(await p.inputValue("#filters [name=run_id]"), "");
+  await click("onlyAI");
+  await p.waitForSelector("text=All events");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#history details").count(), 1);
+  await p.click("#history summary");
+  await p.click('#history [href="#runs/1"]');
+  await p.waitForSelector(".run");
+  state.runs[0].status = "queued";
+  Object.assign(state.power[0], { run_id: 1, phase: "waiting", readiness: "locked", status: "running" });
+  await click("refresh");
+  await p.waitForSelector("text=Preparing computer");
+  assert.match(await p.innerText(".run"), /Desktop locked/);
+  state.runs[0].status = "pending";
+  Object.assign(state.power[0], { run_id: null, phase: null, readiness: "ready" });
+  await click("refresh");
+  await p.waitForSelector("text=Preparing computer", {state: "detached"});
+  await nav("approvals");
+  await p.getByText("Review", { exact: true }).click();
+  await click("approve:1");
+  await submit();
+  await p.waitForSelector("text=Approved");
+  state.openai_configured = false; // Exercise initial key setup below.
+  await p.reload();
+  await p.setViewportSize({ width: 375, height: 815 });
+  for (const page of [
+    "users",
+    "approvals",
+    "skills",
+    "agents",
+    "audit",
+    "settings",
+    "workflows",
+  ]) {
+    await nav(page);
+    await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
+    if (page === "skills") await checkTable("Skills", skillHeaders);
+    if (page === "workflows") await checkTable("Workflows", workflowHeaders);
+    if (page === "settings") {
+      assert.equal(await p.locator('[data-action="password"]').count(), 1);
+      assert.ok((await p.innerText("main")).includes("Single sign-on"));
+      assert.ok((await p.innerText("main")).includes("MAIL_PROVIDER"));
+      await click("openai");
+      await field("api_key", "sample-rejected");
+      await submit();
+      await p.waitForSelector('dialog [role=alert]:text("Check the API key")');
+      await field("api_key", "sample-secret-1234");
+      await submit();
+      await p.waitForSelector('text=Key configured');
+      await click("openai");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      assert.match(await p.innerText("dialog"), /1234/);
+      await p.click("#replace-key");
+      await field("api_key", "sample-discarded");
+      await p.click("#replace-key");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      await p.selectOption("[name=model]", "gpt-6-luna");
+      await submit();
+      await p.waitForSelector("text=Model · gpt-6-luna");
+    }
+    assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
+  }
+  await nav("users");
+  for (const role of ["viewer", "operator"]) {
+    await click("user");
+    await field("username", role);
+    await field("password", password);
+    await p.selectOption('[name="role"]', role);
+    await submit();
+    await p.waitForSelector('h3:text-is("' + role + '")');
+  }
+  state.mailboxes = boxes;
+  state.mail_provider = "graph";
+  state.users.find((u) => u.username === "viewer").sso = true;
+  for (const role of ["viewer", "operator"]) {
+    await click("logout");
+    await login(role);
+    assert.equal(
+      await p
+        .locator(
+          'nav [href="#users"], nav [href="#audit"], [data-action="flow"], [data-action="editFlow:1"], [data-action="deleteFlow:1"]',
+        )
+        .count(),
+      0,
+    );
+    assert.equal(
+      await p.locator('[data-action="launch:1"]').count(),
+      Number(role === "operator"),
+    );
+    await p.click('a[href="#workflows/1"]');
+    await p.waitForSelector(".node");
+    assert.equal(
+      await p
+        .locator('[data-action="schedule:1"],[data-action="email:1"]')
+        .count(),
+      0,
+    );
+    await nav("skills");
+    await p.waitForSelector('[data-action="viewSkill:1"]');
+    assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
+    await nav("agents");
+    await p.waitForSelector('nav [aria-current][href="#agents"]');
+    await p.waitForSelector('[data-action="viewComputer:1"]');
+    assert.equal(await p.locator('[data-action="editComputer:1"], [data-action="deleteComputer:1"]').count(), 0);
+    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="editHost:1"], [data-action="viewHost:1"], [data-action="deleteHost:1"]').count(), 0);
+    await nav("settings");
+    await p.waitForSelector('nav [aria-current][href="#settings"]');
+    assert.equal(
+      await p.locator('[data-action="password"]').count(),
+      Number(role === "operator"),
+    );
+    assert.equal(await p.locator('[data-action="openai"]').count(), 0);
+    assert.match(await p.innerText("main"), /Microsoft Graph/);
+  }
+  await click("logout");
+  await login("admin");
+  await nav("agents");
+  await click("editComputer:1");
+  await click("power:1");
+  await click("unlink:1");
+  await submit();
+  await p.waitForSelector("text=0 linked computers");
+  await more("Host", "delete");
+  await submit();
+  await p.waitForSelector("text=No hosts connected");
+  assert.equal(state.hosts.length, 0);
+  await nav("workflows");
+  await click("deleteFlow:1");
+  await submit();
+  await p.waitForSelector(".setup");
+  assert.equal(state.workflows.length, 0);
+  state.sso_enabled = false;
+  await click("logout");
+  await p.waitForSelector(".login");
+  assert.equal(await p.locator("#sso a").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Relaydesk console smoke passed in Chrome using mock API responses.",
+  );
+}
+
+module.exports = smoke;

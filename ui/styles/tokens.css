@@ -1,0 +1,10 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #20232e;
+  --muted: #5f677a;
+  --line: #e3e5ec;
+  --purple: #6646ce;
+  --soft: #f0ecff;
+}
