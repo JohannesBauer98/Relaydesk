@@ -177,7 +177,24 @@ KEYS.update(
 )
 
 
-def validate(action, width, height):
+def browser_key(keys, modifier):
+    if not isinstance(keys, list) or len(keys) != 2:
+        return None
+    if not all(isinstance(k, str) and k.isascii() for k in keys):
+        return None
+    aliases = {"cmd": ("cmd", "command", "meta"), "ctrl": ("ctrl", "control")}
+    if keys[0].lower() in aliases.get(modifier, ()) and keys[1].lower() in (
+        "l",
+        "n",
+        "w",
+        "a",
+        "r",
+    ):
+        return keys[1].lower()
+    return None
+
+
+def validate(action, width, height, modifier=None):
     kind = action["type"]
     if kind in ("wait", "screenshot"):
         return
@@ -191,8 +208,17 @@ def validate(action, width, height):
             raise Stop("Blocked invalid text input.")
         return
     if kind == "keypress":
-        keys = action["keys"]
-        if not isinstance(keys, list) or len(keys) != 1 or keys[0].lower() not in KEYS:
+        keys = action.get("keys")
+        if action.keys() != {"type", "keys"}:
+            raise Stop("Invalid key action.")
+        if browser_key(keys, modifier):
+            return
+        if (
+            not isinstance(keys, list)
+            or len(keys) != 1
+            or not isinstance(keys[0], str)
+            or keys[0].lower() not in KEYS
+        ):
             raise Stop("Blocked keyboard shortcut.")
         return
     if kind not in ("click", "double_click", "move", "scroll"):
@@ -231,6 +257,8 @@ def computer(target, lease):
         if not image or len(image) > 6 * 1024 * 1024 or max(width, height) > 4096:
             raise Stop("Image out of bounds. Use a smaller window.")
         lease.check()
+        modifier = getattr(target, "browser_modifier", None) if multi_app else None
+        can_close = bool(modifier and getattr(target, "can_close", False) is True)
         step = lease.api.post(
             "step",
             {
@@ -238,16 +266,28 @@ def computer(target, lease):
                 **({"multi_app": True} if multi_app else {}),
                 "image": base64.b64encode(image).decode("ascii"),
                 "feedback": feedback,
+                **({"can_close_browser": True} if can_close else {}),
+                **(
+                    {"browser_modifier": modifier}
+                    if modifier in ("cmd", "ctrl")
+                    else {}
+                ),
             },
         )
         lease.check()
         if step["result"] is not None:
+            if step.get("close_browser") is True:
+                if not can_close:
+                    raise Stop("Cannot close a pre-existing window.")
+                with reported(lease, step=number, index=1):
+                    target.shortcut("w")
+                lease.check()
             return step["result"]
         actions = step["actions"]
         if not 1 <= len(actions) <= 8:
             raise Stop("Invalid action count.")
         for action in actions:
-            validate(action, width, height)
+            validate(action, width, height, modifier)
         if multi_app:
             actions = actions[:1]
         for index, action in enumerate(actions, 1):

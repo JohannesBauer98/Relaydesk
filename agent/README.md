@@ -17,6 +17,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
+| Browser shortcuts | Desktop launcher | Command | Control | Control |
 | Installed app discovery | `--list-desktop-apps`, `--desktop` | Desktop apps | Desktop apps | Desktop apps |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
@@ -175,7 +176,7 @@ The older `--app` option on macOS and Windows still confines input and capture t
 - macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. The worker also checks permission to post keyboard and mouse events. On macOS 27.3 a per-app Accessibility entry set to Ask First did not permit these events. Grant these rights only on a dedicated machine or account. Restart the host after changing permissions.
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
-- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. Keyboard shortcuts, clipboard, drag, scripts and unrestricted shell execution are not supported.
+- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. In recognized browsers, the desktop launcher permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R. W is limited to windows opened during the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
 
 ## Readiness after a wake or resume
 

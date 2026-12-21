@@ -41,6 +41,8 @@ class Finish(Lease):
 
 class Step(Lease):
     multi_app: bool = False
+    can_close_browser: StrictBool = False
+    browser_modifier: Literal["cmd", "ctrl"] | None = None
     image: str = Field(max_length=model.MAX_IMAGE_CHARS)
     feedback: str = Field(max_length=1000)
 
@@ -286,6 +288,8 @@ def decide(data: Step, request: Request):
             image=data.image,
             feedback=data.feedback,
             multi_app=data.multi_app,
+            browser_modifier=data.browser_modifier,
+            can_close_browser=data.can_close_browser,
             history=job["history"],
             trace=trace,
         )

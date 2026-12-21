@@ -167,6 +167,18 @@ class Linux:
                     negative if delta < 0 else positive,
                 )
 
+    def handles(self):
+        root = self.display.screen().root
+        clients = root.get_full_property(
+            self.display.intern_atom("_NET_CLIENT_LIST"), 0
+        )
+        if clients is None:
+            raise Stop("Could not verify window list.")
+        return set(clients.value)
+
+    def shortcut(self, letter):
+        xdo("key", "ctrl+" + letter)
+
     def key(self, name):
         key = {
             "Enter": "Return",

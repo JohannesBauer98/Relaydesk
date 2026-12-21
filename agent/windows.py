@@ -292,6 +292,32 @@ class Windows:
         if u.SendInput(2, pair, c.sizeof(Input)) != 2:
             raise Stop("Keyboard input failed.")
 
+    def handles(self):
+        handles = set()
+
+        @callback
+        def visit(hwnd, _):
+            handles.add(hwnd)
+            return True
+
+        if not enumerate_windows(visit, 0):
+            raise Stop("Could not verify window list.")
+        return handles
+
+    def shortcut(self, letter):
+        key = ord(letter.upper())
+        events = (Input * 4)(
+            *[
+                Input(1, InputPayload(key=KeyEvent(vk, 0, flags, 0, 0)))
+                for vk, flags in ((17, 0), (key, 0), (key, 2), (17, 2))
+            ]
+        )
+        sent = u.SendInput(4, events, c.sizeof(Input))
+        if sent != 4:
+            if sent:
+                u.SendInput(2, (Input * 2)(events[2], events[3]), c.sizeof(Input))
+            raise Stop("Keyboard input failed.")
+
     def key(self, name):
         self.send(KEY_CODES[name], 0, 0)
 

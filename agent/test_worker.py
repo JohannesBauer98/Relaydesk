@@ -66,6 +66,21 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(handle(api, options, job), 1)
         api.post.assert_not_called()
 
+    def test_browser_result_waits_for_cleanup(self):
+        target = Mock(multi_app=True, browser_modifier="cmd", can_close=True)
+        target.capture.return_value = (b"png", 20, 20)
+        lease = Mock(auth={})
+        lease.api.post.return_value = {"result": "sample", "close_browser": True}
+        self.assertEqual(computer(target, lease), "sample")
+        target.shortcut.assert_called_once_with("w")
+        target.shortcut.side_effect = Stop("Interrupted")
+        with self.assertRaises(Stop):
+            computer(target, lease)
+        target.can_close = False
+        with self.assertRaises(Stop):
+            computer(target, lease)
+        self.assertEqual(target.shortcut.call_count, 2)
+
     def test_keys_text_and_coordinates(self):
         invalid = [
             {"type": "type", "text": "a\tb"},

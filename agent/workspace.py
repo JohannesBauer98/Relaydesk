@@ -8,10 +8,31 @@ from pathlib import Path
 
 from .desktop import Desktop, driver_for
 from .discovery import installed
-from .worker import Stop, computer
+from .worker import Stop, browser_key, computer
 
 BAR = 56
 PAGE = 48
+BROWSERS = {
+    "safari.app",
+    "com.apple.safari",
+    "google chrome.app",
+    "google chrome",
+    "google-chrome",
+    "chrome.exe",
+    "chrome",
+    "firefox.app",
+    "firefox",
+    "firefox.exe",
+    "microsoft edge.app",
+    "msedge.exe",
+    "chromium",
+    "chromium.app",
+    "brave browser.app",
+}
+
+
+def is_browser(target):
+    return Path(target).name.casefold() in BROWSERS
 
 
 def approved_apps(values):
@@ -79,6 +100,7 @@ class Workspace(Desktop):
         self.lease = lease
         self.window = None
         self.active = None
+        self.created = set()
         if not apps:
             raise Stop("No desktop apps available.")
         self.columns = min(6, len(apps))
@@ -166,6 +188,7 @@ class Workspace(Desktop):
             Path(target)
         ):
             raise Stop("Approved application unavailable.")
+        before = self.driver.handles() if is_browser(target) else None
         self.driver.activate(target)
         for _ in range(40):
             self.lease.check()
@@ -174,9 +197,52 @@ class Workspace(Desktop):
             except Stop:
                 time.sleep(0.2)
                 continue
+            if before is not None and self.window.handle not in before:
+                self.created.add((self.window.pid, self.window.handle))
             self.active = name
             return
         raise Stop("Could not verify the selected application in front.")
+
+    @property
+    def browser_modifier(self):
+        if self.window and is_browser(self.apps[self.active]):
+            return "cmd" if sys.platform == "darwin" else "ctrl"
+        return None
+
+    @property
+    def can_close(self):
+        return bool(
+            self.browser_modifier
+            and (self.window.pid, self.window.handle) in self.created
+        )
+
+    def shortcut(self, letter):
+        self.check()
+        if not self.browser_modifier or (letter == "w" and not self.can_close):
+            raise Stop("Cannot use this shortcut in the selected window.")
+        before = self.driver.handles() if letter == "n" else None
+        old = self.window
+        self.check()
+        self.driver.shortcut(letter)
+        if letter not in ("n", "w"):
+            return
+        for _ in range(40):
+            self.lease.check()
+            time.sleep(0.1)
+            if letter == "w":
+                if old.handle not in self.driver.handles():
+                    self.created.discard((old.pid, old.handle))
+                    self.window = self.active = None
+                    return
+            else:
+                win = self.driver.current()
+                if win.handle != old.handle:
+                    if win.handle in before or win.pid != old.pid:
+                        raise Stop("Unexpected browser window.")
+                    self.window = win
+                    self.created.add((win.pid, win.handle))
+                    return
+        raise Stop("Could not verify the browser window change.")
 
     def act(self, action):
         self.lease.check()
@@ -200,6 +266,11 @@ class Workspace(Desktop):
             raise Stop("Use a single left click on an approved app.")
         if not self.window:
             raise Stop("Select an approved app first.")
+        if action["type"] == "keypress" and len(action["keys"]) > 1:
+            letter = browser_key(action["keys"], self.browser_modifier)
+            if not letter:
+                raise Stop("Blocked keyboard shortcut.")
+            return self.shortcut(letter)
         if "x" not in action:
             return super().act(action)
         self.check()

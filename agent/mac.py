@@ -136,8 +136,8 @@ class Mac:
             with Image.open(target) as source:
                 return source.copy()
 
-    def post(self, event):
-        Q.CGEventSetFlags(event, 0)
+    def post(self, event, flags=0):
+        Q.CGEventSetFlags(event, flags)
         Q.CGEventPost(Q.kCGHIDEventTap, event)
 
     def move(self, x, y):
@@ -161,6 +161,22 @@ class Mac:
                 None, Q.kCGScrollEventUnitPixel, 2, -dy, -dx
             )
         )
+
+    def handles(self):
+        infos = Q.CGWindowListCopyWindowInfo(
+            Q.kCGWindowListOptionAll, Q.kCGNullWindowID
+        )
+        if not infos:
+            raise Stop("Could not verify window list.")
+        return {info["kCGWindowNumber"] for info in infos}
+
+    def shortcut(self, letter):
+        code = {"a": 0, "l": 37, "n": 45, "r": 15, "w": 13}[letter]
+        for down in (True, False):
+            self.post(
+                Q.CGEventCreateKeyboardEvent(None, code, down),
+                Q.kCGEventFlagMaskCommand,
+            )
 
     def key(self, name):
         for down in (True, False):
