@@ -74,9 +74,14 @@ class InterfaceParity(unittest.TestCase):
         self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
         revision = self.helper("load")[1]["revision"]
         self.post.reset_mock()
-        self.assertIn("[ ] Reader", self.cli("profile", "apps"))
+        listing = self.cli("profile", "apps")
+        self.assertLess(listing.index("[ ] Other"), listing.index("[ ] Reader"))
         self.cli("profile", "apps", "--allow", "/unknown", expected=1)
         self.assertIn("[x] /reader", self.cli("profile", "apps", "--allow", "/reader"))
+        listing = self.cli("profile", "apps")
+        self.assertLess(listing.index("[x] Reader"), listing.index("[ ] Other"))
+        apps = self.helper("apps", revision=revision)[1]["apps"]
+        self.assertEqual([app["name"] for app in apps], ["Reader", "Other"])
         self.assertEqual(allowed(revision), {"/reader"})
         self.assertEqual(allowed("another-registration"), set())
         request = dict(revision="stale", path="/other", allow=True)

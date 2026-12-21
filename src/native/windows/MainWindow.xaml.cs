@@ -195,15 +195,24 @@ public partial class MainWindow : Window
     private void RenderApps()
     {
         AppList.Children.Clear();
-        foreach (var app in entries.Where(a => a.name.Contains(Search.Text, StringComparison.OrdinalIgnoreCase)))
+        foreach (var group in LocalApp.Groups(entries, Search.Text))
         {
-            var box = new System.Windows.Controls.CheckBox {
-                Content = new System.Windows.Controls.TextBlock { Text = app.name },
-                IsChecked = app.allowed, ToolTip = app.path, Margin = new Thickness(0, 9, 0, 9)
-            };
-            box.Click += async (_, _) => await Access(app);
-            AppList.Children.Add(box);
+            AppList.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = group.Key ? "Allowed apps" : "Other apps",
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 3)
+            });
+            foreach (var app in group)
+            {
+                var box = new System.Windows.Controls.CheckBox {
+                    Content = new System.Windows.Controls.TextBlock { Text = app.name },
+                    IsChecked = app.allowed, ToolTip = app.path, Margin = new Thickness(0, 9, 0, 9)
+                };
+                box.Click += async (_, _) => await Access(app);
+                AppList.Children.Add(box);
+            }
         }
+        if (AppList.Children.Count == 0 && Search.Text.Length > 0)
+            AppList.Children.Add(new System.Windows.Controls.TextBlock { Text = "No matching apps" });
     }
 
     private async Task Access(LocalApp? app = null)

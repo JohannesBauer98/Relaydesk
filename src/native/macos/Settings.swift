@@ -30,6 +30,15 @@ struct SettingsPanel: View {
   @Environment(\.colorScheme) private var scheme
   private let purple = Color(red: 102 / 255, green: 70 / 255, blue: 206 / 255)
 
+  static func appGroups(_ apps: [LocalApp], search: String) -> [(allowed: Bool, apps: [LocalApp])] {
+    let matches = apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+    return [true, false].compactMap { allowed in
+      let group = matches.filter { $0.allowed == allowed }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+      return group.isEmpty ? nil : (allowed, group)
+    }
+  }
+
   private var accessPanel: some View {
     GroupBox {
       VStack(alignment: .leading, spacing: 10) {
@@ -55,7 +64,7 @@ struct SettingsPanel: View {
           }
         } else if model.canEditApps {
           HStack {
-            Text("Allowed apps").font(.headline)
+            Text("App access").font(.headline)
             Spacer()
             Text("\(model.apps.filter(\.allowed).count) allowed").foregroundStyle(.secondary)
             Button {
@@ -66,25 +75,31 @@ struct SettingsPanel: View {
             .accessibilityLabel("Refresh apps").disabled(model.accessBusy)
           }
           Text(
-            "Workflows can use these apps on this Mac. Removing access can stop a running job."
+            "Workflows can use allowed apps on this Mac. Removing access can stop a running job."
           )
           .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           TextField("Search supported apps", text: $search).textFieldStyle(.roundedBorder)
           ScrollView {
-            LazyVStack {
-              ForEach(
-                model.apps.filter {
-                  search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+            LazyVStack(alignment: .leading) {
+              let groups = Self.appGroups(model.apps, search: search)
+              if groups.isEmpty && !search.isEmpty {
+                Text("No matching apps").foregroundStyle(.secondary)
+              }
+              ForEach(groups, id: \.allowed) { group in
+                Text(group.allowed ? "Allowed apps" : "Other apps")
+                  .font(.subheadline.weight(.semibold))
+                  .foregroundStyle(group.allowed && scheme == .light ? purple : Color.secondary)
+                  .padding(.top, 4).accessibilityAddTraits(.isHeader)
+                ForEach(group.apps) { app in
+                  HStack {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(
+                      width: 32, height: 32)
+                    Toggle(isOn: Binding(get: { app.allowed }, set: { _ in model.access(app) })) {
+                      Text(verbatim: app.name).frame(maxWidth: .infinity, alignment: .leading)
+                    }.toggleStyle(.switch).disabled(model.accessBusy)
+                  }.padding(.vertical, 4).help(app.path)
+                  Divider()
                 }
-              ) { app in
-                HStack {
-                  Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(
-                    width: 32, height: 32)
-                  Toggle(isOn: Binding(get: { app.allowed }, set: { _ in model.access(app) })) {
-                    Text(verbatim: app.name).frame(maxWidth: .infinity, alignment: .leading)
-                  }.toggleStyle(.switch).disabled(model.accessBusy)
-                }.padding(.vertical, 4).help(app.path)
-                Divider()
               }
             }
           }.frame(height: 285)

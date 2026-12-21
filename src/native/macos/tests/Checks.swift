@@ -88,6 +88,15 @@ struct Tests {
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Permission refused" && fixture.saved != nil)
     print("macOS profile, permission and helper process tests passed")
+    let sample = ["Calculator", "Notes", "Preview", "Safari", "TextEdit"].map {
+      LocalApp(name: $0, path: ($0 == "Safari" ? "/Applications/" : "/System/Applications/") + $0 + ".app", allowed: $0 == "Safari")
+    }
+    let groups = SettingsPanel.appGroups(sample.reversed(), search: "")
+    assert(groups.map(\.allowed) == [true, false])
+    assert(groups[0].apps.map(\.name) == ["Safari"])
+    assert(groups[1].apps.map(\.name) == ["Calculator", "Notes", "Preview", "TextEdit"])
+    assert(SettingsPanel.appGroups(sample, search: "SAF").map(\.allowed) == [true])
+    assert(SettingsPanel.appGroups(sample, search: "missing").isEmpty)
     guard CommandLine.arguments.count == 2 else { return }
     _ = NSApplication.shared
     NSApp.appearance = NSAppearance(named: .aqua)
@@ -101,9 +110,7 @@ struct Tests {
       "Screen Recording": true, "Accessibility": true, "Mouse and keyboard control": true,
       "Unlocked session": true,
     ]
-    model.apps = ["Preview", "Safari", "TextEdit", "Calculator", "Notes"].map {
-      LocalApp(name: $0, path: ($0 == "Safari" ? "/Applications/" : "/System/Applications/") + $0 + ".app", allowed: ["Preview", "Safari", "TextEdit"].contains($0))
-    }
+    model.apps = sample
     model.accessStatus = "Changes are saved on this Mac."
     let view = NSHostingView(rootView: SettingsPanel(model: model, tab: "App access"))
     view.setFrameSize(view.fittingSize)

@@ -59,3 +59,10 @@ if (diagnostics[0] != new DesktopCheck("Elevation", false, "Restart") ||
     diagnostics[1] != new DesktopCheck("Session", true, "Unlock") ||
     Reply.Parse("""{"status":"Ready","checks":{"Session":true}}""").Rows.Single().Hint != null)
     throw new Exception("Check guidance must match by name and remain optional.");
+
+LocalApp[] sample = [new("Writer", "W", false), new("Editor", "E", false), new("Viewer", "V", true)];
+var groups = LocalApp.Groups(sample, "").ToArray();
+if (!groups.Select(g => g.Key).SequenceEqual(new[] { true, false }) ||
+    !groups[1].Select(a => a.name).SequenceEqual(new[] { "Editor", "Writer" }) ||
+    LocalApp.Groups(sample, "EDIT").Single().Key || LocalApp.Groups(sample, "missing").Any())
+    throw new Exception("Show allowed apps first and hide empty groups after filtering.");
