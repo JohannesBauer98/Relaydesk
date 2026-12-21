@@ -14,7 +14,7 @@
 
 ## What's new in 0.2.0
 
-- **Desktop agents** — Run the [CLI](agent/README.md) or try the [native test builds](native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
+- **Desktop agents** — Run the [CLI](src/agent/README.md) or try the [native test builds](src/native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
 - **OpenAI settings and costs** — Admins can [change the model or replace the key](docs/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/openai.md#estimated-api-cost) when usage and prices are available.
 - **Workflows and skills** — Edit a workflow without losing its triggers, choose from [multiple inboxes](docs/mail.md#multiple-inboxes) and manage reusable [skill files](docs/operations.md#skill-files).
 - **Desktop permissions** — [Limit each workflow](#limit-desktop-apps-per-workflow) to specific locally approved apps on each operating system.
@@ -149,7 +149,7 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
-4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](agent/README.md#install-from-the-repository-root) and [preview supported apps](agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
+4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](src/agent/README.md#install-from-the-repository-root) and [preview supported apps](src/agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
 5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
 6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
@@ -157,8 +157,8 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
 
 Use a dedicated, unlocked desktop session. Open a non-sensitive sample document in the viewer. For this walkthrough, connect `Docs 01` in managed mode using **one** of these options.
 
-- **CLI** — [Pair the worker](agent/README.md#pair-an-agent) and start it with [`--managed-apps`](agent/README.md#managed-desktop-apps).
-- **Graphical agent** — Follow the [native setup](native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, then **Start agent**.
+- **CLI** — [Pair the worker](src/agent/README.md#pair-an-agent) and start it with [`--managed-apps`](src/agent/README.md#managed-desktop-apps).
+- **Graphical agent** — Follow the [native setup](src/native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, then **Start agent**.
 
 In **Computers → Workers**, wait for `Docs 01` to report **Managed desktop apps**. [Approve the viewer](#limit-desktop-apps-per-workflow) and confirm the worker is available before submitting the task.
 
@@ -182,13 +182,13 @@ Choose the mode on the computer that runs the agent. The console shows the last 
 
 Under **Host agents**, **Desktop mode** summarizes linked workers and **Power control** lists the providers reported by the host. Admins can choose **Edit** to inspect links or **Edit → More actions** to view details, rotate tokens, change access or delete a registration.
 
-**Switching to Desktop apps clears managed approvals on the first poll.** Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
+**Switching to Desktop apps clears managed approvals on the first poll.** Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](src/agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
 
 ## Limit desktop apps per workflow
 
-For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app.
+For a [managed desktop worker](src/agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app.
 
-In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
 
 ![Computer pool showing the allowed PDF viewer for Linux, macOS and Windows](docs/images/app-access-details.png)
 
@@ -289,4 +289,4 @@ For diagnostics, backup commands and recovery steps see [Operations](docs/operat
 
 ## License
 
-Relaydesk is licensed under [Apache-2.0](LICENSE). Bundled Lucide icons have a [separate license](ui/LUCIDE-LICENSE.txt). Model services and target applications are supplied separately.
+Relaydesk is licensed under [Apache-2.0](LICENSE). Bundled Lucide icons have a [separate license](src/ui/LUCIDE-LICENSE.txt). Model services and target applications are supplied separately.

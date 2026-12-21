@@ -18,3 +18,5 @@ dist/
 .ruff_cache/
 host.json
 *.token
+*.egg-info/
+/build/

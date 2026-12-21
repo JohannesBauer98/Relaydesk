@@ -3,9 +3,19 @@
 Use Python 3.9+ (3.12 recommended), Node 22+, npm, Google Chrome, Docker
 and Compose. Run commands at repository root. `make doctor` checks Python,
 Node and Docker. `make setup` creates .venv-dev and installs development
-tools and Playwright Core. Chrome must already be installed. For image
-fixture tests install the Pillow version in agent/requirements-desktop.txt
+tools, the editable Python packages and Playwright Core. Chrome must already be installed. For image
+fixture tests install the Pillow version in src/agent/requirements-desktop.txt
 into the same environment. No live desktop or API key is needed.
+
+Application code lives under `src/`. Keep imports such as `from agent`
+and `from server` unchanged. The checkout launchers in `agent/` and
+`host/` preserve `python -m agent` and `python -m host` without installation.
+For direct imports outside Make, install with `python -m pip install -e .`
+in your virtual environment. Install runtime dependencies separately for
+the component you use. Update scripts that reference source files to use
+`src/` and rebuild images and desktop bundles. To roll back, restore the
+previous checkout, recreate the environment and rebuild. No database or
+profile changes are needed.
 
 | Command | Scope |
 | --- | --- |
@@ -20,7 +30,7 @@ into the same environment. No live desktop or API key is needed.
 | RELAYDESK_TEST_UI=1 make verify | Combined checks including Chrome and the loopback power scenario |
 
 Image builds and setup can download dependencies. Tests use synthetic inputs.
-For native platform checks see [native](../../native/README.md). Run those
+For native platform checks see [native](../../src/native/README.md). Run those
 separately on each platform. Inspect skipped tests and report coverage gaps.
 
 For an intentional API change, edit the model, update all clients and the

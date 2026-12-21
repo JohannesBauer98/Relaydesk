@@ -16,7 +16,7 @@ from relaydesk_client.errors import ApiError, Stop
 class BoundaryTests(unittest.TestCase):
     def test_action_contract(self):
         fixtures = (
-            Path(__file__).resolve().parents[1] / "contracts/examples/actions.json"
+            Path(__file__).resolve().parents[3] / "contracts/examples/actions.json"
         )
         for allowed, action in json.loads(fixtures.read_text()):
             with self.subTest(action=action):

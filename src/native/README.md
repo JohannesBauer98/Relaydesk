@@ -35,7 +35,7 @@ Build on each target OS and architecture. Use a fresh Python 3.12 environment. T
 
 ```sh
 python3.12 -m venv .venv-agent
-.venv-agent/bin/python -m pip install -r agent/requirements-gui.txt
+.venv-agent/bin/python -m pip install -r src/agent/requirements-gui.txt
 .venv-agent/bin/python scripts/build_worker.py
 ```
 
@@ -44,8 +44,8 @@ python3.12 -m venv .venv-agent
 Install the Xcode command line tools. The following commands build an ad hoc signed test app for the current architecture and run SwiftUI model and helper tests.
 
 ```sh
-native/macos/check.sh
-native/macos/build.sh dist/relaydesk-worker dist
+src/native/macos/check.sh
+src/native/macos/build.sh dist/relaydesk-worker dist
 codesign --verify --deep --strict --verbose "dist/Relaydesk Agent.app"
 ```
 
@@ -61,22 +61,22 @@ Use the distribution's GTK 3 bindings for the launcher. On Debian install `pytho
 
 ```sh
 mkdir dist/Relaydesk
-cp native/linux/relaydesk-agent native/linux/login.py dist/Relaydesk/
+cp src/native/linux/relaydesk-agent src/native/linux/login.py dist/Relaydesk/
 mkdir dist/Relaydesk/branding
-cp native/branding/waypoints.png ui/LUCIDE-LICENSE.txt dist/Relaydesk/branding/
+cp src/native/branding/waypoints.png src/ui/LUCIDE-LICENSE.txt dist/Relaydesk/branding/
 mv dist/relaydesk-worker dist/Relaydesk/worker
 dist/Relaydesk/relaydesk-agent
 ```
 
 ## Verification
 
-Run `make check`, `make integration` and the platform tests above. For GTK use `xvfb-run -a dbus-run-session -- /usr/bin/python3 native/linux/test_gtk.py`. The packaged Linux test below writes a test credential. Run it **only in a disposable container** as a non-root user with a new home, Xvfb, xauth, dbus-x11 and gnome-keyring.
+Run `make check`, `make integration` and the platform tests above. For GTK use `xvfb-run -a dbus-run-session -- /usr/bin/python3 src/native/linux/test_gtk.py`. The packaged Linux test below writes a test credential. Run it **only in a disposable container** as a non-root user with a new home, Xvfb, xauth, dbus-x11 and gnome-keyring.
 
 ```sh
 xvfb-run -a dbus-run-session -- sh -ec '
   export XDG_RUNTIME_DIR=$(mktemp -d)
   echo test | gnome-keyring-daemon --unlock --components=secrets
-  timeout 75 python3 native/linux/test_worker.py dist/Relaydesk/worker/relaydesk-worker
+  timeout 75 python3 src/native/linux/test_worker.py dist/Relaydesk/worker/relaydesk-worker
 '
 ```
 

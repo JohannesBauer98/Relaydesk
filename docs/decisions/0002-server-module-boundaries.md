@@ -5,4 +5,4 @@ require unrelated teams to edit common files. Keep schemas, request adapters
 and services together by feature. Put shared locking queries in the owning
 repository. Keep single-use SQL with its transaction when extraction adds
 no reuse or clarity. The service that opens the transaction also owns its
-audit writes. Register routers in server/main.py.
+audit writes. Register routers in src/server/main.py.

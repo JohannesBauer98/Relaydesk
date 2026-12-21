@@ -13,7 +13,7 @@ function pairing(a, expanded = true) {
   return `<hr><details class="pairing" ${expanded ? "open" : ""}>
     <summary>Connect ${esc(a.name)}</summary>
     <ol>
-      <li>Install the worker on this computer using <code>agent/README.md</code>.</li>
+      <li>Install the worker on this computer using <code>src/agent/README.md</code>.</li>
       <li>Save the token in <code>${esc(tokenPath)}</code>. Only the worker account should have access.</li>
       <li>Choose one desktop command below from the project directory. For remote computers, use the server’s HTTPS URL.</li>
     </ol>

@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: native/macos/check.sh
+      - run: src/native/macos/check.sh
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -17,12 +17,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet run --project native/windows/tests/ProtocolTests.csproj
-      - run: dotnet build native/windows/Relaydesk.csproj -c Release
+      - run: dotnet run --project src/native/windows/tests/ProtocolTests.csproj
+      - run: dotnet build src/native/windows/Relaydesk.csproj -c Release
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
-      - run: xvfb-run -a dbus-run-session -- /usr/bin/python3 native/linux/test_gtk.py
+      - run: xvfb-run -a dbus-run-session -- /usr/bin/python3 src/native/linux/test_gtk.py

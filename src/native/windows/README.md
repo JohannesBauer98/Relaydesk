@@ -4,10 +4,10 @@ Build the WPF app on Windows x64 with .NET 8 SDK and Python 3.12. Run these Powe
 
 ```powershell
 py -3.12 -m venv .venv-agent
-.venv-agent\Scripts\python.exe -m pip install -r agent/requirements-gui.txt
+.venv-agent\Scripts\python.exe -m pip install -r src/agent/requirements-gui.txt
 .venv-agent\Scripts\python.exe scripts/build_worker.py
-dotnet run --project native/windows/tests/ProtocolTests.csproj
-dotnet publish native/windows/Relaydesk.csproj -c Release -r win-x64 --self-contained true -o dist/Relaydesk
+dotnet run --project src/native/windows/tests/ProtocolTests.csproj
+dotnet publish src/native/windows/Relaydesk.csproj -c Release -r win-x64 --self-contained true -o dist/Relaydesk
 Copy-Item dist/relaydesk-worker dist/Relaydesk/worker -Recurse
 ```
 

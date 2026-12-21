@@ -35,7 +35,7 @@ The Chrome test uses fixture workers and hosts. It checks the mode guide, unsave
 | macOS | [Settings](images/desktop-modes/mac-before.png) | [Settings](images/desktop-modes/mac-after.png) |
 | Linux X11 | [Settings](images/desktop-modes/linux-before.png) | [Settings](images/desktop-modes/linux-after.png) |
 
-These native screenshots use test profiles. Windows protocol tests and a cross-build do not exercise WPF rendering. Use the [Windows sample command](../native/windows/README.md) to verify it on Windows.
+These native screenshots use test profiles. Windows protocol tests and a cross-build do not exercise WPF rendering. Use the [Windows sample command](../src/native/windows/README.md) to verify it on Windows.
 
 ## Module and review checks
 

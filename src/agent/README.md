@@ -35,7 +35,7 @@ the current settings. CLI profile starts read the current registration directly.
 Direct CLI starts still accept token files and environment authentication.
 Use a standard user for every start. Elevated starts exit with code 1.
 
-For optional profile storage install `agent/requirements-profile.txt` in the worker environment. It includes the desktop dependencies and the keyring library. The following examples assume the environment is active and the console already supports `/api/agent/verify`.
+For optional profile storage install `src/agent/requirements-profile.txt` in the worker environment. It includes the desktop dependencies and the keyring library. The following examples assume the environment is active and the console already supports `/api/agent/verify`.
 
 ```sh
 python -m agent profile checks
@@ -66,7 +66,7 @@ macOS or Linux:
 
 ```sh
 python3 -m venv .venv-agent
-.venv-agent/bin/python -m pip install -r agent/requirements-desktop.txt
+.venv-agent/bin/python -m pip install -r src/agent/requirements-desktop.txt
 mkdir -p .relaydesk
 chmod 700 .relaydesk
 ```
@@ -75,7 +75,7 @@ Windows PowerShell:
 
 ```powershell
 py -3.12 -m venv .venv-agent
-.venv-agent\Scripts\python.exe -m pip install -r agent/requirements-desktop.txt
+.venv-agent\Scripts\python.exe -m pip install -r src/agent/requirements-desktop.txt
 New-Item -ItemType Directory -Force .relaydesk
 ```
 
@@ -88,7 +88,7 @@ New-Item -ItemType Directory -Force .relaydesk
 
 ## Approved desktop apps
 
-Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **Direct desktop control sends the entire display to the server and OpenAI from the first screenshot**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+Use a dedicated, unlocked, single-display session and install `src/agent/requirements-desktop.txt`. **Direct desktop control sends the entire display to the server and OpenAI from the first screenshot**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
 
 ### Managed desktop apps
 
@@ -111,7 +111,7 @@ In Finder select the application and press **Option + Command + C**. Paste the p
 
 Only the apps you add appear in Manage apps. Previously approved apps stay listed until you remove them or the worker revokes access. You can request up to 32 additional top-level bundles under `/Applications` and `/System/Applications`. The Mac checks for a locally installed GUI bundle with a supported category and an Apple-trusted signature. Links to other hosts, shortcuts, symlinks, unsigned apps, developer tools and utilities are excluded. Review each app before approving it. A signature and category cannot guarantee safe behavior. The worker reports results for requested paths without uploading a list of unrelated apps.
 
-Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `agent/discovery.py`. After correcting the installation, remove the entry, save and add it again.
+Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `src/agent/discovery.py`. After correcting the installation, remove the entry, save and add it again.
 
 ### Workflow app permissions
 
@@ -205,12 +205,12 @@ Each claim poll reports one readiness value. Managed workers must report `ready`
 
 Create `~/.relaydesk-stop` (PowerShell `New-Item "$HOME\.relaydesk-stop" -ItemType File`, POSIX `touch ~/.relaydesk-stop`) to stop local work before the next action. Override with `--stop-file PATH`. Remove it manually when ready to restart. Ctrl+C terminates the worker. The console can also cancel a run. Heartbeats normally check every eight seconds. Network failures terminate further actions when detected. Pending I/O may take time to return. A hard shutdown may leave a lease until the console marks it uncertain. Always check for partial effects before retrying.
 
-Run the offline checks from the repository root with `python3 -m unittest discover -s agent -p 'test_*.py'`. They mock screenshots, input and model responses. They do not certify OS permissions or window control. Validate each desktop build in a controlled environment before deployment.
+Run the offline checks from the repository root with `make test-agent`. They mock screenshots, input and model responses. They do not certify OS permissions or window control. Validate each desktop build in a controlled environment before deployment.
 
 ## Source layout and offline checks
 
-Run from the checkout root. Keep `relaydesk_client/` beside `agent/` and
-`host/` when distributing sources. The CLI enters through `cli/commands.py`.
+Run from the checkout root. Include both root launchers and keep `src/relaydesk_client/` beside `src/agent/` and
+`src/host/` when distributing sources. The CLI enters through `cli/commands.py`.
 The native helper enters through `bridge.py`. Both profile starts and standalone
 CLI starts reach `runtime/polling.py`. Lease cancellation and action validation
 live in `runtime/lease.py` and `permissions/actions.py`. Platform probes are

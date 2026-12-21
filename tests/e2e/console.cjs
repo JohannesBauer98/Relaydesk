@@ -196,7 +196,7 @@ async function mock(route, req) {
   if (asset === "favicon.ico") return route.fulfill({ status: 204 });
   assert.match(asset, /^(?:index\.html|(?:[a-z-]+\/)*[a-z-]+\.(?:js|css))$/);
   await route.fulfill({
-    path: path.join(__dirname, "../../ui", asset),
+    path: path.join(__dirname, "../../src/ui", asset),
     headers: {
       "content-security-policy":
         "default-src 'self'; style-src 'self'; script-src 'self'",

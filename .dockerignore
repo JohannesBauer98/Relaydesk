@@ -1,5 +1,5 @@
 **
 !requirements.txt
-!ui/**
-!server/**
+!src/ui/**
+!src/server/**
 **/__pycache__/**

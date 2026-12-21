@@ -22,17 +22,19 @@ def dependencies(node, package):
     ]
 
 
+source = Path("src")
 for root in sorted(ROOTS):
-    for path in Path(root).rglob("*.py"):
+    for path in (source / root).rglob("*.py"):
         if path.name.startswith("test_"):
             continue
         tree = ast.parse(path.read_text(), filename=str(path))
-        module = ".".join(path.with_suffix("").parts).removesuffix(".__init__")
+        relative = path.relative_to(source)
+        module = ".".join(relative.with_suffix("").parts).removesuffix(".__init__")
         graph[module] = set()
         for node in ast.walk(tree):
             if not isinstance(node, (ast.Import, ast.ImportFrom)):
                 continue
-            for name in dependencies(node, path.parent.parts):
+            for name in dependencies(node, relative.parent.parts):
                 target = name.split(".")[0]
                 if target not in ROOTS:
                     continue

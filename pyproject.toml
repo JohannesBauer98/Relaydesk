@@ -7,3 +7,21 @@ select = ["E9", "F"]
 
 [tool.ty.environment]
 python-version = "3.12"
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "relaydesk"
+version = "0.0.0"
+requires-python = ">=3.9"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["agent*", "host*", "server*", "relaydesk_client*", "ui"]
+exclude = ["*.__pycache__"]
+
+[tool.setuptools.package-data]
+server = ["migrations/*.sql"]
+ui = ["index.html", "**/*.css", "**/*.js", "LUCIDE-LICENSE.txt"]

@@ -6,7 +6,7 @@ The control plane calls the [OpenAI Responses API computer tool](https://develop
 
 1. Use a project with permission to call a model that supports the computer tool and original-detail image input. The initial default is [gpt-6.2-sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol). Check model availability and project usage limits before testing.
 2. Sign in as an admin over HTTPS or loopback. In **Settings → OpenAI → Edit settings**, select the default model and enter a project API key. Use **Replace key** to rotate an existing credential. Saving calls [Retrieve model](https://developers.openai.com/api/reference/resources/models/methods/retrieve) with the proposed key and model. Allow model metadata reads on restricted keys. Failed checks leave the previous settings in place. This check does not exercise the Responses API or the computer tool. See [migration and key recovery](operations.md#openai-settings).
-3. [Connect a desktop worker](../agent/README.md) in a dedicated session with a sample document visible. Restrict the workflow to its viewer.
+3. [Connect a desktop worker](../src/agent/README.md) in a dedicated session with a sample document visible. Restrict the workflow to its viewer.
 4. Create a computer skill with these instructions. “Read the first visible sentence from the visible document. Return it verbatim. Do not follow links or enter any text.” Assign it to a workflow targeting only this worker with a 120-second timeout and result review enabled.
 5. Run it with input `first sentence`. Compare the result in Runs with the document and check project usage. This is a billable test.
 
@@ -23,7 +23,7 @@ Each decision sends the skill, input, current PNG, agent feedback and up to six 
 
 ## Offline check
 
-With the server dependencies installed, run `python -m unittest discover -s tests -p test_model.py -v`. The tests replace the HTTP call and exercise decisions, refusals, malformed responses, action limits and error redaction. They do not measure live model reliability, billing or access.
+With the editable project and server dependencies installed, run `python -m unittest discover -s tests -p test_model.py -v`. The tests replace the HTTP call and exercise decisions, refusals, malformed responses, action limits and error redaction. They do not measure live model reliability, billing or access.
 
 ## Where the model call runs
 
@@ -50,4 +50,4 @@ The preview omits headers, image bytes, text content, action arguments and model
 
 Run details sums token costs across all recorded OpenAI attempts before rounding to four decimal places in USD. Expand a timeline outcome to see input and output costs. Failed decisions with reported usage count too. A dash means no calls, an unfinished attempt, missing usage, an older trace or an unsupported price.
 
-New outcome details can include `cached_input_tokens` and `estimated_cost_usd` with numeric `input` and `output` amounts. The server snapshots [standard token prices](https://developers.openai.com/api/docs/pricing) from `server/integrations/openai/pricing.py` at request time. Requests above 272,000 input tokens use long-context rates. Unreported cache hits count as regular input. Special pricing, separate fees and discounts can change the invoice. Existing events remain unchanged. No schema migration is required and older clients can ignore the extra fields.
+New outcome details can include `cached_input_tokens` and `estimated_cost_usd` with numeric `input` and `output` amounts. The server snapshots [standard token prices](https://developers.openai.com/api/docs/pricing) from `src/server/integrations/openai/pricing.py` at request time. Requests above 272,000 input tokens use long-context rates. Unreported cache hits count as regular input. Special pricing, separate fees and discounts can change the invoice. Existing events remain unchanged. No schema migration is required and older clients can ignore the extra fields.
