@@ -1,0 +1,162 @@
+"""Contract tests for the CLI and the helper used by all three desktop UIs."""
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from importlib import import_module
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from agent import bridge
+from agent.__main__ import main
+from agent.profile import ACCOUNT, SERVICE, Profile
+from agent.worker import Unauthorized
+
+
+class InterfaceParity(unittest.TestCase):
+    url = "https://relaydesk.example.com"
+    secret = "sample-private-token"
+
+    def setUp(self):
+        self.vault = Mock()
+        self.vault.get_password.return_value = None
+        for context in (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.geteuid", return_value=501, create=True),
+            patch("agent.platforms.windows.standard_user", return_value=True),
+            patch("agent.profile.vault", return_value=self.vault),
+        ):
+            context.start()
+            self.addCleanup(context.stop)
+        api = patch("agent.worker.Api.post")
+        self.post = api.start()
+        self.addCleanup(api.stop)
+
+    def cli(self, *args, expected=0):
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["agent", *args]),
+            redirect_stdout(output),
+            redirect_stderr(output),
+        ):
+            try:
+                code = main()
+            except SystemExit as error:
+                code = error.code
+        self.assertNotIn(self.secret, output.getvalue())
+        self.assertEqual(code, expected, output.getvalue())
+        return output.getvalue()
+
+    def helper(self, command, **data):
+        events = []
+        source = io.BytesIO(json.dumps(data).encode() + b"\n")
+        code = bridge.main(
+            [command], source, lambda status, **fields: events.append((status, fields))
+        )
+        self.assertEqual(code, 0)
+        self.assertNotIn(self.secret, repr(events))
+        return events[-1]
+
+    def test_round_trip_between_clients(self):
+        self.post.return_value = {"verified": True}
+        os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+        self.cli("profile", "verify", "--url", self.url)
+        self.post.assert_called_once_with("verify", {"platform": bridge.PLATFORM})
+        store = self.vault.set_password.call_args.args
+        self.assertEqual(store[:2], (SERVICE, ACCOUNT))
+        self.vault.get_password.return_value = store[2]
+        self.assertEqual(self.helper("load")[1]["profile"], {"url": self.url})
+        self.helper("verify", url=self.url, token="")
+        self.assertEqual(store, self.vault.set_password.call_args.args)
+        self.assertIn(self.url, self.cli("profile", "load"))
+        self.cli("profile", "forget")
+        self.vault.delete_password.assert_called_once_with(SERVICE, ACCOUNT)
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_reject_changed_origin_and_failed_rotation(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret}
+        )
+        self.cli("profile", "verify", "--url", "https://other.example.com", expected=1)
+        self.post.assert_not_called()
+        self.post.side_effect = Unauthorized(self.secret)
+        self.cli("profile", "verify", "--url", self.url, expected=1)
+        self.vault.set_password.assert_not_called()
+        self.cli("profile", "start", "--url", self.url, expected=2)
+        self.assertEqual(self.post.call_count, 1)
+
+    def test_token_file_and_legacy_auth_remain_independent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "token"
+            path.write_text(self.secret, encoding="utf-8")
+            args = ("profile", "verify", "--url", self.url, "--token-file", str(path))
+            if os.name == "posix":
+                path.chmod(0o644)
+                self.cli(*args, expected=2)
+                self.post.assert_not_called()
+            path.chmod(0o600)
+            self.post.return_value = {"verified": True}
+            self.cli(*args)
+            self.vault.reset_mock()
+            self.post.reset_mock()
+            with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+                self.cli("--managed-apps", "--token-file", str(path), "--once")
+                api, opts, _ = poll.call_args.args
+                self.assertEqual(api.token, self.secret)
+                self.assertTrue(opts.once and opts.managed_apps)
+            self.assertFalse(self.vault.mock_calls)
+            self.post.assert_not_called()
+
+    def test_platform_checks_and_failures(self):
+        for platform in ("macos", "windows", "linux"):
+            for ready in (True, False):
+                checks = {"Input": ready}
+                with (
+                    self.subTest(platform=platform, ready=ready),
+                    patch.object(bridge, "PLATFORM", platform),
+                    patch.object(
+                        import_module(f"agent.platforms.{platform}"),
+                        "checks",
+                        return_value=checks,
+                    ),
+                ):
+                    status, fields = self.helper("checks")
+                    self.assertEqual(fields["checks"], checks)
+                    output = self.cli("profile", "checks", expected=int(not ready))
+                    self.assertIn(status, output)
+                    self.assertIn("Input", output)
+        self.assertFalse(self.vault.mock_calls)
+        self.post.assert_not_called()
+
+    def test_start_uses_same_managed_claim_with_closed_cli_stdin(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret}
+        )
+        self.post.side_effect = Unauthorized("revoked")
+        with (
+            patch("agent.catalog.discover", return_value={"Test": "/test"}),
+            patch("agent.__main__.readiness", return_value="locked"),
+            patch("pathlib.Path.exists", return_value=False),
+            patch("sys.stdin", io.StringIO("")),
+        ):
+            os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+            self.cli("--managed-apps", "--url", self.url, expected=1)
+            legacy = self.post.call_args
+            self.post.reset_mock()
+            with patch("agent.bridge.threading.Thread") as thread:
+                self.cli("profile", "start", expected=1)
+                thread.assert_not_called()
+            self.assertEqual(self.post.call_args, legacy)
+            self.assertEqual(legacy.args[1]["mode"], "managed")
+            self.assertEqual(legacy.args[1]["desktop_readiness"], "locked")
+
+    def test_profile_commands_are_explicit(self):
+        self.assertEqual(set(bridge.COMMANDS), {"checks", "load", "verify", "start", "forget"})
+        with patch.object(Profile, "run") as run:
+            self.cli("profile", "unknown", expected=2)
+            self.cli("profile", "start", expected=1)
+            run.assert_not_called()

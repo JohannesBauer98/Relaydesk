@@ -16,3 +16,10 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 4. Never commit credentials, local environments, browser profiles, screenshots of user data, or run logs. Do not publish, push, or run a real workflow without user authorization.
 5. For releases verify the documented fresh-install path. Distinguish tested platforms from unverified ports. Never claim enterprise certification.
 6. Include clearly labeled before-and-after screenshots in the description of every pull request that changes the UI so reviewers can verify the changes directly in the PR. Use sample data and keep sensitive information out of screenshots.
+
+## Agent interface parity
+
+- Keep the CLI (`python -m agent`) and the native Windows, macOS and Linux interfaces supported together. Preserve existing CLI automation, exit codes, token-file and environment authentication, and operation without GUI packages.
+- Implement shared agent capabilities once in `agent/`. Expose changes to user-facing agent behavior through all four interfaces in the same PR. Keep permission boundaries, verification, managed polling, cancellation, retries and failure handling consistent.
+- Update the [parity matrix](agent/README.md#interface-parity), shared contract tests and affected native tests with every capability change. Document unavoidable OS or interaction differences and their verification status. Never weaken a safety restriction to match another interface.
+- Before merging, check all four interfaces. Include CLI examples, platform test results and outstanding gaps in the PR. Treat an unexplained difference as a regression.

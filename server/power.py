@@ -106,6 +106,18 @@ def create(data: Host, u=Depends(admin)):
         return dict(host, token=secret)
 
 
+@router.delete("/hosts/{hid}")
+def delete_host(hid: int, u=Depends(admin)):
+    with pool.connection() as c:
+        # Serialize with configuration and host polls before checking bindings.
+        host = one(c, "SELECT id FROM hosts WHERE id=%s FOR UPDATE", hid)
+        if c.execute("SELECT 1 FROM power WHERE host_id=%s", (hid,)).fetchone():
+            raise HTTPException(409, "Unlink all computers before deleting this host.")
+        c.execute("DELETE FROM hosts WHERE id=%s", (hid,))
+        audit(c, u["username"], "host.deleted", hid)
+        return host
+
+
 @router.post("/hosts/{hid}/limits")
 def limits(hid: int, data: Limits, u=Depends(admin)):
     with pool.connection() as c:
@@ -307,19 +319,25 @@ def demand(c, row):
         """
         SELECT r.id FROM runs r JOIN pool p ON p.workflow_id=r.workflow_id
         JOIN workflows w ON w.id=r.workflow_id JOIN skills s ON s.id=w.skill_id
+        JOIN agents fr ON fr.id=p.agent_id
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-          AND (s.kind='computer' OR %s::text IS DISTINCT FROM 'desktop')
+          AND s.kind='computer'
+          AND (fr.poll_mode IS DISTINCT FROM 'managed'
+               OR (w.app_paths -> fr.platform) <@ fr.approved_apps)
           AND NOT EXISTS (SELECT FROM power b WHERE b.run_id=r.id AND b.phase IN ('starting','waiting'))
           AND NOT EXISTS (
             SELECT FROM pool q JOIN agents a ON a.id=q.agent_id
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
               AND a.last_seen>now()-interval '30 seconds'
-              AND (s.kind='computer' OR a.poll_mode IS DISTINCT FROM 'desktop')
-              AND (b.agent_id IS NULL OR (a.readiness='ready' AND b.phase IS DISTINCT FROM 'stopping'))
+              AND b.phase IS DISTINCT FROM 'stopping'
+              AND CASE WHEN a.poll_mode='managed'
+                       THEN a.desktop_readiness='ready' AND (w.app_paths -> a.platform) <@ a.approved_apps
+                       ELSE b.agent_id IS NULL
+                            OR a.readiness='ready' END
               AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-        (row["agent_id"], row["poll_mode"]),
+        (row["agent_id"],),
     ).fetchone()
 
 

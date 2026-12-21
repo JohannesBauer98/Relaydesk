@@ -10,7 +10,7 @@ flowchart LR
     Sender["Webhook sender"] -->|HTTPS| Proxy
     Mac["macOS agent"] -->|HTTPS| Proxy
     Win["Windows agent"] -->|HTTPS| Proxy
-    Linux["Linux browser agent"] -->|HTTPS| Proxy
+    Linux["Linux X11 agent"] -->|HTTPS| Proxy
     Proxy -->|Loopback| API["Console and API"]
     API -->|Private network| DB[("PostgreSQL")]
     API --> AI["OpenAI API"]
@@ -42,8 +42,8 @@ Set `COOKIE_SECURE=true` in the server's .env, recreate the app with `docker com
 - Use a separate OpenAI project and restrict access and usage. Review screenshot transmission and data retention with the data owner. A self-hosted control plane still sends computer-use requests to OpenAI.
 - Protect .env and .relaydesk/ with OS access controls. Docker administrators can inspect environment variables. The short-lived migration service holds database owner credentials. The app uses a separate role without schema ownership or permission to edit audit events.
 - Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. Individual user passwords can be changed under Settings. Keep a second authorized administrator available.
-- Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in the provider and server environment, then recreate the app.
-- Apply network egress controls at the OS or VM level. The browser hostname checks and foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
+- Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in [Settings](#openai-settings).
+- Apply network egress controls at the OS or VM level. The foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
 
 ## SSO and automation
 
@@ -67,7 +67,9 @@ For capacity planning divide peak jobs/hour × mean occupied seconds by 3600 × 
 
 Open **Runs** and choose **Details**. Filter the latest 100 runs by visible text or use **Find by ID**. The timeline orders receipts by database ID. Expand a row to compare UTC timestamps, actor, step and request ID. **OpenAI requests** isolates API attempts and their outcomes. Check **Refresh** for late results. A model decision can arrive after cancellation. Only an agent receipt indicates local execution. A successful click does not establish that the business system accepted a change. Reconcile missing receipts with that system before retrying.
 
-Administrators can open **Audit log** from a run or the navigation menu. Search by request ID or event text, filter by actor, event prefix, outcome, resource ID or local time range, then select **Apply**. Use **Older events** to page backward. CSV and JSON exports cover the selected page of up to 200 events. Explicit run, timeline, audit and export reads generate access records. The console records state reads once per session per 15-minute window. Agent availability transitions represent observed contact and inactivity, with no individual successful heartbeat records. Static assets, health probes, ordinary identity refreshes and local interface interactions are outside the audit stream.
+Administrators can open **Audit log** from a run or the navigation menu. Search by request ID or event text and choose an actor, outcome or time range. **Custom range** uses local time and excludes the end time. **More filters** reveals the event prefix and run, workflow and computer IDs. Results update automatically. Remove individual filters with **×** or choose **Clear all** to reset the view. Use **Older events** to page backward. **Export page** offers CSV and JSON for the displayed page of up to 200 events.
+
+Explicit run, timeline, audit and export reads generate access records. The console records state reads once per session per 15-minute window. Agent availability transitions represent observed contact and inactivity, with no individual successful heartbeat records. Static assets, health probes, ordinary identity refreshes and local interface interactions are outside the audit stream.
 
 Upgrade the server and workers together after draining active runs and taking a backup. The normal migration adds columns and indexes and links existing numeric run targets. Allow time and free space for PostgreSQL to rewrite the audit table under lock. Older records lack new details. Workers predating action reporting cannot confirm individual actions. For rollback, drain jobs, restore the previous worker and app versions and leave the extra columns in place to preserve records. A database restore to a pre-upgrade backup loses subsequent events.
 
@@ -78,11 +80,22 @@ Each traced action adds two control-plane round trips. Monitor latency, database
 Rehearse the upgrade on an isolated copy first. The steps below cover the entire version change. The rollback notes for individual features apply only to those changes in isolation.
 
 1. Stop submissions and prevent new trigger deliveries. Let active jobs finish, reconcile queued work and record which workflows should resume. Stop workers and all app replicas. [Back up PostgreSQL and configuration](#backup-restore-and-upgrades) and keep the v0.1.0 revision available.
-2. Keep the existing credentials and Compose project name. Compare the new [.env.example](../.env.example) with your configuration. Allow time and disk space for the [audit migration](#audit-history). From the v0.2.0 checkout run `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and healthy services.
-3. Before reconnecting workers, check accounts, audit history, skill exports, pools, mailbox cursors and trigger assignments. Review overdue schedules and queued runs. Upgrade the workers and check their [local permissions](../agent/README.md#set-local-permissions). The server drops `agents.mode`, so an existing registration no longer restricts a worker to browser or desktop mode. Check API clients against the [registration contract](contract.md#computer-registration-upgrade).
-4. Existing workflows retain worker settings. Enable [desktop app restrictions](contract.md#desktop-app-permissions) only after upgrading workers. Reconnect approved workers, restore the intended workflow states and monitor the queue. Existing workers remain unlinked to power providers until an admin configures them.
+2. Keep the existing credentials and Compose project name. Compare the new [.env.example](../.env.example) with your configuration. Allow time and disk space for the [audit migration](#audit-history). From the v0.2.0 checkout run `python3 scripts/init.py` and back up the updated `.relaydesk/runtime.env` separately. Keep the legacy model and API key available for the [first import](#openai-settings). Run `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and healthy services.
+3. Before reconnecting workers, check accounts, audit history, skill exports, pools, mailbox cursors and trigger assignments. Review overdue schedules and queued runs. Verify the imported model and key suffix in Settings before removing the legacy variables as described below.
+4. The migration pauses workflows using retired search skills and cancels their queued jobs. Review their audit entries. Before resuming any of them, select a Computer Use skill and reassess the triggers, desktop permissions and API costs.
+5. The server drops `agents.mode` and rejects browser claims. [Review former browser assignments](contract.md#computer-registration-upgrade) before connecting any desktop worker. Upgrade workers and configure [desktop app restrictions](contract.md#desktop-app-permissions). Existing Computer Use workflows continue to use worker settings until restricted. Reconnect approved workers and monitor the queue. Existing workers remain unlinked to power providers until an admin configures them.
 
 **Rollback to v0.1.0** requires the pre-upgrade backup. The migration also removes `mail_feed.singleton` and changes how deleted workflows are stored. Switching images alone leaves the old server with an incompatible schema. Never send restricted jobs to the old server, which cannot enforce app permissions. Stop submissions, workers, brokers and the new app. Verify outstanding provider actions and preserve post-upgrade audit records. Restore the backup into a clean database with the old configuration, server and workers. Revoke restored credentials that were rotated or deleted after the backup. Reconcile later events before resuming work.
+
+## OpenAI settings
+
+Back up PostgreSQL and the protected configuration before upgrading. Drain jobs, stop the app and run `python3 scripts/init.py` before `docker compose up --build -d --wait` (or use `make up`). The initializer adds a random `OPENAI_STORAGE_KEY` to the protected runtime.env once. Back up the updated file separately from the database in encrypted storage. Restore the matching original file before starting a restored database. A different key cannot decrypt existing ciphertext and stops migration.
+
+The first migration imports legacy `OPENAI_MODEL` and `OPENAI_API_KEY` without contacting OpenAI. Subsequent migrations preserve database values. Confirm the model and key suffix in Settings, remove the legacy variables from the deployment and recreate the migration container to clear its old environment. The app stores the key as [Fernet ciphertext](https://cryptography.io/en/latest/fernet/) in PostgreSQL. Protect the host and Docker daemon as well as backups. Anyone with both secrets and database access can decrypt the key.
+
+Use **Settings → OpenAI → Edit settings → Replace key** to save a new project key before revoking the previous one. Model changes apply to newly queued computer runs. Each decision uses the latest saved key, including for previously queued runs. Ensure the new key can access their models or drain jobs first. No app restart is required. Audit events record model changes and whether the key changed.
+
+For rollback, drain jobs, restore the previous code and provide a valid model and key through its protected environment. The extra table and run column may remain. On a subsequent upgrade the stored settings still take precedence, so check the credential before resuming jobs.
 
 ## Backup, restore and upgrades
 

@@ -17,7 +17,9 @@ const state = {
   runs: [],
   audit: [],
   skills: [],
-  model: "example",
+  model: "gpt-6.2-sol",
+  openai_models: ["gpt-6.2-sol", "gpt-6-luna"],
+  openai_revision: 1,
   openai_configured: false,
   sso_enabled: true,
   mailboxes: ["finance", "support"].map((id) => ({
@@ -67,13 +69,33 @@ async function api(route, req) {
         request_preview: { model: unsafe, store: false },
         http_status: 200,
         total_tokens: 121,
+        estimated_cost_usd: { input: 0.0002, output: 0.00021 },
       },
     };
+    if (url === "runs/1/events") {
+      const start = { ...trace, id: 11, action: "openai.requested", details: {} };
+      return ok([start, trace, { ...start, id: 13 }, { ...trace, id: 14 },
+        { ...trace, id: 15, action: "run.step", details: {} }]);
+    }
     return ok(
       url.includes("action=openai.")
         ? [trace]
         : [trace, { ...trace, id: 13, action: "run.step", details: {} }],
     );
+  }
+  if (url === "settings/openai") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "PUT");
+    assert.equal(body.revision, state.openai_revision);
+    if (body.api_key === "sample-rejected")
+      return route.fulfill({ status: 422, json: { detail: "Check the API key" } });
+    if (state.openai_configured) assert.ok(!("api_key" in body));
+    else assert.equal(body.api_key, "sample-secret-1234");
+    state.openai_configured = true;
+    state.openai_key_suffix = "1234";
+    state.model = body.model;
+    state.openai_revision++;
+    return ok({});
   }
   if (url === "state")
     return ok({
@@ -85,6 +107,13 @@ async function api(route, req) {
     delete record.password;
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
+  }
+  if (url === "agents/1/apps") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "PUT");
+    assert.deepEqual(body.manual, ["/Applications/Microsoft Excel.app"]);
+    state.agents[0].approved_apps = body.paths;
+    return ok(body);
   }
   if (url === "hosts") {
     assert.equal(me.role, "admin");
@@ -98,6 +127,12 @@ async function api(route, req) {
       ],
     });
     return ok({ id: 1, token: "host-token" });
+  }
+  if (url === "hosts/1") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "DELETE");
+    assert.equal(state.power.length, 0);
+    return ok(state.hosts.pop());
   }
   if (url === "hosts/1/rotate") return ok({ token: "replacement" });
   if (url === "hosts/1/limits" || url === "hosts/1/enabled")
@@ -173,6 +208,89 @@ async function mock(route, req) {
     },
   });
 }
+async function managedApps(browser) {
+  const p = await browser.newPage({ viewport: {width: 1360, height: 900} });
+  p.setDefaultTimeout(5000);
+  me = state.users[0];
+  state.openai_configured = true;
+  const paths = ["/System/Applications/Calculator.app", "/Applications/Sample Viewer.app",
+    "/System/Applications/Preview.app", "/System/Applications/TextEdit.app"];
+  state.agents = [{id: 1, name: "Office Mac", platform: "macos", enabled: true, online: true,
+    desktop_apps: paths, manual_apps: {}, approved_apps: [paths[0]], desktop_readiness: "ready"}];
+  state.skills = [{id: 1, name: "Read a document", kind: "computer", instructions: "Read the title."}];
+  await p.route("**/*", mock);
+  await p.goto(origin + "/#agents");
+  await p.click('[data-action="editComputer:1"]');
+  assert.doesNotMatch(await p.innerText("dialog"), /1 of 4/);
+  await p.click('[data-action="desktopApps:1"]');
+  assert.doesNotMatch(await p.innerText("dialog"), /Detected apps|Sample Viewer|TextEdit/);
+  assert.equal(await p.locator("dialog input[type=checkbox]").count(), 0);
+  assert.deepEqual(await p.locator("#manual-apps code").allTextContents(), [paths[0]]);
+  await p.click("#manual-apps button");
+  assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
+  for (const bad of ["https://example.com/Example.app", "file://host/Applications/Other.app",
+                     "/Applications/../Other.app", "file:///Applications/a%2Fb.app", "file:///Applications/%ZZ.app"]) {
+    await p.fill("#app-link", bad);
+    await p.click("#add-app-link");
+    assert.match(await p.innerText("#app-link-error"), /local/);
+  }
+  await p.fill("#app-link", "/Applications/Reader.app");
+  await p.press("#app-link", "Enter");
+  await p.click("#manual-apps button");
+  assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
+  await p.fill("#app-link", "file:///Applications/Microsoft%20Excel.app/");
+  await p.click("#add-app-link");
+  assert.equal(await p.innerText("#manual-apps code"), "/Applications/Microsoft Excel.app");
+  await p.fill("#app-link", "/Applications/Microsoft Excel.app");
+  await p.click("#add-app-link");
+  assert.match(await p.innerText("#app-link-error"), /already/);
+  await p.fill("#app-link", "");
+  await p.setViewportSize({width:390,height:844});
+  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.setViewportSize({width:1360,height:900});
+  for (const path of [paths[0], paths[2]]) {
+    await p.fill("#app-link", "file://" + path);
+    await p.click("#add-app-link");
+  }
+  await p.fill("#app-link", paths[2]);
+  await p.click("#add-app-link");
+  assert.match(await p.innerText("#app-link-error"), /already/);
+  await p.fill("#app-link", "");
+  await p.click("dialog button[type=submit]");
+  await p.waitForSelector("dialog", {state:"hidden"});
+  assert.deepEqual(state.agents[0].approved_apps, [paths[0], paths[2]]);
+  await p.click('nav [href="#workflows"]');
+  await p.click('[data-action="flow"]');
+  assert.equal(await p.locator("[data-pick]").count(), 2);
+  await p.locator("[data-pick]").filter({hasText:"Preview"}).click();
+  assert.equal(await p.innerText("#app-groups code"), paths[2]);
+  assert.equal(await p.locator("[data-pick]").count(), 1);
+  await p.setViewportSize({width:390,height:844});
+  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.click("dialog form [data-action=close]");
+  for (const [platform, path, url] of [
+    ["windows", "C:\\Windows\\System32\\notepad.exe", "file:///C:/Windows/System32/notepad.exe"],
+    ["linux", "/usr/bin/evince", "file:///usr/bin/evince"],
+  ]) {
+    Object.assign(state.agents[0], {platform, desktop_apps:[path], manual_apps:null, approved_apps:[]});
+    await p.goto(origin + "/#agents");
+    await p.reload();
+    await p.click('[data-action="editComputer:1"]');
+    await p.click('[data-action="desktopApps:1"]');
+    assert.equal(await p.locator("#manual-apps .app-entry").count(), 0);
+    await p.fill("#app-link", "file:///tmp/other");
+    await p.click("#add-app-link");
+    assert.match(await p.innerText("#app-link-error"), /not reported/);
+    await p.fill("#app-link", url);
+    await p.click("#add-app-link");
+    assert.equal(await p.innerText("#manual-apps code"), path);
+    await p.click("dialog form [data-action=close]");
+  }
+  await p.close();
+  me = null;
+  Object.assign(state, {agents: [], skills: [], openai_configured: false});
+}
+
 async function appPermissions(browser) {
   const p = await browser.newPage({ viewport: { width: 1380, height: 1000 } });
   p.setDefaultTimeout(5000);
@@ -280,6 +398,15 @@ async function smoke(browser) {
   assert.equal(new URL(p.url()).search, "");
   const click = (a) => p.click('[data-action="' + a + '"]');
   const nav = (a) => p.click('nav [href="#' + a + '"]');
+  const checkTable = async (name, headers) => {
+    const table = p.getByRole("table", { name, exact: true });
+    assert.deepEqual(await table.getByRole("columnheader").allTextContents(), headers);
+    const row = table.getByRole("row").nth(1);
+    assert.equal(await row.getByRole("rowheader").count(), 1);
+    assert.equal(await row.getByRole("cell").count(), headers.length - 1);
+  };
+  const skillHeaders = ["Skill", "Workflows", "Status", "Actions"];
+  const workflowHeaders = ["Workflow", "Triggers", "Last run", "Status", "Actions"];
   const field = (n, v) => p.fill('[name="' + n + '"]', v);
   const submit = () => p.click("dialog button[type=submit]");
   const login = async (name) => {
@@ -301,20 +428,34 @@ async function smoke(browser) {
   await expectSecret("agent-token");
   assert.ok(!("mode" in state.agents[0]));
   await nav("agents");
-  await click("device:1");
+  await click("viewComputer:1");
+  assert.equal(await p.locator("dialog button").count(), 1);
+  assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
+    ["Computer", "Platform", "Last seen", "Status", "Actions"]);
+  await p.click(".pairing > summary");
+  await p.click(".pairing summary:text('Managed desktop apps')");
+  await p.click(".pairing summary:text-is('Desktop apps')");
+  assert.match(await p.innerText("dialog"), /--managed-apps/);
   const pairing = await p.innerText("dialog");
+  assert.doesNotMatch(pairing, /--start-url/);
   assert.match(pairing, /--desktop\b/);
   assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);
-  await click("editcomputer:1");
+  await p.keyboard.press("Escape");
+  await click("editComputer:1");
+  assert.equal(await p.locator('[data-action="power:1"]').count(), 0);
+  assert.equal(await p.locator('[data-action="switch:1"], [data-action="rotate:1"]').count(), 2);
   assert.equal(await p.inputValue("[name=name]"), "Mac mini");
   await field("name", "Linux PC");
   await p.selectOption("[name=platform]", "linux");
   await submit();
   await p.waitForSelector("text=Linux PC");
   assert.equal(state.agents[0].platform, "linux");
-  await click("device:1");
-  await click("deletecomputer:1");
+  await click("deleteComputer:1");
+  assert.match(await p.innerText("dialog"), /Linux PC/);
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.agents.length, 1);
+  await click("deleteComputer:1");
   await submit();
   await p.waitForSelector("text=No computers registered");
   await click("agent");
@@ -335,23 +476,33 @@ async function smoke(browser) {
     assert.ok(Object.keys(example.targets.office).length > 1);
   }
   await expectSecret("host-token");
-  await click("manageHost:1");
+  await click("viewHost:1");
+  assert.equal(await p.locator("dialog input[readonly]").count(), 2);
+  assert.equal(await p.locator("dialog button").count(), 1);
+  assert.equal(await p.locator("dialog script").count(), 0);
+  await p.keyboard.press("Escape");
+  await click("deleteHost:1");
+  assert.match(await p.innerText("dialog"), /Office host/);
+  await p.click("dialog form [data-action=close]");
+  assert.equal(state.hosts.length, 1);
+  await click("editHost:1");
   assert.equal(await p.inputValue("[name=max_running]"), "3");
   await field("max_starts", "2");
   await submit();
   await p.waitForSelector("text=Host limits saved");
   assert.equal(state.hosts[0].max_starts, 2);
-  await click("manageHost:1");
+  await click("editHost:1");
   await click("rotateHost:1");
   await submit();
   await expectSecret("replacement");
   for (const enabled of [false, true]) {
-    await click("manageHost:1");
+    await click("editHost:1");
     await click("enableHost:1");
     await submit();
     await p.waitForSelector(enabled ? "text=Host enabled" : "text=Host disabled");
     assert.equal(state.hosts[0].enabled, enabled);
   }
+  await click("editComputer:1");
   await click("power:1");
   assert.equal(await p.inputValue("[name=target]"), "");
   await p.selectOption("[name=target]", "Office");
@@ -359,13 +510,16 @@ async function smoke(browser) {
   await p.check("[name=auto_start]");
   await submit();
   await p.waitForSelector("text=Power settings saved");
+  await p.waitForSelector('[data-action="deleteHost:1"]', {state: "detached"});
   assert.equal(state.power[0].idle_action, "none");
   assert.equal(state.power[0].auto_start, true);
+  await click("editComputer:1");
   await click("power:1");
   await click("unlink:1");
   await submit();
   await p.waitForSelector("text=Target unlinked");
   assert.equal(state.power.length, 0);
+  await click("editComputer:1");
   await click("power:1");
   for (const target of ["Cloud", "EC2"]) {
     await p.selectOption("[name=target]", target);
@@ -380,22 +534,31 @@ async function smoke(browser) {
   await p.waitForSelector("text=Suspended");
   assert.equal(await p.locator("main script").count(), 0);
   assert.equal(state.power[0].auto_resume, true);
+  await click("editComputer:1");
   await click("power:1");
   assert.equal(await p.inputValue("[name=idle_minutes]"), "15");
   await p.click("dialog form [data-action=close]");
   await nav("skills");
   await click("skill");
-  assert.equal(await p.inputValue("[name=kind]"), "computer");
-  await p.selectOption("[name=kind]", "google");
-  await field("name", "Search Google");
+  assert.equal(await p.locator("[name=kind]").count(), 0);
+  await field("name", "Read documents");
+  await field("instructions", "Read document titles.");
   await submit();
-  await p.waitForSelector('[data-action="view:1"]');
+  await p.waitForSelector('[data-action="viewSkill:1"]');
+  await checkTable("Skills", skillHeaders);
+  await click("filter:1");
+  await p.fill("#flow-search", "documents");
+  await click("skill");
+  await p.click("dialog form [data-action=close]");
+  assert.equal(await p.inputValue("#flow-search"), "documents");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "In use 0");
   await click("skill");
   await field("name", "Read labels");
-  await p.selectOption('[name="kind"]', "computer");
   await field("instructions", "Read the title.");
   await submit();
-  await p.waitForSelector('[data-action="view:2"]');
+  await p.waitForSelector('[data-action="viewSkill:2"]');
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 2");
   await click("editSkill:2");
   assert.equal(await p.inputValue('[name="instructions"]'), "Read the title.");
   await field("name", "Read headings");
@@ -403,17 +566,27 @@ async function smoke(browser) {
   await field("instructions", "Read headings only.");
   await submit();
   await p.waitForSelector("text=Review headings");
-  assert.equal(state.skills[1].kind, "computer");
+  assert.equal(state.skills[1].kind, undefined);
+  await p.fill("#flow-search", "REVIEW");
+  assert.ok(await p.isHidden('[data-action="viewSkill:1"]'));
+  await click("filter:1");
+  await p.waitForSelector("#no-flows:text('No matching skills')");
+  await click("filter:2");
+  await p.waitForSelector('[data-action="viewSkill:2"]');
+  await p.fill("#flow-search", "");
+  await click("filter:0");
   await click("deleteSkill:2");
   await p.click("dialog form [data-action=close]");
   assert.equal(state.skills.length, 2);
   await click("deleteSkill:2");
   await submit();
-  await p.waitForSelector('[data-action="view:2"]', { state: "detached" });
+  await p.waitForSelector('[data-action="viewSkill:2"]', { state: "detached" });
   assert.equal(state.skills.length, 1);
+  state.openai_configured = true;
   await nav("workflows");
   await click("flow");
   await field("name", "Search the public docs");
+  await p.selectOption("[name=access]", "local");
   await p.check('[name="require_approval"]');
   await submit();
   await p.waitForSelector(".node");
@@ -460,6 +633,21 @@ async function smoke(browser) {
   await p.waitForSelector("text=Use subject as input");
   assert.equal(state.workflows[0].email.input, "");
   await nav("workflows");
+  await nav("skills");
+  await p.waitForSelector(".skills-list");
+  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(2)"), "1");
+  assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
+  await click("filter:2");
+  await p.waitForSelector("#no-flows");
+  await click("filter:1");
+  await p.fill("#flow-search", "read documents");
+  await click("viewSkill:1");
+  await p.click("dialog [data-action=close]");
+  await nav("workflows");
+  await p.waitForSelector(".workflows-list");
+  await checkTable("Workflows", workflowHeaders);
+  assert.equal(await p.inputValue("#flow-search"), "");
+  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 1");
   await p.fill("#flow-search", "missing");
   await p.waitForSelector("#no-flows");
   await p.fill("#flow-search", "support");
@@ -499,19 +687,64 @@ async function smoke(browser) {
   await p.waitForSelector(".run");
   assert.ok((await p.innerText(".run")).includes(unsafe));
   await click("onlyAI");
-  await p.click("#history summary");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.innerText("#run-cost"), "$0.0008");
+  const completed = p.locator('[data-event="12"] summary');
+  assert.match(await completed.innerText(), /121 tokens · \$0.0004/);
+  assert.doesNotMatch(await p.innerText("#history"), /Estimated input cost/);
+  await completed.click();
+  assert.match(await p.innerText("#history"), /Estimated output cost/);
   assert.match(await p.innerText("#history"), /req_test/);
   assert.match(await p.innerText("#history pre"), /"store": false/);
   await p.setViewportSize({ width: 375, height: 815 });
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   await p.setViewportSize({ width: 1290, height: 815 });
-  assert.equal(await p.locator("#history details").count(), 1);
+  assert.equal(await p.locator("#history details").count(), 4);
   assert.ok((await p.innerText("#history")).includes(unsafe));
   await p.click('a[href="#audit/1"]');
   await p.waitForSelector("#history summary");
   assert.equal(await p.inputValue("#filters [name=run_id]"), "1");
+  await p.selectOption("#filters [name=range]", "24");
+  await p.selectOption("#filters [name=outcome]", "succeeded");
+  await p.fill("#filters [name=actor]", "system");
+  await p.click('[aria-controls="advanced"]');
+  await p.fill("#filters [name=workflow_id]", "3");
+  await p.fill("#filters [name=agent_id]", "5");
+  await p.fill("#filters [name=q]", unsafe);
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips script").count(), 0);
+  assert.ok((await p.innerText("#chips")).includes(unsafe));
+  await p.click("#audit-export summary");
+  for (const format of ["csv", "json"]) {
+    const url = new URL(await p.locator(`#audit-export a[href$="${format}"]`).getAttribute("href"), origin);
+    const params = url.searchParams;
+    assert.ok(Math.abs(Date.now() - Date.parse(params.get("since")) - 86400000) < 10000);
+    params.delete("since");
+    assert.deepEqual(Object.fromEntries(params), {
+      run_id: "1", workflow_id: "3", agent_id: "5", q: unsafe,
+      actor: "system", outcome: "succeeded", before: "13", export: format,
+    });
+  }
+  await p.click('[data-remove="actor"]');
+  assert.equal(await p.inputValue("#filters [name=actor]"), "");
+  await p.selectOption("#filters [name=range]", "custom");
+  await p.fill("[name=since]", "2026-02-02T10:00");
+  await p.fill("[name=until]", "2026-02-01T10:00");
+  await p.waitForSelector("#history .note");
+  assert.ok(await p.isHidden("#audit-export"));
+  await p.fill("[name=until]", "2026-02-03T10:00");
+  await p.waitForSelector("#history summary");
+  const since = await p.evaluate(() => new Date("2026-02-02T10:00").toISOString());
+  const csv = new URL(await p.locator("#audit-export a").first().getAttribute("href"), origin);
+  assert.equal(csv.searchParams.get("since"), since);
+  await click("clearEvents");
+  await p.waitForSelector("#history summary");
+  assert.equal(await p.locator("#chips button").count(), 0);
+  assert.equal(await p.inputValue("#filters [name=range]"), "");
+  assert.equal(await p.inputValue("#filters [name=run_id]"), "");
   await click("onlyAI");
   await p.waitForSelector("text=All events");
+  await p.waitForSelector("#history summary");
   assert.equal(await p.locator("#history details").count(), 1);
   await p.click("#history summary");
   await p.click('#history [href="#runs/1"]');
@@ -530,6 +763,8 @@ async function smoke(browser) {
   await click("approve:1");
   await submit();
   await p.waitForSelector("text=Approved");
+  state.openai_configured = false; // Exercise initial key setup below.
+  await p.reload();
   await p.setViewportSize({ width: 375, height: 815 });
   for (const page of [
     "users",
@@ -542,10 +777,29 @@ async function smoke(browser) {
   ]) {
     await nav(page);
     await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
+    if (page === "skills") await checkTable("Skills", skillHeaders);
+    if (page === "workflows") await checkTable("Workflows", workflowHeaders);
     if (page === "settings") {
       assert.equal(await p.locator('[data-action="password"]').count(), 1);
       assert.ok((await p.innerText("main")).includes("Single sign-on"));
       assert.ok((await p.innerText("main")).includes("MAIL_PROVIDER"));
+      await click("openai");
+      await field("api_key", "sample-rejected");
+      await submit();
+      await p.waitForSelector('dialog [role=alert]:text("Check the API key")');
+      await field("api_key", "sample-secret-1234");
+      await submit();
+      await p.waitForSelector('text=Key configured');
+      await click("openai");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      assert.match(await p.innerText("dialog"), /1234/);
+      await p.click("#replace-key");
+      await field("api_key", "sample-discarded");
+      await p.click("#replace-key");
+      assert.equal(await p.inputValue("[name=api_key]"), "");
+      await p.selectOption("[name=model]", "gpt-6-luna");
+      await submit();
+      await p.waitForSelector("text=Model · gpt-6-luna");
     }
     assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);
   }
@@ -584,19 +838,34 @@ async function smoke(browser) {
         .count(),
       0,
     );
+    await nav("skills");
+    await p.waitForSelector('[data-action="viewSkill:1"]');
+    assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');
-    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="manageHost:1"]').count(), 0);
+    await p.waitForSelector('[data-action="viewComputer:1"]');
+    assert.equal(await p.locator('[data-action="editComputer:1"], [data-action="deleteComputer:1"]').count(), 0);
+    assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="editHost:1"], [data-action="viewHost:1"], [data-action="deleteHost:1"]').count(), 0);
     await nav("settings");
     await p.waitForSelector('nav [aria-current][href="#settings"]');
     assert.equal(
       await p.locator('[data-action="password"]').count(),
       Number(role === "operator"),
     );
+    assert.equal(await p.locator('[data-action="openai"]').count(), 0);
     assert.match(await p.innerText("main"), /Microsoft Graph/);
   }
   await click("logout");
   await login("admin");
+  await nav("agents");
+  await click("editComputer:1");
+  await click("power:1");
+  await click("unlink:1");
+  await submit();
+  await click("deleteHost:1");
+  await submit();
+  await p.waitForSelector("text=No hosts connected");
+  assert.equal(state.hosts.length, 0);
   await nav("workflows");
   await click("deleteFlow:1");
   await submit();
@@ -614,6 +883,7 @@ async function smoke(browser) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
+    await managedApps(browser);
     await appPermissions(browser);
     await smoke(browser);
   } finally {

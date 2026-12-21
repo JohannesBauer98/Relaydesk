@@ -775,17 +775,244 @@ dialog .between + h3 {
   margin: 0 3% 30px;
   overflow-wrap: anywhere;
 }
-#filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
-  gap: 12px;
-  align-items: end;
-  margin: 18px 0;
+#audit-export {
+  position: relative;
 }
-#filters label,
-#filters input {
-  min-width: 0;
+#audit-export div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
   width: 100%;
+  background: white;
+  padding: 5px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #20232e18;
+  border-radius: 10px;
+  z-index: 1;
+}
+#audit-export a {
+  border: none;
+  text-decoration: none;
+}
+.audit {
+  container-type: inline-size;
+}
+.audit h2 {
+  font-size: 20px;
+}
+#event-count:not(:empty) {
+  background: #f0f1f7;
+  border-radius: 18px;
+  padding: 3px 12px;
+}
+#filters {
+  margin: 22px 0 30px;
+}
+.audit-bar,
+#advanced:not([hidden]),
+#dates:not([hidden]) {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.audit-bar {
+  grid-template-columns: minmax(210px, 1.8fr) minmax(170px, 1.05fr) minmax(125px, 1fr) minmax(166px, 1fr) auto;
+}
+#filters label {
+  min-width: 0;
+  margin: 0;
+}
+.audit-bar label {
+  position: relative;
+}
+.audit-bar label svg {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  pointer-events: none;
+}
+.audit-bar label svg:last-child {
+  left: auto;
+  right: 10px;
+}
+.audit-bar input,
+.audit-bar select {
+  margin: 0;
+  height: 43px;
+  padding-left: 39px;
+  font-size: 14px;
+}
+.audit-bar select {
+  appearance: none;
+  padding-right: 30px;
+  cursor: pointer;
+}
+.audit-bar input[list]::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}
+.audit-bar input::placeholder {
+  color: var(--ink);
+}
+#advanced,
+#dates,
+#chips:not(:empty) {
+  margin-top: 16px;
+}
+#chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+#chips button {
+  max-width: 100%;
+  padding: 5px 12px;
+  color: var(--purple);
+}
+#chips [data-remove] {
+  border: none;
+  border-radius: 18px;
+  background: var(--soft);
+  color: var(--ink);
+  font-weight: 400;
+}
+#chips span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audit .audit-header,
+.audit #history summary {
+  display: grid;
+  grid-template-columns: 2fr 1.25fr 1.2fr .65fr minmax(170px, 1.6fr) 17px;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 16px;
+}
+.audit-header {
+  background: #f5f6fa;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.audit #history details {
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.audit #history summary > span {
+  margin: 0;
+}
+.audit summary:hover,
+.audit #history details[open] {
+  background: #fafaff;
+}
+.audit #history details[open] {
+  padding-bottom: 14px;
+}
+.audit details[open] summary svg {
+  transform: rotate(90deg);
+}
+.audit summary::-webkit-details-marker,
+#audit-export summary::-webkit-details-marker {
+  display: none;
+}
+.audit .tag::before {
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+@media (min-width: 1280px) {
+  .toolbar:has(#audit-export) {
+    padding-block: 30px;
+    font-size: 16px;
+  }
+  .toolbar:has(#audit-export) h1 {
+    font-size: 30px;
+  }
+  .toolbar:has(#audit-export) .button,
+  .toolbar:has(#audit-export) button {
+    padding: 11px 18px;
+  }
+  .audit {
+    font-size: 16px;
+  }
+  .audit h2 {
+    font-size: 23px;
+  }
+  .audit-bar input,
+  .audit-bar select {
+    height: 50px;
+    font-size: 16px;
+  }
+  .audit-bar label svg {
+    top: 16px;
+    width: 19px;
+    height: 19px;
+  }
+  .audit-bar button {
+    padding-inline: 20px;
+  }
+  .audit .tag {
+    font-size: 14px;
+    padding: 6px 11px;
+  }
+  #filters {
+    margin: 26px 0 38px;
+  }
+  #chips:not(:empty) {
+    margin-top: 21px;
+  }
+  #chips button {
+    padding: 7px 15px;
+  }
+}
+@container (max-width: 875px) {
+  .audit-bar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .audit-bar label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@container (max-width: 730px) {
+  .audit-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .audit .audit-header {
+    display: none;
+  }
+  .audit #history summary {
+    grid-template-columns: 1fr auto 17px;
+    padding: 12px 0;
+    gap: 6px;
+  }
+  .audit summary svg {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .audit time {
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+  .audit summary span:nth-child(4)::before {
+    content: "Run ";
+  }
+}
+@container (max-width: 380px) {
+  .audit-bar select {
+    font-size: 13px;
+    padding-left: 10px;
+  }
+  .audit-bar label:has(select) svg:first-child {
+    display: none;
+  }
+}
+@container (max-width: 300px) {
+  .audit-bar {
+    grid-template-columns: 1fr;
+  }
 }
 #history .between {
   margin: 18px 0;
@@ -854,6 +1081,12 @@ dialog .between + h3 {
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+.skills-list .flow-row {
+  grid-template-columns: minmax(0, 1fr) min(10%, 135px) min(9%, 120px) 190px;
+}
+.skills-list strong {
+  font-weight: 600;
+}
 .flow-row[hidden] {
   display: none;
 }
@@ -894,15 +1127,41 @@ button.delete-confirm {
 .trigger-intro {
   margin-bottom: 20px;
 }
+.computer-table .flex {
+  flex-wrap: nowrap;
+}
+@media (min-width: 1121px) {
+  .computer-table .flow-row {
+    grid-template-columns: 1.4fr 0.8fr 1.2fr 100px 260px;
+  }
+  .host-table .flow-row {
+    grid-template-columns: 2.2fr 1.2fr 100px 260px;
+  }
+}
 @media (max-width: 1120px) {
-  .flow-row {
+  .computer-table .last-seen::before {
+    content: "Last seen · ";
+    color: var(--muted);
+  }
+  .flow-row,
+  .skills-list .flow-row {
     grid-template-columns: 1fr 1fr;
   }
+  /* Keep the column names available to screen readers in stacked rows. */
   .flow-head {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
-  .flow-row > :nth-child(3)::before {
+  .workflows-list .flow-row[data-status] > :nth-child(3)::before {
     content: "Last run · ";
+    color: var(--muted);
+  }
+  .skills-list .flow-row[data-status] > :nth-child(2)::before {
+    content: "Workflows · ";
     color: var(--muted);
   }
   .flow-row > :last-child {
@@ -910,7 +1169,8 @@ button.delete-confirm {
   }
 }
 @media (max-width: 560px) {
-  .flow-row {
+  .flow-row,
+  .skills-list .flow-row {
     grid-template-columns: 1fr;
     gap: 9px;
   }
@@ -1084,4 +1344,68 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0 12px;
+}
+
+.pairing summary {
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pairing ol {
+  padding-left: 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pairing li + li,
+.pairing details + details,
+.pairing p {
+  margin-top: 8px;
+}
+.pairing details {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pairing pre {
+  margin: 10px 0 0;
+}
+
+.approved-choices > small {
+  margin: 14px 0 8px;
+}
+.approved-choices .flex {
+  flex-wrap: wrap;
+}
+
+.manual-app-section {
+  margin: 18px 0;
+  padding: 14px;
+  background: #f7f7fc;
+  border-radius: 10px;
+}
+.manual-app-section label {
+  margin: 0;
+}
+.app-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 8px 0;
+}
+.app-link-row input {
+  margin: 0;
+}
+#app-link-error:not(:empty) {
+  color: #ac231a;
+  margin-top: 8px;
+}
+#manual-apps {
+  max-height: 32vh;
+  overflow: auto;
+}
+#manual-apps .app-entry {
+  margin-top: 10px;
+  background: white;
+  padding: 10px;
+  border-radius: 8px;
 }

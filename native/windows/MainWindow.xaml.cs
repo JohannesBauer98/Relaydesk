@@ -1,0 +1,215 @@
+using Microsoft.Win32;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Forms = System.Windows.Forms;
+
+namespace Relaydesk;
+
+public partial class MainWindow : Window
+{
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunName = "Relaydesk Agent";
+    private static readonly string Command = $"\"{Environment.ProcessPath}\" --login";
+    private Forms.NotifyIcon? tray;
+    private Process? worker;
+    private Settings? saved;
+    private bool running, quitting, stopping;
+    private Settings Current => new(Url.Text.Trim());
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Url.TextChanged += (_, _) => Refresh();
+        Token.PasswordChanged += (_, _) => Refresh();
+        Closing += (_, e) =>
+        {
+            if (!quitting) { Hide(); e.Cancel = true; }
+            else if (worker != null) { Stop(); e.Cancel = true; }
+        };
+        Closed += (_, _) => tray?.Dispose();
+    }
+
+    public async void Initialize(bool login)
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Show Relaydesk", null, (_, _) => Reveal());
+        menu.Items.Add("Stop agent", null, (_, _) => Stop());
+        menu.Items.Add("Quit", null, (_, _) => { quitting = true; Close(); });
+        tray = new Forms.NotifyIcon {
+            Text = Title, Icon = System.Drawing.SystemIcons.Application,
+            Visible = true, ContextMenuStrip = menu
+        };
+        tray.DoubleClick += (_, _) => Reveal();
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            Login.IsChecked = Equals(key?.GetValue(RunName), Command);
+        }
+        catch (Exception) { Login.IsEnabled = false; }
+        if (await Execute("load") && saved != null && login && Login.IsChecked == true)
+        {
+            Hide();
+            await Execute("start");
+        }
+    }
+
+    private void Reveal()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ChangeLogin(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(RunKey);
+            if (Login.IsChecked == true)
+            {
+                if (Command.Length > 260) throw new IOException();
+                key.SetValue(RunName, Command, RegistryValueKind.String);
+            }
+            else if (Equals(key.GetValue(RunName), Command))
+                key.DeleteValue(RunName, false);
+        }
+        catch (Exception)
+        {
+            Login.IsChecked = Login.IsChecked != true;
+            Status.Text = "Cannot update sign-in settings. Check the install path and registry access.";
+        }
+    }
+
+    private void Apply(Settings? profile)
+    {
+        saved = profile;
+        Url.Text = saved?.url ?? "";
+        Token.Clear();
+        Token.ToolTip = saved == null ? "Paste the token from Computers." : "Leave blank to reuse the saved token for this console.";
+    }
+
+    private void Refresh()
+    {
+        bool idle = worker == null;
+        Fields.IsEnabled = idle;
+        Save.IsEnabled = idle && Current.url.Length > 0 && (Token.Password.Length > 0 || Current.url == saved?.url);
+        Forget.IsEnabled = idle && saved != null;
+        Go.IsEnabled = running ? !stopping : idle && saved == Current && Token.Password.Length == 0;
+        Go.Content = running ? "Stop agent" : "Start agent";
+    }
+
+    private async Task<bool> Execute(string action)
+    {
+        if (worker != null) return false;
+        var path = Path.Combine(AppContext.BaseDirectory, "worker", "relaydesk-worker.exe");
+        var info = new ProcessStartInfo(path, action) {
+            UseShellExecute = false, CreateNoWindow = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+            RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false),
+            RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8,
+            RedirectStandardError = true
+        };
+        using var child = new Process { StartInfo = info };
+        worker = child;
+        running = action == "start";
+        Status.Text = running ? "Starting agent…" : "Checking settings…";
+        Refresh();
+        try
+        {
+            child.Start();
+            var drain = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            if (action == "verify")
+            {
+                var args = Current.Verification(Token.Password);
+                Token.Clear();
+                await child.StandardInput.WriteLineAsync(args);
+            }
+            if (!running) child.StandardInput.Close();
+            Reply? reply = null;
+            while (await child.StandardOutput.ReadLineAsync() is string line)
+            {
+                reply = Reply.Parse(line);
+                Status.Text = reply.status;
+                if (tray != null && running)
+                {
+                    var text = Title + " · " + reply.status;
+                    tray.Text = text.Length > 63 ? text[..63] : text;
+                }
+                if (reply.checks != null)
+                    Checks.Text = string.Join("\n", reply.checks.Select(kv => (kv.Value ? "✓ " : "× ") + kv.Key));
+            }
+            await child.WaitForExitAsync();
+            await drain;
+            if (reply == null) throw new InvalidDataException();
+            if (child.ExitCode != 0) return false;
+            if (action is "load" or "verify" or "forget") Apply(reply.profile);
+            return true;
+        }
+        catch (Exception)
+        {
+            Status.Text = "Worker unavailable. Check the installation and restart Relaydesk.";
+            try { child.StandardInput.Close(); } catch (Exception) { }
+            return false;
+        }
+        finally
+        {
+            if (tray != null) tray.Text = Title;
+            worker = null;
+            stopping = running = false;
+            Refresh();
+            if (quitting) Close();
+        }
+    }
+
+    private void Stop()
+    {
+        if (!running || worker == null || stopping) return;
+        stopping = true;
+        Status.Text = "Stopping agent…";
+        Refresh();
+        try { worker.StandardInput.Close(); } catch (IOException) { }
+    }
+
+    private async void Toggle(object sender, RoutedEventArgs e)
+    {
+        if (running) Stop();
+        else await Execute("start");
+    }
+
+    private async void Verify(object sender, RoutedEventArgs e) => await Execute("verify");
+    private async void Check(object sender, RoutedEventArgs e) => await Execute("checks");
+
+    private async void Remove(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Delete saved settings from Windows Credential Manager?",
+                            Title, MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            await Execute("forget");
+    }
+
+    public void Screenshot(string path)
+    {
+        Apply(new Settings("https://relaydesk.example.com"));
+        Login.IsChecked = true;
+        Status.Text = "Verified and saved · Ready to start";
+        Checks.Text = "✓ Running without elevation\n✓ Active, unlocked Windows desktop";
+        Refresh();
+        var root = (System.Windows.Controls.ScrollViewer)Content;
+        root.Background = Background;
+        root.Measure(new Size(500, double.PositiveInfinity));
+        root.Arrange(new Rect(0, 0, 500, root.DesiredSize.Height));
+        root.UpdateLayout();
+        var image = new RenderTargetBitmap(500, (int)Math.Ceiling(root.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        image.Render(root);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(path);
+        png.Save(file);
+    }
+}

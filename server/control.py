@@ -10,13 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from . import power, skill_files, sso, triggers
+from . import openai_settings, power, skill_files, sso, triggers
 from .auth import COOKIE, admin, member, operator
 from .db import (
     AGENT,
     FLOW,
-    KEY,
-    MODEL,
     RUN,
     USER,
     audit,
@@ -49,16 +47,16 @@ class Skill(BaseModel):
         str, StringConstraints(strip_whitespace=True, max_length=1024)
     ] = ""
     name: Label
-    kind: Literal["google", "computer"]
+    kind: Literal["computer"] = "computer"
     instructions: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
     ]
 
 
-def validate_paths(paths, kind, platforms):
+def validate_paths(paths, platforms):
     if paths is None:
         return
-    if kind != "computer" or set(paths) != platforms:
+    if set(paths) != platforms:
         raise HTTPException(
             422,
             "Specify apps for every selected computer platform on a Computer Use skill.",
@@ -99,6 +97,50 @@ AppPaths = Annotated[
 ]
 
 
+class AppSelection(BaseModel):
+    paths: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(max_length=64)
+
+
+class AppGrants(AppSelection):
+    manual: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(
+        default_factory=list, max_length=32
+    )
+
+
+@router.put("/agents/{aid}/apps")
+def approve_apps(aid: int, data: AppGrants, u=Depends(admin)):
+    with pool.connection() as c:
+        agent = one(c, """SELECT desktop_apps,approved_apps,manual_apps FROM agents
+                          WHERE id=%s AND NOT deleted FOR UPDATE""", aid)
+        previous = agent["manual_apps"]
+        if data.manual and previous is None:
+            raise HTTPException(422, "Update the managed macOS worker to add apps.")
+        validate_paths({"macos": data.manual}, {"macos"})
+        for path in data.manual:
+            if not re.fullmatch(r"/(?:System/)?Applications/[^/.][^/]*[.]app", path):
+                raise HTTPException(422, "Use a top-level application bundle in Applications.")
+        catalog = set(agent["desktop_apps"] or [])
+        if catalog.intersection(data.manual):
+            raise HTTPException(422, "The app inventory changed. Reopen Manage apps and add the URL again.")
+        manual = None if previous is None else {
+            path: previous.get(path, "pending") for path in data.manual
+        }
+        paths = sorted(set(data.paths) | {
+            path for path, status in (manual or {}).items() if status == "approved"
+        })
+        if not set(data.paths).issubset(catalog):
+            raise HTTPException(422, "The worker no longer reports this app. Refresh the computer details.")
+        if c.execute("SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)).fetchone():
+            raise HTTPException(409, "Stop the active run before changing app access.")
+        c.execute(
+            "UPDATE agents SET approved_apps=%s,manual_apps=%s WHERE id=%s",
+            (Jsonb(paths), Jsonb(manual) if manual is not None else None, aid),
+        )
+        audit(c, u["username"], "agent.apps_updated", aid,
+              before=agent["approved_apps"], after=paths, requested=data.manual)
+        return {"paths": paths, "manual_apps": manual}
+
+
 class Workflow(BaseModel):
     app_paths: dict[Platform, AppPaths] | None = None
     name: Label
@@ -123,12 +165,13 @@ def state(request: Request, u=Depends(member)):
             (digest(request.cookies.get(COOKIE, "")),),
         ).rowcount:
             audit(c, u["username"], "access.state", "console", role=u["role"])
+        app_fields = ",desktop_apps,approved_apps,desktop_readiness,manual_apps" if privileged else ""
         return dict(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
             else [],
             agents=c.execute(
-                f"SELECT {AGENT} FROM agents WHERE NOT deleted ORDER BY id"
+                f"SELECT {AGENT}{app_fields} FROM agents WHERE NOT deleted ORDER BY id"
             ).fetchall(),
             skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
             workflows=c.execute(
@@ -146,8 +189,7 @@ def state(request: Request, u=Depends(member)):
             audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
             if privileged
             else [],
-            openai_configured=bool(KEY),
-            model=MODEL,
+            **openai_settings.summary(c, privileged),
             sso_enabled=sso.enabled(),
             **power.state(c, privileged),
             **triggers.mail_status(c),
@@ -170,6 +212,8 @@ def add_agent(data: Agent, u=Depends(admin)):
 
 
 def revoke(c, aid, actor):
+    c.execute("""UPDATE agents SET desktop_apps=NULL,manual_apps=NULL,approved_apps='[]',
+                 desktop_readiness=NULL WHERE id=%s""", (aid,))
     interrupt(
         c,
         "agent_id=%s AND status='running'",
@@ -272,13 +316,8 @@ def edit_skill(sid: int, data: Skill, u=Depends(admin)):
 
 
 def save_skill(data, actor, sid=None):
-    instructions = (
-        "Search Google for the run input and return up to five visible result titles and URLs."
-        if data.kind == "google"
-        else data.instructions
-    )
     with pool.connection() as c:
-        values = (data.name, data.kind, instructions, data.description)
+        values = (data.name, data.kind, data.instructions, data.description)
         if sid is None:
             row = one(
                 c,
@@ -294,7 +333,7 @@ def save_skill(data, actor, sid=None):
                 sid,
             )
             if old["kind"] != data.kind:
-                raise HTTPException(409, "Skill type cannot change")
+                raise HTTPException(409, "Retired skill. Create a new skill.")
             if c.execute(
                 """SELECT 1 FROM runs r JOIN workflows w ON r.workflow_id=w.id
                    WHERE w.skill_id=%s AND r.status IN ('queued','running') LIMIT 1""",
@@ -389,7 +428,9 @@ def save_workflow(data, u, wid=None):
         ).fetchall()
         if len(agents) != len(ids):
             raise HTTPException(422, "Invalid or disabled computer")
-        validate_paths(data.app_paths, kind, {a["platform"] for a in agents})
+        if kind != "computer":
+            raise HTTPException(409, "Choose an active skill")
+        validate_paths(data.app_paths, {a["platform"] for a in agents})
         policy = Jsonb(data.app_paths) if data.app_paths is not None else None
         values = (data.name, data.skill_id, data.require_approval, data.timeout, policy)
         if wid is None:
@@ -414,14 +455,6 @@ def save_workflow(data, u, wid=None):
                     409,
                     "Specify app permissions explicitly when editing this workflow.",
                 )
-            if kind == "google":
-                for rule in c.execute(
-                    """SELECT input FROM schedules WHERE workflow_id=%s
-                       UNION ALL SELECT input FROM email_rules
-                       WHERE workflow_id=%s AND input_mode='fixed'""",
-                    (wid, wid),
-                ):
-                    triggers.validate_input({"kind": kind}, rule["input"])
             c.execute(
                 """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
                    timeout=%s,app_paths=%s WHERE id=%s""",
@@ -458,6 +491,11 @@ def toggle_flow(wid: int, data: Enable, u=Depends(admin)):
                 raise HTTPException(
                     409, "Edit the workflow to assign a registered computer"
                 )
+            if not c.execute(
+                "SELECT 1 FROM workflows w JOIN skills s ON w.skill_id=s.id WHERE w.id=%s AND s.kind='computer'",
+                (wid,),
+            ).fetchone():
+                raise HTTPException(409, "Choose an active skill before enabling")
             triggers.resume(c, wid)
         row = one(
             c,

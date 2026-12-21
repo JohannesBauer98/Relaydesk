@@ -1,5 +1,6 @@
 """Uses the real API, queue and session DB, with only external providers mocked."""
 
+import httpx
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -43,6 +44,74 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def test_retired_skill_upgrade(self):
+        from psycopg.rows import tuple_row
+        from server.migrate import retire_skills
+
+        with pool.connection() as conn, conn.transaction(force_rollback=True):
+            with conn.cursor(row_factory=tuple_row) as c:
+                c.execute("""
+                    INSERT INTO skills(name,kind,instructions)
+                    VALUES ('Legacy','google','Old task') RETURNING id
+                """)
+                sid, = c.fetchone()
+                c.execute("""
+                    INSERT INTO workflows(name,skill_id,require_approval,timeout)
+                    VALUES ('Legacy',%s,true,60) RETURNING id
+                """, (sid,))
+                wid, = c.fetchone()
+                c.execute("""
+                    INSERT INTO runs(workflow_id,actor,source,input)
+                    VALUES (%s,'admin','manual','example') RETURNING id
+                """, (wid,))
+                rid, = c.fetchone()
+                retire_skills(c)
+                retire_skills(c)
+                c.execute("SELECT enabled,skill_id FROM workflows WHERE id=%s", (wid,))
+                self.assertEqual(c.fetchone(), (False, sid))
+                c.execute("SELECT status FROM runs WHERE id=%s", (rid,))
+                self.assertEqual(c.fetchone(), ("cancelled",))
+                c.execute("SELECT count(*) FROM audit WHERE run_id=%s AND action='run.cancelled'", (rid,))
+                self.assertEqual(c.fetchone(), (1,))
+
+    def configure(self, model="gpt-6.2-sol", key="sample-secret-1234"):
+        state = self.admin.get("/api/state").json()
+        body = dict(model=model, revision=state["openai_revision"], api_key=key)
+        with patch("server.openai_settings.httpx.get") as get:
+            get.return_value.json.return_value = {"id": model}
+            response = self.admin.put("/api/settings/openai", json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertNotIn("sample-secret", response.text)
+            return response.json()
+
+    def test_openai_settings(self):
+        from server.openai_settings import cipher
+
+        saved = self.configure()
+        self.assertEqual(saved["openai_key_suffix"], "1234")
+        encrypted = query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"]
+        self.assertNotIn(b"sample-secret", encrypted)
+        self.assertEqual(cipher().decrypt(encrypted), b"sample-secret-1234")
+        data = dict(model="gpt-6-luna", revision=saved["openai_revision"])
+        path = "/api/settings/openai"
+        with patch("server.openai_settings.httpx.get") as get:
+            get.return_value.status_code = 401
+            rejected = self.admin.put(path, json=dict(data, api_key="sample-secret-5678"))
+            self.assertEqual(rejected.status_code, 422)
+            self.assertNotIn("sample-secret", rejected.text)
+            get.side_effect = httpx.ReadTimeout("sample-secret")
+            self.assertEqual(self.admin.put(path, json=data).status_code, 502)
+            get.side_effect = None
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": data["model"]}
+            self.assertEqual(self.admin.put(path, json=data).status_code, 200)
+            self.assertEqual(get.call_args.kwargs["headers"]["Authorization"],
+                             "Bearer sample-secret-1234")
+            self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+        self.assertEqual(query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"], encrypted)
+        self.assertNotIn("sample-secret", self.admin.get("/api/state").text)
+        self.assertNotIn("sample-secret", self.admin.get("/api/audit").text)
+
     def test_app_paths(self):
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)
@@ -84,10 +153,14 @@ class ExternalFlows(unittest.TestCase):
         url = f"/api/workflows/{flow['id']}"
         self.assertEqual(flow["app_paths"], paths)
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)
-        with patch("server.queueing.KEY", "fake"):
+        with patch("server.queueing.openai_settings.summary", return_value={"openai_configured": False}):
             self.assertEqual(
-                self.admin.post(url + "/run", json={"input": "test"}).status_code, 202
+                self.admin.post(url + "/run", json={"input": "test"}).status_code, 409
             )
+        self.configure()
+        self.assertEqual(
+            self.admin.post(url + "/run", json={"input": "test"}).status_code, 202
+        )
         auth = {"Authorization": "Bearer " + machines[0]["token"]}
 
         def claim(**body):
@@ -96,7 +169,6 @@ class ExternalFlows(unittest.TestCase):
             ).json()["job"]
 
         self.assertIsNone(claim(mode="desktop"))
-        self.assertIsNone(claim(mode="browser", path_filter=True))
         job = claim(mode="desktop", path_filter=True)
         self.assertEqual(job["app_paths"], paths["linux"])
         config["app_paths"] = None
@@ -113,6 +185,115 @@ class ExternalFlows(unittest.TestCase):
         )
         self.assertIsNone(self.admin.put(url, json=config).json()["app_paths"])
 
+    def test_managed_worker(self):
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()
+
+        machine = create("agents", name="Combined", platform="macos")
+        aid = machine["id"]
+        auth = {"Authorization": "Bearer " + machine["token"]}
+        skill = create("skills", name="Managed test", kind="computer", instructions="Read")
+        calculator = "/System/Applications/Calculator.app"
+        selection = {"paths": [calculator]}
+        apps = f"/api/agents/{aid}/apps"
+
+        def claim(ready="ready", detected=selection):
+            response = self.admin.post("/api/agent/claim", headers=auth, json=dict(
+                mode="managed", platform="macos", readiness="ready",
+                desktop_apps=detected, desktop_readiness=ready,
+            ))
+            self.assertEqual(response.status_code, 200, response.text)
+            return response.json()["job"]
+
+        def finish(job):
+            response = self.admin.post("/api/agent/finish", headers=auth, json=dict(
+                id=job["id"], lease=job["lease"], result="Done", error="",
+            ))
+            self.assertEqual(response.status_code, 200)
+
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 422)
+        self.configure()
+        for name, paths in [("Native", {"macos": [calculator]}), ("Unrestricted", None)]:
+            flow = create("workflows", name=name, skill_id=skill["id"], timeout=60,
+                          require_approval=False, agent_ids=[aid], app_paths=paths)
+            response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": name})
+            self.assertEqual(response.status_code, 202)
+        self.assertIsNone(claim("locked"))
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        self.assertIsNone(claim("unavailable"))
+        self.assertIsNone(claim(detected={"paths": []}))
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
+        native = claim()
+        self.assertEqual(native["app_paths"], [calculator])
+        self.assertIsNone(claim())
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 409)
+        finish(native)
+        self.assertIsNone(claim())  # No unrestricted jobs on managed workers.
+        self.assertEqual(self.admin.post(f"/api/runs/{response.json()['id']}/cancel", json={}).status_code, 200)
+        self.assertEqual([r["worker_mode"] for r in query(
+            f"SELECT worker_mode FROM runs WHERE agent_id={aid} ORDER BY id"
+        )], ["desktop"])
+        self.assertEqual(self.admin.put(apps, json={"paths": []}).status_code, 200)
+
+    def test_manual_apps(self):
+        agent = self.admin.post("/api/agents", json={"name":"Manual Mac", "platform":"macos"}).json()
+        url = f"/api/agents/{agent['id']}/apps"
+        path = "/Applications/Sample Reader.app"
+
+        def report(checked):
+            r = self.admin.post("/api/agent/claim", headers={
+                "Authorization": "Bearer " + agent["token"]
+            }, json=dict(mode="managed", platform="macos", readiness="ready",
+                         desktop_apps={"paths":[]}, desktop_readiness="ready", checked_apps=checked))
+            self.assertEqual(r.status_code, 200, r.text)
+            return r.json()["manual_apps"]
+
+        def update(paths):
+            return self.admin.put(url, json=dict(paths=[], manual=paths))
+
+        self.assertEqual(update([path]).status_code, 422)
+        self.assertEqual(report({}), [])
+        for bad in ["/tmp/Reader.app", "/Applications/../Reader.app", "https://example.org/a.app",
+                    "/Applications/Reader.app/Contents/MacOS/Reader"]:
+            self.assertEqual(update([bad]).status_code, 422)
+        self.assertEqual(update([path]).json()["manual_apps"], {path: "pending"})
+        self.assertEqual(report({}), [path])
+        self.assertEqual(update([path]).json()["paths"], [])
+        self.assertEqual(report({path: True}), [path])
+        self.assertEqual(update([path]).json()["paths"], [path])
+        skill = self.admin.post("/api/skills", json={
+            "name": "Manual reader", "kind": "computer", "instructions": "Read"
+        }).json()
+        workflow = self.admin.post("/api/workflows", json=dict(
+            name="Manual application", skill_id=skill["id"], timeout=60, require_approval=False,
+            agent_ids=[agent["id"]], app_paths={"macos": [path]},
+        )).json()
+        self.configure()
+        self.assertEqual(self.admin.post(
+            f"/api/workflows/{workflow['id']}/run", json={"input": "test"}
+        ).status_code, 202)
+        auth = {"Authorization": "Bearer " + agent["token"]}
+        poll = dict(mode="managed", platform="macos", readiness="ready",
+                    desktop_apps={"paths":[]}, desktop_readiness="ready")
+        self.assertIsNone(self.admin.post("/api/agent/claim", headers=auth,
+            json=dict(poll, checked_apps={})).json()["job"])
+        job = self.admin.post("/api/agent/claim", headers=auth,
+            json=dict(poll, checked_apps={path:True})).json()["job"]
+        self.assertEqual(job["app_paths"], [path])
+        self.assertEqual(self.admin.post("/api/agent/finish", headers=auth, json=dict(
+            id=job["id"], lease=job["lease"], result="Done", error="",
+        )).status_code, 200)
+        self.assertEqual(report({path: False}), [])
+        self.assertEqual(update([path]).json()["paths"], [])
+        self.assertEqual(update([]).json()["manual_apps"], {})
+        self.assertEqual(report({path: True}), [])
+        self.assertEqual(update([]).json()["paths"], [])
+
     def test_trace(self):
         from tests.test_model import call, png, response
         from server import model
@@ -122,7 +303,7 @@ class ExternalFlows(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.text)
             return r.json()
 
-        agent = create("agents", name="Trace agent", platform="linux", mode="browser")
+        agent = create("agents", name="Trace agent", platform="linux", mode="desktop")
         skill = create(
             "skills", name="Trace skill", instructions="secret-task", kind="computer"
         )
@@ -142,27 +323,23 @@ class ExternalFlows(unittest.TestCase):
                 json=body,
             )
 
-        with (
-            patch("server.queueing.KEY", "fake"),
-            patch("server.worker.KEY", "fake"),
-            patch.object(model.httpx, "post") as send,
-        ):
+        self.configure()
+        with patch.object(model.httpx, "post") as send:
             run = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "private-input"}
             ).json()
             rid = run["id"]
-            job = post("claim", platform="linux", mode="browser").json()["job"]
+            self.configure("gpt-6-luna", "sample-secret-5678")
+            job = post("claim", platform="linux", mode="desktop").json()["job"]
             auth = dict(id=rid, lease=job["lease"])
-            for phase in ["started", "completed"]:
-                self.assertEqual(
-                    post("action", **auth, browser="navigate", phase=phase).status_code,
-                    200,
-                )
             result = response(call({"type": "type", "text": "private-text"}))
             result.headers["x-request-id"] = "req_123"
             send.return_value = result
             step = post("step", **auth, image=png(), feedback="private-feedback")
             self.assertEqual(step.status_code, 200, step.text)
+            self.assertEqual(send.call_args.kwargs["json"]["model"], "gpt-6.2-sol")
+            self.assertEqual(send.call_args.kwargs["headers"]["Authorization"],
+                             "Bearer sample-secret-5678")
             report = dict(**auth, step=1, index=1)
             for phase, status in [
                 ("completed", 409),
@@ -185,8 +362,6 @@ class ExternalFlows(unittest.TestCase):
             [
                 "run.queued",
                 "run.started",
-                "action.started",
-                "action.completed",
                 "openai.requested",
                 "openai.completed",
                 "run.step",
@@ -197,8 +372,8 @@ class ExternalFlows(unittest.TestCase):
                 "run.model_failed",
             ],
         )
-        self.assertEqual(events[4]["request_id"], step.headers["x-request-id"])
-        self.assertEqual(events[5]["details"]["openai_request_id"], "req_123")
+        self.assertEqual(events[2]["request_id"], step.headers["x-request-id"])
+        self.assertEqual(events[3]["details"]["openai_request_id"], "req_123")
         self.assertEqual(events[-2]["details"]["http_status"], 429)
         url = f"/api/audit?run_id={rid}&action=openai.&workflow_id={flow['id']}&agent_id={agent['id']}"
         self.assertEqual(len(self.admin.get(url).json()), 4)
@@ -217,15 +392,12 @@ class ExternalFlows(unittest.TestCase):
             self.assertNotIn(value, timeline.text + csv.text)
 
         # A late response remains attributable but cannot release a decision.
-        with (
-            patch("server.queueing.KEY", "fake"),
-            patch("server.worker.KEY", "fake"),
-            patch.object(model.httpx, "post") as send,
-        ):
+        self.configure()
+        with patch.object(model.httpx, "post") as send:
             late = self.admin.post(
                 f"/api/workflows/{flow['id']}/run", json={"input": "cancel"}
             ).json()["id"]
-            job = post("claim", platform="linux", mode="browser").json()["job"]
+            job = post("claim", platform="linux", mode="desktop").json()["job"]
 
             def cancel(*args, **kwargs):
                 self.assertEqual(

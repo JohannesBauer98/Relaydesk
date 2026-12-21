@@ -1,0 +1,136 @@
+"""Fixed local protocol for the three user-session frontends."""
+
+import json
+import os
+import sys
+import threading
+from contextlib import redirect_stdout
+
+from agent.profile import PLATFORM, Profile, StopSignal
+from agent.worker import ApiError, Unauthorized
+
+
+COMMANDS = ("load", "verify", "checks", "start", "forget")
+
+
+def diagnostics():
+    if PLATFORM == "macos":
+        from agent.platforms.macos import checks
+    elif PLATFORM == "windows":
+        from agent.platforms.windows import checks
+    else:
+        from agent.platforms.linux import checks
+    return checks()
+
+
+def public(profile):
+    if profile:
+        return {"url": profile.url}
+    return None
+
+
+def serve(command, send, request, source):
+    if command == "checks":
+        checks = diagnostics()
+        send(
+            "Desktop ready" if all(checks.values()) else "Check desktop permissions",
+            checks=checks,
+        )
+        return 0
+    if command == "forget":
+        Profile.forget()
+        send("Saved profile removed")
+        return 0
+    if command not in ("load", "verify", "start"):
+        send("Unsupported operation")
+        return 1
+    saved = Profile.load()
+    if command == "load":
+        send(
+            "Profile loaded" if saved else "Connect this computer",
+            profile=public(saved),
+        )
+        return 0
+    if command == "verify":
+        if source is not None:
+            line = source.readline(16385)
+            if len(line) > 16384 or not line.endswith(b"\n"):
+                raise ValueError()
+            request = json.loads(line.decode("utf-8-sig"))
+        url = request["url"].strip()
+        token = request["token"].strip()
+        if not token and saved and url == saved.url:
+            token = saved.token
+        profile = Profile(url, token)
+        profile.verify()
+        profile.save()
+        send("Verified and saved", profile=public(profile))
+        return 0
+    if not saved:
+        send("Verify and save a profile first")
+        return 1
+    stop = StopSignal()
+
+    def watch():
+        try:
+            source.read(1)
+        finally:
+            stop.set()
+
+    # Only the native apps own a control pipe. A CLI may run with stdin closed.
+    if source is not None:
+        threading.Thread(target=watch, daemon=True).start()
+    send("Connecting")
+    code = saved.run(stop, send)
+    if code:
+        send("Registration refused. Check platform and token.")
+    elif not stop.is_set():
+        send("Remove ~/.relaydesk-stop to start")
+    else:
+        send("Stopped")
+    return code
+
+
+def main(args, source, send):
+    return execute(args[0] if len(args) == 1 else "", send, source=source)
+
+
+def execute(command, send, *, request=None, source=None):
+    """Shared command dispatch and sanitized failures for CLI and native apps."""
+    try:
+        if PLATFORM == "windows":
+            from agent.platforms.windows import standard_user
+
+            allowed = standard_user()
+        else:
+            allowed = os.geteuid() != 0
+        if not allowed:
+            send("Run as a standard user")
+            return 1
+        return serve(command, send, request, source)
+    except Unauthorized:
+        send("Registration refused. Check platform and token.")
+    except ApiError:
+        send("Verification failed. Check the console address and version.")
+    except ImportError:
+        send("Missing worker dependencies. Check the desktop and profile installation.")
+    except (ValueError, TypeError, KeyError, AttributeError):
+        send("Check the console address and token.")
+    except Exception:  # noqa: BLE001 - never expose raw backend errors
+        send("Check the system credential store and installation.")
+    return 1
+
+
+if __name__ == "__main__":
+    output = sys.stdout.buffer
+
+    def emit(status, **fields):
+        output.write((json.dumps(dict(status=status, **fields)) + "\n").encode())
+        output.flush()
+
+    # Avoid a buffered reader lock during interpreter shutdown on pipe errors.
+    with (
+        redirect_stdout(sys.stderr),
+        os.fdopen(sys.stdin.fileno(), "rb", buffering=0, closefd=False) as pipe,
+    ):
+        sys.exit(main(sys.argv[1:], pipe, emit))

@@ -103,7 +103,7 @@ class EndToEnd(unittest.TestCase):
         public("login", {"username": "admin", "password": PWD}, 403, {})
         public("login", {"username": "admin", "password": "invalid"}, 401)
         admin = Client("admin").call
-        self.assertFalse(admin("state")["openai_configured"])
+        self.assertTrue(admin("state")["openai_configured"])
         self.assertEqual(
             sql("SELECT has_table_privilege('rd_app','audit','DELETE')"), "f"
         )
@@ -119,7 +119,11 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(view("state")["users"], [])
         self.assertEqual(op("state")["audit"], [])
         self.assertEqual(op("state")["hosts"], [])
+        for client in (op, view):
+            self.assertNotIn("openai_key_suffix", client("state"))
+            client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
+        op("hosts/1", {}, 403, method="DELETE")
         op("agents/1/power", {"host_id":None},403)
         op("audit", expected=403)
         op("audit?export=csv", expected=403)
@@ -134,6 +138,8 @@ class EndToEnd(unittest.TestCase):
         headers = [{"Authorization": "Bearer " + x["token"]} for x in (a, b)]
         extra = admin("agents", dict(name="Spare", platform="windows"))
         self.assertNotIn("mode", extra)
+        op(f"agents/{extra['id']}/apps", {"paths": []}, 403, method="PUT")
+        self.assertNotIn("desktop_apps", op("state")["agents"][0])
         computer_path = f"agents/{extra['id']}"
         edit = dict(name="Linux PC", platform="linux")
         op(computer_path, edit, 403, method="PATCH")
@@ -141,10 +147,16 @@ class EndToEnd(unittest.TestCase):
         admin(computer_path, dict(edit, name="A"), 409, method="PATCH")
         self.assertEqual(admin(computer_path, edit, method="PATCH")["platform"], "linux")
         bearer = {"Authorization": "Bearer " + extra["token"]}
+        public("agent/verify", dict(platform="windows"), 403, bearer)
+        public("agent/verify", dict(platform="linux"), 401, {"Authorization": "Bearer invalid"})
+        self.assertEqual(public("agent/verify", dict(platform="linux"), 200, bearer), {"verified": True})
+        verified = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
+        self.assertIsNone(verified["last_seen"])
+        self.assertFalse(verified["online"])
         public("agent/claim", dict(platform="windows"), 403, bearer)
         public("agent/claim", dict(platform="linux"), 200, bearer)
         skill = admin(
-            "skills", dict(name="Search", kind="google", instructions="Search")
+            "skills", dict(name="Search", instructions="Read headings")
         )
         data = dict(name="../Example", kind="computer", instructions="Read labels")
         sid = admin("skills", data)["id"]
@@ -152,7 +164,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("Read labels", skill_file(sid))
         op(path, data, 403, method="PUT")
         op(path, {}, 403, method="DELETE")
-        admin(path, skill, 409, method="PUT")
+        admin(path, dict(skill, kind="google"), 422, method="PUT")
         data.update(name="New", description="Check: labels", instructions="Read title")
         admin(path, data, method="PUT")
         self.assertEqual(
@@ -180,7 +192,7 @@ class EndToEnd(unittest.TestCase):
         active = admin(run_path, {"input": "active"}, 202)
         waiting = admin(run_path, {"input": "waiting"}, 202)
         desktop = dict(platform="linux", mode="desktop")
-        self.assertIsNone(public("agent/claim", desktop, 200, bearer)["job"])
+        public("agent/claim", dict(desktop, mode="browser"), 422, bearer)
         job = public("agent/claim", dict(platform="linux"), 200, bearer)["job"]
         self.assertEqual(job["id"], active["id"])
         admin(computer_path, {}, method="DELETE")
@@ -239,7 +251,7 @@ class EndToEnd(unittest.TestCase):
         public("hooks/1", other, 409, sign(hook, "event-1", other))
         admin(flowpath + "/webhook", {"enabled": True})
         public("hooks/1", body, 401, sig)
-        poll = {"platform": "macos", "mode": "browser"}
+        poll = {"platform": "macos", "mode": "desktop"}
 
         def claim(h):
             return Client().call("agent/claim", poll, 200, h)["job"]
@@ -254,7 +266,7 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse(public("agent/heartbeat", auth, 200, h)["cancel"])
         self.assertTrue(public("agent/heartbeat", auth, 200, headers[1 - i])["cancel"])
         self.assertIsNone(claim(h))
-        public("agent/step", dict(**auth, image="fake", feedback=""), 403, h)
+        public("agent/step", dict(**auth, image="fake", feedback=""), 409, headers[1 - i])
         done = dict(**auth, result="Verified", error="")
         public("agent/finish", done, 409, headers[1 - i])
         public("agent/finish", done, 200, h)
@@ -314,7 +326,7 @@ class EndToEnd(unittest.TestCase):
 
 class Persistence(unittest.TestCase):
     def test_restart(self):
-        self.assertIn("Search Google", skill_file(1))
+        self.assertIn("Read headings", skill_file(1))
         state = Client("admin").call("state")
         self.assertEqual(len(state["runs"]), 14)
         self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))
@@ -331,7 +343,7 @@ class Timer(unittest.TestCase):
         )
         api(path + "/schedule", dict(settings, cron="invalid"), 422)
         api(path + "/schedule", dict(settings, timezone="Nowhere/Here"), 422)
-        api(path + "/schedule", dict(settings, input="q" * 301), 422)
+        api(path + "/schedule", dict(settings, input="q" * 2001), 422)
         self.assertTrue(api(path + "/schedule", settings)["next_at"])
         # Workflow 1 is paused after EndToEnd. No catch-up on resume.
         sql("UPDATE schedules SET next_at=now()-interval '2 days'")

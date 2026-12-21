@@ -28,8 +28,6 @@ const roles = [
   ["admin", "Admin"],
 ];
 const platforms = { macos: "macOS", windows: "Windows", linux: "Linux" };
-const searchInstructions =
-  "Search Google for the run input and return up to five visible result titles and URLs.";
 const roleHelp =
   "Viewers can see workflows, inputs and results. Operators can also run and cancel jobs. Admins can manage users, change configuration and review results.";
 const reviewHelp =
@@ -45,8 +43,7 @@ function find(list, key) {
   return indexes.get(rows).get(key);
 }
 const nameOf = (list, key) => find(list, key)?.name ?? `#${key}`;
-const kindName = (s) =>
-  s?.kind === "google" ? "Google search" : "OpenAI computer use";
+const retired = (s) => s.kind != null && s.kind !== "computer";
 const fmt = (s) =>
   s
     ? new Date(s).toLocaleString("en-GB", {
@@ -207,7 +204,7 @@ async function showSSO(container) {
 }
 function signIn(hint = "") {
   resetEvents();
-  flowFilter = 0;
+  listFilters.workflows = listFilters.skills = 0;
   me = null;
   state = null;
   outsideRun = null;
@@ -251,7 +248,10 @@ async function sync(force = false) {
     me = user;
     state = fresh;
     const previous = eventView;
-    if (changed) render();
+    if (changed) {
+      render();
+      refreshManualStatus();
+    }
     if (
       previous &&
       previous === eventView &&
@@ -352,14 +352,14 @@ function render() {
   const next = shell(html);
   if (next === lastMarkup && $(".workspace")) return;
   lastMarkup = next;
-  const search = $("#flow-search");
+  const search = $(`#flow-search[data-page="${page}"]`);
   $("#app").innerHTML = next;
   bindEvents();
   if ($("#flow-search")) {
     $("#flow-search").value = search?.value || "";
-    $("#flow-search").oninput = filterFlows;
+    $("#flow-search").oninput = filterList;
     if (search && focus === search) $("#flow-search").focus();
-    filterFlows();
+    filterList();
   }
   lucide.createIcons();
   $("nav").scrollLeft = scroll;
@@ -378,13 +378,13 @@ const launch = (f) =>
   canRun() && f.enabled ? btn("launch:" + f.id, "Run", "play", "primary") : "";
 const joined = (items) => items.join(" · ");
 const details = (items) =>
-  `<dl>${items.map(([t, v]) => `<dt>${esc(t)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  `<dl>${items.map(([t, v, id]) => `<dt>${esc(t)}</dt><dd${id ? ` id="${esc(id)}"` : ""}>${esc(v)}</dd>`).join("")}</dl>`;
 const onOff = (status, yes = "Enabled", no = "Disabled") =>
   tag(status ? yes : no, status ? "green" : "");
 function onboarding() {
   return `<div class="setup"><div class="over">Getting started</div>
  ${row("monitor", "1. Register a computer", "Pair the worker on an isolated Mac, Windows or Linux machine.", state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
- ${row("blocks", "2. Choose a task", "Start with a Google search or give OpenAI a set of instructions.", state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", state.agents.length ? "primary" : ""), "gold")}
+ ${row("blocks", "2. Choose a task", "Give Computer Use instructions for a desktop task.", state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", state.agents.length ? "primary" : ""), "gold")}
  ${row("workflow", "3. Connect the steps", "Choose a computer pool, then run manually or add a schedule, email rule or webhook.", btn("flow", "New workflow", "plus", state.agents.length && state.skills.length ? "primary" : ""))}
  </div>`;
 }
@@ -473,25 +473,13 @@ function listPage() {
         bar +
         (admin() ? '<h2 class="group-title">Workers</h2>' : "") +
         (state.agents.length
-          ? list(
-              state.agents
-                .map((a) =>
-                  row(
-                    "monitor",
-                    a.name,
-                    joined([
-                      platforms[a.platform],
-                      ...(admin() && powerFor(a) ? [nameOf("hosts", powerFor(a).host_id) + " / " + powerFor(a).target] : []),
-                      "Last seen " + fmt(a.last_seen),
-                    ]),
-                    computerStatus(a) +
-                      (admin() && state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
-                      btn("device:" + a.id, "Details"),
-                    "blue",
-                  ),
-                )
-                .join(""),
-            )
+          ? computerTable("Computer", "Platform", state.agents.map((a) => {
+              const power = admin() && powerFor(a);
+              return computerRow(a, tile("monitor", "blue"),
+                power ? nameOf("hosts", power.host_id) + " / " + power.target : "",
+                platforms[a.platform], computerStatus(a),
+                itemActions("Computer", a));
+            }))
           : empty(
               "monitor",
               "No computers registered",
@@ -507,19 +495,7 @@ function listPage() {
       return (
         bar +
         (state.skills.length
-          ? list(
-              state.skills
-                .map((s) =>
-                  row(
-                    "blocks",
-                    s.name,
-                    joined([kindName(s), s.description].filter(Boolean)),
-                    skillActions(s),
-                    "gold",
-                  ),
-                )
-                .join(""),
-            )
+          ? skillList()
           : empty(
               "blocks",
               "No skills yet",
@@ -552,7 +528,9 @@ function listPage() {
     case "audit":
       return (
         head(
-          "Newest first. Filter by local time or expand an event for UTC and request details.",
+          "Times are shown in your local time zone.",
+          btn("onlyAI", "OpenAI requests") +
+            `<details id="audit-export"><summary class="button">${icon("download")}Export page${icon("chevron-down")}</summary><div></div></details>`,
         ) + eventPanel()
       );
     case "settings":
@@ -580,19 +558,15 @@ function listPage() {
               "cpu",
               "OpenAI",
               `Model · ${state.model}`,
-              onOff(state.openai_configured, "Key configured", "Key missing"),
-            ) +
-            row(
-              "lock-keyhole",
-              "Server configuration",
-              "Set OPENAI_API_KEY on the server and recreate the app container. Keep API keys out of workflow inputs, skills and worker settings.",
+              onOff(state.openai_configured, "Key configured", "Key missing") +
+                (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
             row("shield-check", "Permissions", roleHelp),
         )
       );
   }
 }
-let flowFilter = 0;
+const listFilters = { workflows: 0, skills: 0 };
 const mailboxFor = (f) =>
   state.mailboxes.find((m) => m.id === f.email?.mailbox);
 const readyBoxes = () => state.mailboxes.filter((m) => m.checked_at);
@@ -627,15 +601,24 @@ function flowActions(f) {
         `<button type="button" class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete ${esc(f.name)}" title="Delete workflow">${icon("trash-2")}</button>`
     : "";
 }
-function workflowList() {
-  const tabs = ["All", "Active", "Paused"]
-    .map((label, index) => {
-      const count = state.workflows.filter(
-        (f) => !index || f.enabled === (index === 1),
-      ).length;
-      return `<button data-action="filter:${index}" aria-pressed="${index === flowFilter}">${label} ${count}</button>`;
-    })
+function searchableList(labels, active, total, columns, rows) {
+  const counts = [total, active, total - active];
+  const tabs = ["All", ...labels]
+    .map((label, index) =>
+      `<button data-action="filter:${index}" aria-pressed="${index === listFilters[page]}">${label} ${counts[index]}</button>`,
+    )
     .join("");
+  return `<section class="flow-list ${page}-list"><div class="between"><div class="flow-tabs">${tabs}</div>
+    <input id="flow-search" data-page="${page}" type="search" aria-label="Search ${page}" placeholder="Search ${page}"></div>
+    <div class="flow-table">
+      <div role="table" aria-label="${pages[page][0]}">
+        <div role="row" class="flow-row flow-head">${columns.map((label) => `<span role="columnheader">${label}</span>`).join("")}</div>
+        ${rows}
+      </div>
+      <p id="no-flows" role="status" hidden>No matching ${page}</p>
+    </div></section>`;
+}
+function workflowList() {
   const rows = state.workflows
     .map((f) => {
       const skill = nameOf("skills", f.skill_id);
@@ -645,25 +628,28 @@ function workflowList() {
       const online = f.agent_ids.filter(
         (k) => find("agents", k)?.online,
       ).length;
-      return `<div class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
-      <div class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
-      <div><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
-      <div>${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
-      <div>${onOff(f.enabled, "Active", "Paused")}</div>
-      <div class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
+      return `<div role="row" class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
+      <div role="rowheader" class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
+      <div role="cell"><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
+      <div role="cell">${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
+      <div role="cell">${onOff(f.enabled, "Active", "Paused")}</div>
+      <div role="cell" class="buttons">${flowActions(f)}${launch(f)}</div></div>`;
     })
     .join("");
-  return `<section class="flow-list"><div class="between"><div class="flow-tabs">${tabs}</div>
-    <input id="flow-search" type="search" aria-label="Search workflows" placeholder="Search workflows"></div>
-    <div class="flow-table"><div class="flow-row flow-head"><span>Workflow</span><span>Triggers</span><span>Last run</span><span>Status</span><span>Actions</span></div>
-    ${rows}<p id="no-flows" hidden>No matching workflows</p></div></section>`;
+  return searchableList(
+    ["Active", "Paused"],
+    state.workflows.filter((f) => f.enabled).length,
+    state.workflows.length,
+    ["Workflow", "Triggers", "Last run", "Status", "Actions"],
+    rows,
+  );
 }
-function filterFlows() {
+function filterList() {
   const query = $("#flow-search").value.toLowerCase().trim();
   let visible = 0;
   for (const row of document.querySelectorAll(".flow-row[data-status]")) {
     row.hidden =
-      (flowFilter !== 0 && Number(row.dataset.status) !== flowFilter) ||
+      (listFilters[page] !== 0 && Number(row.dataset.status) !== listFilters[page]) ||
       !row.dataset.search.includes(query);
     if (!row.hidden) visible++;
   }
@@ -884,14 +870,14 @@ function workflow(f) {
       "monitor",
       `${machines.length} registered · ${f.app_paths ? "Restricted apps" : machines.filter((a) => a.enabled && a.online).length + " online"}`,
       "",
-      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill?.kind === "computer" ? appSummary(f) : ""}`,
+      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill && !retired(skill) ? appSummary(f) : ""}`,
     ],
     [
       "Skill",
       "blocks",
       skill?.name,
       "gold",
-      `<h3>${esc(kindName(skill))}</h3>${textBlock(skill?.instructions)}${skill?.kind === "computer" ? note("Model · " + state.model) : ""}`,
+      `<h3>${skill && retired(skill) ? "Retired skill" : "Computer Use"}</h3>${textBlock(skill?.instructions)}${skill && !retired(skill) ? note("Model · " + state.model) : ""}`,
     ],
     [
       "Completion",
@@ -910,7 +896,7 @@ function workflow(f) {
       ? "This workflow is paused."
       : !isActive
         ? "No computers in this pool are online. Jobs may wait in the queue."
-        : skill?.kind === "computer" && !state.openai_configured
+        : skill && !retired(skill) && !state.openai_configured
           ? "The server needs an OpenAI API key."
           : "";
   return (
@@ -940,6 +926,7 @@ function workflow(f) {
 let eventView = null,
   runQuery = "";
 function resetEvents() {
+  clearTimeout(eventView?.timer);
   eventView = null;
   runQuery = "";
 }
@@ -952,29 +939,113 @@ function eventPanel(run) {
     eventView = { key, run: run?.id, params };
     void loadEvents(eventView);
   }
-  const fields = [
-    ["q", "Search events or IDs"],
-    ["action", "Event prefix"],
-    ["actor", "Actor"],
-    ["outcome", "Outcome"],
-    ["run_id", "Run ID", "number"],
-    ["workflow_id", "Workflow ID", "number"],
-    ["agent_id", "Computer ID", "number"],
-    ["since", "From", "datetime-local"],
-    ["until", "Until", "datetime-local"],
+  const history = '<div id="history" aria-live="polite"></div>';
+  if (run) return `<article class="events"><h2>Timeline</h2>${history}</article>`;
+  const actors = new Set([
+    "system",
+    ...state.users.map((u) => u.username),
+    ...state.agents.map((a) => "agent:" + a.id),
+  ]);
+  const outcomes = [
+    "succeeded", "failed", "started", "requested", "skipped", "cancelled",
+    "uncertain", "rejected", "pending", "queued", "approved",
   ];
-  const form = run
-    ? ""
-    : `<form id="filters">${fields.map(([name, label, type = "text"]) => `<label>${label}<input name="${name}" type="${type}" maxlength="200"></label>`).join("")}<div class="buttons"><button class="primary">Apply</button>${btn("clearEvents", "Clear")}</div></form>`;
-  return `<article class="events"><h2>${run ? "Timeline" : "Event history"}</h2>${form}<div id="history" aria-live="polite"></div></article>`;
+  return `<article class="events audit">
+    <div class="flex"><h2>Event history</h2><span id="event-count"></span></div>
+    <form id="filters" autocomplete="off">
+      <div class="audit-bar">
+        <label>${icon("search")}<input type="search" name="q" maxlength="200" placeholder="Search events or IDs" aria-label="Search events or IDs"></label>
+        <label>${icon("calendar")}<select name="range" aria-label="Time range">
+          <option value="">All time</option><option value="24">Last 24 hours</option>
+          <option value="168">Last 7 days</option><option value="720">Last 30 days</option>
+          <option value="custom">Custom range</option></select>${icon("chevron-down")}</label>
+        <label>${icon("user-round")}<input name="actor" list="actors" maxlength="200" placeholder="Actor" aria-label="Actor"><datalist id="actors">${[...actors].map(a => `<option value="${esc(a)}"></option>`).join("")}</datalist>${icon("chevron-down")}</label>
+        <label>${icon("circle-check")}<select name="outcome" aria-label="Outcome">
+          <option value="">Outcome</option>${outcomes.map(o => `<option value="${o}">${statusName(o)}</option>`).join("")}</select>${icon("chevron-down")}</label>
+        <button type="button" class="primary" aria-expanded="false" aria-controls="advanced">${icon("sliders-horizontal")}More filters</button>
+      </div>
+      <div id="dates" hidden>
+        <label>From<input type="datetime-local" name="since"></label>
+        <label>Until (exclusive)<input type="datetime-local" name="until"></label>
+      </div>
+      <div id="advanced" hidden>
+        <label>Event prefix<input name="action" maxlength="200"></label>
+        ${["run_id","workflow_id","agent_id"].map(k => `<label>${filterLabels[k]}<input name="${k}" type="number" min="1"></label>`).join("")}
+      </div>
+      <div id="chips"></div>
+    </form>${history}</article>`;
+}
+const filterLabels = {
+  q: "Search", actor: "Actor", action: "Event prefix",
+  run_id: "Run ID", workflow_id: "Workflow ID", agent_id: "Computer ID",
+  outcome: "Outcome", since: "From", until: "Until",
+};
+
+function bindFilters(form, v) {
+  const fields = form.elements;
+  for (const [name, value] of v.params) {
+    if (fields.namedItem(name)) fields.namedItem(name).value = value;
+  }
+  fields.range.value = v.range || "";
+  const more = form.querySelector("[aria-controls]");
+  more.onclick = () => {
+    const panel = $("#advanced");
+    panel.hidden = !panel.hidden;
+    more.setAttribute("aria-expanded", String(!panel.hidden));
+  };
+  function chips() {
+    $("#dates").hidden = v.range !== "custom";
+    const items = Object.entries(filterLabels).filter(([k]) => v.params.has(k));
+    $("#chips").innerHTML = items.map(([k, label]) => {
+      const value = v.params.get(k);
+      const display = k === "since" || k === "until" ? value.replace("T", " ") : value;
+      const text = label + ": " + (k === "outcome" ? statusName(value) : display);
+      return `<button type="button" data-remove="${k}" aria-label="Remove ${esc(text)}"><span>${esc(text)}</span> ×</button>`;
+    }).join("") + (items.length || v.range ? btn("clearEvents", "Clear all", "", "bare") : "");
+    $('[data-action="onlyAI"]').textContent = v.params.get("action") === "openai." ? "All events" : "OpenAI requests";
+  }
+  chips();
+  function update(delay) {
+    clearTimeout(v.timer);
+    v.range = fields.range.value;
+    if (v.range !== "custom") fields.since.value = fields.until.value = "";
+    v.params = new URLSearchParams([...new FormData(form)].filter(([k, val]) => k !== "range" && val));
+    chips();
+    v.version = null;
+    v.rows = null;
+    fields.until.setCustomValidity(fields.since.value && fields.until.value && fields.since.value >= fields.until.value
+      ? "Until must be later than From." : "");
+    v.invalid = !form.checkValidity();
+    v.error = v.invalid ? "Check the filter values and time range." : null;
+    paintEvents();
+    if (!v.error) v.timer = setTimeout(() => loadEvents(v), delay);
+  }
+  $("#chips").onclick = (e) => {
+    const key = e.target.closest("[data-remove]")?.dataset.remove;
+    if (!key) return;
+    fields.namedItem(key).value = "";
+    update(0);
+    ($("#chips button") || fields.q).focus();
+  };
+  form.oninput = (e) => update(e.target.tagName === "SELECT" ? 0 : 300);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    update(0);
+  };
 }
 async function loadEvents(v) {
+  if (v.invalid) return;
+  clearTimeout(v.timer);
   const version = Symbol();
   v.version = version;
   const params = new URLSearchParams(v.params);
+  // Keep the relative time boundary fixed while paging through older results.
+  if (Number(v.range) && !params.has("before"))
+    v.start = new Date(Date.now() - Number(v.range) * 3600000).toISOString();
   for (const key of ["since", "until"])
     if (params.has(key))
       params.set(key, new Date(params.get(key)).toISOString());
+  if (Number(v.range)) params.set("since", v.start);
   try {
     const rows = await api(
       v.run ? "/runs/" + v.run + "/events" : "/audit?" + params,
@@ -989,6 +1060,23 @@ async function loadEvents(v) {
   }
   paintEvents();
 }
+function formatCost(usd) {
+  if (usd == null) return "—";
+  return usd > 0 && usd < 0.0001 ? "<$0.0001" : "$" + usd.toFixed(4);
+}
+function requestCost(event) {
+  const cost = event.details?.estimated_cost_usd;
+  return cost ? cost.input + cost.output : null;
+}
+function runCost(events, requests) {
+  const calls = events.filter((e) =>
+    ["openai.completed", "openai.failed"].includes(e.action),
+  );
+  // Never present a partial total for interrupted or unpriced calls.
+  if (!requests || calls.length !== requests) return null;
+  const costs = calls.map(requestCost);
+  return costs.includes(null) ? null : costs.reduce((sum, cost) => sum + cost, 0);
+}
 function eventRow(e) {
   const d = e.details || {};
   const label = e.action.startsWith("openai.")
@@ -1002,19 +1090,30 @@ function eventRow(e) {
     d.http_status && "HTTP " + d.http_status,
     d.duration_ms != null ? `${d.duration_ms} ms` : "",
     d.total_tokens != null ? `${d.total_tokens} tokens` : "",
+    d.estimated_cost_usd && formatCost(requestCost(e)),
     d.actions?.join(", "),
   ].filter(Boolean);
-  return `<details data-event="${e.id}"><summary><b>${esc(label)}</b> ${e.outcome ? statusTag(e.outcome) : ""}
+  const heading = page === "audit"
+    ? `<b>${esc(label)}</b><span>${e.outcome ? statusTag(e.outcome) : "—"}</span>
+       <span>${esc(e.actor)}</span><span>${e.run_id ? "#" + esc(e.run_id) : "—"}</span>
+       <time>${fmt(e.created_at)}</time>${icon("chevron-right")}`
+    : `<b>${esc(label)}</b> ${e.outcome ? statusTag(e.outcome) : ""}
  <small>${esc(joined(["#" + e.id, fmt(e.created_at), e.actor, e.run_id ? "Run #" + e.run_id : e.target]))}</small>
- ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}</summary>
+ ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}`;
+  return `<details data-event="${e.id}"><summary>${heading}</summary>
  ${details([
+   ...(page === "audit" ? [["Event ID", e.id]] : []),
    ["Recorded (UTC)", new Date(e.created_at).toISOString()],
    ["Target", e.target],
    ...(e.workflow_id ? [["Workflow ID", e.workflow_id]] : []),
    ...(e.agent_id && !d.agent_id ? [["Computer ID", e.agent_id]] : []),
    ["Request ID", e.request_id || "—"],
+   ...(d.estimated_cost_usd ? [
+     ["Estimated input cost", formatCost(d.estimated_cost_usd.input)],
+     ["Estimated output cost", formatCost(d.estimated_cost_usd.output)],
+   ] : []),
    ...Object.entries(d)
-     .filter(([k]) => k !== "request_preview")
+     .filter(([k]) => !["request_preview", "estimated_cost_usd"].includes(k))
      .map(([k, v]) => [
        k.replaceAll("_", " "),
        typeof v === "object" ? JSON.stringify(v) : String(v),
@@ -1027,6 +1126,14 @@ function paintEvents() {
   const el = $("#history"),
     v = eventView;
   if (!el || !v) return;
+  if (v.run) {
+    $("#run-cost").textContent = "—";
+  } else {
+    $("#event-count").textContent = v.rows && !v.error ? v.rows.length + (v.rows.length === 1 ? " event" : " events") : "";
+    const menu = $("#audit-export");
+    menu.hidden = !v.rows?.length || !!v.error;
+    if (menu.hidden) menu.open = false;
+  }
   if (v.error) {
     el.innerHTML = note(v.error);
     return;
@@ -1041,14 +1148,15 @@ function paintEvents() {
   const rows = v.rows,
     ai = rows.filter((e) => e.action.startsWith("openai."));
   const requests = ai.filter((e) => e.action === "openai.requested").length;
-  let controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
+  if (v.run) $("#run-cost").textContent = formatCost(runCost(ai, requests));
+  const controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
   if (!v.run && rows.length) {
     const params = new URLSearchParams(v.applied);
     params.set("before", String(rows[0].id + 1));
-    controls += ["csv", "json"]
+    $("#audit-export div").innerHTML = ["csv", "json"]
       .map(
         (f) =>
-          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">Export page · ${f.toUpperCase()}</a>`,
+          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">${f.toUpperCase()}</a>`,
       )
       .join("");
   }
@@ -1061,11 +1169,14 @@ function paintEvents() {
         )
       : "";
   el.innerHTML =
-    `<div class="between"><small>${v.run ? requests + " OpenAI requests" : rows.length + " events on this page"}</small><div class="buttons">${controls}</div></div>` +
+    (v.run
+      ? `<div class="between"><small>${requests} OpenAI request${requests === 1 ? "" : "s"}</small><div class="buttons">${controls}</div></div>`
+      : rows.length ? `<div class="audit-header">Event<span>Outcome</span><span>Actor</span><span>Run</span><span>Local time ↓</span></div>` : "") +
     caution +
     (events.map(eventRow).join("") || note("No matching events recorded.")) +
     (!v.run && rows.length === 200 ? btn("older", "Older events") : "") +
     (!v.run && v.params.has("before") ? btn("newest", "Newest events") : "");
+  if (!v.run) lucide.createIcons();
   el.querySelectorAll("details").forEach(
     (d) => (d.open = open.has(d.dataset.event)),
   );
@@ -1073,20 +1184,7 @@ function paintEvents() {
 function bindEvents() {
   const v = eventView,
     form = $("#filters");
-  if (form && v) {
-    for (const [name, value] of v.params) {
-      const input = form.elements.namedItem(name);
-      if (input) input.value = value;
-    }
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      v.params = new URLSearchParams(
-        [...new FormData(form)].filter(([, value]) => value),
-      );
-      v.ai = v.params.get("action") === "openai.";
-      void loadEvents(v);
-    };
-  }
+  if (form && v) bindFilters(form, v);
   paintEvents();
   const field = $("#run-search");
   if (field) {
@@ -1136,6 +1234,7 @@ function runDetail(r) {
    ["Created", fmt(r.created_at)],
    ["Started", fmt(r.started_at)],
    ["Finished", fmt(r.finished_at)],
+   ["Estimated API cost", "—", "run-cost"],
  ])}</article></section>` +
     eventPanel(r)
   );
@@ -1167,6 +1266,48 @@ function userForm(user) {
     },
   );
 }
+function openaiForm() {
+  const { model, openai_models, openai_revision, openai_configured, openai_key_suffix } = state;
+  form(
+    "OpenAI settings",
+    select("model", "Default model", openai_models.map(m => [m, m]), model) +
+      `<small>Applies to new runs across all workflows. Existing runs keep their model.</small>
+       <hr>
+       ${openai_configured ? `<div class="between">
+         <div><h3>API key</h3><small>•••• •••• ${esc(openai_key_suffix)}</small></div>
+         <button type="button" id="replace-key">Replace key</button>
+       </div>` : ""}
+       <label id="key-field" ${openai_configured ? "hidden" : ""}>
+         ${openai_configured ? "New API key" : "API key"}
+         <input name="api_key" type="password" placeholder="sk-…" autocomplete="off"
+           spellcheck="false" minlength="12" maxlength="512" required ${openai_configured ? "disabled" : ""}>
+       </label>
+       ${note("Saving checks model access with OpenAI. Relaydesk encrypts your key on the server and never sends it to workers.")}`,
+    "Save changes",
+    async data => {
+      const submit = dlg.querySelector("[type=submit]");
+      submit.textContent = "Checking access…";
+      try {
+        await api("/settings/openai", { ...data, revision: openai_revision }, "PUT");
+      } finally {
+        submit.textContent = "Save changes";
+      }
+      closeModal();
+      await sync(true);
+      toast("OpenAI settings saved");
+    },
+  );
+  const input = $("#key-field input");
+  const toggle = $("#replace-key");
+  if (toggle) toggle.onclick = () => {
+    input.value = "";
+    input.disabled = !input.disabled;
+    $("#key-field").hidden = input.disabled;
+    toggle.textContent = input.disabled ? "Replace key" : "Keep current key";
+    if (!input.disabled) input.focus();
+  };
+}
+
 function passwordForm() {
   form(
     "Change password",
@@ -1187,7 +1328,7 @@ function secret(title, label, value, body) {
   );
   void sync(true);
 }
-function pairing(a) {
+function pairing(a, expanded = true) {
   const py =
     a.platform === "windows"
       ? ".venv-agent\\Scripts\\python.exe"
@@ -1197,9 +1338,27 @@ function pairing(a) {
       ? ".relaydesk\\agent.token"
       : ".relaydesk/agent.token";
   const command = `${py} -m agent --url ${location.origin} --token-file ${tokenPath}`;
-  return `<hr><h3>Connect ${esc(a.name)}</h3><p>Follow agent/README.md to install the worker. Save the token in ${esc(tokenPath)} with access limited to the worker account. Use the server’s HTTPS origin for remote computers.</p>
-  <h3>Desktop apps (experimental)</h3><p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. The entire screen is sent to OpenAI. The worker detects supported installed apps at startup. Skills can open and switch between them. Run ${esc(py)} -m agent --list-desktop-apps to preview the list locally.</p>${textBlock(command + " --desktop")}
-  <h3>Chrome only</h3><p>For browser tasks, run this command instead with your approved HTTPS page.</p>${textBlock(command + " --start-url https://example.com/")}`;
+  return `<hr><details class="pairing" ${expanded ? "open" : ""}>
+    <summary>Connect ${esc(a.name)}</summary>
+    <ol>
+      <li>Install the worker on this computer using <code>agent/README.md</code>.</li>
+      <li>Save the token in <code>${esc(tokenPath)}</code>. Only the worker account should have access.</li>
+      <li>Choose one desktop command below from the project directory. For remote computers, use the server’s HTTPS URL.</li>
+    </ol>
+    <details>
+      <summary>Managed desktop apps</summary>
+      <p>Share supported app paths with administrators. Approve apps here after connecting and list them in each workflow.</p>
+      ${textBlock(command + " --managed-apps")}
+    </details>
+    <details>
+      <summary>Desktop apps</summary>
+      <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
+      <p>Skills can open and switch between supported apps detected at startup.</p>
+      ${textBlock(command + " --desktop")}
+      <p>Preview the detected apps locally</p>
+      ${textBlock(py + " -m agent --list-desktop-apps")}
+    </details>
+  </details>`;
 }
 const providers = {
   parallels: "Parallels Desktop", hyperv: "Hyper-V", proxmox: "Proxmox VE",
@@ -1209,19 +1368,25 @@ const providers = {
 const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
+function computerTable(name, info, rows) {
+  return `<section class="flow-list"><div class="flow-table computer-table${info ? "" : " host-table"}">
+    <div class="flow-row flow-head"><span>${name}</span>${info ? `<span>${info}</span>` : ""}<span>Last seen</span><span>Status</span><span>Actions</span></div>
+    ${rows.join("")}</div></section>`;
+}
+function computerRow(item, icon, subtitle, info, status, actions) {
+  return `<div class="flow-row">
+    <div class="flex">${icon}<div><strong>${esc(item.name)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div></div>
+    ${info == null ? "" : `<div>${esc(info)}</div>`}<div class="last-seen">${esc(fmt(item.last_seen))}</div>
+    <div>${status}</div><div class="buttons">${actions}</div></div>`;
+}
 function hostList() {
   if (!admin()) return "";
   const hosts = state.hosts || [];
   return '<h2 class="group-title">Host agents</h2>' +
-    (hosts.length ? list(hosts.map((h) => row(
-      "server", h.name,
-      joined([
-        ...new Set(h.targets.map((t) => powerProvider(t.provider))),
-        h.targets.length + (h.targets.length === 1 ? " target" : " targets"),
-        "Last seen " + fmt(h.last_seen),
-      ]),
-      hostTag(h) + btn("manageHost:" + h.id, "Manage"),
-    )).join("")) : empty("server", "No hosts connected",
+    (hosts.length ? computerTable("Host", null, hosts.map((h) =>
+      computerRow(h, tile("server"), "", null, hostTag(h),
+        itemActions("Host", h, state.power.some((link) => link.host_id === h.id))),
+    )) : empty("server", "No hosts connected",
       "Add a host to start virtual machines or wake physical computers on demand."));
 }
 const numericField = (name, title, min, max, value) =>
@@ -1249,27 +1414,33 @@ function hostSetup(token, provider = "parallels") {
     '<pre id="host-example"></pre>' +
     '<p>Run from the project directory. Use an HTTPS server URL for remote hosts.</p>' +
     textBlock(`python3 -m host --url ${location.origin} --token-file host.token --config host.json`) +
-    '<p>Once connected, open Power management on a worker to assign its target.</p>';
+    '<p>Once connected, open Edit → Power management on a worker to assign its target.</p>';
   if (token) secret("Connect host agent", "Host token", token, body);
   else modal("Host setup", body);
   const example = dlg.querySelector("[name=example]");
   example.onchange = () => $("#host-example").textContent = hostExample(example.value);
   example.onchange();
 }
-function hostForm(h) {
-  form(h ? "Manage host" : "Add host",
-    (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
-      nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
+function hostForm(h, readOnly = false) {
+  const fields = (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
+    nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
     '<div class="power-fields">' +
     numericField("max_starts", "Concurrent starts", 1, 100, h?.max_starts ?? 1) +
     numericField("max_running", "Running machines", 1, 1000, h?.max_running ?? 1) +
-    "</div>" +
-    (h ? '<hr><h3>Approved targets</h3>' +
-      (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
-        tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") +
+    "</div>";
+  const targets = h ? '<hr><h3>Approved targets</h3>' +
+    (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
+      tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") : "";
+  if (readOnly) {
+    modal("View host", fields + targets);
+    for (const input of dlg.querySelectorAll("input")) input.readOnly = true;
+    return;
+  }
+  form(h ? "Edit host" : "Add host",
+    fields + targets + (h ?
       `<div class="buttons">${btn("hostSetup", "Setup guide")}${btn("enableHost:" + h.id, h.enabled ? "Disable host" : "Enable host")}${btn("rotateHost:" + h.id, "Rotate token", "refresh-cw")}</div>` :
       note("The provider selection opens a setup example after registration. You can combine providers in the local host configuration.")),
-    h ? "Save limits" : "Create host token",
+    h ? "Save changes" : "Create host token",
     async (d) => {
       const limits = {max_starts: Number(d.max_starts), max_running: Number(d.max_running)};
       if (limits.max_starts > limits.max_running)
@@ -1391,6 +1562,14 @@ function powerForm(a) {
   host.onchange = targets;
   targets();
 }
+function workerSettings(a) {
+  return '<hr><div class="buttons">' +
+    (a.desktop_apps ? btn("desktopApps:" + a.id, "Manage apps", "shield-check") : "") +
+    (state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
+    btn("switch:" + a.id, a.enabled ? "Disable" : "Enable", a.enabled ? "ban" : "check") +
+    btn("rotate:" + a.id, "Rotate token", "refresh-cw") +
+    "</div>";
+}
 function agentForm(agent) {
   form(
     agent ? "Edit computer" : "Add computer",
@@ -1405,7 +1584,7 @@ function agentForm(agent) {
         agent
           ? "Changing the operating system interrupts active work. The token stays valid for the selected platform."
           : "After registration, connect this computer with its one-time token. Choose a Computer Use skill when you create a workflow.",
-      ),
+      ) + (agent ? workerSettings(agent) : ""),
     agent ? "Save changes" : "Register computer",
     async (d) => {
       if (agent) {
@@ -1443,36 +1622,180 @@ function deleteComputer(agent) {
       done("Computer deleted");
     },
   );
+  dlg.querySelector('[type="submit"]').className = "delete-confirm";
 }
+function managedSummary(a) {
+  if (!a.desktop_apps) return "";
+  const status = !a.online ? "Offline" : ({
+    ready: "Ready", locked: "Session locked", app_missing: "App missing",
+  })[a.desktop_readiness] || "Check desktop permissions";
+  return `<hr><h3>Managed desktop apps</h3>
+    <p>List approved apps in each workflow. This worker skips workflows that use worker settings.</p>` +
+    details([["Desktop", status], ["Approved apps", String(a.approved_apps.length)]]);
+}
+
+function localAppPath(input, platform) {
+  let path = input.trim();
+  if (/^file:\/\/(localhost)?\//i.test(path)) {
+    if (/[?#]/.test(path)) return "";
+    try {
+      path = decodeURIComponent(path.replace(/^file:\/\/(localhost)?/i, ""));
+    } catch {
+      return "";
+    }
+  }
+  if (/[\x00-\x1f\x7f]/.test(path)) return "";
+  if (platform === "windows") {
+    return path.replace(/^\/(?=[a-z]:\/)/i, "").replaceAll("/", "\\");
+  }
+  if (platform === "linux") return path;
+  path = path.replace(/\/$/, "");
+  return /^\/(System\/)?Applications\/[^/.][^/]*\.app$/.test(path) ? path : "";
+}
+
+function manualStatus(status) {
+  return ({
+    approved: "Approved", pending: "Waiting for Mac", unavailable: "Missing or unsupported",
+  })[status] || "Check on save";
+}
+
+function refreshManualStatus() {
+  const list = $("#manual-apps");
+  if (!list) return;
+  const reported = find("agents", Number(list.dataset.agent))?.manual_apps;
+  for (const row of list.children) {
+    const status = reported?.[row.dataset.path];
+    if (status) row.querySelector("small").textContent = manualStatus(status);
+  }
+}
+
+function bindManualApps(a, selected, catalog) {
+  const list = $("#manual-apps");
+  const input = $("#app-link");
+  const error = $("#app-link-error");
+  const renderList = () => {
+    list.innerHTML = [...selected].map(path =>
+      `<div class="app-entry" data-path="${esc(path)}">
+        <span class="app-initial">${esc(appName(path)[0])}</span>
+        <div><strong>${esc(appName(path))}</strong><code>${esc(path)}</code>
+        <small>${a.approved_apps.includes(path) ? "Approved" : catalog.has(path) ? "Save to approve" : manualStatus(a.manual_apps?.[path])}</small></div>
+        <button type="button" class="bare danger" aria-label="Remove ${esc(appName(path))}">${icon("trash-2")}</button>
+      </div>`).join("");
+    refreshManualStatus();
+    lucide.createIcons();
+  };
+  const add = () => {
+    const value = localAppPath(input.value, a.platform);
+    const same = path => a.platform === "linux" ? path === value : path.toLowerCase() === value.toLowerCase();
+    const path = a.desktop_apps.find(same) || value;
+    if (!value) error.textContent = "Paste a local app path or file link.";
+    else if ([...selected].some(same)) error.textContent = "This app has already been added.";
+    else if (!catalog.has(path) && !a.manual_apps)
+      error.textContent = "This worker has not reported that app. Check the installation path.";
+    else if (!catalog.has(path) && [...selected].filter(p => !catalog.has(p)).length >= 32)
+      error.textContent = "This Mac already has 32 custom apps.";
+    else {
+      selected.add(path);
+      input.value = "";
+      error.textContent = "";
+      renderList();
+    }
+    input.focus();
+  };
+  $("#add-app-link").onclick = add;
+  input.oninput = () => error.textContent = "";
+  input.onkeydown = e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      add();
+    }
+  };
+  list.onclick = e => {
+    const button = e.target.closest("button");
+    if (button) {
+      selected.delete(button.closest("[data-path]").dataset.path);
+      renderList();
+    }
+  };
+  renderList();
+}
+
+function desktopApps(a) {
+  if (!a.desktop_apps) return toast("Refresh the computer details.");
+  const catalog = new Set(a.desktop_apps);
+  const selected = new Set([...a.approved_apps, ...Object.keys(a.manual_apps || {})]);
+  const example = {
+    macos: "file:///Applications/Microsoft%20Excel.app",
+    windows: "file:///C:/Windows/System32/notepad.exe",
+    linux: "file:///usr/bin/evince",
+  }[a.platform];
+  form("Desktop apps · " + a.name,
+    `<p>Add the apps this computer may use. Each workflow can use a subset.</p>
+    <div class="manual-app-section">
+      <label for="app-link">Local app URL</label>
+      <div class="app-link-row"><input id="app-link" maxlength="3072" autocomplete="off" spellcheck="false"
+        placeholder="${example}" aria-describedby="app-link-help app-link-error">
+        <button type="button" id="add-app-link">${icon("plus")}Add app</button></div>
+      <small id="app-link-help">${a.platform === "macos"
+        ? "Paste a file:// link or copy the app’s path in Finder with ⌥⌘C."
+        : "Paste a file:// link or the full installation path on this computer."}</small>
+      <div id="app-link-error" role="status"></div>
+      <div id="manual-apps" data-agent="${a.id}"></div></div>` +
+    note("Desktop apps can access signed-in accounts and files. Only the selected window and app launcher are sent to OpenAI."),
+    "Save app access", async () => {
+      if ($("#app-link").value.trim()) throw new Error("Add the app or clear the URL before saving.");
+      const result = await api("/agents/" + a.id + "/apps", {
+        paths: [...selected].filter(path => catalog.has(path)),
+        manual: [...selected].filter(path => !catalog.has(path)),
+      }, "PUT");
+      done(Object.values(result.manual_apps || {}).includes("pending")
+        ? "Saved. The Mac will check the added apps." : "App access updated");
+    },
+  );
+  bindManualApps(a, selected, catalog);
+}
+
 function agentDetail(a) {
   modal(
-    a.name,
-    details([
-      ["Platform", platforms[a.platform]],
-      ["Status", online(a)],
-      ["Last seen", fmt(a.last_seen)],
-    ]) + (admin() ? pairing(a) : ""),
-    admin()
-      ? btn("editcomputer:" + a.id, "Edit", "pencil") +
-          btn(
-            "switch:" + a.id,
-            a.enabled ? "Disable" : "Enable",
-            a.enabled ? "ban" : "check",
-          ) +
-          btn("rotate:" + a.id, "Rotate token", "refresh-cw") +
-          btn("deletecomputer:" + a.id, "Delete", "trash-2")
-      : "",
+    "View computer",
+    row("monitor", a.name, "Last seen " + fmt(a.last_seen), computerStatus(a), "blue") +
+      details([["Platform", platforms[a.platform]]]) +
+      (admin() ? managedSummary(a) + pairing(a, false) : ""),
   );
 }
-function skillActions(s) {
-  const view = btn("view:" + s.id, "View");
+function skillList() {
+  const usage = new Map();
+  for (const { skill_id } of state.workflows)
+    usage.set(skill_id, (usage.get(skill_id) || 0) + 1);
+  let used = 0;
+  const rows = state.skills
+    .map((s) => {
+      const count = usage.get(s.id) || 0;
+      if (count) used++;
+      const search = joined([s.name, s.description]).toLowerCase();
+      return `<div role="row" class="flow-row" data-status="${count ? 1 : 2}" data-search="${esc(search)}">
+        <div role="rowheader" class="flex">${tile("blocks", "gold")}<div><strong>${esc(s.name)}</strong>${s.description ? `<small>${esc(s.description)}</small>` : ""}</div></div>
+        <div role="cell">${count}</div>
+        <div role="cell">${retired(s) ? "Retired" : onOff(count, "In use", "Unused")}</div>
+        <div role="cell" class="buttons">${itemActions("Skill", s, count)}</div></div>`;
+    })
+    .join("");
+  return searchableList(
+    ["In use", "Unused"],
+    used,
+    state.skills.length,
+    ["Skill", "Workflows", "Status", "Actions"],
+    rows,
+  );
+}
+function itemActions(type, item, used = false) {
+  const view = btn("view" + type + ":" + item.id, "View");
   if (!admin()) return view;
-  const used = state.workflows.some((w) => w.skill_id === s.id);
-  return `<div class="buttons">${view}${btn("editSkill:" + s.id, "Edit")}${
-    used
-      ? "<small>In use</small>"
-      : btn("deleteSkill:" + s.id, "Delete", "", "red")
-  }</div>`;
+  const edit = type === "Skill" && retired(item) ? "" : btn("edit" + type + ":" + item.id, "Edit", "pencil");
+  return view + edit + (used ? "" : deleteButton(type, item));
+}
+function deleteButton(type, item) {
+  return `<button type="button" class="bare danger" data-action="delete${type}:${item.id}" aria-label="Delete ${esc(item.name)}" title="Delete ${type.toLowerCase()}">${icon("trash-2")}</button>`;
 }
 
 function skillForm(skill) {
@@ -1480,42 +1803,29 @@ function skillForm(skill) {
     skill ? "Edit skill" : "Create skill",
     nameInput("Skill name", "Search public documentation") +
       `<label>Description (optional)<input name="description" maxlength="1024" placeholder="What does this skill do and when should it run?"></label>` +
-      select("kind", "Skill type", [
-        ["computer", "OpenAI computer use"],
-        ["google", "Google search"],
-      ]) +
-      `<div id="instructions"></div>`,
+      `<label>Instructions<textarea name="instructions" maxlength="4000" required placeholder="Describe the permitted task and the expected result."></textarea></label>` +
+      note("Computer Use sends instructions, input and screenshots to OpenAI. Use a dedicated session for low-risk tasks. Never include secrets."),
     skill ? "Save changes" : "Create skill",
     async (d) => {
-      if (skill) d.kind = skill.kind;
-      if (d.kind === "google") d.instructions = searchInstructions;
       if (skill) await api("/skills/" + skill.id, d, "PUT");
-      else await api("/skills", d);
+      else {
+        await api("/skills", d);
+        listFilters.skills = 0;
+        const search = $(".skills-list #flow-search");
+        if (search) search.value = "";
+      }
       done(skill ? "Skill updated" : "Skill created", "skills");
     },
   );
-  const kind = dlg.querySelector("[name=kind]");
-  $("#instructions").innerHTML =
-    note(searchInstructions + " This task does not call OpenAI.") +
-    `<div hidden><label>Instructions<textarea name="instructions" maxlength="4000" required placeholder="Describe the permitted task and the expected result."></textarea></label>${note("OpenAI receives the task, user input and screenshots. Limit this skill to low-risk tasks in a dedicated environment. Never include secrets.")}</div>`;
-  const update = () => {
-    const fixed = kind.value === "google";
-    $("#instructions > .note").hidden = !fixed;
-    $("#instructions > div:last-child").hidden = fixed;
-    $("#instructions textarea").disabled = fixed;
-  };
   if (skill) {
     dlg.querySelector("[name=name]").value = skill.name;
     dlg.querySelector("[name=description]").value = skill.description || "";
-    kind.value = skill.kind;
-    kind.disabled = true;
-    $("#instructions textarea").value = skill.instructions;
+    dlg.querySelector("[name=instructions]").value = skill.instructions;
   }
-  kind.onchange = update;
-  update();
 }
 function flowForm(f) {
-  if (!f && (!state.skills.length || !state.agents.some((a) => a.enabled))) {
+  const skills = state.skills.filter((s) => !retired(s));
+  if (!skills.length || !state.agents.some((a) => a.enabled)) {
     const needComputer = !state.agents.some((a) => a.enabled);
     modal(
       "Set up your workspace",
@@ -1535,7 +1845,7 @@ function flowForm(f) {
     select(
       "skill_id",
       "Skill",
-      state.skills.map((s) => [s.id, `${s.name} · ${kindName(s)}`]),
+      skills.map((s) => [s.id, s.name]),
       f?.skill_id,
     ) +
     `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div></fieldset>
@@ -1561,7 +1871,7 @@ function flowForm(f) {
         <p>Each computer must also allow these apps locally. Only the selected window is captured.</p>
         <div id="app-groups"></div>
       </div>
-      <p id="local-access">Browser workers use their configured site. Desktop workers can use all locally approved apps and may share the full screen.</p>
+      <p id="local-access">Standalone workers can use all locally approved apps and may share the full screen. Managed workers skip these jobs.</p>
     </fieldset></div>`;
   form(
     f ? "Edit workflow" : "New workflow",
@@ -1596,7 +1906,6 @@ function flowForm(f) {
     },
   );
   if (f) dlg.querySelector("[name=name]").value = f.name;
-  const skill = dlg.querySelector("[name=skill_id]");
   const agents = state.agents.filter((a) => a.enabled);
   $("#pool").innerHTML = agents.map((a) =>
     `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${(f ? f.agent_ids.includes(a.id) : agents.length === 1) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
@@ -1609,7 +1918,26 @@ function flowForm(f) {
   const groups = $("#app-groups");
   const refresh = () => {
     dlg.querySelector("form > [role=alert]").textContent = "";
-    groups.innerHTML = [...selectedPlatforms()].map(os => appGroup(os, apps[os], true)).join("")
+    const selected = Array.from(dlg.querySelectorAll("[name=agent]:checked"),
+      el => find("agents", Number(el.value)));
+    groups.innerHTML = [...selectedPlatforms()].map(os => {
+      const workers = selected.filter(a => a.platform === os && a.desktop_apps);
+      const group = appGroup(os, apps[os], true);
+      if (!workers.length) return group;
+      const allowed = workers.filter(a => apps[os].every(path => a.approved_apps.includes(path)));
+      const choices = [...new Set(allowed.flatMap(a => a.approved_apps))]
+        .filter(path => !apps[os].includes(path));
+      const hint = !allowed.length || !allowed.some(a => a.approved_apps.length)
+        ? "No matching approvals on managed computers. Check Computers → Manage apps."
+        : !allowed.some(a => a.online && a.desktop_readiness === "ready")
+          ? "Managed desktops are offline, locked or missing permissions." : "";
+      return group + `<div class="approved-choices" data-os="${os}">
+        ${hint ? note(hint) : ""}
+        ${choices.length && apps[os].length < 6 ? `<small>Approved on a selected computer</small>
+          <div class="flex">${choices.map(path =>
+            `<button type="button" data-pick="${esc(path)}" title="${esc(path)}">${icon("plus")}${esc(appName(path))}</button>`
+          ).join("")}</div>` : ""}</div>`;
+    }).join("")
       || "<small>Select a computer to add apps.</small>";
     lucide.createIcons();
   };
@@ -1617,41 +1945,38 @@ function flowForm(f) {
     const button = event.target.closest("button");
     if (!button) return;
     const os = button.closest("[data-os]").dataset.os;
+    if (button.dataset.pick) {
+      apps[os].push(button.dataset.pick);
+      return refresh();
+    }
     const { edit, remove, add } = button.dataset;
     appDialog(os, apps[os], add === undefined ? Number(edit ?? remove) : undefined, remove !== undefined, refresh);
   };
   const update = () => {
-    const google = find("skills", Number(skill.value)).kind === "google";
-    $("#app-policy").hidden = $("#app-policy").disabled = google;
     const restricted = access.value === "paths";
     $("#allowed-apps").hidden = !restricted;
     $("#local-access").hidden = restricted;
     refresh();
-    $("#targetHelp").textContent = google
-      ? "Select computers running Chrome workers. Native workers skip Google search."
-      : "Select computers with access to the site or app described in the skill. One computer runs each job.";
+    $("#targetHelp").textContent = "Select computers with access to the apps described in the skill. One computer runs each job.";
   };
-  $("#pool").onchange = access.onchange = skill.onchange = update;
+  $("#pool").onchange = access.onchange = update;
   update();
 }
 function launchForm(f) {
-  const google = find("skills", f.skill_id).kind === "google";
-  if (!google && !state.openai_configured) {
+  if (!state.openai_configured) {
     return modal(
       "OpenAI key required",
       note(
-        "Ask an administrator to set OPENAI_API_KEY in the server configuration and recreate the app container. Google search skills work without an API key.",
+        "Ask an administrator to add an API key in Settings → OpenAI.",
       ),
     );
   }
   const computers = f.agent_ids.map((k) => nameOf("agents", k)).join(", ");
-  const caution = google
-    ? "The query will be sent to Google."
-    : "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
+  const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
   form(
     "Run workflow",
     `<h3>${esc(f.name)}</h3><small>${esc(joined([nameOf("skills", f.skill_id), computers]))}</small>
- <label>${google ? "Search query" : "Input"}<textarea name="input" required maxlength="${google ? 300 : 2000}"></textarea></label>` +
+ <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
       note(caution + " All workspace users can see the input and result."),
     "Start run",
     async (d) => {
@@ -1681,15 +2006,12 @@ function lookupForm() {
     },
   );
 }
-function triggerInput(f, value = "") {
-  const search = find("skills", f.skill_id).kind === "google";
-  return `<label class="trigger-input">${search ? "Search query" : "Workflow input"}<textarea name="input" required maxlength="${search ? 300 : 2000}">${esc(value)}</textarea></label>`;
+function triggerInput(value = "") {
+  return `<label class="trigger-input">Workflow input<textarea name="input" required maxlength="2000">${esc(value)}</textarea></label>`;
 }
-function triggerNotice(f) {
+function triggerNotice() {
   return note(
-    (find("skills", f.skill_id).kind === "google"
-      ? "Each run sends the query to Google."
-      : "Each run sends input and screenshots to OpenAI and can incur charges.") +
+    "Each run sends input and screenshots to OpenAI and can incur charges." +
       " All workspace users can see inputs and results.",
   );
 }
@@ -1727,8 +2049,8 @@ function scheduleForm(f) {
       <small>Minute, hour, day of month, month, day of week</small>
       <label>Time zone<input name="timezone" list="timezones" required maxlength="80" spellcheck="false" value="${esc(zone)}"></label>
       <datalist id="timezones">${zones.map((z) => `<option value="${esc(z)}"></option>`).join("")}</datalist>` +
-      triggerInput(f, current?.input) +
-      triggerNotice(f),
+      triggerInput(current?.input) +
+      triggerNotice(),
     "Save schedule",
     async (d) => {
       if (!d.input.trim())
@@ -1783,9 +2105,9 @@ function emailForm(f) {
         ],
         rule?.input_mode,
       ) +
-      triggerInput(f, rule?.input) +
+      triggerInput(rule?.input) +
       '<p id="subject-warning">Treat the subject as untrusted input. Avoid messages containing sensitive information.</p>' +
-      triggerNotice(f),
+      triggerNotice(),
     "Save email rule",
     async (d) => {
       const input = d.input_mode === "fixed" ? d.input.trim() : "";
@@ -1864,10 +2186,13 @@ function action(a, k) {
         paintEvents();
         return;
       }
-      $("#filters").elements.action.value = eventView.ai ? "" : "openai.";
+      const prefix = $("#filters").elements.namedItem("action");
+      prefix.value = prefix.value === "openai." ? "" : "openai.";
       return $("#filters").requestSubmit();
     case "clearEvents":
       $("#filters").reset();
+      $("#filters").elements.q.focus();
+      $("#filters").elements.until.setCustomValidity("");
       return $("#filters").requestSubmit();
     case "older":
       eventView.params.set("before", eventView.rows.at(-1).id);
@@ -1888,6 +2213,9 @@ function action(a, k) {
       return userForm();
     case "edit":
       return userForm(find("users", k));
+    case "openai":
+      if (admin()) return openaiForm();
+      return;
     case "password":
       return passwordForm();
     case "skill":
@@ -1908,19 +2236,30 @@ function action(a, k) {
         },
       );
     }
-    case "view": {
+    case "viewSkill": {
       const s = find("skills", k);
       return modal(
         s.name,
-        `<p>${esc(joined([kindName(s), s.description].filter(Boolean)))}</p>${textBlock(s.instructions)}`,
+        `<p>${esc(s.description || "")}</p>${textBlock(s.instructions)}`,
       );
     }
     case "host":
       return hostForm();
     case "hostSetup":
       return hostSetup();
-    case "manageHost":
-      return hostForm(find("hosts", k));
+    case "viewHost":
+    case "editHost":
+      return hostForm(find("hosts", k), a === "viewHost");
+    case "deleteHost": {
+      const h = find("hosts", k);
+      form("Delete host", note(`Delete “${h.name}” and revoke its token? This cannot be undone.`),
+        "Delete host", async () => {
+          await api("/hosts/" + k, {}, "DELETE");
+          done("Host deleted");
+        });
+      dlg.querySelector('[type="submit"]').className = "delete-confirm";
+      return;
+    }
     case "enableHost":
     case "rotateHost":
       return changeHost(find("hosts", k), a === "rotateHost");
@@ -1933,11 +2272,13 @@ function action(a, k) {
       });
     case "agent":
       return agentForm();
-    case "editcomputer":
+    case "editComputer":
       return agentForm(find("agents", k));
-    case "deletecomputer":
+    case "deleteComputer":
       return deleteComputer(find("agents", k));
-    case "device":
+    case "desktopApps":
+      return desktopApps(find("agents", k));
+    case "viewComputer":
       return agentDetail(find("agents", k));
     case "rotate": {
       const agent = find("agents", k);
@@ -1974,7 +2315,7 @@ function action(a, k) {
       );
     }
     case "filter":
-      flowFilter = k;
+      listFilters[page] = k;
       return render();
     case "manageApps":
       flowForm(find("workflows", k));
@@ -2078,6 +2419,8 @@ async function copySecret() {
   }
 }
 document.addEventListener("click", async (e) => {
+  const menu = $("#audit-export[open]");
+  if (menu && !e.target.closest("#audit-export summary")) menu.open = false;
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
   const [name, key] = b.dataset.action.split(":");
