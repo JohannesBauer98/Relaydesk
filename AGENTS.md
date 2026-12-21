@@ -26,7 +26,8 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 
 ## Navigating changes
 
-Start with [architecture](docs/architecture/overview.md) and read the nearest
+Read the [architecture overview](docs/architecture/overview.md), the
+[repository map](docs/architecture/repository-map.md) and the nearest
 component guide. Keep changes scoped to the owning feature and its consumers.
 Use `make doctor` for prerequisites, `make setup` for optional development
 tools and `make test-contracts` to check API compatibility. Never accept
