@@ -1,16 +1,27 @@
-# Relaydesk
+# Relaydesk 0.2.0
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
+[What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
-![Relaydesk workflow editor showing four triggers, two online computers, a documentation search skill and a review policy](docs/images/workflow.png)
+![Relaydesk workflow editor showing four triggers, two computers with restricted apps, a document title skill and a review policy](docs/images/workflow.png)
 
 *The English console with sample data. The example uses two eligible workers. Only one claims each run.*
 
 > **Pilot scope**
 >
 > One installation serves one organization. All signed-in users can read workflow inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+
+## What's new in 0.2.0
+
+- **Desktop agents** — Run the [CLI](agent/README.md) or try the [native test builds](native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
+- **OpenAI settings and costs** — Admins can [change the model or replace the key](docs/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/openai.md#estimated-api-cost) when usage and prices are available.
+- **Workflows and skills** — Edit a workflow without losing its triggers, choose from [multiple inboxes](docs/mail.md#multiple-inboxes) and manage reusable [skill files](docs/operations.md#skill-files).
+- **Desktop permissions** — [Limit each workflow](#limit-desktop-apps-per-workflow) to specific locally approved apps on each operating system.
+- **Computers** — Edit or retire registrations and optionally [wake or resume workers](#optional-power-management) when jobs queue.
+- **Run history** — Follow individual actions and OpenAI requests in the timeline. Admins can filter and export [audit events](docs/operations.md#audit-history).
+
+**Upgrading from v0.1.0?** Browser workers and the built-in Google search skill are retired. Migration pauses affected search workflows and cancels their queued jobs. Review existing Computer Use assignments before connecting a desktop worker. [Back up and follow the upgrade steps](docs/operations.md#upgrade-from-v010-to-v020) before starting the new server.
 
 ## Features
 
@@ -22,14 +33,12 @@
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | [Power management](docs/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
-| Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
+| Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
 | Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations.md#audit-history). Check integration status in Settings. |
-
-For graphical setup, see the [native desktop agent test builds](native/README.md) for macOS, Windows and Linux X11.
 
 ## Architecture
 
@@ -46,6 +55,8 @@ flowchart LR
     API <--> DB
     Worker["Computer or VM agent"] -->|Poll and report| API
     Worker --> Desktop["Desktop window"]
+    Host["Optional host agent"] -->|Poll and report| API
+    Host -->|Start or resume| Target["Approved machine or VM"]
 ```
 
 **What leaves your network?** For computer use, the worker sends the target screenshot to Relaydesk. The server sends it to OpenAI with the instructions, input and recent action context. The OpenAI key stays on the server. The target application receives the actions performed there. Inputs and results persist in PostgreSQL. Read [model limits and data handling](docs/openai.md) and [mailbox permissions](docs/mail.md).
@@ -98,6 +109,8 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
+To install the release once the `v0.2.0` tag is published, run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
+
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
 ```sh
@@ -123,48 +136,69 @@ Keep `.env`, `.relaydesk/`, database backups and resolved Compose configuration 
 
 ## Create your first workflow
 
-Computer Use requires a server-side model key, even for a queue check. Keep workers stopped during the queue check to avoid sending screenshots or incurring charges.
+### Configure OpenAI and test the queue
 
-**This step calls OpenAI and can incur charges.** Verify project access and budget first. When upgrading an existing deployment, follow the [one-time migration instructions](docs/operations.md#openai-settings).
+Computer Use requires a server-side API key, even for a queue check. Saving the key contacts OpenAI. Verify project access and budget first. Keep all eligible workers stopped until you have cancelled the test run so no worker can send screenshots or execute actions.
 
 1. As an admin, open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-   ![Changing the default model and replacing a masked sample key](docs/images/openai-dialog.png)
+   ![Initial OpenAI settings with the default model and an empty API key field](docs/images/openai-dialog.png)
 
 2. Under **Computers → Add computer**, register `Docs 01` with its actual operating system. Save the one-time token privately.
 3. Under **Skills → Create skill**, name the skill `Read a document title` and enter these instructions.
 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
-4. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
-5. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
+4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](agent/README.md#install-from-the-repository-root) and [preview supported apps](agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
+5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
+6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
 ### Connect a worker and run the task
 
-Follow the [worker installation and pairing instructions](agent/README.md#install-from-the-repository-root) on a dedicated test computer. Use a supported desktop app on macOS, Windows or Linux X11. Open a sample document in the viewer, check its path with `--list-desktop-apps`, then start the worker with `--desktop`. Confirm that `Docs 01` is available.
+Use a dedicated, unlocked desktop session. Open a non-sensitive sample document in the viewer. For this walkthrough, connect `Docs 01` in managed mode using **one** of these options.
+
+- **CLI** — [Pair the worker](agent/README.md#pair-an-agent) and start it with [`--managed-apps`](agent/README.md#managed-desktop-apps).
+- **Graphical agent** — Follow the [native setup](native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, then **Start agent**.
+
+In **Computers → Workers**, wait for `Docs 01` to report **Managed desktop apps**. [Approve the viewer](#limit-desktop-apps-per-workflow) and confirm the worker is available before submitting the task.
 
 **This run sends screenshots to OpenAI and can incur charges.** Choose **Run**, enter `Read the title` and compare the result with your sample document before approving or rejecting it under **Approvals**.
-Check the decision in **Audit log**. Stop the worker with Ctrl+C when finished.
+Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or choose **Stop agent** in the app.
 
 ![Sample run awaiting review with the input, result, assigned computer, timestamps and approval controls](docs/images/review.png)
 
-*Illustrative scheduled run with sample data. A manual run shows the initiating user instead.*
+*Sample scheduled run with estimated API cost and the timeline filtered to OpenAI requests. A manual run shows the initiating user instead.*
+
+## Choose a desktop mode
+
+Choose the mode on the computer that runs the agent. The console shows the last mode reported when the worker polled for work. **Verify and save** checks the registration without polling, so a new worker shows **Not reported** until it starts.
+
+| Desktop mode | Standalone CLI flag | App access |
+| --- | --- | --- |
+| Managed desktop apps | `--managed-apps` | The default for new agent profiles. The worker shares supported paths with the console. An admin must approve each app. The worker skips workflows set to **Use worker settings**. |
+| Desktop apps | `--desktop` | The worker discovers supported apps locally. Workflows using **Use worker settings** can access the local catalog and capture the full screen. Use **Only listed desktop apps** to restrict capture to approved windows. |
+
+![Computers showing reported desktop modes, worker availability and a host with two linked computers](docs/images/desktop-modes/overview-after.png)
+
+Under **Host agents**, **Desktop mode** summarizes linked workers and **Power control** lists the providers reported by the host. Admins can choose **Edit** to inspect links or **Edit → More actions** to view details, rotate tokens, change access or delete a registration.
+
+**Switching to Desktop apps clears managed approvals on the first poll.** Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
 
 ## Limit desktop apps per workflow
 
-**Computers** shows the last desktop mode each worker reported. Under **Host agents**, Desktop mode summarizes linked computers and Power control lists the providers reported by the host. Select **Edit** to see individual links. **More actions** includes details, token rotation, access controls and deletion.
+For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app.
 
-Change mode on the computer itself. Stop the agent, select **Desktop mode**, choose **Verify and save**, then restart. See the [CLI equivalents](agent/README.md#interface-parity). Switching to **Desktop apps** allows full-screen screenshots and clears managed approvals when the worker polls.
+In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
-For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
+![Computer pool showing the allowed PDF viewer for Linux, macOS and Windows](docs/images/app-access-details.png)
 
-[Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)
+*Sample PDF workflow. [Configure app access](docs/images/app-access-after.png) or [add](docs/images/app-access-add.png), [edit](docs/images/app-access-edit.png) and [remove](docs/images/app-access-remove.png) individual paths.*
 
 ## Optional power management
 
 Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/providers.md) to configure a separate always-on broker. Under **Edit → Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
 
-![Worker and host configuration with sample data](docs/images/power-after.png)
+![Power management dialog linking Reports VM to a Parallels Desktop host with automatic resume enabled](docs/images/power-after.png)
 
 The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azure, EC2, Tart, libvirt, Wake-on-LAN, Redfish and IPMI. Automated tests use simulated provider responses. Qualify each OS, CLI and management API before deployment. See [policy behavior and upgrade notes](docs/operations.md#power-management).
 
@@ -181,14 +215,14 @@ Manual submission is available on every active workflow. Each successful trigger
 Choose **Enable webhook** and store the signing secret when shown. Copy the webhook URL from the workflow. Run the sender from the project root, replacing the example URL with your own. It prompts for the secret or reads `RELAYDESK_WEBHOOK_SECRET`.
 
 ```sh
-python3 scripts/trigger.py http://127.0.0.1:8787/api/hooks/1 title --key docs-example-001
+python3 scripts/trigger.py http://127.0.0.1:8787/api/hooks/1 "Read the title" --key docs-example-001
 ```
 
 HTTP 202 means the server accepted the event. The sender prints the event ID, run ID and current status. Use **Runs → Find by ID** to check the outcome. Retry the same event with the same ID and input. A different input with that ID returns 409. Use a new ID for a new event.
 
 | Request part | Required value |
 | --- | --- |
-| Body | UTF-8 JSON such as `{"input":"asyncio"}` with `Content-Type: application/json` |
+| Body | UTF-8 JSON such as `{"input":"Read the title"}` with `Content-Type: application/json` |
 | `Idempotency-Key` | Stable event ID, 1–120 ASCII letters, digits or `._:-` |
 | `X-Relaydesk-Timestamp` | Unix seconds within five minutes of server time |
 | `X-Relaydesk-Signature` | Lowercase hex HMAC-SHA256 using the displayed UTF-8 secret and the exact bytes of `timestamp + "." + event_id + "." + raw_body` |
@@ -213,7 +247,7 @@ After server downtime, Relaydesk queues at most one overdue slot per workflow. I
 
 Follow the [Microsoft Graph or IMAP setup guide](docs/mail.md). Configure one or more dedicated inboxes on the server and wait for a successful check under **Settings**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
 
-For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `asyncio`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
+For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `Read the title`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 
 The server checks for new mail about once per minute. Rules ignore historical messages. Sender and subject matching ignores case. Bodies and attachments are excluded. Sender addresses can be spoofed. Restrict delivery at the mail gateway and treat subject text as untrusted input.
 
@@ -232,11 +266,11 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 ### Before connecting business applications
 
 - [ ] Use a dedicated hostname, trusted HTTPS certificate and private network access. Set `COOKIE_SECURE=true`. Keep PostgreSQL private. See the [reverse proxy example](docs/operations.md#https-and-credentials).
-- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and one monitored inbox.
+- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and [multiple monitored inboxes](docs/mail.md#multiple-inboxes). Each workflow can monitor one inbox.
 - [ ] Give each execution session a distinct token, a low-privilege account and restricted network access. Never share an interactive desktop during automation.
 - [ ] Agree which data may appear in screenshots, go to OpenAI, and persist in results, logs and backups. Set retention and spending limits.
 - [ ] Test user revocation, expired leases, duplicate webhook delivery, recovery after a partial write and the actual business success criteria.
-- [ ] Test backup restoration and representative load. The default deployment does not provide automatic failover, VM provisioning, power management, login or MFA handling.
+- [ ] Test backup restoration and representative load. Power management requires a separate host agent. The default deployment does not provide automatic failover, VM provisioning, login or MFA handling.
 
 ## Operations
 
@@ -244,10 +278,10 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 | --- | --- |
 | Check services | `docker compose ps -a` and `curl -fsS http://127.0.0.1:8787/api/health` on the server |
 | Stop and restart | `docker compose down`, then `docker compose up -d --wait`. Named volumes persist. **Do not use `down -v` on a deployment you intend to keep.** |
-| Upgrade | [Back up first](docs/operations.md#backup-restore-and-upgrades). Keep the existing credentials, review new variables in [.env.example](.env.example) and run `docker compose up --build -d --wait`. |
-| Scale execution | Add equivalent workers to a pool at workflow creation. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
+| Upgrade | Follow the [v0.1.0 to v0.2.0 upgrade and rollback guide](docs/operations.md#upgrade-from-v010-to-v020) before starting the new revision. |
+| Scale execution | Add equivalent workers when creating or editing a workflow. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
 | Manage skills | Under **Skills**, admins can create, edit or delete unused skills. Edits affect future runs of every linked workflow. Wait for queued and running jobs to finish before editing. See [SKILL.md storage](docs/operations.md#skill-files). |
-| Change a pool or skill | Pause the workflow, review triggers and app permissions, then edit the workflow and resume it. |
+| Change a pool or skill | Pausing cancels queued runs. Let active runs finish, then choose **Workflows → Edit**. Review the retained triggers and app permissions before resuming. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
 | Retrieve older events | Use **Find by ID** beyond the latest 100 runs. Administrators can filter, page through and export audit history in batches of 200. |
 

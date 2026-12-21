@@ -75,6 +75,18 @@ Upgrade the server and workers together after draining active runs and taking a 
 
 Each traced action adds two control-plane round trips. Monitor latency, database growth and disk space. There is no automatic audit expiry. The runtime cannot change or delete stored events.  Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API does not archive screenshots. The desktop agent uses temporary files on macOS. Temporary model history is cleared on completion. Action types and redacted request metadata remain in the audit stream. Plan storage limits and review access to backups.
 
+## Upgrade from v0.1.0 to v0.2.0
+
+Rehearse the upgrade on an isolated copy first. The steps below cover the entire version change. The rollback notes for individual features apply only to those changes in isolation.
+
+1. Stop submissions and prevent new trigger deliveries. Let active jobs finish, reconcile queued work and record which workflows should resume. Stop workers and all app replicas. [Back up PostgreSQL and configuration](#backup-restore-and-upgrades) and keep the v0.1.0 revision available.
+2. Keep the existing credentials and Compose project name. Compare the new [.env.example](../.env.example) with your configuration. Allow time and disk space for the [audit migration](#audit-history). From the v0.2.0 checkout run `python3 scripts/init.py` and back up the updated `.relaydesk/runtime.env` separately. Keep the legacy model and API key available for the [first import](#openai-settings). Run `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and healthy services.
+3. Before reconnecting workers, check accounts, audit history, skill exports, pools, mailbox cursors and trigger assignments. Review overdue schedules and queued runs. Verify the imported model and key suffix in Settings before removing the legacy variables as described below.
+4. The migration pauses workflows using retired search skills and cancels their queued jobs. Review their audit entries. Before resuming any of them, select a Computer Use skill and reassess the triggers, desktop permissions and API costs.
+5. The server drops `agents.mode` and rejects browser claims. [Review former browser assignments](contract.md#computer-registration-upgrade) before connecting any desktop worker. Upgrade workers and configure [desktop app restrictions](contract.md#desktop-app-permissions). Existing Computer Use workflows continue to use worker settings until restricted. Reconnect approved workers and monitor the queue. Existing workers remain unlinked to power providers until an admin configures them.
+
+**Rollback to v0.1.0** requires the pre-upgrade backup. The migration also removes `mail_feed.singleton` and changes how deleted workflows are stored. Switching images alone leaves the old server with an incompatible schema. Never send restricted jobs to the old server, which cannot enforce app permissions. Stop submissions, workers, brokers and the new app. Verify outstanding provider actions and preserve post-upgrade audit records. Restore the backup into a clean database with the old configuration, server and workers. Revoke restored credentials that were rotated or deleted after the backup. Reconcile later events before resuming work.
+
 ## OpenAI settings
 
 Back up PostgreSQL and the protected configuration before upgrading. Drain jobs, stop the app and run `python3 scripts/init.py` before `docker compose up --build -d --wait` (or use `make up`). The initializer adds a random `OPENAI_STORAGE_KEY` to the protected runtime.env once. Back up the updated file separately from the database in encrypted storage. Restore the matching original file before starting a restored database. A different key cannot decrypt existing ciphertext and stops migration.
@@ -105,7 +117,7 @@ docker compose up --build -d --wait
 ```
 
 4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
-5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. No destructive version migration is shipped. To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [v0.2.0 upgrade procedure](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting
 
