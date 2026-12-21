@@ -39,6 +39,15 @@ class ReadinessTests(unittest.TestCase):
         driver.return_value.capture.assert_not_called()
 
     @patch("agent.__main__.driver_for")
+    def test_direct_session_needs_no_application(self, driver):
+        opts = SimpleNamespace(desktop=True, desktop_app=None, app=None)
+        driver.return_value.check_apps.side_effect = [Locked(), None]
+        self.assertEqual(readiness(opts), "locked")
+        self.assertEqual(readiness(opts), "ready")
+        driver.return_value.check_apps.assert_called_with(())
+        driver.return_value.current.assert_not_called()
+
+    @patch("agent.__main__.driver_for")
     def test_workspace_checks_inventory_without_launch(self, driver):
         self.opts.desktop_app = {"Editor": "example.editor"}
         check = driver.return_value.check_apps
@@ -136,6 +145,14 @@ class ReadinessTests(unittest.TestCase):
                 driver.current()
             loop = kit.NSRunLoop.currentRunLoop.return_value
             loop.runUntilDate_.assert_called_once()
+            app = Mock()
+            app.processIdentifier.return_value = 41
+            workspace.frontmostApplication.return_value = app
+            driver.windows = Mock(return_value=[
+                {"kCGWindowOwnerPID": 41, "kCGWindowLayer": 0, "kCGWindowNumber": 17}
+            ])
+            self.assertEqual(driver.foreground(), (41, 17))
+            app.bundleURL.assert_not_called()
             quartz.CGEventPost.assert_not_called()
 
     def test_windows_secure_desktop_and_disconnected_session(self):
@@ -173,6 +190,16 @@ class ReadinessTests(unittest.TestCase):
                 driver.check_session()
             self.assertEqual(win.close_desktop.call_count, 2)
             self.assertEqual(win.free_session.call_count, 3)
+            state.value = 0
+            win.foreground.return_value = 17
+
+            def identify(hwnd, pid):
+                pid._obj.value = 41
+                return True
+
+            win.get_pid.side_effect = identify
+            self.assertEqual(driver.foreground(), (41, 17))
+            win.image_name.assert_not_called()
 
     def test_x11_session_and_cleanup(self):
         with (
@@ -190,3 +217,9 @@ class ReadinessTests(unittest.TestCase):
             driver.display.close.assert_called_once()
             run.return_value.stdout = "Active=yes\nLockedHint=no"
             Linux("").check_apps(["editor"])
+            active = Linux("")
+            root = active.display.screen().root
+            root.get_full_property.return_value.value = [17]
+            with patch("agent.linux.xdo", return_value="41"):
+                self.assertEqual(active.foreground(), (41, 17))
+            active.display.close()

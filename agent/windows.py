@@ -188,7 +188,7 @@ class Windows:
                 stderr=subprocess.DEVNULL,
             )
 
-    def verify(self, hwnd):
+    def identity(self, hwnd):
         pid = w.DWORD()
         if not hwnd or not get_pid(hwnd, c.byref(pid)):
             raise AppMissing("No interactive foreground window.")
@@ -198,21 +198,28 @@ class Windows:
         try:
             path = c.create_unicode_buffer(32768)
             size = w.DWORD(len(path))
-            if (
-                not image_name(process, 0, path, c.byref(size))
-                or (
-                    path.value
-                    if Path(self.exe).is_absolute()
-                    else Path(path.value).name
-                ).casefold()
-                != self.exe
-            ):
-                raise AppMissing(
-                    "The approved Windows application must remain in front."
-                )
+            if not image_name(process, 0, path, c.byref(size)):
+                raise AppMissing("Cannot verify the foreground application.")
+            return pid.value, path.value
         finally:
             close_handle(process)
-        return pid.value
+
+    def verify(self, hwnd):
+        pid, path = self.identity(hwnd)
+        actual = path if Path(self.exe).is_absolute() else Path(path).name
+        if actual.casefold() != self.exe:
+            raise AppMissing("The approved Windows application must remain in front.")
+        return pid
+
+    def foreground(self):
+        self.check_session()
+        hwnd = foreground()
+        if not hwnd:
+            return None, None
+        pid = w.DWORD()
+        if not get_pid(hwnd, c.byref(pid)):
+            raise AppMissing("Cannot identify the foreground application.")
+        return pid.value, hwnd
 
     def current(self):
         self.check_session()

@@ -67,6 +67,7 @@ else:
                 self.assertEqual(window.mode.get_active_id(), "managed")
                 window.mode.set_active_id("desktop")
                 self.assertIn("full-screen", window.note.get_text())
+                self.assertIn("full desktop directly", window.note.get_text())
                 window.verify.clicked()
                 wait_until(lambda: not window.action)
                 self.assertEqual(window.token.get_text(), "")

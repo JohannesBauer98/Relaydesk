@@ -89,22 +89,19 @@ class InterfaceParity(unittest.TestCase):
         self.cli("profile", "start", "--mode", "managed", expected=2)
         with patch("agent.__main__.poll_jobs", return_value=0) as poll:
             self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
-            with patch("agent.discovery.discover", return_value={}):
-                self.assertIn("No supported", self.cli("profile", "start", expected=1))
             poll.assert_not_called()
-            apps = {"Editor": "/bin/editor"}
-            with patch("agent.discovery.discover", return_value=apps):
-                self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
-                self.cli("profile", "start")
+            self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+            self.cli("profile", "start")
             self.assertEqual(poll.call_count, 2)
             for call in poll.call_args_list:
                 self.assertFalse(call.args[1].managed_apps)
-                self.assertEqual(call.args[1].desktop_app, apps)
+                self.assertTrue(call.args[1].desktop)
+                self.assertIsNone(call.args[1].desktop_app)
         self.helper("verify", url=self.url, token="", mode="managed")
         self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
         self.assertIn("managed", self.cli("profile", "load"))
 
-    def test_dynamic_discovery_shared_by_cli_and_native_starts(self):
+    def test_full_desktop_skips_discovery_on_cli_and_native_starts(self):
         self.vault.get_password.return_value = json.dumps(
             {"url": self.url, "token": self.secret, "mode": "desktop"}
         )
@@ -118,10 +115,11 @@ class InterfaceParity(unittest.TestCase):
             self.cli("--desktop")
             self.cli("profile", "start")
             self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
-            self.assertEqual(discover.call_count, 3)
+            discover.assert_not_called()
             self.assertEqual(poll.call_count, 3)
             for call in poll.call_args_list:
-                self.assertEqual(call.args[1].desktop_app, apps)
+                self.assertTrue(call.args[1].desktop)
+                self.assertIsNone(call.args[1].desktop_app)
                 self.assertFalse(call.args[1].managed_apps)
 
     def test_saved_desktop_uses_standalone_claim_and_no_managed_paths(self):
@@ -136,8 +134,6 @@ class InterfaceParity(unittest.TestCase):
         ):
             self.cli("profile", "start", expected=1)
         expected = {"platform": bridge.PLATFORM, "mode": "desktop", "readiness": "locked"}
-        if Path("/test").is_absolute():
-            expected["path_filter"] = True
         self.post.assert_called_once_with("claim", expected)
 
     def test_reject_changed_origin_and_failed_rotation(self):

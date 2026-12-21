@@ -6,7 +6,7 @@ import sys
 import threading
 from contextlib import redirect_stdout
 
-from agent.profile import PLATFORM, NoDesktopApps, Profile, StopSignal
+from agent.profile import PLATFORM, Profile, StopSignal
 from agent.worker import ApiError, Unauthorized
 
 
@@ -115,8 +115,6 @@ def execute(command, send, *, request=None, source=None):
             send("Run as a standard user")
             return 1
         return serve(command, send, request, source)
-    except NoDesktopApps:
-        send("No supported desktop apps found. Check the installation.")
     except Unauthorized:
         send("Registration refused. Check platform and token.")
     except ApiError:

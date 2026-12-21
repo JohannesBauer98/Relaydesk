@@ -18,8 +18,10 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
-| Browser shortcuts | Desktop launcher | Command | Control | Control |
-| Installed app discovery | `--list-desktop-apps`, `--desktop` | Desktop apps | Desktop apps | Desktop apps |
+| Application shortcuts | Direct or launcher | Command | Control | Control |
+| Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
+| Direct screen control | `--desktop` | Desktop apps | Desktop apps | Desktop apps |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Managed desktop apps | Managed desktop apps | Managed desktop apps |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 ### Use the app profile from the CLI
@@ -35,13 +37,13 @@ python -m agent profile start
 
 Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and uses the saved mode. New and legacy profiles default to managed. Omitting `--mode` retains the selection for the same URL and token. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
 
-To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Desktop apps allows local discovery and full-screen capture. The first standalone poll clears managed approvals. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
+To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Desktop apps provides direct full-screen control without an app list. The first standalone poll clears managed approvals. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
 
 `profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. All clients enforce managed app restrictions in managed mode. Never use an alternate interface to bypass an approval.
 
 ## Set local permissions
 
-Register the name and operating system. Choose `--managed-apps` for [managed desktop apps](#managed-desktop-apps), `--desktop` for [automatic discovery](#automatic-discovery), `--desktop-app` for explicit approvals or `--app` for one foreground window on macOS or Windows. Stop the worker before changing targets.
+Register the name and operating system. Choose `--managed-apps` for [managed desktop apps](#managed-desktop-apps), `--desktop` for direct desktop control, `--desktop-app` for explicit approvals or `--app` for one foreground window on macOS or Windows. Stop the worker before changing targets.
 
 **Desktop** is experimental on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
 
@@ -77,7 +79,7 @@ New-Item -ItemType Directory -Force .relaydesk
 
 ## Approved desktop apps
 
-Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **With worker settings and the desktop launcher, the entire display goes to the server and OpenAI after app selection**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
+Use a dedicated, unlocked, single-display session and install `agent/requirements-desktop.txt`. **Direct desktop control sends the entire display to the server and OpenAI from the first screenshot**, including other windows and notifications. Use disposable test data. These checks do not isolate apps or stop other software on the desktop from interfering. Do not approve interpreters, terminals, launchers, script editors or programs with privileged access.
 
 ### Managed desktop apps
 
@@ -118,11 +120,11 @@ An eligible worker checks the whole list against its local approvals before offe
 
 The check limits Relaydesk's launcher, capture and input. An approved application may itself access files, the network, embedded content or other processes. A path does not verify the binary's signature. Global input can race focus changes and X11 clients share a display. For strict isolation restrict software, filesystem access and network access inside the VM and use a separate low-privilege session per trust boundary.
 
-**Use worker settings** allows all locally approved apps.
+**Use worker settings** uses the full desktop on direct workers. Explicitly configured workers retain their local limits.
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to discover installed graphical apps locally for Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` for direct Computer Use. The model sees the entire desktop and uses native controls. The optional discovery preview has no effect on direct desktop access. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 
@@ -138,15 +140,15 @@ Windows PowerShell
 .venv-agent\Scripts\python.exe -m agent --token-file .relaydesk\agent.token --desktop
 ```
 
-Restart the agent after installing or removing apps. The launcher shows up to 48 apps at a time with **Next apps** and **Previous apps** for longer lists. No executable or launch argument is taken from model output.
+In managed mode, restart the agent after installing or removing apps. The launcher shows up to 48 apps at a time with **Next apps** and **Previous apps** for longer lists. No executable or launch argument is taken from model output.
 
 - macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed discovery automatically reports system apps only. Request third-party bundles through Manage apps.
 - Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
 - Linux reads system application entries under `/usr/share/applications`. Only plain native GUI binaries under `/usr/bin` in supported categories are launched. Entry arguments and shell commands never run.
 
-Review the local preview before upgrading. Existing unrestricted workflows can see newly discovered apps. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Some formerly listed apps may need an explicit path or a new approval after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
+Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Some formerly listed apps may need an explicit path or a new approval after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
 
-Without workflow restrictions, each skill can select any detected application. App names appear in screenshots sent to OpenAI. If no supported apps are detected the worker exits before claiming jobs. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Managed workers only accept restricted workflows. Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 
@@ -177,7 +179,7 @@ The older `--app` option on macOS and Windows still confines input and capture t
 - macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. The worker also checks permission to post keyboard and mouse events. On macOS 27.3 a per-app Accessibility entry set to Ask First did not permit these events. Grant these rights only on a dedicated machine or account. Restart the host after changing permissions.
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
-- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. In recognized browsers, the desktop launcher permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R. W is limited to windows opened during the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
+- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. In direct and launcher modes, the agent permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R independently of the app name. Shortcuts can mean different things in each app. Use N only for a new window. W requires a window the agent observed opening during this run. If focus changes before input, the worker can discard the action and ask for a new decision twice per run. Managed workers return to the approved launcher. Partial text entry, unverified closure and cancellation stop the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
 
 ## Readiness after a wake or resume
 
@@ -186,7 +188,7 @@ Install the current worker inside each power-managed guest and arrange for it to
 Each claim poll reports one readiness value. Managed workers must report `ready` before receiving a lease. An older worker that omits this field can still serve unmanaged computers. The readiness check does not capture screenshots, launch applications, enter credentials or send window titles and executable paths.
 
 - **Locked** means the interactive session appears locked or inactive. Unlock the dedicated session locally. Windows requires an active session and the default input desktop. A disconnected Remote Desktop session can block readiness. Linux X11 requires `/usr/bin/loginctl show-session self` to report `Active=yes` and `LockedHint=no`. Use a desktop environment that updates the lock hint and test lock and resume locally.
-- **App missing** means an approved target is unavailable. With `--app`, put the approved window in front before the poll. With `--desktop` or `--desktop-app`, check that all selected targets remain installed. The launcher can start an approved app after claim.
+- **App missing** means an approved target is unavailable. With `--app`, put the approved window in front before the poll. With `--managed-apps` or `--desktop-app`, check that all selected targets remain installed. The launcher can start an approved app after claim.
 - **Unavailable** can indicate missing dependencies, denied macOS permissions, an inaccessible display or a failed session query. Check the installation and the active user.
 - **Ready** is a point-in-time check. An app can still lose focus, need sign-in or fail to launch. Test an attended wake, lock and recovery before relying on automation. Existing runtime checks remain in effect.
 

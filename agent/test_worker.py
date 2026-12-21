@@ -6,9 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
-from agent.desktop import Desktop, Window
+from agent.desktop import Desktop, FullDesktop, Window
 from agent.worker import (
     ApiError,
+    FocusChanged,
     Lease,
     RefuseRedirects,
     StepStopped,
@@ -44,13 +45,32 @@ class GuardTests(unittest.TestCase):
             self.assertNotIn("secret", model_failure(io.BytesIO(body)))
 
     def test_managed_worker_rejects_unrestricted_job(self):
-        options, api = Mock(managed_apps=True, desktop_app={"Editor": "/bin/editor"}), Mock()
+        options, api = (
+            Mock(managed_apps=True, desktop_app={"Editor": "/bin/editor"}),
+            Mock(),
+        )
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with patch("agent.workspace.workspace") as launch, patch("builtins.print"):
             self.assertEqual(handle(api, options, job), 1)
         launch.assert_not_called()
         self.assertIn("explicit app permissions", api.post.call_args.args[1]["error"])
+
+    def test_direct_worker_rejects_restricted_job(self):
+        options = Mock(desktop=True, managed_apps=False, desktop_app=None)
+        options.stop_file.exists.return_value = False
+        api = Mock()
+        job = {
+            "id": 1,
+            "lease": "fake",
+            "timeout": 30,
+            "kind": "computer",
+            "app_paths": ["/bin/editor"],
+        }
+        with patch("agent.desktop.full_desktop") as launch, patch("builtins.print"):
+            self.assertEqual(handle(api, options, job), 1)
+        launch.assert_not_called()
+        self.assertIn("restrictions", api.post.call_args.args[1]["error"])
 
     def test_terminated_lease_has_no_finish_call(self):
         options, api = Mock(desktop_app=None, managed_apps=False), Mock()
@@ -66,11 +86,11 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(handle(api, options, job), 1)
         api.post.assert_not_called()
 
-    def test_browser_result_waits_for_cleanup(self):
-        target = Mock(multi_app=True, browser_modifier="cmd", can_close=True)
+    def test_application_result_waits_for_cleanup(self):
+        target = Mock(multi_app=True, shortcut_modifier="cmd", can_close=True)
         target.capture.return_value = (b"png", 20, 20)
         lease = Mock(auth={})
-        lease.api.post.return_value = {"result": "sample", "close_browser": True}
+        lease.api.post.return_value = {"result": "sample", "close_window": True}
         self.assertEqual(computer(target, lease), "sample")
         target.shortcut.assert_called_once_with("w")
         target.shortcut.side_effect = Stop("Interrupted")
@@ -120,6 +140,141 @@ class GuardTests(unittest.TestCase):
                 lease.monitor()
             with self.assertRaises(Stop):
                 lease.check()
+
+
+class DirectDesktopTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = Mock()
+        self.lease = Mock(auth={})
+        self.target = FullDesktop(self.driver, self.lease)
+        self.target.focus = (7, 2)
+        self.target.bounds = (1200, 900)
+        self.target.size = (600, 450)
+        self.driver.foreground.return_value = self.target.focus
+
+    def test_shortcuts_use_the_platform_without_app_names(self):
+        for platform, modifier in (
+            ("darwin", "cmd"),
+            ("win32", "ctrl"),
+            ("linux", "ctrl"),
+        ):
+            with patch("sys.platform", platform):
+                self.assertEqual(self.target.shortcut_modifier, modifier)
+                self.target.act({"type": "keypress", "keys": [modifier, "a"]})
+                self.driver.shortcut.assert_called_with("a")
+        self.target.focus = (None, None)
+        self.assertIsNone(self.target.shortcut_modifier)
+
+    def test_focus_change_requests_fresh_image_without_replay(self):
+        self.target.capture = Mock(side_effect=[(b"first", 30, 20), (b"next", 30, 20)])
+        self.driver.foreground.return_value = (8, 3)
+        self.lease.api.post.side_effect = [
+            {"actions": [{"type": "type", "text": "never sent"}], "result": None},
+            {"actions": [], "result": "reassessed"},
+        ]
+        self.assertEqual(computer(self.target, self.lease), "reassessed")
+        self.driver.type_text.assert_not_called()
+        first, second = self.lease.api.post.call_args_list
+        self.assertNotEqual(first.args[1]["image"], second.args[1]["image"])
+        self.assertIn("skipped", second.args[1]["feedback"])
+        self.lease.report.assert_called_with("failed", step=1, index=1)
+
+    def test_focus_changes_are_bounded(self):
+        self.target.capture = Mock(return_value=(b"png", 30, 20))
+        self.driver.foreground.return_value = (8, 3)
+        self.lease.api.post.return_value = {
+            "actions": [{"type": "keypress", "keys": ["Enter"]}],
+            "result": None,
+        }
+        with self.assertRaises(FocusChanged):
+            computer(self.target, self.lease)
+        self.assertEqual(self.target.capture.call_count, 3)
+        self.driver.key.assert_not_called()
+
+    def test_lost_focus_never_closes_another_window(self):
+        self.target.owned.add(self.target.focus)
+        self.driver.foreground.return_value = (7, 42)
+        self.target.capture = Mock(return_value=(b"png", 30, 20))
+        self.lease.api.post.side_effect = [
+            {"actions": [], "result": "not final", "close_window": True},
+            {"actions": [], "result": "reassessed"},
+        ]
+        self.assertEqual(computer(self.target, self.lease), "reassessed")
+        self.driver.shortcut.assert_not_called()
+        self.assertEqual(self.target.capture.call_count, 2)
+
+    def test_partial_text_stops_without_retry(self):
+        self.target.capture = Mock(return_value=(b"png", 30, 20))
+        self.driver.foreground.side_effect = [(7, 2), (8, 3)]
+        self.lease.api.post.return_value = {
+            "actions": [{"type": "type", "text": "x" * 17}],
+            "result": None,
+        }
+        with self.assertRaisesRegex(Stop, "partial"):
+            computer(self.target, self.lease)
+        self.driver.type_text.assert_called_once_with("x" * 16)
+        self.target.capture.assert_called_once()
+
+    def test_wait_stops_on_cancel_and_timeout(self):
+        self.lease.check.side_effect = [None, Stop("cancelled")]
+        with self.assertRaisesRegex(Stop, "cancelled"):
+            self.target.wait_for(lambda: False, "timeout")
+        self.lease.check.side_effect = None
+        with self.assertRaisesRegex(Stop, "timeout"):
+            self.target.wait_for(lambda: False, "timeout", timeout=0)
+
+    def test_suggestions_do_not_break_input(self):
+        self.driver.foreground.return_value = (7, 3)
+        self.target.act({"type": "type", "text": "https://example.org"})
+        self.target.act({"type": "keypress", "keys": ["enter"]})
+        self.driver.key.assert_called_once_with("Enter")
+        self.driver.current.assert_not_called()
+        self.driver.foreground.return_value = (8, 4)
+        with self.assertRaises(Stop):
+            self.target.act({"type": "keypress", "keys": ["enter"]})
+        self.driver.key.assert_called_once()
+
+    def test_screen_coordinates_and_cancellation(self):
+        self.driver.handles.return_value = {2}
+        self.target.act({"type": "click", "x": 20, "y": 10})
+        self.driver.click.assert_called_once_with(40, 20, False, False)
+        self.assertFalse(self.target.can_close)
+        with self.assertRaises(Stop):
+            self.target.shortcut("w")
+        self.lease.check.side_effect = Stop("Cancelled")
+        with self.assertRaises(Stop):
+            self.target.act({"type": "click", "x": 20, "y": 10})
+        self.driver.click.assert_called_once()
+
+    def test_verify_new_window_and_close(self):
+        self.driver.handles.return_value = {2}
+        old = self.target.focus
+        new = (7, 9)
+        self.driver.foreground.side_effect = [old, new, new, new]
+        self.target.shortcut("n")
+        self.target.focus = new
+        self.assertTrue(self.target.can_close)
+        self.target.shortcut("w")
+        self.assertFalse(self.target.can_close)
+
+    def test_direct_step_has_no_launcher(self):
+        self.target.capture = Mock(return_value=(b"png", 600, 450))
+        self.lease.api.post.return_value = {"result": "ok"}
+        self.assertEqual(computer(self.target, self.lease), "ok")
+        fields = self.lease.api.post.call_args.args[1]
+        self.assertTrue(fields["full_desktop"])
+        self.assertNotIn("multi_app", fields)
+
+    def test_managed_geometry_refresh_retains_window_identity(self):
+        win = Window(1, 2, 0, 0, 100, 100)
+        self.driver.current.return_value = win
+        target = Desktop(self.driver, self.lease)
+        self.driver.current.return_value = win._replace(width=200)
+        target.check(refresh=True)
+        self.assertEqual(target.window.width, 200)
+        self.driver.current.return_value = win._replace(handle=9)
+        with self.assertRaises(Stop):
+            target.check(refresh=True)
 
 
 class DriverTests(unittest.TestCase):

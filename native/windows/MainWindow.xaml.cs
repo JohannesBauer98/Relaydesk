@@ -143,7 +143,7 @@ public partial class MainWindow : Window
         Fields.IsEnabled = idle;
         ModeNote.Text = Current.mode == "managed"
             ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
-            : "All detected apps are available. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots.";
+            : "Computer Use controls the full desktop directly. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots.";
         Save.IsEnabled = idle && Current.url.Length > 0 && (Token.Password.Length > 0 || Current.url == saved?.url);
         Forget.IsEnabled = idle && saved != null;
         Go.IsEnabled = running ? !stopping : idle && saved == Current && Token.Password.Length == 0;

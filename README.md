@@ -34,7 +34,7 @@
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | [Power management](docs/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
 | Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
-| OpenAI computer use | Use instructions and screenshots to launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
+| OpenAI computer use | Use instructions and screenshots to control the desktop directly or work within approved apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Search, filter and sort the full run history across pages. Admins can approve or reject submitted results. |
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
@@ -176,7 +176,7 @@ Choose the mode on the computer that runs the agent. The console shows the last 
 | Desktop mode | Standalone CLI flag | App access |
 | --- | --- | --- |
 | Managed desktop apps | `--managed-apps` | The default for new agent profiles. The worker shares supported paths with the console. An admin must approve each app. The worker skips workflows set to **Use worker settings**. |
-| Desktop apps | `--desktop` | The worker discovers supported apps locally. Workflows using **Use worker settings** can access the locally discovered apps and capture the full screen. Use **Only listed desktop apps** to restrict capture to approved windows. |
+| Desktop apps | `--desktop` | The model controls the full desktop from the first screenshot, including the Dock or taskbar. Use **Use worker settings**. For restricted jobs, use a managed worker or explicit local approvals. |
 
 ![Computers showing reported desktop modes, worker availability and a host with two linked computers](docs/images/desktop-modes/overview-after.png)
 

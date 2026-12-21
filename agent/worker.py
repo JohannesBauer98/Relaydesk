@@ -13,6 +13,10 @@ class Stop(Exception):
     """Only fixed messages, safe to send to the console."""
 
 
+class FocusChanged(Stop):
+    """No input was sent. Request a fresh observation instead of replaying."""
+
+
 class ApiError(Stop):
     pass
 
@@ -177,19 +181,16 @@ KEYS.update(
 )
 
 
-def browser_key(keys, modifier):
+SHORTCUTS = frozenset({"l", "n", "w", "a", "r"})
+
+
+def shortcut_key(keys, modifier):
     if not isinstance(keys, list) or len(keys) != 2:
         return None
     if not all(isinstance(k, str) and k.isascii() for k in keys):
         return None
     aliases = {"cmd": ("cmd", "command", "meta"), "ctrl": ("ctrl", "control")}
-    if keys[0].lower() in aliases.get(modifier, ()) and keys[1].lower() in (
-        "l",
-        "n",
-        "w",
-        "a",
-        "r",
-    ):
+    if keys[0].lower() in aliases.get(modifier, ()) and keys[1].lower() in SHORTCUTS:
         return keys[1].lower()
     return None
 
@@ -211,7 +212,7 @@ def validate(action, width, height, modifier=None):
         keys = action.get("keys")
         if action.keys() != {"type", "keys"}:
             raise Stop("Invalid key action.")
-        if browser_key(keys, modifier):
+        if shortcut_key(keys, modifier):
             return
         if (
             not isinstance(keys, list)
@@ -249,56 +250,79 @@ def reported(lease, **fields):
 
 
 def computer(target, lease):
+    direct = getattr(target, "full_desktop", False) is True
     multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
+    focus_changes = 0
     for number in range(1, 31):
         lease.check()
-        image, width, height = target.capture()
+        try:
+            image, width, height = target.capture()
+        except FocusChanged:
+            if not multi_app or focus_changes >= 2:
+                raise
+            focus_changes += 1
+            target.clear_focus()
+            image, width, height = target.capture()
+            feedback = "Focus changed. Reselect an approved app from the launcher."
         if not image or len(image) > 6 * 1024 * 1024 or max(width, height) > 4096:
             raise Stop("Image out of bounds. Use a smaller window.")
         lease.check()
-        modifier = getattr(target, "browser_modifier", None) if multi_app else None
+        modifier = (
+            getattr(target, "shortcut_modifier", None) if multi_app or direct else None
+        )
         can_close = bool(modifier and getattr(target, "can_close", False) is True)
         step = lease.api.post(
             "step",
             {
                 **lease.auth,
+                **({"full_desktop": True} if direct else {}),
                 **({"multi_app": True} if multi_app else {}),
                 "image": base64.b64encode(image).decode("ascii"),
                 "feedback": feedback,
-                **({"can_close_browser": True} if can_close else {}),
+                **({"can_close_window": True} if can_close else {}),
                 **(
-                    {"browser_modifier": modifier}
+                    {"shortcut_modifier": modifier}
                     if modifier in ("cmd", "ctrl")
                     else {}
                 ),
             },
         )
         lease.check()
-        if step["result"] is not None:
-            if step.get("close_browser") is True:
-                if not can_close:
-                    raise Stop("Cannot close a pre-existing window.")
-                with reported(lease, step=number, index=1):
-                    target.shortcut("w")
-                lease.check()
-            return step["result"]
-        actions = step["actions"]
-        if not 1 <= len(actions) <= 8:
-            raise Stop("Invalid action count.")
-        for action in actions:
-            validate(action, width, height, modifier)
-        if multi_app:
-            actions = actions[:1]
-        for index, action in enumerate(actions, 1):
-            with reported(lease, step=number, index=index):
-                if action["type"] == "wait":
-                    lease.halt.wait(1)
+        try:
+            if step["result"] is not None:
+                if step.get("close_window") is True:
+                    if not can_close:
+                        raise Stop("Cannot close a pre-existing window.")
+                    with reported(lease, step=number, index=1):
+                        target.shortcut("w")
                     lease.check()
-                elif action["type"] != "screenshot":
-                    target.act(action)
+                return step["result"]
+            actions = step["actions"]
+            if not 1 <= len(actions) <= 8:
+                raise Stop("Invalid action count.")
+            for action in actions:
+                validate(action, width, height, modifier)
+            if multi_app or direct:
+                actions = actions[:1]
+            for index, action in enumerate(actions, 1):
+                with reported(lease, step=number, index=index):
+                    if action["type"] == "wait":
+                        lease.halt.wait(1)
+                        lease.check()
+                    elif action["type"] != "screenshot":
+                        target.act(action)
+        except FocusChanged:
+            if not (direct or multi_app) or focus_changes >= 2:
+                raise
+            focus_changes += 1
+            if multi_app:
+                target.clear_focus()
+            feedback = "Focus changed. The previous action was skipped. Reassess the current screen."
+            continue
         feedback = "Completed: " + ", ".join(a["type"] for a in actions)
-        lease.halt.wait(0.35)
+        if any(a["type"] not in ("wait", "screenshot") for a in actions):
+            lease.halt.wait(0.35)
     raise Stop("Local step limit reached.")
 
 
@@ -314,7 +338,13 @@ def handle(api, options, job):
                 raise Stop("Managed workers require explicit app permissions.")
             if paths is not None and not options.desktop_app:
                 raise Stop("App restrictions require a desktop launcher.")
-            if options.desktop_app:
+            if getattr(options, "desktop", False) is True:
+                if options.managed_apps or paths is not None or options.desktop_app:
+                    raise Stop("Full desktop cannot run restricted jobs.")
+                from .desktop import full_desktop
+
+                result = full_desktop(lease)
+            elif options.desktop_app:
                 from .workspace import workspace
 
                 result = workspace(options.desktop_app, lease, paths)

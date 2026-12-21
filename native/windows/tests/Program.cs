@@ -16,6 +16,8 @@ var loaded = Reply.Parse("""
     {"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com"}}
     """);
 var desktop = profile with { mode = "desktop" };
+if (Reply.Parse("""{"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com","mode":"desktop"}}""").profile != desktop)
+    throw new Exception("Direct desktop must survive profile reload.");
 if (loaded.profile == desktop || JsonSerializer.Deserialize<Settings>(desktop.Verification("")) != desktop)
     throw new Exception("Mode changes require verification and must round-trip.");
 if (loaded.profile != profile || loaded.profile == (profile with { url = "https://other.example.com" }))

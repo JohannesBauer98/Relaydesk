@@ -13,6 +13,9 @@ from .worker import Api, ApiError, Unauthorized, handle
 def readiness(opts):
     """Read local metadata only. Never send titles, errors or session details."""
     try:
+        if getattr(opts, "desktop", False):
+            driver_for("").check_apps(())
+            return "ready"
         if opts.desktop_app:
             # Workspace starts with a local launcher, before any app has focus.
             driver_for("").check_apps(opts.desktop_app.values())
@@ -118,7 +121,7 @@ def main():
     parser.add_argument(
         "--desktop",
         action="store_true",
-        help="Discover supported installed desktop apps.",
+        help="Control the full desktop directly. Use an isolated session.",
     )
     parser.add_argument(
         "--list-desktop-apps",
@@ -133,7 +136,9 @@ def main():
     if opts.managed_apps:
         if opts.desktop or opts.desktop_app or opts.app:
             parser.error("Use --managed-apps without other desktop options.")
-    if opts.desktop or opts.list_desktop_apps:
+    if opts.desktop and (opts.app or opts.desktop_app):
+        parser.error("Use --desktop separately from explicit app options.")
+    if opts.list_desktop_apps:
         from .discovery import discover
 
         if opts.app or opts.desktop_app:
@@ -157,7 +162,7 @@ def main():
             opts.desktop_app = approved_apps(opts.desktop_app)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
-    elif not opts.app and not opts.managed_apps:
+    elif not opts.app and not opts.managed_apps and not opts.desktop:
         parser.error("Choose --managed-apps, --desktop, --desktop-app or --app.")
     token = read_token(parser, opts.token_file)
     if not token or not token.isascii() or not token.isprintable():

@@ -33,27 +33,45 @@ class Linux:
         self.display = Display()
         self.windows = {}
 
+    def check_session(self):
+        session = subprocess.run(
+            [
+                "/usr/bin/loginctl",
+                "show-session",
+                "self",
+                "-p",
+                "Active",
+                "-p",
+                "LockedHint",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+        ).stdout.splitlines()
+        if "Active=yes" not in session or "LockedHint=no" not in session:
+            raise Locked("No unlocked interactive session.")
+        if not os.access("/usr/bin/xdotool", os.X_OK):
+            raise Stop("Missing xdotool.")
+
+    def foreground(self):
+        self.check_session()
+        root = self.display.screen().root
+        active = root.get_full_property(
+            self.display.intern_atom("_NET_ACTIVE_WINDOW"), 0
+        )
+        if active is None or not active.value[0]:
+            return None, None
+        handle = int(active.value[0])
+        try:
+            pid = int(xdo("getwindowpid", handle))
+            return pid, handle
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None, handle
+
     def check_apps(self, targets):
         try:
-            session = subprocess.run(
-                [
-                    "/usr/bin/loginctl",
-                    "show-session",
-                    "self",
-                    "-p",
-                    "Active",
-                    "-p",
-                    "LockedHint",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=2,
-                check=True,
-            ).stdout.splitlines()
-            if "Active=yes" not in session or "LockedHint=no" not in session:
-                raise Locked("No unlocked interactive session.")
-            if not os.access("/usr/bin/xdotool", os.X_OK):
-                raise Stop("Missing xdotool.")
+            self.check_session()
             if not all(os.access(target, os.X_OK) for target in targets):
                 raise AppMissing("Approved application unavailable.")
         finally:
@@ -62,7 +80,7 @@ class Linux:
     def identity(self, handle):
         pid = int(xdo("getwindowpid", handle))
         if os.readlink(f"/proc/{pid}/exe") != self.exe:
-            raise Stop("Unexpected foreground application.")
+            raise AppMissing("Unexpected foreground application.")
         return pid
 
     def activate(self, exe):
