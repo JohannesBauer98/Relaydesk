@@ -1,0 +1,86 @@
+import Foundation
+
+struct Profile: Codable, Equatable {
+  var url = ""
+}
+
+struct Request: Encodable {
+  let url: String
+  let token: String
+
+  init(_ profile: Profile, token: String) {
+    url = profile.url
+    self.token = token
+  }
+}
+
+struct Update: Decodable {
+  let status: String
+  let profile: Profile?
+  let checks: [String: Bool]?
+}
+
+enum Action: String {
+  case load, verify, start, forget, checks
+}
+
+// The helper receives secrets only through its private stdin. No shell, flags
+// from the user, inherited terminal or temporary credential files.
+final class Worker {
+  let action: Action
+  private let input = Pipe()
+  private let process = Process()
+
+  init(_ action: Action) { self.action = action }
+
+  func stop() {
+    try? input.fileHandleForWriting.close()
+  }
+
+  func run(
+    request: Request?, update: @escaping (Update) -> Void,
+    finished: @escaping (Bool) -> Void
+  ) throws {
+    let data = try request.map { try JSONEncoder().encode($0) + Data([10]) }
+    guard (data?.count ?? 0) <= 16384 else { throw CocoaError(.fileWriteOutOfSpace) }
+    let output = Pipe()
+    process.executableURL = Bundle.main.resourceURL?.appendingPathComponent(
+      "worker/relaydesk-worker")
+    process.arguments = [action.rawValue]
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      var valid = true
+      if let data {
+        do { try input.fileHandleForWriting.write(contentsOf: data) } catch { valid = false }
+      }
+      if action != .start { stop() }
+      var buffer = Data()
+      while true {
+        let part = output.fileHandleForReading.availableData
+        if part.isEmpty { break }
+        buffer.append(part)
+        while let newline = buffer.firstIndex(of: 10) {
+          let line = buffer[..<newline]
+          buffer.removeSubrange(...newline)
+          guard let event = try? JSONDecoder().decode(Update.self, from: line) else {
+            valid = false
+            stop()
+            continue
+          }
+          DispatchQueue.main.async { update(event) }
+        }
+        if buffer.count > 65536 {
+          valid = false
+          stop()
+          buffer.removeAll()
+        }
+      }
+      process.waitUntilExit()
+      let success = valid && buffer.isEmpty && process.terminationStatus == 0
+      DispatchQueue.main.async { finished(success) }
+    }
+  }
+}

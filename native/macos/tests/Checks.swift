@@ -1,0 +1,73 @@
+import SwiftUI
+
+@main
+struct Tests {
+  static func waitFor(_ condition: () -> Bool) {
+    let deadline = Date().addingTimeInterval(10)
+    while !condition() {
+      precondition(Date() < deadline, "Timed out waiting for fixture")
+      RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+  }
+
+  @MainActor static func main() throws {
+    let model = Model()
+    assert(!model.canVerify && !model.canStart)
+    model.profile = Profile(
+      url: "https://relaydesk.example.com")
+    model.token = "sample"
+    assert(model.canVerify && !model.canStart)
+    let request = Request(model.profile, token: model.token)
+    let data = try JSONEncoder().encode(request)
+    let fields = try JSONSerialization.jsonObject(with: data) as! NSDictionary
+    assert(
+      fields.count == 2 && fields["url"] as? String == model.profile.url
+        && fields["token"] as? String == "sample")
+    let update = try JSONDecoder().decode(
+      Update.self,
+      from: Data(
+        """
+        {"status":"Saved","profile":{"url":"https://relaydesk.example.com"}}
+        """.utf8))
+    model.saved = update.profile
+    model.token = ""
+    assert(model.canStart && model.canVerify)
+    model.profile.url = "https://different.example.com"
+    assert(!model.canStart && !model.canVerify)
+    model.profile = model.saved!
+    assert(!Permissions(capture: true, accessibility: true, input: false).ready)
+    let fixture = Model()
+    fixture.launch(.load)
+    waitFor { fixture.worker == nil }
+    assert(fixture.checks == ["Screen Recording": false] && !fixture.canStart)
+    fixture.profile = model.profile
+    fixture.token = "sample"
+    fixture.launch(.verify)
+    waitFor { fixture.worker == nil }
+    assert(fixture.canStart && fixture.status == "Verified")
+    fixture.launch(.start)
+    waitFor { fixture.status == "Connected" }
+    fixture.stop()
+    waitFor { fixture.worker == nil }
+    assert(fixture.status == "Stopped" && fixture.canStart)
+    fixture.launch(.forget)
+    waitFor { fixture.worker == nil }
+    assert(fixture.status == "Permission refused" && fixture.saved != nil)
+    print("macOS profile, permission and helper process tests passed")
+    guard CommandLine.arguments.count == 2 else { return }
+    _ = NSApplication.shared
+    NSApp.appearance = NSAppearance(named: .aqua)
+    model.status = "Verified and saved · Ready to start"
+    model.checks = [
+      "Screen Recording": true, "Accessibility": true, "Mouse and keyboard control": true,
+      "Unlocked session": true,
+    ]
+    let view = NSHostingView(rootView: SettingsPanel(model: model))
+    view.setFrameSize(view.fittingSize)
+    view.layoutSubtreeIfNeeded()
+    let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    try bitmap.representation(using: .png, properties: [:])!.write(
+      to: URL(fileURLWithPath: CommandLine.arguments[1]))
+  }
+}

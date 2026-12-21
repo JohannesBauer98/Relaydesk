@@ -2,6 +2,37 @@
 
 Run the worker on the registered Mac, Windows PC or VM, separately from the Docker control plane. It opens outbound requests to the console. It never needs a local web server, a Docker socket, an OpenAI key or an administrator account. Use one worker and unique token per isolated session. Do not copy tokens into VM templates.
 
+For graphical setup, see the [native desktop agent test builds](../native/README.md) for macOS, Windows and Linux X11.
+
+## Interface parity
+
+The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share the managed worker. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
+
+| Capability | CLI | macOS | Windows | Linux X11 |
+| --- | --- | --- | --- | --- |
+| Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
+| Read the saved address | `profile load` | On open | On open | On open |
+| Check desktop readiness | `profile checks` | Recheck | Check desktop | Check desktop |
+| Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
+| Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
+| Delete saved credentials | `profile forget` | Forget | Forget | Forget |
+| Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
+
+### Use the app profile from the CLI
+
+For optional profile storage install `agent/requirements-profile.txt` in the worker environment. It includes the desktop dependencies and the keyring library. The following examples assume the environment is active and the console already supports `/api/agent/verify`.
+
+```sh
+python -m agent profile checks
+python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token
+python -m agent profile load
+python -m agent profile start
+```
+
+Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and stays in managed mode. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
+
+`profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. The graphical clients keep managed app restrictions. Never use an alternate interface to bypass an approval.
+
 ## Set local permissions
 
 Register the name and operating system. Choose `--managed-apps` for [managed desktop apps](#managed-desktop-apps), `--desktop` for [automatic discovery](#automatic-discovery), `--desktop-app` for explicit approvals or `--app` for one foreground window on macOS or Windows. Stop the worker before changing targets.

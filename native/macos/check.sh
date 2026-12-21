@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+temp="$(mktemp -d)"
+mkdir "$temp/worker"
+trap 'rm "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$temp"' EXIT
+cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
+#!/bin/bash
+set -eu
+[[ $# == 1 ]]
+case "$1" in
+  load)
+    echo '{"status":"Connect this computer","profile":null}'
+    ;;
+  checks)
+    echo '{"status":"Check desktop permissions","checks":{"Screen Recording":false}}'
+    ;;
+  verify)
+    read -r line
+    [[ "$line" == *'"token":"sample"'* ]]
+    echo '{"status":"Verified","profile":{"url":"https://relaydesk.example.com"}}'
+    ;;
+  start)
+    echo '{"status":"Connected"}'
+    if read -r line; then exit 1; fi
+    echo '{"status":"Stopped"}'
+    ;;
+  forget)
+    echo '{"status":"Permission refused"}'
+    exit 1
+    ;;
+  *) exit 2 ;;
+esac
+FIXTURE
+chmod +x "$temp/worker/relaydesk-worker"
+xcrun swiftc -target "$(uname -m)-apple-macosx13.0" "$here"/{Desktop,Model,Worker,Settings,tests/Checks}.swift -o "$temp/tests"
+"$temp/tests" "$@"

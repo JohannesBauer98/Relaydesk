@@ -1,5 +1,6 @@
 import argparse
 import os
+import random
 import stat
 import sys
 import time
@@ -27,9 +28,64 @@ def readiness(opts):
         return "unavailable"
 
 
-def main():
+def read_token(parser, token_file):
+    token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
+    if token_file:
+        try:
+            if os.name == "posix" and stat.S_IMODE(token_file.stat().st_mode) & 0o077:
+                parser.error("Use chmod 600 on the token file.")
+            token = token_file.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            parser.error("Cannot read the UTF-8 token file.")
+    return token
+
+
+def profile_command(args):
+    """Expose the desktop helper operations without requiring a graphical session."""
+    from . import bridge
+
     parser = argparse.ArgumentParser(
-        description="Poll Relaydesk for one registered machine."
+        prog="python -m agent profile",
+        description="Manage the same local profile as the native apps.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("command", choices=bridge.COMMANDS)
+    parser.add_argument("--url", help="Console origin for verify")
+    parser.add_argument("--token-file", type=Path, help="Private token file for verify")
+    opts = parser.parse_args(args)
+    request = None
+    if opts.command == "verify":
+        if not opts.url:
+            parser.error("Provide the console origin with --url.")
+        token = read_token(parser, opts.token_file)
+        if opts.token_file and not token:
+            parser.error("The token file is empty.")
+        request = {"url": opts.url, "token": token}
+    else:
+        if opts.url is not None or opts.token_file is not None:
+            parser.error("--url and --token-file apply only to profile verify.")
+        os.environ.pop("RELAYDESK_AGENT_TOKEN", None)
+
+    failed_checks = False
+
+    def display(status, **fields):
+        nonlocal failed_checks
+        print(status, flush=True)
+        if fields.get("profile"):
+            print(fields["profile"]["url"])
+        for name, ready in fields.get("checks", {}).items():
+            print(f"{name}: {'ready' if ready else 'unavailable'}")
+            failed_checks |= not ready
+
+    return bridge.execute(opts.command, display, request=request) or int(failed_checks)
+
+
+def main():
+    if sys.argv[1:2] == ["profile"]:
+        return profile_command(sys.argv[2:])
+    parser = argparse.ArgumentParser(
+        description="Poll Relaydesk for one registered machine.",
+        epilog="For shared desktop settings and diagnostics, run python -m agent profile --help.",
     )
     parser.add_argument(
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
@@ -94,11 +150,7 @@ def main():
             parser.error(str(exc))
     elif not opts.app and not opts.managed_apps:
         parser.error("Choose --managed-apps, --desktop, --desktop-app or --app.")
-    token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
-    if opts.token_file:
-        if os.name == "posix" and stat.S_IMODE(opts.token_file.stat().st_mode) & 0o077:
-            parser.error("Use chmod 600 on the token file.")
-        token = opts.token_file.read_text().strip()
+    token = read_token(parser, opts.token_file)
     if not token or not token.isascii() or not token.isprintable():
         parser.error("Set RELAYDESK_AGENT_TOKEN or use --token-file.")
     platform = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(
@@ -112,6 +164,11 @@ def main():
         api = Api(opts.url, token)
     except ValueError:
         parser.error("Use an HTTPS console origin or HTTP on loopback only.")
+    return poll_jobs(api, opts, platform)
+
+
+def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
+    """Use the same claim, readiness and lease logic for CLI and desktop apps."""
     poll = {"platform": platform, "mode": "desktop"}
     if opts.desktop_app and any(
         Path(target).is_absolute() for target in opts.desktop_app.values()
@@ -131,14 +188,17 @@ def main():
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
+    failures = 0
     while not opts.stop_file.exists():
         try:
             ready = readiness(opts) if not opts.managed_apps or opts.desktop_app else "app_missing"
             if opts.managed_apps:
                 poll["desktop_readiness"] = ready
             response = api.post("claim", {**poll, "readiness": ready})
+            failures = 0
             job = response["job"]
             if job:
+                notify("Running a job")
                 if "checked_apps" in poll:
                     # Re-check manual targets at the dispatch boundary. Only use
                     # paths previously matched on this machine, never job input.
@@ -149,6 +209,12 @@ def main():
                 if opts.once:
                     return status
                 continue
+            notify({
+                "ready": "Connected · Waiting for work",
+                "locked": "Connected · Unlock the desktop",
+                "app_missing": "Connected · Check installed apps",
+                "unavailable": "Connected · Check desktop permissions",
+            }[ready])
             if "checked_apps" in poll:
                 requested = response.get("manual_apps", [])
                 opts.desktop_app, poll["checked_apps"] = manual_bundles(catalog, requested)
@@ -160,11 +226,16 @@ def main():
             )
             return 1
         except ApiError as ex:
+            failures = min(failures + 1, 5)
+            notify("Console unavailable · Retrying")
             print(ex, file=sys.stderr)
             if opts.once:
                 return 1
-        time.sleep(3)
-    print("Local stop file present. Remove it manually before restarting.")
+        # Stagger reconnects after outages and keep a local stop interruptible.
+        delay = random.uniform(3, min(60, 3 * 2**failures)) if failures else 3
+        (wait or time.sleep)(delay)
+    if wait is None:
+        print("Local stop file present. Remove it manually before restarting.")
     return 0
 
 

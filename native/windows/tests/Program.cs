@@ -1,0 +1,30 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Relaydesk;
+
+var profile = new Settings("https://relaydesk.example.com");
+var request = profile.Verification(" test-token ");
+using var data = JsonDocument.Parse(request);
+if (data.RootElement.GetProperty("token").GetString() != "test-token"
+    || data.RootElement.EnumerateObject().Count() != 2
+    || request.Contains('\n') || JsonSerializer.Deserialize<Settings>(request) != profile)
+    throw new Exception("Verification must preserve public fields and send one trimmed token.");
+
+var loaded = Reply.Parse("""
+    {"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com"}}
+    """);
+if (loaded.profile != profile || loaded.profile == (profile with { url = "https://other.example.com" }))
+    throw new Exception("A changed profile must require verification.");
+if (Reply.Parse("""{"status":"Connect this computer","profile":null}""").profile != null)
+    throw new Exception("Unexpected saved profile.");
+if (Reply.Parse("""{"status":"Check desktop permissions","checks":{"Unlocked":false}}""").checks?["Unlocked"] != false)
+    throw new Exception("Missing diagnostic.");
+try
+{
+    Reply.Parse("{}");
+    throw new Exception("Missing status accepted.");
+}
+catch (InvalidDataException) { }
+Console.WriteLine("Windows bridge protocol checks passed.");

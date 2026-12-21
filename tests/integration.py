@@ -147,6 +147,12 @@ class EndToEnd(unittest.TestCase):
         admin(computer_path, dict(edit, name="A"), 409, method="PATCH")
         self.assertEqual(admin(computer_path, edit, method="PATCH")["platform"], "linux")
         bearer = {"Authorization": "Bearer " + extra["token"]}
+        public("agent/verify", dict(platform="windows"), 403, bearer)
+        public("agent/verify", dict(platform="linux"), 401, {"Authorization": "Bearer invalid"})
+        self.assertEqual(public("agent/verify", dict(platform="linux"), 200, bearer), {"verified": True})
+        verified = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
+        self.assertIsNone(verified["last_seen"])
+        self.assertFalse(verified["online"])
         public("agent/claim", dict(platform="windows"), 403, bearer)
         public("agent/claim", dict(platform="linux"), 200, bearer)
         skill = admin(

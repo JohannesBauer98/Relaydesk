@@ -102,6 +102,26 @@ def authenticate(c, request, poll=None):
     return agent
 
 
+class Verify(BaseModel):
+    platform: Platform
+
+
+@router.post("/verify")
+def verify(data: Verify, request: Request):
+    """Check credentials without a heartbeat, inventory update or lease."""
+    auth = request.headers.get("authorization", "")
+    if not auth.startswith("Bearer "):
+        raise HTTPException(401, "Agent credentials required")
+    with pool.connection() as c:
+        agent = one(
+            c, "SELECT platform FROM agents WHERE digest=%s AND enabled",
+            digest(auth[7:]), code=401, detail="Unknown or disabled agent",
+        )
+        if agent["platform"] != data.platform:
+            raise HTTPException(403, "Agent registration mismatch")
+    return {"verified": True}
+
+
 @router.post("/claim")
 def claim(data: Poll, request: Request):
     with pool.connection() as c:
