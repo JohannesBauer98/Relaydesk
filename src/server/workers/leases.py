@@ -14,7 +14,11 @@ def authenticate(c, request, poll=None):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,connected,approved_apps,poll_mode FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
+        """SELECT id,platform,connected,approved_apps,poll_mode,
+                  readiness,desktop_readiness,
+                  last_seen > now()-interval '9 seconds' AS recent,
+                  apps_reported_at > now()-interval '9 seconds' AS reported
+           FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -44,6 +48,12 @@ def authenticate(c, request, poll=None):
                 previous_mode=agent["poll_mode"],
                 mode=poll.mode,
             )
+        elif (
+            agent["connected"] and agent["recent"] and agent["reported"]
+            and agent["readiness"] == poll.readiness
+            and agent["desktop_readiness"] == poll.desktop_readiness
+        ):
+            return agent
         agent["approved_apps"] = paths
         c.execute(
             """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s,
@@ -56,7 +66,7 @@ def authenticate(c, request, poll=None):
                 agent["id"],
             ),
         )
-    else:
+    elif not agent["connected"] or not agent["recent"]:
         c.execute(
             "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s",
             (agent["id"],),

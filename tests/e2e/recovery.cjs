@@ -8,6 +8,22 @@ const {
   state,
 } = require("./console.cjs");
 
+async function incremental(page) {
+  await page.goto(origin + "/#workflows");
+  await page.waitForSelector("nav");
+  const result = await page.evaluate(async () => {
+    const { sync } = await import("/sync.js");
+    const { session } = await import("/core/state.js");
+    const { skills, runs } = session.state;
+    await sync();
+    return [session.state.skills === skills, session.state.runs === runs,
+      session.state.workflows[0].name];
+  });
+  assert.deepEqual(result, [true, true, "Updated"]);
+  await page.click('[data-action="refresh"]');
+  await page.waitForSelector('a:text-is("Sample")');
+}
+
 async function navigation(page) {
   await page.goto(origin + "/#audit/42");
   await page.waitForSelector("#history summary");
@@ -74,20 +90,24 @@ async function expired(page) {
 
 module.exports = async function recovery(browser) {
   const failures = [];
-  for (const scenario of [navigation, submit, expired]) {
+  for (const scenario of [navigation, submit, expired, incremental]) {
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
     signIn();
     await page.route("**/*", (route, req) => {
       if (new URL(req.url()).pathname !== "/api/state") return mock(route, req);
+      const delta = new URL(req.url()).searchParams.get("since") === "sample";
       return route.fulfill({
         json: {
           ...state,
+          me: state.users[0],
+          revision: "sample",
+          ...(delta ? { skills: undefined, runs: undefined } : {}),
           openai_configured: true,
           workflows: [
             {
               id: 1,
-              name: "Sample",
+              name: delta ? "Updated" : "Sample",
               enabled: true,
               agent_ids: [],
               skill_id: 1,

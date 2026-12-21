@@ -57,6 +57,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
+    stagger = True
     failures = 0
     while not opts.stop_file.exists():
         try:
@@ -103,13 +104,19 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             )
             return 1
         except ApiError as ex:
+            stagger = True
             failures = min(failures + 1, 5)
             notify("Console unavailable · Retrying")
             print(ex, file=sys.stderr)
             if opts.once:
                 return 1
         # Stagger reconnects after outages and keep a local stop interruptible.
-        delay = random.uniform(3, min(60, 3 * 2**failures)) if failures else 3
+        if failures:
+            delay = random.uniform(3, min(60, 3 * 2**failures))
+        else:
+            # Spread synchronized starts once without slowing subsequent claims.
+            delay = random.uniform(1, 3) if stagger else 3
+            stagger = False
         (wait or time.sleep)(delay)
     if wait is None:
         print("Local stop file present. Remove it manually before restarting.")

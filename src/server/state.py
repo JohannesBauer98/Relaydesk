@@ -10,8 +10,21 @@ from server.integrations.openai import settings as openai_settings
 router = APIRouter()
 
 
+def history_revision(c, user):
+    # Compare row versions without reading large inputs, results or plans.
+    # An event can arrive without a run update (including after cancellation).
+    row = c.execute("""
+        SELECT
+          (SELECT string_agg(id || ':' || xmin::text, ',' ORDER BY id) FROM skills) AS skills,
+          (SELECT string_agg(r.id || ':' || r.version || ':' ||
+             coalesce((SELECT max(id) FROM audit WHERE run_id=r.id),0), ',' ORDER BY r.id)
+           FROM (SELECT id,xmin::text AS version FROM runs ORDER BY id DESC LIMIT 100) r) AS runs
+    """).fetchone()
+    return digest(f"{user['id']}:{user['role']}:{row['skills']}:{row['runs']}")
+
+
 @router.get("/state")
-def state(request: Request, include_audit: bool = True, u=Depends(member)):
+def state(request: Request, include_audit: bool = True, since: str | None = None, u=Depends(member)):
     with pool.connection() as c:
         privileged = u["role"] == "admin"
         # Console refreshes every five seconds. Record one access per session window.
@@ -24,22 +37,29 @@ def state(request: Request, include_audit: bool = True, u=Depends(member)):
         app_fields = (
             ",apps_reported_at,approved_apps,desktop_readiness" if privileged else ""
         )
+        history = {}
+        if since is not None:
+            history.update(me=u, revision=history_revision(c, u))
+        if since is None or since != history["revision"]:
+            history.update(
+                skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
+                runs=c.execute(
+                    f"""SELECT {RUN},latest.last_event,latest.last_event_id FROM runs
+                    LEFT JOIN LATERAL (SELECT action AS last_event,id AS last_event_id
+                      FROM audit WHERE run_id=runs.id ORDER BY id DESC LIMIT 1) latest ON true
+                    ORDER BY runs.id DESC LIMIT 100"""
+                ).fetchall(),
+            )
         return dict(
+            **history,
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
             else [],
             agents=c.execute(
                 f"SELECT {AGENT}{app_fields} FROM agents WHERE NOT deleted ORDER BY id"
             ).fetchall(),
-            skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
             workflows=c.execute(
                 f"SELECT {FLOW} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
-            ).fetchall(),
-            runs=c.execute(
-                f"""SELECT {RUN},latest.last_event,latest.last_event_id FROM runs
-                LEFT JOIN LATERAL (SELECT action AS last_event,id AS last_event_id
-                  FROM audit WHERE run_id=runs.id ORDER BY id DESC LIMIT 1) latest ON true
-                ORDER BY runs.id DESC LIMIT 100"""
             ).fetchall(),
             pending=c.execute(
                 f"SELECT {RUN} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
