@@ -70,10 +70,10 @@ class ReadinessTests(unittest.TestCase):
             patch("time.sleep"),
             patch("builtins.print"),
         ):
-            api.return_value.post.return_value = {"job": None}
+            api.return_value.claim.return_value = {"job": None}
             self.assertEqual(main(), 0)
-        api.return_value.post.assert_called_once_with(
-            "claim", {"platform": "macos", "mode": "desktop", "readiness": "locked"}
+        api.return_value.claim.assert_called_once_with(
+            {"platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
     @patch("sys.argv", ["agent", "--managed-apps", "--once"])
@@ -88,9 +88,9 @@ class ReadinessTests(unittest.TestCase):
             patch("pathlib.Path.exists", return_value=False),
             patch("builtins.print"),
         ):
-            api.return_value.post.return_value = {"job": {"app_paths": ["/bin/editor"]}}
+            api.return_value.claim.return_value = {"job": {"app_paths": ["/bin/editor"]}}
             self.assertEqual(main(), 0)
-            poll = api.return_value.post.call_args.args[1]
+            poll = api.return_value.claim.call_args.args[0]
             self.assertEqual(poll["mode"], "managed")
             self.assertEqual(poll["desktop_apps"], {"paths": ["/bin/editor"]})
             self.assertEqual(handle.call_args.args[1].desktop_app, apps)

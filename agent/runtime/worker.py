@@ -43,8 +43,7 @@ def handle(api, options, job):
         except Exception as exc:  # noqa: BLE001 - sanitize third-party errors
             # Desktop exceptions can contain private URLs, headers and application text.
             message = f"Local execution failed ({type(exc).__name__}). Check setup and permissions."
-    api.post(
-        "finish",
+    api.finish(
         {
             **lease.auth,
             "result": "" if message else result[:12000],

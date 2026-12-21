@@ -16,11 +16,7 @@ class Lease:
 
     def report(self, phase, **fields):
         if self.tracing:
-            receipt = self.api.post("action", {**self.auth, "phase": phase, **fields})
-            if not isinstance(receipt, dict) or receipt.get("ok") is not True:
-                raise Stop(
-                    "Missing action acknowledgement. Check the run before retrying."
-                )
+            self.api.report_action({**self.auth, "phase": phase, **fields})
 
     def check(self):
         if self.halt.is_set():
@@ -34,7 +30,7 @@ class Lease:
         while not self.halt.wait(8):
             try:
                 self.check()
-                if self.api.post("heartbeat", self.auth).get("cancel") is not False:
+                if self.api.heartbeat(self.auth) is not False:
                     self.halt.set()
             except Exception:  # noqa: BLE001 - any monitoring failure must halt input
                 self.halt.set()

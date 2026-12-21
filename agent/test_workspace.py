@@ -55,7 +55,7 @@ class WorkspaceTests(unittest.TestCase):
         self.target.active = "Test"
         self.driver.current.return_value = self.target.window._replace(handle=99)
         self.lease.auth = {}
-        self.lease.api.post.side_effect = [
+        self.lease.api.step.side_effect = [
             {"actions": [{"type": "type", "text": "never sent"}], "result": None},
             {"actions": [], "result": "reassessed"},
         ]
@@ -70,7 +70,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(screens, [(42, 7), None])
         self.assertIsNone(self.target.active)
         self.driver.type_text.assert_not_called()
-        self.assertNotIn("shortcut_modifier", self.lease.api.post.call_args.args[1])
+        self.assertNotIn("shortcut_modifier", self.lease.api.step.call_args.args[0])
 
     def test_shortcut_rechecks_focus(self):
         self.driver.handles.return_value = set()

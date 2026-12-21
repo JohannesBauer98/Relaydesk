@@ -37,10 +37,10 @@ class HostTests(unittest.TestCase):
 
     def test_receipt_survives_disconnection(self):
         api = Mock()
-        api.post.side_effect = [
-            {"commands": [{"target": "vm", "action": "start", "id": "cmd"}]},
+        api.poll_host.side_effect = [
+            [{"target": "vm", "action": "start", "id": "cmd"}],
             ApiError("offline"),
-            {"commands": []},
+            [],
         ]
         t = Target("vm", EC2)
         receipts = []

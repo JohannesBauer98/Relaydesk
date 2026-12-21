@@ -60,7 +60,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             )
             if opts.managed_apps:
                 poll["desktop_readiness"] = ready
-            response = api.post("claim", {**poll, "readiness": ready})
+            response = api.claim({**poll, "readiness": ready})
             failures = 0
             job = response["job"]
             if job:

@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from relaydesk_client.api import Api, origin
-from relaydesk_client.errors import ApiError
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
 SERVICE = "com.relaydesk.agent"
@@ -62,9 +61,7 @@ class Profile:
         vault().delete_password(SERVICE, ACCOUNT)
 
     def verify(self):
-        result = Api(self.url, self.token).post("verify", {"platform": PLATFORM})
-        if result != {"verified": True}:
-            raise ApiError("Unexpected server response.")
+        Api(self.url, self.token).verify(PLATFORM)
 
     def run(self, stop, notify):
         from .runtime.polling import poll_jobs

@@ -1,5 +1,6 @@
 import json
 import re
+from http.client import HTTPException
 
 
 class Stop(Exception):
@@ -27,7 +28,7 @@ def model_failure(exc):
     generic = "Model step failed (HTTP 502). Check Runs in the console."
     try:
         detail = json.loads(exc.read(1024)).get("detail")
-    except (OSError, ValueError, AttributeError):
+    except (OSError, HTTPException, ValueError, AttributeError, RecursionError):
         return generic
     if isinstance(detail, str) and (
         re.fullmatch(r"OpenAI request failed [(]HTTP [0-9]{3}[)][.]", detail)

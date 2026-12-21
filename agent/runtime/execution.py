@@ -45,8 +45,7 @@ def computer(target, lease):
             getattr(target, "shortcut_modifier", None) if multi_app or direct else None
         )
         can_close = bool(modifier and getattr(target, "can_close", False) is True)
-        step = lease.api.post(
-            "step",
+        step = lease.api.step(
             {
                 **lease.auth,
                 **({"full_desktop": True} if direct else {}),
