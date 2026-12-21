@@ -369,6 +369,30 @@
         "title": "NewUser",
         "type": "object"
       },
+      "Plan": {
+        "properties": {
+          "result": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Result",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStep"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "title": "Plan",
+        "type": "object"
+      },
       "Policy": {
         "properties": {
           "auto_resume": {
@@ -882,13 +906,30 @@
             "title": "Name",
             "type": "string"
           },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Plan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "require_approval": {
             "title": "Require Approval",
             "type": "boolean"
           },
           "skill_id": {
-            "title": "Skill Id",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id"
           },
           "timeout": {
             "maximum": 1800.0,
@@ -899,12 +940,33 @@
         },
         "required": [
           "name",
-          "skill_id",
           "agent_ids",
           "require_approval",
           "timeout"
         ],
         "title": "Workflow",
+        "type": "object"
+      },
+      "WorkflowStep": {
+        "properties": {
+          "instructions": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "instructions"
+        ],
+        "title": "WorkflowStep",
         "type": "object"
       },
       "server__power__Poll": {

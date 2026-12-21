@@ -36,7 +36,7 @@ function agentForm(agent) {
       note(
         agent
           ? "Changing the operating system interrupts active work. The token stays valid for the selected platform."
-          : "After registration, connect this computer with its one-time token. Choose a Computer Use skill when you create a workflow.",
+          : "After registration, connect this computer with its one-time token. Describe the task when you create a workflow.",
       ) + (agent ? workerSettings(agent) : ""),
     agent ? "Save changes" : "Register computer",
     async (d) => {

@@ -15,6 +15,7 @@ export function resetView() {
     page: "",
     id: 0,
     step: 0,
+    editor: null,
     outsideRun: null,
     lastMarkup: "",
     lastRoute: "",

@@ -1,7 +1,7 @@
 import { admin } from "../../core/permissions.js";
 import { btn, esc, icon, tag, tile } from "../../components/markup.js";
 import { session } from "../../core/state.js";
-import { find, fmt, nameOf } from "../../core/selectors.js";
+import { find, fmt } from "../../core/selectors.js";
 import { mailboxFor } from "./mail.js";
 import { joined, onOff } from "../../components/list.js";
 import { triggerSummary } from "./triggers.js";
@@ -17,15 +17,16 @@ function flowActions(f) {
 function workflowList() {
   const rows = session.state.workflows
     .map((f) => {
-      const skill = nameOf("skills", f.skill_id);
+      const steps = find("skills", f.skill_id)?.plan?.steps;
+      const count = steps?.length || 1;
       const mailbox = f.email
         ? mailboxFor(f)?.label || "Mailbox unavailable"
         : "";
       const online = f.agent_ids.filter(
         (k) => find("agents", k)?.online,
       ).length;
-      return `<div role="row" class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, skill, mailbox, triggerSummary(f)]).toLowerCase())}">
-      <div role="rowheader" class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${esc(skill)} · ${online}/${f.agent_ids.length} online</small></div></div>
+      return `<div role="row" class="flow-row" data-status="${f.enabled ? 1 : 2}" data-search="${esc(joined([f.name, ...(steps || []).map(s => s.name), mailbox, triggerSummary(f)]).toLowerCase())}">
+      <div role="rowheader" class="flex">${tile("workflow")}<div><a href="#workflows/${f.id}">${esc(f.name)}</a><small>${count} action${count === 1 ? "" : "s"} · ${online}/${f.agent_ids.length} online</small></div></div>
       <div role="cell"><div class="buttons">${f.schedule ? tag("Schedule", "blue", "calendar-clock") : ""}${f.email ? tag("Email", "blue", "mail") : ""}${f.webhook ? tag("Webhook", "blue", "webhook") : ""}${!f.schedule && !f.email && !f.webhook ? tag("Manual", "", "play") : ""}</div><small>${esc(mailbox)}</small></div>
       <div role="cell">${f.last_run ? esc(fmt(f.last_run)) : "Never"}</div>
       <div role="cell">${onOff(f.enabled, "Active", "Paused")}</div>
@@ -41,4 +42,4 @@ function workflowList() {
   );
 }
 
-export { flowActions, workflowList };
+export { workflowList };

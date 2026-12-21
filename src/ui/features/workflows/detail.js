@@ -1,4 +1,4 @@
-import { find, retired } from "../../core/selectors.js";
+import { find } from "../../core/selectors.js";
 import { triggerPanel, triggerSummary } from "./triggers.js";
 import { btn, esc, icon, link, note, row, textBlock, tile } from "../../components/markup.js";
 import { platforms, reviewHelp } from "../../core/navigation.js";
@@ -6,72 +6,111 @@ import { computerStatus } from "../../core/computers.js";
 import { appSummary } from "./applications.js";
 import { session, view } from "../../core/state.js";
 import { details, joined, titlebar } from "../../components/list.js";
-import { flowActions } from "./list.js";
 import { admin } from "../../core/permissions.js";
 import { launch } from "./launch.js";
+import { draftFor } from "./steps.js";
 
-function workflow(f) {
-  const skill = find("skills", f.skill_id);
-  const machines = f.agent_ids.map((k) => find("agents", k)).filter(Boolean);
-  const isActive = machines.some((a) => a.enabled && a.online);
-  const panels = [
-    ["Triggers", "zap", triggerSummary(f), "blue", triggerPanel(f)],
-    [
-      "Computer pool",
-      "monitor",
-      `${machines.length} registered · ${f.app_paths ? "Restricted apps" : machines.filter((a) => a.enabled && a.online).length + " online"}`,
-      "",
-      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill && !retired(skill) ? appSummary(f, machines) : ""}`,
-    ],
-    [
-      "Skill",
-      "blocks",
-      skill?.name,
-      "gold",
-      `<h3>${skill && retired(skill) ? "Retired skill" : "Computer Use"}</h3>${textBlock(skill?.instructions)}${skill && !retired(skill) ? note("Model · " + session.state.model) : ""}`,
-    ],
-    [
-      "Completion",
-      "shield-check",
-      f.require_approval ? "Request approval" : "Finish automatically",
-      "green",
-      details([
-        ["Timeout", `${f.timeout} seconds`],
-        ["Review", f.require_approval ? "Admin approval" : "None"],
-      ]) + (f.require_approval ? note(reviewHelp) : ""),
-    ],
+function graph(f, { data, editable, mode }) {
+  const { steps } = data.plan;
+  const nodes = [
+    ["Triggers", "zap", triggerSummary(f), "blue"],
+    ...steps.map((s, i) => [s.name || "Untitled step", "mouse-pointer-2", `${i + 1} · Computer Use`, ""]),
+    ["Completion", "shield-check", data.require_approval ? "Request approval" : "Automatic", "green"],
   ];
-  const warn = !machines.length
-    ? "No computers remain. Edit the workflow to assign a computer before resuming."
-    : !f.enabled
-      ? "This workflow is paused."
-      : !isActive
-        ? "No computers in this pool are online. Jobs may wait in the queue."
-        : skill && !retired(skill) && !session.state.openai_configured
-          ? "The server needs an OpenAI API key."
-          : "";
-  return (
-    titlebar(
-      f.name,
-      joined([
-        `Workflow #${view.id}`,
-        f.enabled ? "Active" : "Paused",
-        `${f.timeout}s timeout`,
-      ]),
-      flowActions(f) +
-        (admin() && machines.length
-          ? btn(
-              "toggle:" + view.id,
-              f.enabled ? "Pause" : "Resume",
-              f.enabled ? "pause" : "play",
-            )
-          : "") +
-        launch(f),
-    ) +
-    (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
-    `<div class="editor"><div class="canvas"><div class="over">Workflow</div>${panels.map(([title, i, value, c], k) => `<button data-action="panel:${k}" class="node ${k === view.step ? "selected" : ""}" aria-pressed="${k === view.step}">${tile(i, c)}<span>${title}<span class="sub">${esc(value)}</span></span>${icon("chevron-right")}</button>`).join('<div class="connector"></div>')}</div>
- <section class="panel"><div class="between"><h2>${panels[view.step][0]}</h2><small>Step ${view.step + 1} of 4</small></div><hr>${panels[view.step][4]}</section></div>`
-  );
+  return `<div class="canvas"><div class="between"><div class="over">Workflow</div>
+    <small>${steps.length} action${steps.length === 1 ? "" : "s"}</small></div>` +
+    nodes.map(([title, image, summary, color], i) => {
+      const active = mode === "step" && view.step === i;
+      const drag = editable && !color;
+      const connector = editable && steps.length < 100
+        ? `<div class="connector"><button data-insert="${i}" aria-label="Add step after ${esc(title)}">${icon("plus")}</button></div>`
+        : '<div class="connector"></div>';
+      return `<button class="node ${active ? "selected" : ""}" draggable="${drag}" aria-pressed="${active}">
+        ${tile(image, color)}<span><strong class="step-title">${esc(title)}</strong>
+        <span class="sub">${esc(summary)}</span></span>${icon(drag ? "grip-vertical" : "chevron-right")}</button>` +
+        (i < nodes.length - 1 ? connector : "");
+    }).join("") + "</div>";
 }
 
-export { workflow };
+function settings({ data, editable }, machines, full) {
+  const summary = details([
+    ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
+    ["Model", session.state.model],
+    ...(full ? [["On failure", "Stop and report"]] : []),
+    ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
+    ["Result review", data.require_approval ? "Admin approval" : "Automatic"],
+    ...(!full || !editable ? [["Timeout", data.timeout + " seconds"]] : []),
+  ]);
+  if (!full) return `<div class="workflow-summary"><div class="between"><h3>Workflow settings</h3>
+    <button id="show-settings" class="bare">View ${icon("arrow-right")}</button></div>${summary}</div>`;
+  return `<div class="between"><h2>Workflow settings</h2>
+    ${editable ? `<button id="edit-settings">${icon("pencil")} Edit settings</button>` : ""}</div>
+    ${summary}
+    ${editable ? note("The model is configured for all workflows in Settings → OpenAI.") : ""}
+    ${editable ? `<label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>` : ""}
+    <hr><h3>Computer pool</h3><p>One available worker claims each job.</p>
+    ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}
+    ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
+}
+
+function tool(id, label, image, disabled = false) {
+  return `<button id="${id}" title="${label}" aria-label="${label}" ${disabled ? "disabled" : ""}>${icon(image)}</button>`;
+}
+
+function stepPanel(f, editor, machines) {
+  const { editable, data } = editor;
+  const { steps, result } = data.plan;
+  const step = steps[view.step - 1];
+  const title = step ? "Computer Use" : view.step ? "Completion" : "Triggers";
+  const controls = editable && step ? `<div class="flex">
+    ${tool("up", "Move up", "arrow-up", view.step === 1)}
+    ${tool("down", "Move down", "arrow-down", view.step === steps.length)}
+    ${tool("remove", "Delete step", "trash-2", steps.length === 1)}</div>` : "";
+  const heading = `<div class="between"><div><small>Step ${view.step + 1} of ${steps.length + 2}</small><h2>${title}</h2></div>${controls}</div>`;
+  if (!view.step) return heading + triggerPanel(f);
+  let body;
+  if (step) {
+    body = editable
+      ? `<label>Step name<input id="step-name" maxlength="100" value="${esc(step.name)}"></label>
+         <label>Instructions<textarea id="instructions" rows="6" maxlength="4000" placeholder="Describe what the computer should do…">${esc(step.instructions)}</textarea></label>`
+      : `<h3>${esc(step.name)}</h3>${textBlock(step.instructions)}`;
+  } else {
+    body = editable
+      ? `<label>Expected result (optional)<textarea id="result" rows="4" maxlength="4000">${esc(result)}</textarea></label>
+         <label class="check"><input id="review" type="checkbox" ${data.require_approval ? "checked" : ""}>Request admin approval of the result</label>`
+      : textBlock(result || "No result format specified.");
+    body += note(reviewHelp);
+  }
+  return heading + body + settings(editor, machines, false);
+}
+
+export function workflow(f) {
+  const editor = draftFor(f);
+  const { editable, data, mode, dirty, saving } = editor;
+  const machines = data.agent_ids.map(k => find("agents", k)).filter(Boolean);
+  const full = mode === "settings";
+  const warn = editor.stale ? "This workflow changed elsewhere. Discard your draft to reload."
+    : admin() && !editable ? "Retired instructions. Create a new workflow to replace them."
+    : !machines.length ? "No computers remain. Assign a computer before resuming."
+    : !f.enabled ? "This workflow is paused."
+    : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
+    : !session.state.openai_configured ? "The server needs an OpenAI API key." : "";
+  const controls = editable ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
+    <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
+  const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
+    (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : "Resume", f.enabled ? "pause" : "play") : "") : "";
+  return titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`]),
+    actions + controls + (dirty ? "" : launch(f))) +
+    (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
+    `<div class="editor" ${saving ? "inert" : ""}>${graph(f, editor)}
+    <section class="panel">
+      <div class="workflow-tabs">
+        <button id="step-tab" aria-pressed="${!full}">${icon("workflow")} Step</button>
+        <button id="settings-tab" aria-pressed="${full}">${icon("settings-2")} Workflow settings</button>
+      </div>
+      <div class="draft-status between" ${dirty ? "" : "hidden"}><small>Unsaved changes</small>
+        <div class="flex">${editor.removed ? '<button id="undo">Undo deletion</button>' : ""}
+        <button id="discard">Discard changes</button></div></div>
+      ${full ? settings(editor, machines, true) : stepPanel(f, editor, machines)}
+    </section></div>`;
+}

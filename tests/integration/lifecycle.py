@@ -136,8 +136,31 @@ class EndToEnd(unittest.TestCase):
         updated = admin(path, dict(draft, agent_ids=[2], timeout=90), method="PUT")
         self.assertEqual(updated["agent_ids"], [2])
         self.assertEqual(updated["timeout"], 90)
+        # Convert one shared legacy workflow without affecting its sibling.
+        plan = dict(steps=[
+            dict(name="First action", instructions="Read headings"),
+            dict(name="Second action", instructions="Close the window"),
+        ], result="Return the headings")
+        inline = dict(draft, plan=plan)
+        del inline["skill_id"]
+        op(path, inline, 403, method="PUT")
+        admin(path, dict(inline, skill_id=1), 422, method="PUT")
+        admin(path, dict(inline, plan=dict(steps=[])), 422, method="PUT")
+        admin(path, dict(inline, plan=dict(plan, result="x" * 4000)), 422, method="PUT")
+        owned = admin(path, inline, method="PUT")["skill_id"]
+        self.assertNotEqual(owned, skill["id"])
+        self.assertIn("Read headings\n\nClose the window\n\nReturn the headings", skill_file(owned))
+        self.assertNotIn("Close the window", skill_file(skill["id"]))
+        admin(f"skills/{owned}", data, 409, method="PUT")
+        admin("workflows", dict(draft, name="Other", skill_id=owned), 409)
+        plan["steps"].reverse()
+        admin(path, dict(inline, name="First"), 409, method="PUT")
+        self.assertIn("Read headings\n\nClose the window", skill_file(owned))
+        self.assertEqual(admin(path, inline, method="PUT")["skill_id"], owned)
+        self.assertIn("Close the window\n\nRead headings", skill_file(owned))
         admin(path + "/webhook", {"enabled": True})
         admin(path, {}, method="DELETE")
+        self.assertFalse(any(s["id"] == owned for s in admin("state")["skills"]))
         admin(path, {}, 404, method="DELETE")
         admin(path, {"enabled": True}, 404, method="PATCH")
         admin(path + "/webhook", {"enabled": True}, 404)
@@ -165,6 +188,7 @@ class EndToEnd(unittest.TestCase):
         admin(flowpath, config, 409, method="PUT")
         admin(flowpath, {}, 409, method="DELETE")
         admin("skills/1", skill, 409, method="PUT")
+        admin(flowpath, inline, 409, method="PUT")
         other = b'{"input":"changed"}'
         public("hooks/1", other, 409, sign(hook, "event-1", other))
         admin(flowpath + "/webhook", {"enabled": True})

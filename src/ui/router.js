@@ -6,6 +6,7 @@ import { admin } from "./core/permissions.js";
 import { session, view, resetView } from "./core/state.js";
 import { btn, esc, icon, link, note, tag } from "./components/markup.js";
 import { logo } from "./components/brand.js";
+import { bindWorkflow } from "./features/workflows/steps.js";
 import { workflow } from "./features/workflows/detail.js";
 import { runDetail } from "./features/runs/detail.js";
 import { listPage } from "./pages.js";
@@ -39,7 +40,8 @@ function shell(content) {
 function render() {
   if (!session.state) return;
   if (location.hash !== view.lastRoute) {
-    view.step = 0;
+    view.editor = null;
+    view.step = 1;
     resetEvents();
   }
   const [key, raw] = location.hash.slice(1).split("/");
@@ -81,6 +83,13 @@ function render() {
   view.lastMarkup = next;
   const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
+  bindWorkflow(render);
+  if (focus?.closest(".editor") && focus.id && !dlg.open) {
+    const field = document.getElementById(focus.id);
+    field?.focus({ preventScroll: true });
+    if (field && focus.selectionStart != null)
+      field.setSelectionRange(focus.selectionStart, focus.selectionEnd);
+  }
   bindEvents();
   const table = $("#run-table");
   if (table) bindRunTable(table);
@@ -109,7 +118,7 @@ export function applySnapshot(user, fresh, force) {
     resetEvents();
     resetView();
     closeModal();
-    listFilters.workflows = listFilters.skills = 0;
+    listFilters.workflows = 0;
   }
   const changed =
     force ||

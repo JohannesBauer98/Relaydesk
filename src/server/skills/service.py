@@ -19,9 +19,11 @@ def save_skill(data, actor, sid=None):
         else:
             old = one(
                 c,
-                "SELECT kind,name,instructions,description FROM skills WHERE id=%s FOR UPDATE",
+                "SELECT kind,name,instructions,description,plan FROM skills WHERE id=%s FOR UPDATE",
                 sid,
             )
+            if old["plan"] is not None:
+                raise HTTPException(409, "Edit these steps in the workflow")
             if old["kind"] != data.kind:
                 raise HTTPException(409, "Retired skill. Create a new skill.")
             if c.execute(

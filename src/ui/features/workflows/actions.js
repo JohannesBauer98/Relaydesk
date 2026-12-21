@@ -11,7 +11,7 @@ import { launchForm } from "./launch.js";
 
 export const workflowsActions = {
   editFlow(k) {
-    return flowForm(find("workflows", k));
+    location.hash = "workflows/" + k;
   },
   deleteFlow(k) {
     const f = find("workflows", k);

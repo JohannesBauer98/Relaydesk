@@ -18,6 +18,8 @@ async function appPermissions(browser) {
   await p.goto(origin + "/#workflows");
   const click = a => p.click(`[data-action="${a}"]`);
   await click("flow");
+  await p.fill("[name=step]", "Review PDF");
+  await p.fill("[name=instructions]", "Read the title.");
   await p.fill("[name=name]", "Review incoming reports");
   for (const box of await p.locator("[name=agent]").all()) await box.check();
   const policy = p.locator("#app-policy");
@@ -45,13 +47,15 @@ async function appPermissions(browser) {
   await p.click("dialog button[type=submit]");
   await p.waitForSelector(".node");
   assert.ok(!("app_paths" in state.workflows[0]));
-  await click("panel:1");
+  await p.click("#settings-tab");
   await p.waitForSelector(".app-list");
   assert.equal(await p.locator('[data-action^="manageApps"]').count(), 0);
   state.workflows[0].app_paths = paths;
   await p.goto(origin + "/#workflows");
   await p.reload();
   await click("editFlow:1");
+  await p.click("#settings-tab");
+  await p.click("#edit-settings");
   await policy.getByText(/older workflow/).waitFor();
   await mac.getByText(/saved restrictions/).waitFor();
   assert.equal(await policy.locator("input,button,select").count(), 0);
