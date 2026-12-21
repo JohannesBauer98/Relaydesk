@@ -213,7 +213,7 @@ def add_agent(data: Agent, u=Depends(admin)):
 
 def revoke(c, aid, actor):
     c.execute("""UPDATE agents SET desktop_apps=NULL,manual_apps=NULL,approved_apps='[]',
-                 desktop_readiness=NULL WHERE id=%s""", (aid,))
+                 desktop_readiness=NULL,poll_mode=NULL WHERE id=%s""", (aid,))
     interrupt(
         c,
         "agent_id=%s AND status='running'",

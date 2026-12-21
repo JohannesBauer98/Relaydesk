@@ -34,6 +34,13 @@ struct SettingsPanel: View {
             )
             .accessibilityLabel("Computer token")
           }
+          GridRow {
+            Text("Desktop mode")
+            Picker("Desktop mode", selection: $model.profile.mode) {
+              Text("Managed desktop apps").tag(DesktopMode.managed)
+              Text("Desktop apps").tag(DesktopMode.desktop)
+            }.labelsHidden().pickerStyle(.segmented)
+          }
         }
         .textFieldStyle(.roundedBorder)
         .padding(12)
@@ -43,7 +50,9 @@ struct SettingsPanel: View {
         VStack(alignment: .leading, spacing: 10) {
           Text("Desktop permissions").font(.headline)
           Text(
-            "Approve apps in the Relaydesk console. During a job, screenshots go to your server and OpenAI."
+            model.profile.mode == .managed
+              ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
+              : "All detected apps are available. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots."
           )
           .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           Divider()

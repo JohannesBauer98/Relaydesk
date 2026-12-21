@@ -1,15 +1,22 @@
 import Foundation
 
+enum DesktopMode: String, Codable {
+  case managed, desktop
+}
+
 struct Profile: Codable, Equatable {
   var url = ""
+  var mode: DesktopMode = .managed
 }
 
 struct Request: Encodable {
   let url: String
   let token: String
+  let mode: DesktopMode
 
   init(_ profile: Profile, token: String) {
     url = profile.url
+    mode = profile.mode
     self.token = token
   }
 }
@@ -38,7 +45,7 @@ final class Worker {
   }
 
   func run(
-    request: Request?, update: @escaping (Update) -> Void,
+    request: Request?, mode: DesktopMode, update: @escaping (Update) -> Void,
     finished: @escaping (Bool) -> Void
   ) throws {
     let data = try request.map { try JSONEncoder().encode($0) + Data([10]) }
@@ -46,7 +53,7 @@ final class Worker {
     let output = Pipe()
     process.executableURL = Bundle.main.resourceURL?.appendingPathComponent(
       "worker/relaydesk-worker")
-    process.arguments = [action.rawValue]
+    process.arguments = action == .start ? [action.rawValue, mode.rawValue] : [action.rawValue]
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice

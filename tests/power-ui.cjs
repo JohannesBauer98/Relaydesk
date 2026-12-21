@@ -46,6 +46,9 @@ async function test(browser) {
     await row.getByText("Online", {exact: true}).waitFor();
     const state = await (await page.request.get(TEST_URL + "/api/state")).json();
     const host = state.hosts.find((h) => h.name === "Loopback broker");
+    await row.getByText("Wake-on-LAN").waitFor();
+    await click("editHost:" + host.id);
+    await page.click(".more-actions summary");
     await click("viewHost:" + host.id);
     await page.locator("dialog").getByText("Wake-on-LAN").waitFor();
     await click("close");
@@ -73,6 +76,9 @@ async function test(browser) {
     await click("power:" + worker.id);
     await click("unlink:" + worker.id);
     await submit();
+    await row.getByText("0 linked computers").waitFor();
+    await click("editHost:" + host.id);
+    await page.click(".more-actions summary");
     await click("deleteHost:" + host.id);
     await submit();
     await row.waitFor({state: "detached"});

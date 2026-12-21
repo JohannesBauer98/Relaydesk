@@ -28,15 +28,16 @@ class GtkTests(unittest.TestCase):
             worker = Path(folder) / "worker"
             worker.write_text("""#!/usr/bin/python3
 import sys, json
-command, = sys.argv[1:]
+command = sys.argv[1]
 if command == "verify":
     profile = json.load(sys.stdin)
     assert profile.pop("token") == "fixture"
-    assert profile == {"url": "https://example.com"}
+    assert profile == {"url": "https://example.com", "mode": "desktop"}
     print(json.dumps(dict(profile=profile, status="Saved")))
 elif command == "checks":
     print(json.dumps(dict(status="Ready", checks={"X11": True})))
 elif command == "start":
+    assert sys.argv[2:] == ["desktop"]
     print(json.dumps(dict(status="Online")), flush=True)
     sys.stdin.read()
     print(json.dumps(dict(status="Stopped")))
@@ -62,9 +63,15 @@ else:
                 window.login.clicked()
                 window.url.set_text("https://example.com")
                 window.token.set_text("fixture")
+                self.assertEqual(window.mode.get_active_id(), "managed")
+                window.mode.set_active_id("desktop")
+                self.assertIn("full-screen", window.note.get_text())
                 window.verify.clicked()
                 wait_until(lambda: not window.action)
                 self.assertEqual(window.token.get_text(), "")
+                window.mode.set_active_id("managed")
+                self.assertFalse(window.go.get_sensitive())
+                window.mode.set_active_id("desktop")
                 self.assertTrue(window.go.get_sensitive())
                 window.go.clicked()
                 wait_until(lambda: window.status.get_text() == "Online")

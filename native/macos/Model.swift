@@ -45,7 +45,7 @@ final class Model: ObservableObject {
     let request = action == .verify ? Request(profile, token: token) : nil
     var received: Update?
     do {
-      try next.run(request: request) { [self] event in
+      try next.run(request: request, mode: profile.mode) { [self] event in
         received = event
         if !stopping { status = event.status }
       } finished: { [self] success in
