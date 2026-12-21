@@ -1,0 +1,137 @@
+/* Run history */
+.run-tools, #run-table footer {
+  padding: 16px 19px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.run-filter {
+  position: relative;
+  margin: 0;
+  color: var(--muted);
+}
+.run-filter:first-child {
+  flex: 1 1 310px;
+  min-width: 0;
+}
+.run-filter svg {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  pointer-events: none;
+}
+.run-filter svg:last-child {
+  left: auto;
+  right: 12px;
+}
+.run-filter input, .run-filter select {
+  margin: 0;
+  font-size: 14px;
+  padding-left: 39px;
+  width: 100%;
+  color: var(--ink);
+  height: 41px;
+}
+.run-filter select {
+  appearance: none;
+  padding-right: 38px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.run-scroll {
+  overflow-x: auto;
+}
+.run-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.run-scroll :is(td, th) {
+  padding: 0 14px;
+  text-align: left;
+  border-block: 1px solid var(--line);
+  height: 55px;
+  white-space: nowrap;
+}
+.run-scroll th {
+  height: 42px;
+  background: #f8f9fc;
+  font-size: 13px;
+  color: var(--muted);
+}
+.run-scroll button, .run-pages button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.run-scroll button:hover, .run-scroll a:hover {
+  text-decoration: underline;
+}
+.run-scroll :is(td, th):first-child {
+  padding-left: 21px;
+  color: var(--muted);
+}
+.run-scroll td:nth-child(2) {
+  width: 23%;
+  font-weight: 550;
+}
+.run-scroll td:is(:nth-child(2), :nth-child(5)) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 150px;
+  padding-block: 8px;
+}
+.run-scroll .flex {
+  flex-wrap: nowrap;
+}
+.run-scroll td svg {
+  color: var(--muted);
+}
+.run-scroll a, .run-scroll a svg {
+  color: var(--purple);
+  font-weight: 500;
+}
+#run-table footer {
+  font-size: 13px;
+  color: var(--muted);
+}
+#run-table footer span {
+  margin-right: auto;
+}
+#run-table footer label {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  flex-direction: row;
+  white-space: nowrap;
+}
+#run-table footer select, .run-pages button {
+  width: auto;
+  margin: 0;
+  min-width: 33px;
+  height: 33px;
+  padding: 0 8px;
+  color: var(--ink);
+}
+.run-pages {
+  gap: 5px;
+}
+.run-pages button:is([aria-current], :hover) {
+  background: var(--soft);
+  color: var(--purple);
+  font-weight: 650;
+}
+@media (max-width: 760px) {
+  .run-tools, #run-table footer {
+    padding: 12px;
+    gap: 8px;
+  }
+  .run-filter {
+    flex: 1 1 auto;
+  }
+  .run-filter:first-child {
+    flex-basis: 100%;
+  }
+  .run-pages {
+    flex-wrap: wrap;
+  }
+}

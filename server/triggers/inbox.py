@@ -1,0 +1,145 @@
+"""Transactional triggers for the shared run queue. All stored instants are UTC."""
+
+import logging
+import os
+
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+
+from server.core.audit import audit
+from server.core.database import digest, pool, token
+from server.integrations import mail
+from server.runs.queueing import Run, enqueue
+
+logger = logging.getLogger(__name__)
+
+
+def mail_status(c):
+    status = dict(
+        mail_provider=mail.provider(),
+        mail_checked_at=None,
+        mail_error=None,
+        mailboxes=[],
+    )
+    try:
+        accounts = mail.accounts()
+    except mail.MailError as exc:
+        status["mail_error"] = str(exc)
+        return status
+    if not mail.provider() and os.getenv("MAIL_PROVIDER", "").strip():
+        status["mail_error"] = "Incomplete or unsupported mailbox configuration"
+    for key, settings in accounts.items():
+        record = c.execute(
+            "SELECT checked_at,error FROM mail_feed WHERE mailbox=%s", (key,)
+        ).fetchone() or dict(checked_at=None, error=None)
+        if settings is None:
+            status.update(
+                mail_checked_at=record["checked_at"], mail_error=record["error"]
+            )
+        with mail.account(settings):
+            status["mailboxes"].append(
+                dict(id=key, label=mail.label(), provider=mail.provider(), **record)
+            )
+    return status
+
+
+def deliver(c, identity, messages):
+    if not messages:
+        return
+    by_sender = {}
+    for message in messages:
+        by_sender.setdefault(message["sender"].strip().casefold(), []).append(message)
+    # Lock eligible workflows in a deterministic order, never across I/O.
+    rows = c.execute(
+        """SELECT e.* FROM email_rules e JOIN workflows w ON w.id=e.workflow_id
+        WHERE w.enabled AND e.mailbox=%s AND e.sender=ANY(%s) ORDER BY w.id
+        FOR SHARE OF w,e""",
+        (identity, list(by_sender)),
+    ).fetchall()
+    for rule in rows:
+        wid = rule["workflow_id"]
+        for message in by_sender[rule["sender"]]:
+            if message["received"] < rule["armed_at"]:
+                continue
+            subject = " ".join(message["subject"].replace("\x00", "").split())
+            if rule["subject"].casefold() not in subject.casefold():
+                continue
+            value = subject if rule["input_mode"] == "subject" else rule["input"]
+            error = None
+            if not value or len(value) > 2000:
+                error = "Empty or oversized email subject. Check the original message."
+            else:
+                try:
+                    enqueue(
+                        c,
+                        wid,
+                        Run(input=value),
+                        f"email:{wid}",
+                        "@mail:" + digest(identity + ":" + message["id"]),
+                        source="email",
+                    )
+                except HTTPException as exc:
+                    error = exc.detail
+            if error:
+                audit(c, "system", "email.skipped", wid, reason=error)
+            c.execute(
+                "UPDATE email_rules SET error=%s WHERE workflow_id=%s", (error, wid)
+            )
+
+
+def poll_mail():
+    for identity, settings in mail.accounts().items():
+        with mail.account(settings):
+            poll_inbox(identity)
+
+
+def poll_inbox(identity):
+    marker = token()
+    # Claim the inbox for a bounded period, with no transaction open during
+    # network requests. Expired pollers cannot commit a stale cursor.
+    with pool.connection() as c:
+        c.execute(
+            "INSERT INTO mail_feed(mailbox) VALUES(%s) ON CONFLICT DO NOTHING",
+            (identity,),
+        )
+        row = c.execute(
+            """UPDATE mail_feed SET lease=%s,next_at=now()+interval '3 minutes'
+               WHERE mailbox=%s AND next_at<=now() RETURNING cursor,error""",
+            (marker, identity),
+        ).fetchone()
+        if not row:
+            return
+    try:
+        messages, cursor = mail.fetch(row["cursor"])
+        with pool.connection() as c:
+            if not c.execute(
+                "SELECT lease FROM mail_feed WHERE lease=%s FOR UPDATE", (marker,)
+            ).fetchone():
+                return
+            deliver(c, identity, messages)
+            delay = 5 if cursor.get("more") else 60
+            c.execute(
+                """UPDATE mail_feed SET cursor=%s,checked_at=now(),error=NULL,lease=NULL,
+                next_at=now()+%s*interval '1 second' WHERE lease=%s""",
+                (Jsonb(cursor), delay, marker),
+            )
+            if row["error"]:
+                audit(c, "system", "mail.recovered", identity)
+    except Exception as exc:
+        # Never log message contents, provider payloads or credentials.
+        logger.warning("Inbox poll failed (%s)", type(exc).__name__)
+        safe = isinstance(exc, mail.MailError)
+        reason = (
+            str(exc)
+            if safe
+            else "Inbox check failed. Verify configuration and connectivity."
+        )
+        delay = min(3600, max(5, getattr(exc, "retry_after", 60)))
+        with pool.connection() as c:
+            changed = c.execute(
+                """UPDATE mail_feed SET error=%s,lease=NULL,
+                       next_at=now()+%s*interval '1 second' WHERE lease=%s""",
+                (reason, delay, marker),
+            )
+            if changed.rowcount and not row["error"]:
+                audit(c, "system", "mail.failed", identity)

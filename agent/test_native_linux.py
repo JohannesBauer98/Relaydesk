@@ -24,7 +24,7 @@ class NativeLinuxTests(unittest.TestCase):
         self.supported = self.display.screen().root.get_full_property.return_value
         self.supported.value = [8]
         for context in (
-            patch.dict(sys.modules, {"agent.linux": module}),
+            patch.dict(sys.modules, {"agent.platforms.linux.driver": module}),
             patch.dict(os.environ, {"DISPLAY": ":0.0"}, clear=True),
             patch("os.access", return_value=True),
         ):

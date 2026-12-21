@@ -53,7 +53,7 @@ def main(executable):
         assert run("load")["profile"] == profile
         assert "checks" in run("checks")
         with subprocess.Popen(
-            [executable, "start"],
+            [executable, "start", "managed", run("load")["revision"]],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,

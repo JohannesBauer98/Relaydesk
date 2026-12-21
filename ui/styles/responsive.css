@@ -1,0 +1,113 @@
+@media (max-width: 1060px) {
+  .workspace {
+    grid-template-columns: 178px minmax(0, 1fr);
+  }
+  .bottom h3 {
+    max-width: 98px;
+  }
+  .run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  aside {
+    padding: 15px 7px;
+  }
+  .panel {
+    padding: 18px;
+  }
+  .logo {
+    font-size: 18px;
+  }
+}
+@media (max-width: 880px) {
+  .workspace {
+    display: block;
+  }
+  aside {
+    position: static;
+    height: auto;
+    padding: 10px;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  aside .bottom,
+  aside .over {
+    display: none;
+  }
+  nav {
+    display: flex;
+    overflow: auto;
+  }
+  nav a {
+    width: auto;
+    white-space: nowrap;
+    margin: 0;
+  }
+  header {
+    min-height: 44px;
+  }
+}
+@media (max-width: 675px) {
+  .editor {
+    display: block;
+  }
+  .canvas {
+    padding: 18px;
+  }
+  .canvas .over {
+    margin-bottom: 14px;
+  }
+  .node {
+    padding: 10px;
+  }
+  .connector {
+    height: 20px;
+  }
+  .toolbar {
+    padding: 18px 12px;
+  }
+  .flex {
+    flex-wrap: wrap;
+  }
+  .panel {
+    border-top: 1px solid var(--line);
+  }
+  h1 {
+    font-size: 22px;
+  }
+
+  .row {
+    padding: 14px;
+    gap: 11px;
+  }
+  .setup .row {
+    padding: 16px 10px;
+  }
+  .setup .over {
+    margin-left: 10px;
+  }
+  .row > div:nth-child(2) {
+    min-width: calc(100% - 60px);
+  }
+  .login {
+    padding: 22px;
+  }
+  header .flex {
+    gap: 10px;
+  }
+  header .tag {
+    display: none;
+  }
+  .toolbar .buttons {
+    justify-content: flex-start;
+  }
+  .run article {
+    padding: 16px;
+  }
+  dialog {
+    padding: 18px;
+  }
+  .setup .row > .button,
+  .setup .row > button {
+    margin-left: 53px;
+  }
+}

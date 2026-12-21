@@ -14,7 +14,8 @@ from unittest.mock import Mock, patch
 from agent import bridge
 from agent.__main__ import main
 from agent.profile import ACCOUNT, SERVICE, Profile
-from agent.worker import Unauthorized
+from agent.runtime.options import ExecutionMode
+from relaydesk_client.errors import Unauthorized
 
 
 class InterfaceParity(unittest.TestCase):
@@ -33,7 +34,7 @@ class InterfaceParity(unittest.TestCase):
         ):
             context.start()
             self.addCleanup(context.stop)
-        api = patch("agent.worker.Api.post")
+        api = patch("relaydesk_client.api.Api.post")
         self.post = api.start()
         self.addCleanup(api.stop)
 
@@ -87,49 +88,48 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(self.helper("load")[1]["profile"]["mode"], "desktop")
         self.assertIn("desktop", self.cli("profile", "load"))
         self.cli("profile", "start", "--mode", "managed", expected=2)
-        with patch("agent.__main__.poll_jobs", return_value=0) as poll:
-            self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
+        with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
+            revision = self.helper("load")[1]["revision"]
+            self.assertEqual(bridge.main(["start", "managed", revision], io.BytesIO(), Mock()), 1)
             poll.assert_not_called()
-            self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+            self.assertEqual(bridge.main(["start", "desktop", revision], io.BytesIO(), Mock()), 0)
             self.cli("profile", "start")
             self.assertEqual(poll.call_count, 2)
             for call in poll.call_args_list:
-                self.assertFalse(call.args[1].managed_apps)
-                self.assertTrue(call.args[1].desktop)
-                self.assertIsNone(call.args[1].desktop_app)
+                self.assertIs(call.args[1].mode, ExecutionMode.FULL_DESKTOP)
+                self.assertFalse(call.args[1].local_apps)
         self.helper("verify", url=self.url, token="", mode="managed")
         self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
         self.assertIn("managed", self.cli("profile", "load"))
 
     def test_full_desktop_skips_discovery_on_cli_and_native_starts(self):
         self.vault.get_password.return_value = json.dumps(
-            {"url": self.url, "token": self.secret, "mode": "desktop"}
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
         )
         apps = {"New editor": "/Applications/New editor.app"}
         with (
             patch("agent.discovery.discover", return_value=apps) as discover,
-            patch("agent.__main__.poll_jobs", return_value=0) as poll,
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
             patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
             patch("agent.bridge.threading.Thread"),
         ):
             self.cli("--desktop")
             self.cli("profile", "start")
-            self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+            self.assertEqual(bridge.main(["start", "desktop", self.helper("load")[1]["revision"]], io.BytesIO(), Mock()), 0)
             discover.assert_not_called()
             self.assertEqual(poll.call_count, 3)
             for call in poll.call_args_list:
-                self.assertTrue(call.args[1].desktop)
-                self.assertIsNone(call.args[1].desktop_app)
-                self.assertFalse(call.args[1].managed_apps)
+                self.assertIs(call.args[1].mode, ExecutionMode.FULL_DESKTOP)
+                self.assertFalse(call.args[1].local_apps)
 
     def test_saved_desktop_uses_standalone_claim_and_no_managed_paths(self):
         self.vault.get_password.return_value = json.dumps(
-            {"url": self.url, "token": self.secret, "mode": "desktop"}
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
         )
         self.post.side_effect = Unauthorized("revoked")
         with (
             patch("agent.discovery.discover", return_value={"Test": "/test"}),
-            patch("agent.__main__.readiness", return_value="locked"),
+            patch("agent.runtime.polling.readiness", return_value="locked"),
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
@@ -162,11 +162,12 @@ class InterfaceParity(unittest.TestCase):
             self.cli(*args)
             self.vault.reset_mock()
             self.post.reset_mock()
-            with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+            with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
                 self.cli("--managed-apps", "--token-file", str(path), "--once")
                 api, opts, _ = poll.call_args.args
                 self.assertEqual(api.token, self.secret)
-                self.assertTrue(opts.once and opts.managed_apps)
+                self.assertTrue(opts.once)
+                self.assertIs(opts.mode, ExecutionMode.MANAGED_APPS)
             self.assertFalse(self.vault.mock_calls)
             self.post.assert_not_called()
 
@@ -198,7 +199,7 @@ class InterfaceParity(unittest.TestCase):
         self.post.side_effect = Unauthorized("revoked")
         with (
             patch("agent.discovery.discover", return_value={"Test": "/test"}),
-            patch("agent.__main__.readiness", return_value="locked"),
+            patch("agent.runtime.polling.readiness", return_value="locked"),
             patch("pathlib.Path.exists", return_value=False),
             patch("sys.stdin", io.StringIO("")),
         ):
@@ -219,3 +220,43 @@ class InterfaceParity(unittest.TestCase):
             self.cli("profile", "unknown", expected=2)
             self.cli("profile", "start", expected=1)
             run.assert_not_called()
+
+    def test_direct_start_denies_elevation(self):
+        with (
+            patch("os.geteuid", return_value=0, create=True),
+            patch("agent.platforms.windows.standard_user", return_value=False),
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
+            patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
+        ):
+            self.cli("--desktop", expected=1)
+            poll.assert_not_called()
+
+    def test_native_requires_current_registration(self):
+        self.post.return_value = {"verified": True}
+        self.helper("verify", url=self.url, token=self.secret)
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        shown = self.helper("load")[1]["revision"]
+        for url in (self.url, "https://other.example.com"):
+            self.helper("verify", url=url, token="replacement")
+            self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+            with patch.object(Profile, "run", return_value=0) as run:
+                for args in (["start"], ["start", "managed"], ["start", "managed", shown]):
+                    self.assertEqual(bridge.main(args, io.BytesIO(), Mock()), 1)
+                run.assert_not_called()
+
+    def test_mode_choices_are_exclusive_and_local_apps_repeat(self):
+        for other in (("--app", "Editor"), ("--desktop-app", "A=one"), ("--managed-apps",)):
+            with self.subTest(other=other):
+                self.cli("--desktop", *other, expected=2)
+        apps = {"A": "/bin/one", "B": "/bin/two"}
+        with (
+            patch("agent.workspace.approved_apps", return_value=apps) as approve,
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
+            patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
+        ):
+            self.cli("--desktop-app", "A=one", "--desktop-app", "B=two")
+            approve.assert_called_once_with(["A=one", "B=two"])
+            config = poll.call_args.args[1]
+            self.assertIs(config.mode, ExecutionMode.LOCAL_APPS)
+            apps.clear()
+            self.assertEqual(len(config.local_apps), 2)

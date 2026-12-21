@@ -5,10 +5,10 @@ import sys
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from .worker import Api, ApiError, origin
+from agent.runtime.options import ExecutionMode, WorkerOptions
+from relaydesk_client.api import Api, origin
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
 SERVICE = "com.relaydesk.agent"
@@ -31,6 +31,7 @@ class Profile:
     url: str
     token: str = field(repr=False)
     mode: str = "managed"
+    revision: str = ""
 
     def __post_init__(self):
         if self.mode not in ("managed", "desktop"):
@@ -60,21 +61,12 @@ class Profile:
         vault().delete_password(SERVICE, ACCOUNT)
 
     def verify(self):
-        result = Api(self.url, self.token).post("verify", {"platform": PLATFORM})
-        if result != {"verified": True}:
-            raise ApiError("Unexpected server response.")
+        Api(self.url, self.token).verify(PLATFORM)
 
     def run(self, stop, notify):
-        from .__main__ import poll_jobs
+        from .runtime.polling import poll_jobs
 
-        opts = SimpleNamespace(
-            managed_apps=self.mode == "managed",
-            desktop=self.mode == "desktop",
-            desktop_app=None,
-            app=None,
-            once=False,
-            stop_file=stop,
-        )
+        opts = WorkerOptions(ExecutionMode(self.mode), stop)
         return poll_jobs(Api(self.url, self.token), opts, PLATFORM, notify, stop.wait)
 
 

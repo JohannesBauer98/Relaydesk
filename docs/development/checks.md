@@ -1,0 +1,34 @@
+# Development checks
+
+Use Python 3.9+ (3.12 recommended), Node 22+, npm, Google Chrome, Docker
+and Compose. Run commands at repository root. `make doctor` checks Python,
+Node and Docker. `make setup` creates .venv-dev and installs development
+tools and Playwright Core. Chrome must already be installed. For image
+fixture tests install the Pillow version in agent/requirements-desktop.txt
+into the same environment. No live desktop or API key is needed.
+
+| Command | Scope |
+| --- | --- |
+| make check | Host, desktop, browser syntax and containerized server tests |
+| make test-agent / make test-host | Local Python suites with mocked OS and provider I/O |
+| make test-server / make test-contracts | Full server suite or reviewed snapshots in a network-disabled container |
+| make check-ui / make test-ui | Syntax or Chrome with intercepted sample responses |
+| make fmt / make lint | Rewrite Python formatting or check for syntax and name errors |
+| make typecheck | Incremental checks for providers, transport, permission rules and lease monitor |
+| make test-architecture | Python dependency rules and ES module linking |
+| make integration | Isolated Compose lifecycle, restart, connected providers and power checks |
+| RELAYDESK_TEST_UI=1 make verify | Combined checks including Chrome and the loopback power scenario |
+
+Image builds and setup can download dependencies. Tests use synthetic inputs.
+For native platform checks see [native](../../native/README.md). Run those
+separately on each platform. Inspect skipped tests and report coverage gaps.
+
+For an intentional API change, edit the model, update all clients and the
+[contract](../contract.md), run `make contracts` and inspect the generated
+diff. Include a realistic synthetic example, compatibility notes and a
+denied or interrupted case. The generator normalizes internal FastAPI names
+for the two Poll models using their endpoint paths. Snapshot changes still
+require review.
+
+For console comparisons set RELAYDESK_REVIEW_IMAGE to a fresh PNG path
+before running make test-ui on each revision. Never capture operator data.

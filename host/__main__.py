@@ -10,7 +10,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from agent.worker import Api, ApiError, Unauthorized
+from relaydesk_client.api import Api
+from relaydesk_client.errors import ApiError, Unauthorized
 
 from .providers import build
 
@@ -102,11 +103,11 @@ def load(path):
 def poll(api, targets, executor, receipts):
     for target in targets.values():
         target.refresh(executor, receipts)
-    response = api.post(
-        "host", dict(targets=[t.report for t in targets.values()], receipts=receipts)
-    )
+    commands = api.poll_host([t.report for t in targets.values()], receipts)
+    if any(targets[item["target"]].command for item in commands):
+        raise ApiError("Power command already pending.")
     receipts.clear()
-    for command in response["commands"]:
+    for command in commands:
         targets[command["target"]].submit(executor, command)
 
 

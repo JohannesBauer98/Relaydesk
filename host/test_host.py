@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from agent.worker import ApiError
+from relaydesk_client.errors import ApiError
 
 from .__main__ import Target, load, poll
 from .test_providers import EC2
@@ -30,17 +30,17 @@ class HostTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Target("vm", dict(EC2, actions=["suspend"]))
         t = Target("vm", dict(EC2, actions=["start"]))
-        with ThreadPoolExecutor(1) as executor, patch("host.providers.run") as cli:
+        with ThreadPoolExecutor(1) as executor, patch("host.providers.base.run") as cli:
             with self.assertRaises(ValueError):
                 t.submit(executor, {"id": "1", "action": "shutdown"})
             cli.assert_not_called()
 
     def test_receipt_survives_disconnection(self):
         api = Mock()
-        api.post.side_effect = [
-            {"commands": [{"target": "vm", "action": "start", "id": "cmd"}]},
+        api.poll_host.side_effect = [
+            [{"target": "vm", "action": "start", "id": "cmd"}],
             ApiError("offline"),
-            {"commands": []},
+            [],
         ]
         t = Target("vm", EC2)
         receipts = []
@@ -66,3 +66,13 @@ class HostTests(unittest.TestCase):
             tick()
             self.assertEqual(receipts, [])
             perform.assert_called_once_with("start")
+
+    def test_bad_reply_keeps_receipts(self):
+        from relaydesk_client.api import Api
+
+        receipts = [{"id": "sample", "ok": True}]
+        with patch("urllib.request.build_opener") as build:
+            build.return_value.open.return_value.__enter__.return_value.read.return_value = b"{}"
+            with self.assertRaises(ApiError):
+                poll(Api("https://example.invalid", "sample"), {}, None, receipts)
+        self.assertEqual(receipts, [{"id": "sample", "ok": True}])

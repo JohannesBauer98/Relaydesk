@@ -36,3 +36,14 @@ The Chrome test uses fixture workers and hosts. It checks the mode guide, unsave
 | Linux X11 | [Settings](images/desktop-modes/linux-before.png) | [Settings](images/desktop-modes/linux-after.png) |
 
 These native screenshots use test profiles. Windows protocol tests and a cross-build do not exercise WPF rendering. Use the [Windows sample command](../native/windows/README.md) to verify it on Windows.
+
+## Module and review checks
+
+Run `make check-ui test-architecture` to validate syntax and local module
+imports. The Chrome runner loads shared fixtures from tests/e2e/console.cjs.
+The recovery scenarios in tests/e2e/recovery.cjs cover audit navigation,
+unreadable submission replies, missing or invalid run IDs and a late 401
+after signing back in.
+Run `RELAYDESK_REVIEW_IMAGE=/tmp/relaydesk-review.png make test-ui` with
+a fresh output path to capture the synthetic history page. Use separate
+paths for each revision and verify both images before posting.

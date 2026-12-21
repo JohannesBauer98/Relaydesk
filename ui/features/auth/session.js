@@ -1,0 +1,50 @@
+import { api } from "../../core/api.js";
+import { esc, icon, password, primary, username } from "../../components/markup.js";
+import { resetEvents } from "../audit/events.js";
+import { session, resetView } from "../../core/state.js";
+import { listFilters } from "../../components/search.js";
+import { bindForm, closeModal } from "../../components/modal.js";
+import { $ } from "../../components/dom.js";
+import { logo } from "../../components/brand.js";
+import { sync } from "../../sync.js";
+
+async function showSSO(container) {
+  try {
+    const config = await api("/sso/config");
+    if (!container.isConnected || !config?.enabled) return;
+    container.innerHTML = `<a href="/api/sso/start" class="button">${icon("shield-check")}Continue with ${esc(config.label || "single sign-on")}</a><small>or sign in with a local account</small>`;
+    lucide.createIcons();
+  } catch {
+    container.textContent =
+      "Could not check single sign-on. Try refreshing the page.";
+  }
+}
+function signIn(hint = "") {
+  resetEvents();
+  resetView();
+  listFilters.workflows = listFilters.skills = 0;
+  session.epoch++;
+  session.me = null;
+  session.state = null;
+  session.syncId++;
+  session.loading = false;
+  closeModal();
+  if (new URLSearchParams(location.search).has("sso_error")) {
+    hint =
+      "Single sign-on failed. Please try again or ask an administrator to check your access.";
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+  document.title = "Sign in · Relaydesk";
+  $("#app").innerHTML =
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<p role="alert">${esc(hint)}</p>${primary("Sign in")}</form></main>`;
+  void showSSO($("#sso"));
+  lucide.createIcons();
+  $("input").focus();
+  bindForm($(".login"), async (data) => {
+    session.me = await api("/login", data);
+    session.epoch++;
+    await sync(true);
+  });
+}
+
+export { signIn };

@@ -14,6 +14,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Check desktop | Check desktop |
+| Standard user required | All starts | Required | Required | Required |
+| Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
@@ -25,6 +27,13 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 ### Use the app profile from the CLI
+
+Native starts check a public revision returned by the bundled helper. After
+upgrading a legacy profile, use **Verify and save** once in the app before
+starting. If another client edits the registration, reopen the app to review
+the current settings. CLI profile starts read the current registration directly.
+Direct CLI starts still accept token files and environment authentication.
+Use a standard user for every start. Elevated starts exit with code 1.
 
 For optional profile storage install `agent/requirements-profile.txt` in the worker environment. It includes the desktop dependencies and the keyring library. The following examples assume the environment is active and the console already supports `/api/agent/verify`.
 
@@ -197,3 +206,17 @@ Each claim poll reports one readiness value. Managed workers must report `ready`
 Create `~/.relaydesk-stop` (PowerShell `New-Item "$HOME\.relaydesk-stop" -ItemType File`, POSIX `touch ~/.relaydesk-stop`) to stop local work before the next action. Override with `--stop-file PATH`. Remove it manually when ready to restart. Ctrl+C terminates the worker. The console can also cancel a run. Heartbeats normally check every eight seconds. Network failures terminate further actions when detected. Pending I/O may take time to return. A hard shutdown may leave a lease until the console marks it uncertain. Always check for partial effects before retrying.
 
 Run the offline checks from the repository root with `python3 -m unittest discover -s agent -p 'test_*.py'`. They mock screenshots, input and model responses. They do not certify OS permissions or window control. Validate each desktop build in a controlled environment before deployment.
+
+## Source layout and offline checks
+
+Run from the checkout root. Keep `relaydesk_client/` beside `agent/` and
+`host/` when distributing sources. The CLI enters through `cli/commands.py`.
+The native helper enters through `bridge.py`. Both profile starts and standalone
+CLI starts reach `runtime/polling.py`. Lease cancellation and action validation
+live in `runtime/lease.py` and `permissions/actions.py`. Platform probes are
+separate from the lazy driver imports under `platforms/<os>/`.
+
+Run `python3 -S -m agent --help` to check the dependency-free CLI and
+`make test-agent` for permissions, parity and cancellation. The two image
+fixture tests require Pillow. See [native checks](../native/README.md)
+for OS-specific verification. These offline tests do not exercise live input.

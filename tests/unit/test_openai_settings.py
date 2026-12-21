@@ -1,0 +1,32 @@
+import os
+import unittest
+from unittest.mock import Mock, patch
+
+from cryptography.fernet import Fernet
+
+from server.integrations.openai.settings import initialize
+
+
+class OpenAIUpgrade(unittest.TestCase):
+    def test_import_once_and_detect_wrong_storage_key(self):
+        storage = Fernet.generate_key()
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = None
+        with patch.dict(
+            os.environ,
+            OPENAI_STORAGE_KEY=storage.decode(),
+            OPENAI_MODEL="legacy-model",
+            OPENAI_API_KEY="sample-secret",
+        ):
+            initialize(db)
+            model, encrypted = db.execute.call_args_list[1].args[1]
+            self.assertEqual(model, "legacy-model")
+            self.assertEqual(Fernet(storage).decrypt(encrypted), b"sample-secret")
+            db.reset_mock()
+            db.execute.return_value.fetchone.return_value = (encrypted,)
+            os.environ["OPENAI_API_KEY"] = "different-secret"
+            initialize(db)
+            self.assertEqual(db.execute.call_count, 1)
+            os.environ["OPENAI_STORAGE_KEY"] = Fernet.generate_key().decode()
+            with self.assertRaisesRegex(RuntimeError, "Restore"):
+                initialize(db)

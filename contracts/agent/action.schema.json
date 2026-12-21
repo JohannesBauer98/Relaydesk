@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "integer"
+    },
+    "index": {
+      "maximum": 8,
+      "minimum": 1,
+      "title": "Index",
+      "type": "integer"
+    },
+    "lease": {
+      "maxLength": 100,
+      "title": "Lease",
+      "type": "string"
+    },
+    "phase": {
+      "enum": [
+        "started",
+        "completed",
+        "failed"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "step": {
+      "maximum": 30,
+      "minimum": 1,
+      "title": "Step",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "lease",
+    "step",
+    "index",
+    "phase"
+  ],
+  "title": "ActionReport",
+  "type": "object"
+}

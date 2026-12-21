@@ -4,11 +4,12 @@ import json
 import os
 import sys
 import threading
+from uuid import uuid4
+from agent.permissions.user import standard_user
 from contextlib import redirect_stdout
 
 from agent.profile import PLATFORM, Profile, StopSignal
-from agent.worker import ApiError, Unauthorized
-
+from relaydesk_client.errors import ApiError, Unauthorized
 
 COMMANDS = ("load", "verify", "checks", "start", "forget")
 
@@ -49,6 +50,7 @@ def serve(command, send, request, source):
         send(
             "Profile loaded" if saved else "Connect this computer",
             profile=public(saved),
+            revision=saved.revision if saved else None,
         )
         return 0
     if command == "verify":
@@ -61,18 +63,30 @@ def serve(command, send, request, source):
         token = request["token"].strip()
         if not token and saved and url == saved.url:
             token = saved.token
-        default = saved.mode if saved and (url, token) == (saved.url, saved.token) else "managed"
-        profile = Profile(url, token, request.get("mode", default))
+        default = (
+            saved.mode
+            if saved and (url, token) == (saved.url, saved.token)
+            else "managed"
+        )
+        mode = request.get("mode", default)
+        unchanged = saved and (url, token, mode) == (saved.url, saved.token, saved.mode)
+        revision = saved.revision if unchanged and saved.revision else uuid4().hex
+        profile = Profile(url, token, mode, revision)
         profile.verify()
         profile.save()
-        send("Verified and saved", profile=public(profile))
+        send("Verified and saved", profile=public(profile), revision=profile.revision)
         return 0
     if not saved:
         send("Verify and save a profile first")
         return 1
     # A CLI edit while a native window was open must not silently expand access.
-    if source is not None and (request or {}).get("mode", "managed") != saved.mode:
-        send("Desktop mode changed. Reload the saved profile before starting.")
+    if source is not None and (
+        not saved.revision
+        or not request
+        or request.get("mode") != saved.mode
+        or request.get("revision") != saved.revision
+    ):
+        send("Profile changed or outdated. Verify and save before starting.")
         return 1
     stop = StopSignal()
 
@@ -97,21 +111,17 @@ def serve(command, send, request, source):
 
 
 def main(args, source, send):
-    if len(args) == 2 and args[0] == "start" and args[1] in ("managed", "desktop"):
-        return execute("start", send, request={"mode": args[1]}, source=source)
+    if len(args) == 3 and args[0] == "start" and args[1] in ("managed", "desktop"):
+        return execute(
+            "start", send, request={"mode": args[1], "revision": args[2]}, source=source
+        )
     return execute(args[0] if len(args) == 1 else "", send, source=source)
 
 
 def execute(command, send, *, request=None, source=None):
     """Shared command dispatch and sanitized failures for CLI and native apps."""
     try:
-        if PLATFORM == "windows":
-            from agent.platforms.windows import standard_user
-
-            allowed = standard_user()
-        else:
-            allowed = os.geteuid() != 0
-        if not allowed:
+        if not standard_user():
             send("Run as a standard user")
             return 1
         return serve(command, send, request, source)

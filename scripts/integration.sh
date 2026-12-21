@@ -16,14 +16,14 @@ trap cleanup EXIT
 compose up --build --wait -d
 export TEST_URL="http://$(compose port app 8787)"
 export TEST_PROJECT="$project"
-python3 -m unittest -v tests.integration.EndToEnd
+python3 -m unittest -v tests.integration.lifecycle.EndToEnd
 compose restart app
 compose up --wait -d
 export TEST_URL="http://$(compose port app 8787)"
-python3 -m unittest -v tests.integration.Persistence
-python3 -m unittest -v tests.integration.Timer
-compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.connected
-python3 -m unittest -v tests.power_integration
+python3 -m unittest -v tests.integration.lifecycle.Persistence
+python3 -m unittest -v tests.integration.lifecycle.Timer
+compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.integration.connected
+python3 -m unittest -v tests.integration.power
 if [ "${RELAYDESK_TEST_UI:-}" = 1 ]; then
-  node tests/power-ui.cjs
+  NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/power.cjs
 fi

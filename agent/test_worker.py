@@ -7,18 +7,18 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from agent.desktop import Desktop, FullDesktop, Window
-from agent.worker import (
+from agent.permissions.actions import validate
+from agent.runtime.execution import computer
+from agent.runtime.lease import Lease
+from agent.runtime.options import ExecutionMode, WorkerOptions
+from agent.runtime.worker import handle
+from relaydesk_client.api import RefuseRedirects, origin
+from relaydesk_client.errors import (
     ApiError,
     FocusChanged,
-    Lease,
-    RefuseRedirects,
     StepStopped,
     Stop,
-    computer,
-    handle,
     model_failure,
-    origin,
-    validate,
 )
 
 
@@ -46,18 +46,18 @@ class GuardTests(unittest.TestCase):
 
     def test_managed_worker_rejects_unrestricted_job(self):
         options, api = (
-            Mock(managed_apps=True, desktop_app={"Editor": "/bin/editor"}),
+            WorkerOptions(ExecutionMode.MANAGED_APPS, Mock()),
             Mock(),
         )
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with patch("agent.workspace.workspace") as launch, patch("builtins.print"):
-            self.assertEqual(handle(api, options, job), 1)
+            self.assertEqual(handle(api, options, job, {}), 1)
         launch.assert_not_called()
-        self.assertIn("explicit app permissions", api.post.call_args.args[1]["error"])
+        self.assertIn("explicit app permissions", api.finish.call_args.args[0]["error"])
 
     def test_direct_worker_rejects_restricted_job(self):
-        options = Mock(desktop=True, managed_apps=False, desktop_app=None)
+        options = WorkerOptions(ExecutionMode.FULL_DESKTOP, Mock())
         options.stop_file.exists.return_value = False
         api = Mock()
         job = {
@@ -68,12 +68,12 @@ class GuardTests(unittest.TestCase):
             "app_paths": ["/bin/editor"],
         }
         with patch("agent.desktop.full_desktop") as launch, patch("builtins.print"):
-            self.assertEqual(handle(api, options, job), 1)
+            self.assertEqual(handle(api, options, job, {}), 1)
         launch.assert_not_called()
-        self.assertIn("restrictions", api.post.call_args.args[1]["error"])
+        self.assertIn("restrictions", api.finish.call_args.args[0]["error"])
 
     def test_terminated_lease_has_no_finish_call(self):
-        options, api = Mock(desktop_app=None, managed_apps=False), Mock()
+        options, api = WorkerOptions(ExecutionMode.SINGLE_APP, Mock(), app="Editor"), Mock()
         options.stop_file.exists.return_value = False
         job = {"id": 1, "lease": "fake", "timeout": 30, "kind": "computer"}
         with (
@@ -83,14 +83,14 @@ class GuardTests(unittest.TestCase):
             ),
             patch("builtins.print"),
         ):
-            self.assertEqual(handle(api, options, job), 1)
-        api.post.assert_not_called()
+            self.assertEqual(handle(api, options, job, {}), 1)
+        api.finish.assert_not_called()
 
     def test_application_result_waits_for_cleanup(self):
         target = Mock(multi_app=True, shortcut_modifier="cmd", can_close=True)
         target.capture.return_value = (b"png", 20, 20)
         lease = Mock(auth={})
-        lease.api.post.return_value = {"result": "sample", "close_window": True}
+        lease.api.step.return_value = {"result": "sample", "close_window": True}
         self.assertEqual(computer(target, lease), "sample")
         target.shortcut.assert_called_once_with("w")
         target.shortcut.side_effect = Stop("Interrupted")
@@ -131,8 +131,8 @@ class GuardTests(unittest.TestCase):
     def test_heartbeat_invalidates_lease(self):
         for error in (None, ApiError("offline")):
             api = Mock()
-            api.post.side_effect = error
-            api.post.return_value = {"cancel": True}
+            api.heartbeat.side_effect = error
+            api.heartbeat.return_value = True
             f = Mock()
             f.exists.return_value = False
             lease = Lease(api, {"id": 2, "lease": "test", "timeout": 30}, f)
@@ -168,21 +168,21 @@ class DirectDesktopTests(unittest.TestCase):
     def test_focus_change_requests_fresh_image_without_replay(self):
         self.target.capture = Mock(side_effect=[(b"first", 30, 20), (b"next", 30, 20)])
         self.driver.foreground.return_value = (8, 3)
-        self.lease.api.post.side_effect = [
+        self.lease.api.step.side_effect = [
             {"actions": [{"type": "type", "text": "never sent"}], "result": None},
             {"actions": [], "result": "reassessed"},
         ]
         self.assertEqual(computer(self.target, self.lease), "reassessed")
         self.driver.type_text.assert_not_called()
-        first, second = self.lease.api.post.call_args_list
-        self.assertNotEqual(first.args[1]["image"], second.args[1]["image"])
-        self.assertIn("skipped", second.args[1]["feedback"])
+        first, second = self.lease.api.step.call_args_list
+        self.assertNotEqual(first.args[0]["image"], second.args[0]["image"])
+        self.assertIn("skipped", second.args[0]["feedback"])
         self.lease.report.assert_called_with("failed", step=1, index=1)
 
     def test_focus_changes_are_bounded(self):
         self.target.capture = Mock(return_value=(b"png", 30, 20))
         self.driver.foreground.return_value = (8, 3)
-        self.lease.api.post.return_value = {
+        self.lease.api.step.return_value = {
             "actions": [{"type": "keypress", "keys": ["Enter"]}],
             "result": None,
         }
@@ -195,7 +195,7 @@ class DirectDesktopTests(unittest.TestCase):
         self.target.owned.add(self.target.focus)
         self.driver.foreground.return_value = (7, 42)
         self.target.capture = Mock(return_value=(b"png", 30, 20))
-        self.lease.api.post.side_effect = [
+        self.lease.api.step.side_effect = [
             {"actions": [], "result": "not final", "close_window": True},
             {"actions": [], "result": "reassessed"},
         ]
@@ -206,7 +206,7 @@ class DirectDesktopTests(unittest.TestCase):
     def test_partial_text_stops_without_retry(self):
         self.target.capture = Mock(return_value=(b"png", 30, 20))
         self.driver.foreground.side_effect = [(7, 2), (8, 3)]
-        self.lease.api.post.return_value = {
+        self.lease.api.step.return_value = {
             "actions": [{"type": "type", "text": "x" * 17}],
             "result": None,
         }
@@ -259,9 +259,9 @@ class DirectDesktopTests(unittest.TestCase):
 
     def test_direct_step_has_no_launcher(self):
         self.target.capture = Mock(return_value=(b"png", 600, 450))
-        self.lease.api.post.return_value = {"result": "ok"}
+        self.lease.api.step.return_value = {"result": "ok"}
         self.assertEqual(computer(self.target, self.lease), "ok")
-        fields = self.lease.api.post.call_args.args[1]
+        fields = self.lease.api.step.call_args.args[0]
         self.assertTrue(fields["full_desktop"])
         self.assertNotIn("multi_app", fields)
 
@@ -301,7 +301,7 @@ class DriverTests(unittest.TestCase):
         lease = Mock()
         lease.auth = {"id": 1, "lease": "secret"}
         action = {"type": "type", "text": "sample"}
-        lease.api.post.side_effect = [
+        lease.api.step.side_effect = [
             {"actions": [action], "result": None},
             {"actions": [], "result": "sample entered"},
         ]
@@ -310,8 +310,8 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(computer(target, lease), "sample entered")
         target.act.assert_called_once_with(action)
         self.assertEqual(
-            lease.api.post.call_args_list[0],
-            call("step", {"id": 1, "lease": "secret", "image": "cG5n", "feedback": ""}),
+            lease.api.step.call_args_list[0],
+            call({"id": 1, "lease": "secret", "image": "cG5n", "feedback": ""}),
         )
 
     def test_stop_after_start_receipt(self):
@@ -323,34 +323,34 @@ class DriverTests(unittest.TestCase):
         )
         lease.stop_file.exists.return_value = False
 
-        def respond(endpoint, data):
-            if endpoint == "step":
-                return {
-                    "actions": [{"type": "type", "text": "private-text"}],
-                    "result": None,
-                }
+        api.step.return_value = {
+            "actions": [{"type": "type", "text": "private-text"}],
+            "result": None,
+        }
+
+        def respond(data):
             if data["phase"] == "started":
                 lease.halt.set()
             return {"ok": True}
 
-        api.post.side_effect = respond
+        api.report_action.side_effect = respond
         target = Mock()
         target.capture.return_value = (b"png", 20, 20)
         with self.assertRaises(Stop):
             computer(target, lease)
         target.act.assert_not_called()
         self.assertEqual(
-            [x.args[1]["phase"] for x in api.post.call_args_list[1:]],
+            [x.args[0]["phase"] for x in api.report_action.call_args_list],
             ["started", "failed"],
         )
-        self.assertNotIn("private-text", str(api.post.call_args_list))
+        self.assertNotIn("private-text", str(api.report_action.call_args_list))
 
     def test_whole_batch_checked_before_acting(self):
         target = Mock()
         target.capture.return_value = (b"png", 20, 20)
         lease = Mock()
         lease.auth = {}
-        lease.api.post.return_value = {
+        lease.api.step.return_value = {
             "actions": [{"type": "type", "text": "abc"}, {"type": "shell"}],
             "result": None,
         }

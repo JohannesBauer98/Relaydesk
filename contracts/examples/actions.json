@@ -1,0 +1,10 @@
+[
+  [true, {"type":"click","button":"left","x":1,"y":1}],
+  [false, {"type":"click","x":1,"y":1}],
+  [false, {"type":"wait","extra":true}],
+  [false, {"type":"type","text":"ok","extra":true}],
+  [false, {"type":"move","x":false,"y":1}],
+  [true, {"type":"scroll","x":0,"y":1,"scroll_x":4000,"scroll_y":-4000}],
+  [false, {"type":"scroll","x":0,"y":1,"scroll_x":4001,"scroll_y":0}],
+  [false, {"type":"keypress","keys":["ctrl","x"]}]
+]

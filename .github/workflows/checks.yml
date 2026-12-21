@@ -1,0 +1,19 @@
+name: Checks
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: make setup
+      - run: .venv-dev/bin/python -m pip install -r agent/requirements-desktop.txt
+      - run: make lint typecheck test-architecture check test-ui

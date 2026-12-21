@@ -1,0 +1,38 @@
+"""Outbound operations shared by desktop workers and power brokers."""
+
+from . import responses
+from .responses import require
+from .transport import Transport, RefuseRedirects as RefuseRedirects, origin as origin
+
+
+class Api(Transport):
+    def post(self, endpoint, payload):
+        reply = super().post(endpoint, payload)
+        require(isinstance(reply, dict))
+        return reply
+
+    def verify(self, platform):
+        require(self.post("verify", {"platform": platform}).get("verified") is True)
+
+    def claim(self, payload):
+        return responses.claim(self.post("claim", payload))
+
+    def heartbeat(self, auth):
+        cancel = self.post("heartbeat", auth).get("cancel")
+        require(type(cancel) is bool)
+        return cancel
+
+    def step(self, payload):
+        return responses.step(self.post("step", payload))
+
+    def report_action(self, payload):
+        require(self.post("action", payload).get("ok") is True)
+
+    def finish(self, payload):
+        status = self.post("finish", payload).get("status")
+        require(status in ("failed", "pending", "succeeded"))
+        return status
+
+    def poll_host(self, targets, receipts):
+        reply = self.post("host", {"targets": targets, "receipts": receipts})
+        return responses.commands(reply, targets)

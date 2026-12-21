@@ -187,7 +187,7 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertEqual(validate.called, allowed)
 
     @patch("sys.argv", ["agent", "--list-desktop-apps"])
-    @patch("agent.__main__.Api")
+    @patch("agent.cli.commands.Api")
     def test_preview_stays_local(self, api):
         with (
             patch.object(discovery, "discover", return_value={"Test": "example"}),
@@ -197,7 +197,7 @@ class DiscoveryTests(unittest.TestCase):
         api.assert_not_called()
 
     @patch("sys.argv", ["agent", "--desktop"])
-    @patch("agent.__main__.Api")
+    @patch("agent.cli.commands.Api")
     def test_empty_discovery_cannot_claim(self, api):
         with (
             patch.object(discovery, "discover", return_value={}),

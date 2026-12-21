@@ -5,9 +5,11 @@ import re
 import sys
 from pathlib import Path
 
+from agent.runtime.execution import computer
+from relaydesk_client.errors import Stop
+
 from .desktop import InteractiveDesktop, Locked, driver_for
 from .discovery import installed
-from .worker import Stop, computer
 
 BAR = 56
 PAGE = 48

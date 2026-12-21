@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 
 from agent import bridge
 from agent.profile import Profile, StopSignal
-from agent.worker import ApiError, Unauthorized
+from agent.runtime.options import ExecutionMode
+from relaydesk_client.errors import ApiError, Unauthorized
 
 
 class BridgeTests(unittest.TestCase):
@@ -88,7 +89,7 @@ class BridgeTests(unittest.TestCase):
         post.assert_not_called()
 
     def test_parent_disconnect_stops_polling(self):
-        self.store.get_password.return_value = json.dumps(self.data)
+        self.store.get_password.return_value = json.dumps(dict(self.data, revision="fixture"))
 
         def run(profile, stop, send):
             self.assertTrue(stop.wait(2))
@@ -96,10 +97,10 @@ class BridgeTests(unittest.TestCase):
             return 0
 
         with patch.object(Profile, "run", run):
-            self.assertEqual(self.invoke("start")["status"], "Stopped")
+            self.assertEqual(bridge.main(["start", "managed", "fixture"], io.BytesIO(), Mock()), 0)
 
     @patch("builtins.print")
-    @patch("agent.__main__.random.uniform", side_effect=lambda low, high: high)
+    @patch("agent.runtime.polling.random.uniform", side_effect=lambda low, high: high)
     @patch("agent.discovery.discover", return_value={})
     @patch("agent.profile.Api.post")
     def test_backoff_resets_and_revocation_stops(self, post, *_):
@@ -120,10 +121,10 @@ class BridgeTests(unittest.TestCase):
     def test_start_reuses_managed_worker(self):
         stop = StopSignal()
         notify = Mock()
-        with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+        with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
             Profile(**self.data).run(stop, notify)
             api, opts, platform, callback, wait = poll.call_args.args
-            self.assertTrue(opts.managed_apps)
+            self.assertIs(opts.mode, ExecutionMode.MANAGED_APPS)
             self.assertIs(opts.stop_file, stop)
             self.assertIs(callback, notify)
             self.assertEqual(wait, stop.wait)

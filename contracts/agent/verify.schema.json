@@ -1,0 +1,18 @@
+{
+  "properties": {
+    "platform": {
+      "enum": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "title": "Platform",
+      "type": "string"
+    }
+  },
+  "required": [
+    "platform"
+  ],
+  "title": "Verify",
+  "type": "object"
+}

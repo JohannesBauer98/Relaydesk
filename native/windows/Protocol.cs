@@ -10,7 +10,7 @@ internal sealed record Settings(string url, string mode = "managed")
         JsonSerializer.Serialize(new { url, mode, token = token.Trim() });
 }
 
-internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks)
+internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks, string? revision = null)
 {
     internal static Reply Parse(string line)
     {
