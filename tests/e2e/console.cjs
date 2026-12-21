@@ -92,14 +92,14 @@ async function api(route, req) {
     state.openai_revision++;
     return ok({});
   }
-  if (url.startsWith("state?include_audit=false&since=") && !me)
-    return route.fulfill({ status: 401, json: {} });
-  if (url.startsWith("state?include_audit=false&since="))
+  if (url.startsWith("state?include_audit=false&since=")) {
+    if (!me) return route.fulfill({ status: 401, json: {} });
     return ok({
       ...state,
       me,
       pending: state.runs.filter((r) => r.status === "pending"),
     });
+  }
   if (body?.plan && (url === "workflows" || url === "workflows/1")) {
     assert.equal(me.role, "admin");
     assert.ok(!("app_paths" in body));

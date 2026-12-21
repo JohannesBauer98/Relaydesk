@@ -24,7 +24,12 @@ def history_revision(c, user):
 
 
 @router.get("/state")
-def state(request: Request, include_audit: bool = True, since: str | None = None, u=Depends(member)):
+def state(
+    request: Request,
+    include_audit: bool = True,
+    since: str | None = None,
+    u=Depends(member),
+):
     with pool.connection() as c:
         privileged = u["role"] == "admin"
         # Console refreshes every five seconds. Record one access per session window.

@@ -104,7 +104,6 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             )
             return 1
         except ApiError as ex:
-            stagger = True
             failures = min(failures + 1, 5)
             notify("Console unavailable · Retrying")
             print(ex, file=sys.stderr)
@@ -112,6 +111,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                 return 1
         # Stagger reconnects after outages and keep a local stop interruptible.
         if failures:
+            stagger = True
             delay = random.uniform(3, min(60, 3 * 2**failures))
         else:
             # Spread synchronized starts once without slowing subsequent claims.
