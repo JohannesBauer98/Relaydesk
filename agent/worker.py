@@ -41,6 +41,8 @@ def model_failure(exc):
             "OpenAI requested a safety check. Stopped for human review.",
             "OpenAI requested an unsupported or unsafe action.",
             "OpenAI could not confirm completion. Review the target app.",
+            "No app selected. Check that the required app is in the agent launcher "
+            "and the skill allows selecting it.",
             "Configure the OpenAI API key and computer-use model.",
         )
     ):

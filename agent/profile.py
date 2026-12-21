@@ -75,7 +75,7 @@ class Profile:
             stop_file=stop,
         )
         if not opts.managed_apps:
-            from .catalog import discover
+            from .discovery import discover
 
             opts.desktop_app = discover()
             if not opts.desktop_app:

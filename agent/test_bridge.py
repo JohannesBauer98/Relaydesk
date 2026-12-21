@@ -100,7 +100,7 @@ class BridgeTests(unittest.TestCase):
 
     @patch("builtins.print")
     @patch("agent.__main__.random.uniform", side_effect=lambda low, high: high)
-    @patch("agent.catalog.discover", return_value={})
+    @patch("agent.discovery.discover", return_value={})
     @patch("agent.profile.Api.post")
     def test_backoff_resets_and_revocation_stops(self, post, *_):
         post.side_effect = [ApiError("offline")] * 6 + [

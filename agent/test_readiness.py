@@ -72,7 +72,7 @@ class ReadinessTests(unittest.TestCase):
         apps = {"Editor": "/bin/editor"}
         with (
             patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
-            patch("agent.catalog.discover", return_value=apps),
+            patch("agent.discovery.discover", return_value=apps),
             patch("agent.__main__.readiness", return_value="ready"),
             patch("agent.__main__.handle", return_value=0) as handle,
             patch("pathlib.Path.exists", return_value=False),

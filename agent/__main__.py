@@ -134,11 +134,11 @@ def main():
         if opts.desktop or opts.desktop_app or opts.app:
             parser.error("Use --managed-apps without other desktop options.")
     if opts.desktop or opts.list_desktop_apps:
-        from .catalog import discover
+        from .discovery import discover
 
         if opts.app or opts.desktop_app:
             parser.error("Use --desktop separately from explicit app options.")
-        opts.desktop_app = discover()
+        opts.desktop_app = discover(managed=opts.managed_apps)
         if not opts.desktop_app:
             parser.error(
                 "No supported desktop applications found. See agent/README.md."
@@ -184,13 +184,13 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     ):
         poll["path_filter"] = True
     if opts.managed_apps:
-        from .catalog import discover
+        from .discovery import discover
 
-        catalog = discover()
-        opts.desktop_app = catalog
-        poll.update(mode="managed", desktop_apps={"paths": sorted(catalog.values())})
+        inventory = discover(managed=True)
+        opts.desktop_app = inventory
+        poll.update(mode="managed", desktop_apps={"paths": sorted(inventory.values())})
         if platform == "macos":
-            from .catalog import manual_bundles
+            from .discovery import manual_bundles
 
             poll["checked_apps"] = {}
     print(
@@ -212,7 +212,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                     # Re-check manual targets at the dispatch boundary. Only use
                     # paths previously matched on this machine, never job input.
                     opts.desktop_app, poll["checked_apps"] = manual_bundles(
-                        catalog, list(poll["checked_apps"])
+                        inventory, list(poll["checked_apps"])
                     )
                 status = handle(api, opts, job)
                 if opts.once:
@@ -226,7 +226,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             }[ready])
             if "checked_apps" in poll:
                 requested = response.get("manual_apps", [])
-                opts.desktop_app, poll["checked_apps"] = manual_bundles(catalog, requested)
+                opts.desktop_app, poll["checked_apps"] = manual_bundles(inventory, requested)
         except Unauthorized as ex:
             print(
                 ex,

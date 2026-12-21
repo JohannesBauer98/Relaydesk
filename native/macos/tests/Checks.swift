@@ -54,6 +54,13 @@ struct Tests {
     fixture.stop()
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Stopped" && fixture.canStart)
+    fixture.profile.mode = .desktop
+    fixture.saved = fixture.profile
+    fixture.launch(.start)
+    waitFor { fixture.status == "Connected" }
+    fixture.stop()
+    waitFor { fixture.worker == nil }
+    assert(fixture.status == "Stopped" && fixture.canStart)
     fixture.launch(.forget)
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Permission refused" && fixture.saved != nil)

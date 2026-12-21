@@ -6,11 +6,12 @@ import sys
 import time
 from pathlib import Path
 
-from .catalog import installed
 from .desktop import Desktop, driver_for
+from .discovery import installed
 from .worker import Stop, computer
 
 BAR = 56
+PAGE = 48
 
 
 def approved_apps(values):
@@ -81,7 +82,11 @@ class Workspace(Desktop):
         if not apps:
             raise Stop("No desktop apps available.")
         self.columns = min(6, len(apps))
-        self.bar_height = BAR * ((len(apps) + self.columns - 1) // self.columns)
+        self.page = 0
+        self.pages = (len(apps) + PAGE - 1) // PAGE
+        self.paging = {}
+        rows = (min(len(apps), PAGE) + self.columns - 1) // self.columns
+        self.bar_height = BAR * (rows + int(self.pages > 1))
 
     def capture(self):
         from PIL import Image, ImageDraw, ImageFont
@@ -107,7 +112,28 @@ class Workspace(Desktop):
         draw = ImageDraw.Draw(canvas)
         font = ImageFont.load_default(size=16)
         self.buttons = {}
-        for i, name in enumerate(self.apps):
+        start = self.page * PAGE
+        if self.pages > 1:
+            top = self.bar_height - BAR
+            self.paging = {
+                -1: (5, top, width // 3),
+                1: (2 * width // 3, top, width - 5),
+            }
+            for delta, (left, _, right) in self.paging.items():
+                draw.rounded_rectangle(
+                    (left, top + 5, right, top + BAR - 5), 6, "#344e92"
+                )
+                draw.text(
+                    (left + 9, top + 17),
+                    "Previous apps" if delta < 0 else "Next apps",
+                    font=font,
+                )
+            draw.text(
+                (width // 2 - 36, top + 17),
+                f"{self.page + 1} / {self.pages}",
+                font=font,
+            )
+        for i, name in enumerate(list(self.apps)[start : start + PAGE]):
             row, col = divmod(i, self.columns)
             top = row * BAR
             left = col * width // self.columns + 5
@@ -118,7 +144,15 @@ class Workspace(Desktop):
                 6,
                 "#156758" if name == self.active else "#344e92",
             )
-            draw.text((left + 9, top + 17), name, font=font, fill="white")
+            label = name
+            if draw.textlength(label, font=font) > right - left - 20:
+                keep = min(16, len(name) - 1)
+                while keep > 1:
+                    label = name[:keep] + "..." + name[-5:]
+                    if draw.textlength(label, font=font) <= right - left - 20:
+                        break
+                    keep -= 1
+            draw.text((left + 9, top + 17), label, font=font, fill="white")
         buf = io.BytesIO()
         canvas.save(buf, "PNG")
         return buf.getvalue(), *canvas.size
@@ -128,7 +162,9 @@ class Workspace(Desktop):
         if self.restricted and self.window:
             self.check()
         target = self.apps[name]
-        if self.restricted and not installed(Path(target)):
+        if (self.restricted or Path(target).is_absolute()) and not installed(
+            Path(target)
+        ):
             raise Stop("Approved application unavailable.")
         self.driver.activate(target)
         for _ in range(40):
@@ -146,6 +182,14 @@ class Workspace(Desktop):
         self.lease.check()
         if action.get("y", self.bar_height) < self.bar_height:
             if action["type"] == "click" and action.get("button", "left") == "left":
+                for delta, (left, top, right) in self.paging.items():
+                    if (
+                        left <= action["x"] <= right
+                        and top + 5 <= action["y"] <= top + BAR - 5
+                    ):
+                        self.page = (self.page + delta) % self.pages
+                        self.buttons = {}
+                        return
                 for name, (left, top, right) in self.buttons.items():
                     if (
                         left <= action["x"] <= right

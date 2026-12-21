@@ -79,6 +79,18 @@ class TestModel(unittest.TestCase):
         self.assertEqual(history[0]["actions"], [CLICK])
         self.assertIn("launcher", self.post.call_args.kwargs["json"]["instructions"])
 
+    def test_launcher_failure_is_specific_and_redacted(self):
+        events = []
+        self.post.return_value = response(message("BLOCKED: private information"))
+        with self.assertRaisesRegex(model.ModelError, "No app selected") as error:
+            model.step(**self.args, multi_app=True, trace=lambda *e: events.append(e))
+        self.assertNotIn("private information", str(error.exception))
+        self.assertNotIn("private information", str(events))
+        self.assertEqual(events[-1][1]["reason"], str(error.exception))
+        for desktop, history in [(False, []), (True, [call(CLICK)])]:
+            with self.assertRaisesRegex(model.ModelError, "Review the target app"):
+                model.step(**dict(self.args, history=history), multi_app=desktop)
+
     def test_roundtrip(self):
         typed = {"type": "type", "text": "private-keyword"}
         self.post.side_effect = [
