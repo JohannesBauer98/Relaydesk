@@ -63,11 +63,6 @@
      <PasswordBox x:Name="Token" Padding="8,6" BorderBrush="#DCDFE7" Margin="0,5,0,4"
                   AutomationProperties.Name="Computer token"/>
      <TextBlock Text="Stored in Windows Credential Manager after verification." Foreground="#5F677A" FontSize="12" Margin="0,0,0,13"/>
-     <TextBlock Text="Desktop mode" FontWeight="SemiBold"/>
-     <ComboBox x:Name="Mode" SelectedIndex="0" Margin="0,5,0,0" Padding="8,6" AutomationProperties.Name="Desktop mode">
-      <ComboBoxItem Content="Managed desktop apps"/>
-      <ComboBoxItem Content="Desktop apps"/>
-     </ComboBox>
      <TextBlock x:Name="ModeNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#5F677A"
                 Text=""/>
     </StackPanel>
@@ -88,17 +83,25 @@
     <TabItem Header="App access" Padding="14,7" x:Name="AppTab">
      <Border CornerRadius="12" Background="White" Padding="18" BorderBrush="#E3E5EC" BorderThickness="1">
       <StackPanel>
+     <TextBlock Text="Desktop mode" FontWeight="SemiBold"/>
+     <ComboBox x:Name="Mode" SelectedIndex="0" Margin="0,5,0,0" Padding="8,6" AutomationProperties.Name="Desktop mode">
+      <ComboBoxItem Content="Selected apps"/>
+      <ComboBoxItem Content="Full desktop access"/>
+     </ComboBox>
+       <TextBlock x:Name="AccessNote" TextWrapping="Wrap" Foreground="#5F677A" Margin="0,10"/>
+       <StackPanel x:Name="ManagedPanel">
        <DockPanel>
         <Button Content="Refresh" DockPanel.Dock="Right" x:Name="Reload" Click="ReloadAccess"/>
-        <TextBlock Text="Managed desktop apps" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="Allowed apps" FontWeight="SemiBold" VerticalAlignment="Center"/>
        </DockPanel>
-       <TextBlock Text="Only allowed paths are shared with the console. Revoking access can interrupt a running job."
+       <TextBlock Text="Workflows can use these apps. Removing access can stop a running job."
                   TextWrapping="Wrap" Foreground="#5F677A" Margin="0,10"/>
        <Label Target="{Binding ElementName=Search}" Content="Search supported apps" Padding="0"/>
        <TextBox x:Name="Search" TextChanged="FilterApps"/>
        <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="AppList"/>
        </ScrollViewer>
+       </StackPanel>
        <TextBlock x:Name="AccessStatus" Margin="0,10" TextWrapping="Wrap"/>
       </StackPanel>
      </Border>

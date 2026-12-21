@@ -10,12 +10,6 @@ class Agent(BaseModel):
     platform: Platform
 
 
-AppPaths = Annotated[
-    list[Annotated[str, Field(min_length=1, max_length=1024)]],
-    Field(min_length=1, max_length=6),
-]
-
-
 class AppSelection(BaseModel):
     paths: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(
         max_length=64

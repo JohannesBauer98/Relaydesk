@@ -198,7 +198,7 @@ class InterfaceParity(unittest.TestCase):
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
-        expected = {"platform": bridge.PLATFORM, "mode": "desktop", "readiness": "locked"}
+        expected = {"platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
         self.post.assert_called_once_with("claim", expected)
 
     def test_reject_changed_origin_and_failed_rotation(self):

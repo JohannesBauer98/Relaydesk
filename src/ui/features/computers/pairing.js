@@ -18,12 +18,12 @@ function pairing(a, expanded = true) {
       <li>Choose one desktop command below from the project directory. For remote computers, use the server’s HTTPS URL.</li>
     </ol>
     <details>
-      <summary>Managed desktop apps</summary>
+      <summary>Selected apps</summary>
       <p>Choose apps locally in Relaydesk Agent → App access. For the CLI, run --managed-apps --list-desktop-apps first. Repeat --allow-app with each required path.</p>
       ${textBlock(command + ' --managed-apps --allow-app "PATH"')}
     </details>
     <details>
-      <summary>Desktop apps</summary>
+      <summary>Full desktop access</summary>
       <p>Use a dedicated, unlocked ${a.platform === "linux" ? "X11 " : ""}session. <strong>OpenAI receives screenshots of the entire screen.</strong></p>
       <p>Computer Use controls the desktop directly. Use managed mode for app restrictions.</p>
       ${textBlock(command + " --desktop")}

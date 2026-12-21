@@ -1,8 +1,6 @@
 from fastapi import HTTPException
-from psycopg.types.json import Jsonb
 
 from server import triggers
-from server.agents.validation import validate_paths
 from server.core.audit import audit
 from server.core.database import FLOW, one, pool
 from server.runs.lifecycle import interrupt
@@ -39,34 +37,30 @@ def save_workflow(data, u, wid=None):
             raise HTTPException(422, "Invalid or disabled computer")
         if kind != "computer":
             raise HTTPException(409, "Choose an active skill")
-        validate_paths(data.app_paths, {a["platform"] for a in agents})
-        policy = Jsonb(data.app_paths) if data.app_paths is not None else None
-        values = (data.name, data.skill_id, data.require_approval, data.timeout, policy)
+        values = (data.name, data.skill_id, data.require_approval, data.timeout)
+        legacy = None
         if wid is None:
             action = "workflow.created"
             wid = one(
                 c,
-                """INSERT INTO workflows(name,skill_id,require_approval,timeout,app_paths)
-                   VALUES(%s,%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO workflows(name,skill_id,require_approval,timeout)
+                   VALUES(%s,%s,%s,%s) RETURNING id""",
                 *values,
             )["id"]
         else:
             action = "workflow.updated"
             lock_idle(c, wid)
-            if (
-                "app_paths" not in data.model_fields_set
-                and one(c, "SELECT app_paths FROM workflows WHERE id=%s", wid)[
-                    "app_paths"
-                ]
-                is not None
-            ):
+            # Pre-upgrade limits may never be cleared by a workflow edit.
+            legacy = one(c, "SELECT app_paths FROM workflows WHERE id=%s", wid)[
+                "app_paths"
+            ]
+            if legacy is not None and any(a["platform"] not in legacy for a in agents):
                 raise HTTPException(
-                    409,
-                    "Specify app permissions explicitly when editing this workflow.",
+                    409, "This platform is outside the saved workflow restrictions."
                 )
             c.execute(
                 """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
-                   timeout=%s,app_paths=%s WHERE id=%s""",
+                   timeout=%s WHERE id=%s""",
                 (*values, wid),
             )
             c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
@@ -78,7 +72,7 @@ def save_workflow(data, u, wid=None):
             wid,
             skill_id=data.skill_id,
             agent_ids=ids,
-            app_paths=data.app_paths,
+            app_paths=legacy,
             timeout=data.timeout,
             require_approval=data.require_approval,
         )

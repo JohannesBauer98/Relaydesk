@@ -455,7 +455,8 @@
             "default": "desktop",
             "enum": [
               "desktop",
-              "managed"
+              "managed",
+              "full"
             ],
             "title": "Mode",
             "type": "string"
@@ -864,6 +865,7 @@
         "type": "object"
       },
       "Workflow": {
+        "additionalProperties": false,
         "properties": {
           "agent_ids": {
             "items": {
@@ -873,34 +875,6 @@
             "minItems": 1,
             "title": "Agent Ids",
             "type": "array"
-          },
-          "app_paths": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "items": {
-                    "maxLength": 1024,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "maxItems": 6,
-                  "minItems": 1,
-                  "type": "array"
-                },
-                "propertyNames": {
-                  "enum": [
-                    "macos",
-                    "windows",
-                    "linux"
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "App Paths"
           },
           "name": {
             "maxLength": 100,

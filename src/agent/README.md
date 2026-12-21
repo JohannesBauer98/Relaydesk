@@ -11,7 +11,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
 | Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
-| Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
+| Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
 | Resolve a desktop check | Failed check guidance on stderr | Open Settings for control and capture | How to | How to |
@@ -23,8 +23,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
 | Application shortcuts | Direct or launcher | Command | Control | Control |
 | Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
-| Direct screen control | `--desktop` | Desktop apps | Desktop apps | Desktop apps |
-| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Managed desktop apps | Managed desktop apps | Managed desktop apps |
+| Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Selected apps | Selected apps | Selected apps |
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
@@ -50,7 +50,7 @@ python -m agent profile start
 
 Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and uses the saved mode. New and legacy profiles default to managed. Omitting `--mode` retains the selection for the same URL and token. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
 
-To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Desktop apps provides direct full-screen control without an app list. Saving a different mode clears local profile grants. The next poll replaces the console report. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
+To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Full desktop access provides direct full-screen control without an app list. Saving a different mode clears local profile grants. The next poll replaces the console report. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
 
 `profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. All clients enforce managed app restrictions in managed mode. Never use an alternate interface to bypass an approval.
 
@@ -113,9 +113,9 @@ Only allowed paths are reported on the next poll. Admins can inspect **Computers
 
 ### Workflow app permissions
 
-1. On each VM, run the local preview below and copy the installation paths. Start the updated worker with managed app access or explicit `--desktop-app` paths. Use protected installation directories. Only approve trusted apps.
-2. In **New workflow** or **Edit workflow**, choose a Computer Use skill and a computer pool. Under **Workflow apps**, select one to six locally allowed apps per platform. For managed computers, the list updates when agents report changes. Each job needs one computer with all selected apps for its platform. A missing grant stays visible until you remove it or restore access locally. For standalone workers or computers without a report, select **Only listed desktop apps** and use **Add app** to enter a path. Save the workflow to apply the selection.
-3. Save and review **Computer pool → Allowed desktop apps**. Paths are visible to console members and recorded in the audit log. Avoid sensitive directory names. Recheck permissions after changing a computer's platform.
+Select **App access → Selected apps** and grant up to 64 supported applications locally, or select **Full desktop access** to allow control of the entire desktop. Full-screen screenshots go to the server and OpenAI in full mode. The console displays the last report in **Desktop permissions** for each selected computer. Standalone single-window and custom workers use their own local settings.
+
+New workflows use the computer's current permissions at claim time. A managed worker needs at least one grant. Older workflow limits remain read-only and can further reduce access. A full desktop worker cannot take a job with those limits. Use separate workers when workflows require different permissions.
 
 | Platform | Example path | Capture |
 | --- | --- | --- |
@@ -126,8 +126,6 @@ Only allowed paths are reported on the next poll. Admins can inspect **Computers
 An eligible worker checks the whole list against its local approvals before offering any launcher buttons. A mismatch fails the job. Windows compares paths case-insensitively. Only local targets can be launched. The launcher shows only matching apps. After selection the worker sends the selected window with the launcher. Capture errors stop execution. Older workers, single-window workers and workers configured only with bundle IDs skip these jobs. Without an eligible worker the job remains queued.
 
 The check limits Relaydesk's launcher, capture and input. An approved application may itself access files, the network, embedded content or other processes. A path does not verify the binary's signature. Global input can race focus changes and X11 clients share a display. For strict isolation restrict software, filesystem access and network access inside the VM and use a separate low-privilege session per trust boundary.
-
-**Use worker settings** uses the full desktop on direct workers. Explicitly configured workers retain their local limits.
 
 ### Automatic discovery
 
@@ -155,7 +153,7 @@ In managed mode, restart the agent after installing or removing apps. The launch
 
 Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Review and allow required apps locally after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
 
-Managed workers only accept restricted workflows. Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 

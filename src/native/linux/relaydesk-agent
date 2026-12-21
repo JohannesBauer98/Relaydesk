@@ -99,12 +99,10 @@ class Window(Gtk.ApplicationWindow):
         self.token.set_visibility(False)
         self.token.set_input_purpose(Gtk.InputPurpose.PASSWORD)
         self.mode = Gtk.ComboBoxText()
-        self.mode.append("managed", "Managed desktop apps")
-        self.mode.append("desktop", "Desktop apps")
+        self.mode.append("managed", "Selected apps")
+        self.mode.append("desktop", "Full desktop access")
         self.mode.set_active_id("managed")
         self.mode.connect("changed", self.controls)
-        self.form.attach(Gtk.Label(label="Desktop mode", xalign=0), 0, 2, 1, 1)
-        self.form.attach(self.mode, 1, 2, 1, 1)
         self.note = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
         self.note.get_style_context().add_class("dim-label")
         card.add(self.note)
@@ -114,13 +112,20 @@ class Window(Gtk.ApplicationWindow):
         access = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         access.set_name("card")
         self.tabs.append_page(access, Gtk.Label(label="App access"))
+        access.add(Gtk.Label(label="<b>Desktop mode</b>", xalign=0, use_markup=True))
+        access.add(self.mode)
+        self.mode_note = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
+        access.add(self.mode_note)
+        self.managed_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        access.add(self.managed_panel)
+        access = self.managed_panel
         bar = Gtk.Box()
-        bar.add(Gtk.Label(label="<b>Managed desktop apps</b>", use_markup=True))
+        bar.add(Gtk.Label(label="<b>Allowed apps</b>", use_markup=True))
         self.reload = Gtk.Button(label="Refresh")
         self.reload.connect("clicked", lambda _: self.access())
         bar.pack_end(self.reload, False, False, 0)
         access.add(bar)
-        access.add(Gtk.Label(label="Only allowed paths are shared with the console. "
+        access.add(Gtk.Label(label="Workflows can use these apps. "
                              "Revoking access can interrupt a running job.",
                              wrap=True, xalign=0, max_width_chars=52))
         self.search = Gtk.SearchEntry(placeholder_text="Search supported apps")
@@ -280,12 +285,15 @@ class Window(Gtk.ApplicationWindow):
         same = self.saved and self.saved["url"] == self.url.get_text().strip()
         self.token.set_placeholder_text("Saved · Paste to replace" if same else "Paste the token from Computers")
         self.note.set_text(
-            "Choose apps in App access. The server and OpenAI receive the selected window and launcher."
+            "Selected apps · Choose apps in App access. The server and OpenAI receive the selected window and launcher."
             if self.mode.get_active_id() == "managed" else
             "Computer Use controls the full desktop directly. Saving clears managed approvals. "
             "The server and OpenAI receive full-screen screenshots."
         )
         idle = self.action is None
+        self.mode.set_sensitive(idle)
+        self.managed_panel.set_visible(self.mode.get_active_id() == "managed")
+        self.mode_note.set_text(("Stop the agent to change desktop mode. " if self.action == "start" else "") + ("The server and OpenAI receive the selected window and launcher." if self.mode.get_active_id() == "managed" else self.note.get_text()))
         self.form.set_sensitive(idle)
         self.check.set_sensitive(idle)
         self.verify.set_sensitive(idle)
@@ -296,7 +304,7 @@ class Window(Gtk.ApplicationWindow):
         self.reload.set_sensitive(editable and not self.access_busy)
         self.app_list.set_sensitive(editable and not self.access_busy)
         if not editable:
-            self.access_status.set_text("In General, verify and save Managed desktop apps to choose apps here.")
+            self.access_status.set_text("Verify and save to choose apps.")
         self.go.set_sensitive((idle and clean) or (self.action == "start" and not self.stopping))
 
     def render_apps(self, *_):
@@ -446,6 +454,8 @@ class Window(Gtk.ApplicationWindow):
                 if action == "load" and self.run_at_login and self.login.get_active():
                     self.launch("start")
         self.controls()
+        if success and action == "verify" and self.tabs.get_current_page() == 1:
+            self.access()
 
     def stop(self):
         self.stopping = True

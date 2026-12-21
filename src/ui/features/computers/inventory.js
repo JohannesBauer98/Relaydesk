@@ -13,8 +13,9 @@ const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code]
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
 const desktopModes = {
-  managed: ["Managed desktop apps", "shield-check"],
-  desktop: ["Desktop apps", "panels-top-left"],
+  managed: ["Selected apps", "shield-check"],
+  desktop: ["Worker settings", "panels-top-left"],
+  full: ["Full desktop access", "monitor"],
 };
 function modeBadge(mode) {
   const known = Object.hasOwn(desktopModes, mode);

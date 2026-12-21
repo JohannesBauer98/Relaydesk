@@ -45,6 +45,11 @@ def claim(data: Poll, request: Request):
             "SELECT phase FROM power WHERE agent_id=%s FOR UPDATE", (aid,)
         ).fetchone()
         managed = data.mode == "managed"
+        managed_ready = (
+            managed
+            and data.desktop_readiness == "ready"
+            and bool(agent["approved_apps"])
+        )
         if policy and policy["phase"] == "stopping":
             return {"job": None}
         if c.execute(
@@ -65,17 +70,21 @@ def claim(data: Poll, request: Request):
             (
                 data.platform,
                 aid,
-                not managed and (not policy or data.readiness == "ready"),
+                managed_ready
+                or (not managed and (not policy or data.readiness == "ready")),
                 data.platform,
                 data.mode == "desktop"
                 and data.path_filter
                 and (not policy or data.readiness == "ready"),
-                managed and data.desktop_readiness == "ready",
+                managed_ready,
                 data.platform,
                 Jsonb(agent["approved_apps"]),
             ),
         ).fetchone()
         if job:
+            # Snapshot local consent for this lease. Legacy lists can only narrow it.
+            if managed and job["app_paths"] is None:
+                job["app_paths"] = agent["approved_apps"]
             lifecycle.start(c, aid, job)
     return {"job": job}
 

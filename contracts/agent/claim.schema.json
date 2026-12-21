@@ -54,7 +54,8 @@
       "default": "desktop",
       "enum": [
         "desktop",
-        "managed"
+        "managed",
+        "full"
       ],
       "title": "Mode",
       "type": "string"

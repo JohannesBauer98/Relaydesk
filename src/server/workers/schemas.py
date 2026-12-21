@@ -17,7 +17,7 @@ class Poll(BaseModel):
     desktop_readiness: Readiness | None = None
     allowed_apps: AppSelection | None = None
     platform: Platform
-    mode: Literal["desktop", "managed"] = "desktop"
+    mode: Literal["desktop", "managed", "full"] = "desktop"
 
 
 class Lease(BaseModel):

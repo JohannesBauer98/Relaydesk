@@ -147,13 +147,17 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         bool idle = worker == null;
-        Fields.IsEnabled = Recheck.IsEnabled = idle;
+        Fields.IsEnabled = Recheck.IsEnabled = Mode.IsEnabled = idle;
+        ManagedPanel.Visibility = Current.mode == "managed" ? Visibility.Visible : Visibility.Collapsed;
         Reload.IsEnabled = AppList.IsEnabled = CanEditApps && !loadingApps;
-        if (!CanEditApps)
-            AccessStatus.Text = "In General, verify and save Managed desktop apps to choose apps here.";
+        if (Current.mode == "desktop") AccessStatus.Text = "";
+        else if (!CanEditApps) AccessStatus.Text = "Verify and save to choose apps.";
         ModeNote.Text = Current.mode == "managed"
-            ? "Choose apps in App access. The server and OpenAI receive the selected window and launcher."
-            : "Computer Use controls the full desktop directly. Saving clears managed approvals. The server and OpenAI receive full-screen screenshots.";
+            ? "Selected apps · Choose apps in App access."
+            : "Full desktop access · The server and OpenAI receive full-screen screenshots.";
+        AccessNote.Text = (running ? "Stop the agent to change desktop mode. " : "") +
+            (Current.mode == "managed" ? "The server and OpenAI receive the selected window and launcher."
+            : "The agent can control the full desktop. Saving clears the app list. The server and OpenAI receive full-screen screenshots.");
         Save.IsEnabled = idle && Current.url.Length > 0 && (Token.Password.Length > 0 || Current.url == saved?.url);
         Forget.IsEnabled = idle && saved != null;
         Go.IsEnabled = running ? !stopping : idle && saved == Current && Token.Password.Length == 0;
@@ -318,7 +322,10 @@ public partial class MainWindow : Window
         else await Execute("start");
     }
 
-    private async void Verify(object sender, RoutedEventArgs e) => await Execute("verify");
+    private async void Verify(object sender, RoutedEventArgs e)
+    {
+        if (await Execute("verify") && AppTab.IsSelected) await Access();
+    }
     private void Explain(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: DesktopCheck { Hint: string hint } check })

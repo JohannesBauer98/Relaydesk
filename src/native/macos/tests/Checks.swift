@@ -92,14 +92,17 @@ struct Tests {
     _ = NSApplication.shared
     NSApp.appearance = NSAppearance(named: .aqua)
     model.login = true
-    model.worker = Worker(.start)  // Render only, never launch the helper.
-    model.status = "Connected · Agent running"
+    if ProcessInfo.processInfo.environment["RELAYDESK_SAMPLE_MODE"] == "full" {
+      model.profile.mode = .desktop
+      model.saved = model.profile
+    }
+    model.status = "Verified and saved · Ready to start"
     model.checks = [
       "Screen Recording": true, "Accessibility": true, "Mouse and keyboard control": true,
       "Unlocked session": true,
     ]
-    model.apps = ["Preview", "TextEdit", "Calculator", "Notes"].map {
-      LocalApp(name: $0, path: "/System/Applications/" + $0 + ".app", allowed: ["Preview", "TextEdit"].contains($0))
+    model.apps = ["Preview", "Safari", "TextEdit", "Calculator", "Notes"].map {
+      LocalApp(name: $0, path: ($0 == "Safari" ? "/Applications/" : "/System/Applications/") + $0 + ".app", allowed: ["Preview", "Safari", "TextEdit"].contains($0))
     }
     model.accessStatus = "Changes are saved on this Mac."
     let view = NSHostingView(rootView: SettingsPanel(model: model, tab: "App access"))

@@ -36,6 +36,8 @@ def readiness(opts: WorkerOptions, apps=None):
 def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     """Use the same claim, readiness and lease logic for CLI and desktop apps."""
     poll = {"platform": platform, "mode": "desktop"}
+    if opts.mode is ExecutionMode.FULL_DESKTOP:
+        poll["mode"] = "full"
     apps = dict(opts.local_apps)
     if any(Path(target).is_absolute() for target in apps.values()):
         poll["path_filter"] = True

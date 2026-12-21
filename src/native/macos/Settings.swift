@@ -33,9 +33,29 @@ struct SettingsPanel: View {
   private var accessPanel: some View {
     GroupBox {
       VStack(alignment: .leading, spacing: 10) {
-        if model.canEditApps {
+        Text("Desktop mode").font(.headline)
+        Picker("Desktop mode", selection: $model.profile.mode) {
+          Text("Selected apps").tag(DesktopMode.managed)
+          Text("Full desktop access").tag(DesktopMode.desktop)
+        }.labelsHidden().pickerStyle(.segmented).disabled(model.worker != nil)
+        if model.running {
+          Text("Stop the agent to change desktop mode.").foregroundStyle(.secondary)
+        }
+        Divider()
+        if model.profile.mode == .desktop {
+          Label("Full desktop access", systemImage: "exclamationmark.triangle.fill")
+            .font(.headline).foregroundStyle(.orange)
+          Text(
+            "The agent can control every app on this Mac. Full-screen screenshots are sent to the server and OpenAI."
+          )
+          .fixedSize(horizontal: false, vertical: true)
+          if model.saved?.mode != .desktop {
+            Text("Verify and save to clear the app list and enable full desktop access.")
+              .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+        } else if model.canEditApps {
           HStack {
-            Text("Managed desktop apps").font(.headline)
+            Text("Allowed apps").font(.headline)
             Spacer()
             Text("\(model.apps.filter(\.allowed).count) allowed").foregroundStyle(.secondary)
             Button {
@@ -46,7 +66,7 @@ struct SettingsPanel: View {
             .accessibilityLabel("Refresh apps").disabled(model.accessBusy)
           }
           Text(
-            "Only allowed paths are shared with the console. Revoking access can interrupt a running job."
+            "Workflows can use these apps on this Mac. Removing access can stop a running job."
           )
           .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           TextField("Search supported apps", text: $search).textFieldStyle(.roundedBorder)
@@ -70,7 +90,7 @@ struct SettingsPanel: View {
           }.frame(height: 285)
           Text(verbatim: model.accessStatus).foregroundStyle(.secondary)
         } else {
-          Text("In General, verify and save Managed desktop apps to choose apps here.")
+          Text("Enter your connection details in General, then verify and save to choose apps.")
             .fixedSize(horizontal: false, vertical: true)
         }
       }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -115,10 +135,8 @@ struct SettingsPanel: View {
             }
             GridRow {
               Text("Desktop mode")
-              Picker("Desktop mode", selection: $model.profile.mode) {
-                Text("Managed desktop apps").tag(DesktopMode.managed)
-                Text("Desktop apps").tag(DesktopMode.desktop)
-              }.labelsHidden().pickerStyle(.segmented)
+              Text(model.profile.mode == .managed ? "Selected apps" : "Full desktop access")
+              Button("App access") { tab = "App access" }
             }
           }
           .textFieldStyle(.roundedBorder)
@@ -227,7 +245,7 @@ struct SettingsPanel: View {
             }
         }
         Spacer()
-        if tab == "General" {
+        if tab != "Permissions" {
           Button("Verify and save") { model.launch(.verify) }
             .disabled(!model.canVerify || model.worker != nil)
         }

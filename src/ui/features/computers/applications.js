@@ -14,12 +14,12 @@ function accessReport(a, showComputer = true) {
   if (!a || a.poll_mode !== "managed" || !a.approved_apps)
     return note("No managed app report available.");
   const apps = a.approved_apps;
-  const computer = row("monitor", a.name, platforms[a.platform] + " · Managed desktop apps", computerStatus(a), "blue");
+  const computer = row("monitor", a.name, platforms[a.platform] + " · Selected apps", computerStatus(a), "blue");
   return (showComputer ? computer : "") +
     `<hr><div class="between"><h3>Allowed apps (${apps.length})</h3>${tag("Read only", "", "lock-keyhole")}</div>` +
     note("Manage access in Relaydesk Agent → App access on " + a.name + ".") +
     `<section class="app-list">${apps.map(path => appRow(path)).join("") || "<small>No apps allowed on this computer.</small>"}</section>
-    <p>Each workflow can use only the apps it requests. If any required app is missing, the workflow can’t run on this computer.</p>
+    <p>New workflows use these permissions when the agent accepts a job. Older workflows may have additional limits.</p>
     <hr><small>${a.online ? "" : "Offline · "}${a.apps_reported_at ? "Last synced " + fmt(a.apps_reported_at) : "Waiting for a local report"}</small>`;
 }
 

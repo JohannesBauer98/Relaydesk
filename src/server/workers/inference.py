@@ -39,7 +39,11 @@ def decide(data: Step, request: Request):
             detail="Not a computer skill",
         )
 
-        if data.full_desktop and (data.multi_app or spec["app_paths"] is not None):
+        if data.full_desktop and (
+            data.multi_app
+            or spec["app_paths"] is not None
+            or agent["poll_mode"] == "managed"
+        ):
             raise HTTPException(
                 422, "Full desktop is incompatible with app restrictions"
             )

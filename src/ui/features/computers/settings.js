@@ -17,7 +17,7 @@ function workerSettings(a) {
   const p = powerFor(a);
   return `<div class="agent-access"><strong>Desktop mode</strong>
     <div class="between">${modeBadge(a.poll_mode)}${tag("Read only", "", "lock-keyhole")}</div>
-    <small>Change desktop mode in Relaydesk Agent on this computer.</small></div>
+    <small>Change access in Relaydesk Agent → App access on this computer.</small></div>
     <div class="agent-settings">${a.poll_mode === "managed" ? setting("desktopApps:" + a.id, "blocks", "App access",
       a.approved_apps.length + (a.approved_apps.length === 1 ? " allowed app" : " allowed apps")) : ""}
     ${setting("power:" + a.id, "power", "Power management",
