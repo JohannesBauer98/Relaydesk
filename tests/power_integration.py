@@ -4,8 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest import TestCase
 from unittest.mock import patch
 
-from agent.worker import Api
 from host.__main__ import Target, poll
+from relaydesk_client.api import Api
 from tests.integration import URL, Client, sql
 
 

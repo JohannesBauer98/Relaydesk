@@ -4,9 +4,10 @@ import unittest
 from pathlib import PurePosixPath, PureWindowsPath
 from unittest.mock import Mock, patch
 
-from agent.workspace import BAR, Workspace, approved_apps, filtered_apps
 from agent.desktop import Window
-from agent.worker import Stop, computer
+from agent.runtime.execution import computer
+from agent.workspace import BAR, Workspace, approved_apps, filtered_apps
+from relaydesk_client.errors import Stop
 
 
 class WorkspaceTests(unittest.TestCase):

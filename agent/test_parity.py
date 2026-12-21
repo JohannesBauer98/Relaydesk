@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from agent import bridge
 from agent.__main__ import main
 from agent.profile import ACCOUNT, SERVICE, Profile
-from agent.worker import Unauthorized
+from relaydesk_client.errors import Unauthorized
 
 
 class InterfaceParity(unittest.TestCase):
@@ -33,7 +33,7 @@ class InterfaceParity(unittest.TestCase):
         ):
             context.start()
             self.addCleanup(context.stop)
-        api = patch("agent.worker.Api.post")
+        api = patch("relaydesk_client.api.Api.post")
         self.post = api.start()
         self.addCleanup(api.stop)
 
@@ -87,7 +87,7 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(self.helper("load")[1]["profile"]["mode"], "desktop")
         self.assertIn("desktop", self.cli("profile", "load"))
         self.cli("profile", "start", "--mode", "managed", expected=2)
-        with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+        with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
             self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
             poll.assert_not_called()
             self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
@@ -108,7 +108,7 @@ class InterfaceParity(unittest.TestCase):
         apps = {"New editor": "/Applications/New editor.app"}
         with (
             patch("agent.discovery.discover", return_value=apps) as discover,
-            patch("agent.__main__.poll_jobs", return_value=0) as poll,
+            patch("agent.runtime.polling.poll_jobs", return_value=0) as poll,
             patch.dict(os.environ, RELAYDESK_AGENT_TOKEN=self.secret),
             patch("agent.bridge.threading.Thread"),
         ):
@@ -129,7 +129,7 @@ class InterfaceParity(unittest.TestCase):
         self.post.side_effect = Unauthorized("revoked")
         with (
             patch("agent.discovery.discover", return_value={"Test": "/test"}),
-            patch("agent.__main__.readiness", return_value="locked"),
+            patch("agent.runtime.polling.readiness", return_value="locked"),
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
@@ -162,7 +162,7 @@ class InterfaceParity(unittest.TestCase):
             self.cli(*args)
             self.vault.reset_mock()
             self.post.reset_mock()
-            with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+            with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
                 self.cli("--managed-apps", "--token-file", str(path), "--once")
                 api, opts, _ = poll.call_args.args
                 self.assertEqual(api.token, self.secret)
@@ -198,7 +198,7 @@ class InterfaceParity(unittest.TestCase):
         self.post.side_effect = Unauthorized("revoked")
         with (
             patch("agent.discovery.discover", return_value={"Test": "/test"}),
-            patch("agent.__main__.readiness", return_value="locked"),
+            patch("agent.runtime.polling.readiness", return_value="locked"),
             patch("pathlib.Path.exists", return_value=False),
             patch("sys.stdin", io.StringIO("")),
         ):

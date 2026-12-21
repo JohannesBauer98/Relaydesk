@@ -7,16 +7,17 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from agent.__main__ import main, readiness
+from agent.__main__ import main
 from agent.desktop import AppMissing, Locked, Window
-from agent.worker import Stop
+from agent.runtime.polling import readiness
+from relaydesk_client.errors import Stop
 
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
         self.opts = SimpleNamespace(mode="desktop", desktop_app=None, app="Editor")
 
-    @patch("agent.__main__.driver_for")
+    @patch("agent.runtime.polling.driver_for")
     def test_foreground_check_and_recovery(self, driver):
         current = driver.return_value.current
         current.side_effect = [
@@ -38,7 +39,7 @@ class ReadinessTests(unittest.TestCase):
             self.assertEqual(readiness(self.opts), expected)
         driver.return_value.capture.assert_not_called()
 
-    @patch("agent.__main__.driver_for")
+    @patch("agent.runtime.polling.driver_for")
     def test_direct_session_needs_no_application(self, driver):
         opts = SimpleNamespace(desktop=True, desktop_app=None, app=None)
         driver.return_value.check_apps.side_effect = [Locked(), None]
@@ -47,7 +48,7 @@ class ReadinessTests(unittest.TestCase):
         driver.return_value.check_apps.assert_called_with(())
         driver.return_value.current.assert_not_called()
 
-    @patch("agent.__main__.driver_for")
+    @patch("agent.runtime.polling.driver_for")
     def test_workspace_checks_inventory_without_launch(self, driver):
         self.opts.desktop_app = {"Editor": "example.editor"}
         check = driver.return_value.check_apps
@@ -61,10 +62,10 @@ class ReadinessTests(unittest.TestCase):
     @patch("sys.platform", "darwin")
     @patch("sys.argv", ["agent", "--app", "private.app"])
     @patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture")
-    @patch("agent.__main__.Api")
+    @patch("agent.cli.commands.Api")
     def test_poll_only_reports_enum(self, api):
         with (
-            patch("agent.__main__.driver_for", side_effect=Locked()),
+            patch("agent.runtime.polling.driver_for", side_effect=Locked()),
             patch("pathlib.Path.exists", side_effect=[False, True]),
             patch("time.sleep"),
             patch("builtins.print"),
@@ -76,14 +77,14 @@ class ReadinessTests(unittest.TestCase):
         )
 
     @patch("sys.argv", ["agent", "--managed-apps", "--once"])
-    @patch("agent.__main__.Api")
+    @patch("agent.cli.commands.Api")
     def test_managed_dispatch(self, api):
         apps = {"Editor": "/bin/editor"}
         with (
             patch.dict(os.environ, RELAYDESK_AGENT_TOKEN="fixture"),
             patch("agent.discovery.discover", return_value=apps),
-            patch("agent.__main__.readiness", return_value="ready"),
-            patch("agent.__main__.handle", return_value=0) as handle,
+            patch("agent.runtime.polling.readiness", return_value="ready"),
+            patch("agent.runtime.polling.handle", return_value=0) as handle,
             patch("pathlib.Path.exists", return_value=False),
             patch("builtins.print"),
         ):
@@ -106,7 +107,7 @@ class ReadinessTests(unittest.TestCase):
                 "PIL": Mock(),
             },
         ):
-            from agent.mac import Mac
+            from agent.platforms.macos.driver import Mac
 
             ax.AXIsProcessTrusted.return_value = False
             with self.assertRaises(Stop):
@@ -138,7 +139,7 @@ class ReadinessTests(unittest.TestCase):
             sys.modules,
             {"Quartz": quartz, "ApplicationServices": Mock(), "AppKit": kit, "PIL": Mock()},
         ):
-            from agent.mac import Mac
+            from agent.platforms.macos.driver import Mac
 
             driver = Mac("/Applications/Editor.app")
             with self.assertRaises(AppMissing):
@@ -161,7 +162,7 @@ class ReadinessTests(unittest.TestCase):
             patch.object(ctypes, "WinDLL", create=True),
             patch.object(ctypes, "WINFUNCTYPE", create=True),
         ):
-            import agent.windows as win
+            import agent.platforms.windows.driver as win
 
             state = ctypes.c_int(0)
 
@@ -208,7 +209,7 @@ class ReadinessTests(unittest.TestCase):
             patch("subprocess.run") as run,
             patch("os.access", return_value=True),
         ):
-            from agent.linux import Linux
+            from agent.platforms.linux.driver import Linux
 
             driver = Linux("")
             run.return_value.stdout = "Active=yes\nLockedHint=yes"
@@ -220,6 +221,6 @@ class ReadinessTests(unittest.TestCase):
             active = Linux("")
             root = active.display.screen().root
             root.get_full_property.return_value.value = [17]
-            with patch("agent.linux.xdo", return_value="41"):
+            with patch("agent.platforms.linux.driver.xdo", return_value="41"):
                 self.assertEqual(active.foreground(), (41, 17))
             active.display.close()

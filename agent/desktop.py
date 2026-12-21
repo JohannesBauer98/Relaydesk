@@ -5,7 +5,9 @@ import sys
 import time
 from typing import NamedTuple
 
-from .worker import KEYS, SHORTCUTS, FocusChanged, Stop, shortcut_key, computer
+from agent.permissions.actions import KEYS, SHORTCUTS, shortcut_key
+from agent.runtime.execution import computer
+from relaydesk_client.errors import FocusChanged, Stop
 
 
 class Locked(Stop):
@@ -115,11 +117,11 @@ class Desktop:
 
 def driver_for(app):
     if sys.platform == "darwin":
-        from .mac import Mac as Driver
+        from .platforms.macos.driver import Mac as Driver
     elif sys.platform == "win32":
-        from .windows import Windows as Driver
+        from .platforms.windows.driver import Windows as Driver
     elif sys.platform == "linux" and not app:
-        from .linux import Linux as Driver
+        from .platforms.linux.driver import Linux as Driver
     else:
         raise Stop("Unsupported native desktop.")
     return Driver(app)

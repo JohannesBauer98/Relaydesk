@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from agent import bridge
 from agent.profile import Profile, StopSignal
-from agent.worker import ApiError, Unauthorized
+from relaydesk_client.errors import ApiError, Unauthorized
 
 
 class BridgeTests(unittest.TestCase):
@@ -99,7 +99,7 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(self.invoke("start")["status"], "Stopped")
 
     @patch("builtins.print")
-    @patch("agent.__main__.random.uniform", side_effect=lambda low, high: high)
+    @patch("agent.runtime.polling.random.uniform", side_effect=lambda low, high: high)
     @patch("agent.discovery.discover", return_value={})
     @patch("agent.profile.Api.post")
     def test_backoff_resets_and_revocation_stops(self, post, *_):
@@ -120,7 +120,7 @@ class BridgeTests(unittest.TestCase):
     def test_start_reuses_managed_worker(self):
         stop = StopSignal()
         notify = Mock()
-        with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+        with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
             Profile(**self.data).run(stop, notify)
             api, opts, platform, callback, wait = poll.call_args.args
             self.assertTrue(opts.managed_apps)

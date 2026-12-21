@@ -8,8 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageGrab
 
-from .desktop import AppMissing, Locked, Window
-from .worker import Stop
+from agent.desktop import AppMissing, Locked, Window
+from relaydesk_client.errors import Stop
 
 u = c.WinDLL("user32", use_last_error=True)
 kernel = c.WinDLL("kernel32", use_last_error=True)

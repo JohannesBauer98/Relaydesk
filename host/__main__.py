@@ -10,7 +10,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from agent.worker import Api, ApiError, Unauthorized
+from relaydesk_client.api import Api
+from relaydesk_client.errors import ApiError, Unauthorized
 
 from .providers import build
 

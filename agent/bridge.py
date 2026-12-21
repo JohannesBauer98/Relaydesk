@@ -7,8 +7,7 @@ import threading
 from contextlib import redirect_stdout
 
 from agent.profile import PLATFORM, Profile, StopSignal
-from agent.worker import ApiError, Unauthorized
-
+from relaydesk_client.errors import ApiError, Unauthorized
 
 COMMANDS = ("load", "verify", "checks", "start", "forget")
 

@@ -3,7 +3,7 @@
 import ctypes as c
 from ctypes import wintypes as w
 
-from ..worker import Stop
+from relaydesk_client.errors import Stop
 
 
 def standard_user() -> bool:
@@ -39,7 +39,7 @@ def standard_user() -> bool:
 
 
 def checks() -> dict[str, bool]:
-    from ..windows import Windows
+    from .driver import Windows
 
     try:
         Windows("").check_session()

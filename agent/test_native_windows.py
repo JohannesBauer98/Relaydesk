@@ -48,7 +48,7 @@ class WindowsPermissionsTests(unittest.TestCase):
     def test_session_and_elevation_are_independent(self):
         driver = Mock()
         with (
-            patch.dict(sys.modules, {"agent.windows": driver}),
+            patch.dict(sys.modules, {"agent.platforms.windows.driver": driver}),
             patch.object(windows, "standard_user", return_value=True) as standard,
         ):
             session = driver.Windows.return_value.check_session

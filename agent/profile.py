@@ -8,7 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from .worker import Api, ApiError, origin
+from relaydesk_client.api import Api, origin
+from relaydesk_client.errors import ApiError
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
 SERVICE = "com.relaydesk.agent"
@@ -65,7 +66,7 @@ class Profile:
             raise ApiError("Unexpected server response.")
 
     def run(self, stop, notify):
-        from .__main__ import poll_jobs
+        from .runtime.polling import poll_jobs
 
         opts = SimpleNamespace(
             managed_apps=self.mode == "managed",

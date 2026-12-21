@@ -23,7 +23,7 @@ def checks() -> dict[str, bool]:
         return result
 
     try:
-        from ..linux import Linux
+        from .driver import Linux
 
         driver = Linux("")
         display = driver.display

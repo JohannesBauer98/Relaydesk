@@ -7,18 +7,17 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 from agent.desktop import Desktop, FullDesktop, Window
-from agent.worker import (
+from agent.permissions.actions import validate
+from agent.runtime.execution import computer
+from agent.runtime.lease import Lease
+from agent.runtime.worker import handle
+from relaydesk_client.api import RefuseRedirects, origin
+from relaydesk_client.errors import (
     ApiError,
     FocusChanged,
-    Lease,
-    RefuseRedirects,
     StepStopped,
     Stop,
-    computer,
-    handle,
     model_failure,
-    origin,
-    validate,
 )
 
 

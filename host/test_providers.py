@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import unittest
-from unittest.mock import patch, call
+from unittest.mock import call, patch
 
 from host.providers import build
 

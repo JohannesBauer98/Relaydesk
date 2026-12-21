@@ -7,8 +7,8 @@ import subprocess
 from PIL import Image, ImageGrab
 from Xlib.display import Display
 
-from .desktop import AppMissing, Locked, Window
-from .worker import Stop
+from agent.desktop import AppMissing, Locked, Window
+from relaydesk_client.errors import Stop
 
 
 def xdo(*args, text=None):

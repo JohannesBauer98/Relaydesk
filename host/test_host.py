@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from agent.worker import ApiError
+from relaydesk_client.errors import ApiError
 
 from .__main__ import Target, load, poll
 from .test_providers import EC2

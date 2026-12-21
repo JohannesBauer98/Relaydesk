@@ -9,8 +9,8 @@ import Quartz as Q
 from AppKit import NSDate, NSRunLoop, NSWorkspace
 from PIL import Image
 
-from .desktop import AppMissing, Locked, Window
-from .worker import Stop
+from agent.desktop import AppMissing, Locked, Window
+from relaydesk_client.errors import Stop
 
 KEY_CODES = {
     "Enter": 36,
