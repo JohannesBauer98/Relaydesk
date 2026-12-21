@@ -1,3 +1,4 @@
+import { accessLabel, creationBar, creationSettings } from "./creation.js";
 import { find } from "../../core/selectors.js";
 import { triggerPanel, triggerSummary } from "./triggers.js";
 import { btn, esc, icon, link, note, row, textBlock, tile } from "../../components/markup.js";
@@ -14,7 +15,7 @@ function graph(f, { data, editable, mode }) {
   const { steps } = data.plan;
   const nodes = [
     ["Triggers", "zap", triggerSummary(f), "blue"],
-    ...steps.map((s, i) => [s.name || "Untitled step", "mouse-pointer-2", `${i + 1} · Computer Use`, ""]),
+    ...steps.map((s, i) => [s.name || (!f.id && !i ? "First step" : "Untitled step"), "mouse-pointer-2", `${i + 1} · Computer Use`, ""]),
     ["Completion", "shield-check", data.require_approval ? "Request approval" : "Automatic", "green"],
   ];
   return `<div class="canvas"><div class="between"><div class="over">Workflow</div>
@@ -32,17 +33,19 @@ function graph(f, { data, editable, mode }) {
     }).join("") + "</div>";
 }
 
-function settings({ data, editable }, machines, full) {
+function settings({ data, editable, creating }, machines, full) {
+  if (creating && full) return creationSettings(data, machines);
   const summary = details([
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
-    ["Model", session.state.model],
+    ...(creating ? [] : [["Model", session.state.model]]),
     ...(full ? [["On failure", "Stop and report"]] : []),
-    ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
+    creating ? ["App access", accessLabel(machines), "access-label", "lock-keyhole"]
+      : ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
     ["Result review", data.require_approval ? "Admin approval" : "Automatic"],
     ...(!full || !editable ? [["Timeout", data.timeout + " seconds"]] : []),
   ]);
   if (!full) return `<div class="workflow-summary"><div class="between"><h3>Workflow settings</h3>
-    <button id="show-settings" class="bare">View ${icon("arrow-right")}</button></div>${summary}</div>`;
+    <button id="show-settings" class="bare">${creating ? "Edit" : "View"} ${icon("arrow-right")}</button></div>${summary}</div>`;
   return `<div class="between"><h2>Workflow settings</h2>
     ${editable ? `<button id="edit-settings">${icon("pencil")} Edit settings</button>` : ""}</div>
     ${summary}
@@ -62,7 +65,7 @@ function stepPanel(f, editor, machines) {
   const { steps, result } = data.plan;
   const step = steps[view.step - 1];
   const title = step ? "Computer Use" : view.step ? "Completion" : "Triggers";
-  const controls = editable && step ? `<div class="flex">
+  const controls = editable && step && (!editor.creating || steps.length > 1) ? `<div class="flex">
     ${tool("up", "Move up", "arrow-up", view.step === 1)}
     ${tool("down", "Move down", "arrow-down", view.step === steps.length)}
     ${tool("remove", "Delete step", "trash-2", steps.length === 1)}</div>` : "";
@@ -71,7 +74,7 @@ function stepPanel(f, editor, machines) {
   let body;
   if (step) {
     body = editable
-      ? `<label>Step name<input id="step-name" maxlength="100" value="${esc(step.name)}"></label>
+      ? `<label>Step name<input id="step-name" placeholder="e.g. Read the document title" maxlength="100" value="${esc(step.name)}"></label>
          <label>Instructions<textarea id="instructions" rows="6" maxlength="4000" placeholder="Describe what the computer should do…">${esc(step.instructions)}</textarea></label>`
       : `<h3>${esc(step.name)}</h3>${textBlock(step.instructions)}`;
   } else {
@@ -87,20 +90,23 @@ function stepPanel(f, editor, machines) {
 export function workflow(f) {
   const editor = draftFor(f);
   const { editable, data, mode, dirty, saving } = editor;
+  if (editor.creating) f = data;
   const machines = data.agent_ids.map(k => find("agents", k)).filter(Boolean);
   const full = mode === "settings";
   const warn = editor.stale ? "This workflow changed elsewhere. Discard your draft to reload."
     : admin() && !editable ? "Retired instructions. Create a new workflow to replace them."
+    : editor.creating && !machines.length ? "Select a computer in Workflow settings."
+    : editor.creating && machines.some(a => !a.enabled) ? "Review disabled computers in Workflow settings."
     : !machines.length ? "No computers remain. Assign a computer before resuming."
-    : !f.enabled ? "This workflow is paused."
+    : !editor.creating && !f.enabled ? "This workflow is paused."
     : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
     : !session.state.openai_configured ? "The server needs an OpenAI API key." : "";
   const controls = editable ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
   const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
     (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : "Resume", f.enabled ? "pause" : "play") : "") : "";
-  return titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`]),
-    actions + controls + (dirty ? "" : launch(f))) +
+  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`]),
+    actions + controls + (dirty ? "" : launch(f)))) +
     (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
     `<div class="editor" ${saving ? "inert" : ""}>${graph(f, editor)}
     <section class="panel">

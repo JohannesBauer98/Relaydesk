@@ -1,3 +1,4 @@
+import { bindTriggers, createWorkflow, newDraft } from "./creation.js";
 import { find, retired } from "../../core/selectors.js";
 import { view } from "../../core/state.js";
 import { admin } from "../../core/permissions.js";
@@ -18,6 +19,7 @@ function snapshot(f) {
 
 // A draft belongs to this route and session. Polls must never replace local edits.
 export function draftFor(f) {
+  if (!f) return view.editor ??= newDraft();
   const current = snapshot(f);
   const base = JSON.stringify(current);
   if (!view.editor || (!view.editor.dirty && view.editor.base !== base)) {
@@ -56,7 +58,7 @@ export function bindWorkflow(render) {
   const root = document.querySelector(".editor");
   if (!root || !view.editor) return;
   const editor = view.editor;
-  const { data, editable } = editor;
+  const { data, editable, creating } = editor;
   const { plan } = data;
   const { steps } = plan;
   const id = view.id;
@@ -134,12 +136,26 @@ export function bindWorkflow(render) {
     change(index + 1);
   });
   bind("#discard", () => {
+    if (creating) view.step = 1;
     view.editor = null;
     render();
   });
   panel.oninput = e => {
     const field = e.target;
     const step = steps[view.step - 1];
+    if (field.name === "agent") {
+      data.agent_ids = Array.from(panel.querySelectorAll("[name=agent]:checked"), el => Number(el.value));
+      update();
+      render();
+      document.querySelector(`#pool [value="${field.value}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (field.name === "require_approval") {
+      data.require_approval = field.checked;
+      update();
+      render();
+      return;
+    }
     switch (field.id) {
       case "step-name":
         step.name = field.value;
@@ -164,14 +180,33 @@ export function bindWorkflow(render) {
     render();
   };
   bind("#edit-settings", () => flowForm({ ...data, id }, apply));
-  document.querySelector("#edit-text").onclick = () => editText(plan, () => apply({}));
+  const toolbar = document.querySelector(".toolbar");
+  const nameInput = toolbar.querySelector("#workflow-name");
+  if (creating) {
+    nameInput.oninput = () => {
+      data.name = nameInput.value;
+      update();
+    };
+    toolbar.querySelector("#cancel-workflow").onclick = () => { location.hash = "workflows"; };
+    bindTriggers(root, data, apply);
+  } else {
+    document.querySelector("#edit-text").onclick = () => editText(plan, () => apply({}));
+  }
   save.onclick = async () => {
     if (editor.saving) return;
     if (editor.stale) return toast("Workflow changed elsewhere. Discard this draft to reload.");
+    if (creating && !data.name.trim()) {
+      nameInput.focus();
+      return toast("Enter a workflow name.");
+    }
     const invalid = steps.findIndex(s => !s.name.trim() || !s.instructions.trim());
     if (invalid >= 0) {
       show(invalid + 1);
       return toast("Enter a name and instructions for this step.");
+    }
+    if (creating && (!data.agent_ids.length || data.agent_ids.some(id => !find("agents", id)?.enabled))) {
+      show(view.step, "settings");
+      return toast("Select at least one enabled computer and review the pool.");
     }
     if (!Number.isInteger(data.timeout) || data.timeout < 30 || data.timeout > 1800) {
       show(view.step, "settings");
@@ -183,13 +218,13 @@ export function bindWorkflow(render) {
       return toast("Limit all instructions and the expected result to 4,000 characters.");
     editor.saving = true;
     root.inert = true;
-    document.querySelector("#edit-text").disabled = true;
+    toolbar.inert = true;
     save.disabled = true;
     try {
       const { name, agent_ids, timeout, require_approval } = data;
-      await api("/workflows/" + id, {
-        name, agent_ids, timeout, require_approval, plan,
-      }, "PUT");
+      const payload = { name, agent_ids, timeout, require_approval, plan };
+      if (creating) return await createWorkflow(editor, payload);
+      await api("/workflows/" + id, payload, "PUT");
       if (view.editor === editor) {
         editor.dirty = false;
         delete editor.removed;
@@ -200,9 +235,9 @@ export function bindWorkflow(render) {
       toast(error.message);
     } finally {
       editor.saving = false;
-      root.inert = false;
+      root.inert = toolbar.inert = false;
       view.lastMarkup = "";
-      if (view.editor === editor) render();
+      if (view.editor === editor && location.hash === view.lastRoute) render();
     }
   };
 }

@@ -150,7 +150,9 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
 4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](src/agent/README.md#install-from-the-repository-root) and [preview supported apps](src/agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
-5. Select `Docs 01`. Desktop permissions appear once the agent reports them. Enable result review and choose **Create workflow**.
+5. Open **Workflow settings** and select `Docs 01`. Desktop permissions appear once the agent reports them. Enable result review and choose **Create workflow**.
+   Use **+** between nodes to add steps before saving. To start automatically, configure **Triggers**. Relaydesk saves the workflow first, then activates each selected trigger separately. If a trigger fails, open **Triggers** on the saved workflow to review and configure it again.
+
 6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
 ### Connect a worker and run the task

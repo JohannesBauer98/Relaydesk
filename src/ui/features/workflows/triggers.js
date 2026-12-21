@@ -35,16 +35,20 @@ function triggerSummary(f) {
 }
 function triggerPanel(f) {
   const endpoint = `${location.origin}/api/hooks/${f.id}`;
-  const hookActions = admin()
+  const draft = !f.id;
+  const mailReady = readyBoxes().length > 0;
+  const hookActions = draft ? controls("webhook", "webhook") : admin()
     ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + view.id, "Rotate secret", "refresh-cw") + btn("hookoff:" + view.id, "Disable", "ban") : btn("hookon:" + view.id, "Enable webhook", "webhook")}</div>`
     : "";
-  const mailReady = readyBoxes().length > 0;
   const box = mailboxFor(f);
   function controls(kind, label) {
     if (!admin()) return "";
     const active = f[kind];
     if (kind === "email" && !mailReady && !active)
       return link("settings", "View settings", "settings-2");
+    if (draft) return `<div class="buttons">
+      ${active && kind === "webhook" ? "" : `<button data-trigger="${kind}">${active ? "Edit" : "Add " + label}</button>`}
+      ${active ? `<button data-trigger="${kind}" data-remove>Remove</button>` : ""}</div>`;
     const edit =
       kind === "email" && !mailReady
         ? ""
@@ -66,7 +70,7 @@ function triggerPanel(f) {
     error = "",
     enabled = true,
   ) =>
-    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}${onOff(enabled, "Enabled", "Off")}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
+    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}${onOff(enabled, draft && title !== "Manual" ? "Pending" : "Enabled", "Off")}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
   const email = f.email;
   const emailDesc = email
     ? joined([
@@ -81,7 +85,8 @@ function triggerPanel(f) {
       ? "Choose an inbox and match a sender and subject."
       : mailSummary();
   return (
-    '<p class="trigger-intro">Each trigger can start a run independently. Enable any combination.</p>' +
+    (draft ? '<p class="trigger-intro">Triggers activate when you create the workflow. The webhook secret is shown once after creation.</p>'
+      : '<p class="trigger-intro">Each trigger can start a run independently. Enable any combination.</p>') +
     [
       section(
         "play",
@@ -93,7 +98,7 @@ function triggerPanel(f) {
       section(
         "calendar-clock",
         "Schedule",
-        scheduleSummary(f.schedule, f.enabled),
+        scheduleSummary(f.schedule, draft || f.enabled),
         controls("schedule", "schedule"),
         f.schedule?.error,
         !!f.schedule,
@@ -113,7 +118,7 @@ function triggerPanel(f) {
         f.webhook
           ? "Sign each request with a unique event ID. See scripts/trigger.py."
           : "Accept signed requests from another system.",
-        (f.webhook ? textBlock(endpoint) : "") + hookActions,
+        (f.webhook && !draft ? textBlock(endpoint) : "") + hookActions,
         "",
         f.webhook,
       ),
