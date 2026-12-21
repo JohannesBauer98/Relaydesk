@@ -97,9 +97,25 @@ struct Tests {
     assert(groups[1].apps.map(\.name) == ["Calculator", "Notes", "Preview", "TextEdit"])
     assert(SettingsPanel.appGroups(sample, search: "SAF").map(\.allowed) == [true])
     assert(SettingsPanel.appGroups(sample, search: "missing").isEmpty)
-    guard CommandLine.arguments.count == 2 else { return }
     _ = NSApplication.shared
     NSApp.appearance = NSAppearance(named: .aqua)
+    var selected = "App access"
+    let selection = Binding(get: { selected }, set: { selected = $0 })
+    let tabs = NSHostingView(rootView: SettingsTabs(selection: selection, tint: .purple))
+    tabs.setFrameSize(NSSize(width: 502, height: tabs.fittingSize.height))
+    tabs.layoutSubtreeIfNeeded()
+    func findControl(_ view: NSView) -> NSSegmentedControl? {
+      if let control = view as? NSSegmentedControl { return control }
+      return view.subviews.compactMap(findControl).first
+    }
+    let control = findControl(tabs)!
+    assert(control.alignmentRect(forFrame: control.frame).width == tabs.bounds.width)
+    assert(control.segmentDistribution == .fillEqually && control.selectedSegment == 1)
+    control.selectedSegment = 2
+    control.sendAction(control.action, to: control.target)
+    assert(selected == "Permissions")
+
+    guard CommandLine.arguments.count == 2 else { return }
     model.login = true
     if ProcessInfo.processInfo.environment["RELAYDESK_SAMPLE_MODE"] == "full" {
       model.profile.mode = .desktop
