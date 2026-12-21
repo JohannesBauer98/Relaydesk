@@ -72,6 +72,30 @@ class TestModel(unittest.TestCase):
             "history": [],
         }
 
+    def test_browser_shortcuts_require_matching_worker(self):
+        for modifier, alias in [("cmd", "Command"), ("ctrl", "Control")]:
+            for key in "LNWAR":
+                action = {"type": "keypress", "keys": [alias, key]}
+                self.post.return_value = response(call(action))
+                decision, _ = model.step(**self.args, multi_app=True, browser_modifier=modifier)
+                self.assertEqual(decision["actions"], [action])
+                with self.assertRaises(model.ModelError):
+                    model.step(**self.args, multi_app=True)
+        for keys in [["cmd", "q"], ["ctrl", "l"], ["cmd", "shift", "n"], [None, "l"]]:
+            self.post.return_value = response(call({"type": "keypress", "keys": keys}))
+            with self.assertRaises(model.ModelError):
+                model.step(**self.args, multi_app=True, browser_modifier="cmd")
+
+    def test_close_only_with_verified_window_and_result(self):
+        self.post.return_value = response(message("RESULT: [close-window] sample"))
+        args = dict(self.args, multi_app=True, browser_modifier="cmd")
+        with self.assertRaises(model.ModelError):
+            model.step(**args)
+        decision, history = model.step(**args, can_close_browser=True)
+        self.assertEqual(decision["result"], "sample")
+        self.assertTrue(decision["close_browser"])
+        self.assertEqual(history[-1]["actions"][0]["keys"], ["cmd", "w"])
+
     def test_desktop_switch_requires_fresh_observation(self):
         self.post.return_value = response(call(CLICK, {"type": "type", "text": "old"}))
         step, history = model.step(**self.args, multi_app=True)

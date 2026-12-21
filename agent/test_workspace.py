@@ -30,6 +30,33 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 approved_apps(args)
 
+    @patch("agent.workspace.time.sleep")
+    def test_browser_window_ownership(self, sleep):
+        self.target.apps["Test"] = "com.apple.safari"
+        self.driver.handles.return_value = {7}
+        self.target.act(self.click)
+        modifier = self.target.browser_modifier
+        self.target.act({"type": "keypress", "keys": [modifier, "l"]})
+        self.driver.shortcut.assert_called_once_with("l")
+        with self.assertRaises(Stop):
+            self.target.shortcut("w")
+        old = self.target.window
+        new = old._replace(handle=10)
+        self.driver.current.side_effect = [old, old, new, new, new]
+        self.target.shortcut("n")
+        self.assertTrue(self.target.can_close)
+        self.target.shortcut("w")
+        self.assertIsNone(self.target.window)
+
+    def test_shortcut_rechecks_focus(self):
+        self.target.apps["Test"] = "com.apple.safari"
+        self.driver.handles.return_value = set()
+        self.target.act(self.click)
+        self.driver.current.return_value = self.target.window._replace(handle=99)
+        with self.assertRaises(Stop):
+            self.target.shortcut("w")
+        self.driver.shortcut.assert_not_called()
+
     def test_launcher_is_not_os_input(self):
         self.target.act(self.click)
         self.driver.activate.assert_called_once_with("org.example.Test")
