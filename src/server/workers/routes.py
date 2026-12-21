@@ -1,4 +1,8 @@
 import asyncio
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from threading import BoundedSemaphore
 
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
@@ -13,6 +17,9 @@ from .leases import authenticate
 from .schemas import ActionReport, Finish, Lease, Poll, Step, Verify
 
 router = APIRouter(prefix="/agent")
+LIMIT = int(os.getenv("RELAYDESK_INFERENCE_LIMIT", "8"))
+inference = ThreadPoolExecutor(max_workers=LIMIT, thread_name_prefix="inference")
+slots = BoundedSemaphore(2 * LIMIT)
 
 
 @router.post("/verify")
@@ -111,9 +118,17 @@ def finish(data: Finish, request: Request):
 
 @router.post("/step")
 async def step(data: Step, request: Request):
-    # Use the asyncio executor for inference, leaving FastAPI workers available
-    # to renew leases, poll, and cancel even while model responses are slow.
-    return await asyncio.to_thread(decide, data, request)
+    # Separate capacity from both FastAPI sync routes and asyncio maintenance.
+    if not slots.acquire(blocking=False):
+        raise HTTPException(503, "Inference capacity exhausted")
+    try:
+        future = inference.submit(copy_context().run, decide, data, request)
+    except Exception:
+        slots.release()
+        raise
+    # Cancellation of the HTTP request cannot stop an already running thread.
+    future.add_done_callback(lambda _: slots.release())
+    return await asyncio.wrap_future(future)
 
 
 @router.post("/action")

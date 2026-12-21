@@ -2572,6 +2572,22 @@
               "title": "Include Audit",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
           }
         ],
         "responses": {

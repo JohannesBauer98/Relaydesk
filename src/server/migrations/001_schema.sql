@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS runs(
  request_id text, UNIQUE(workflow_id,request_id));
 CREATE INDEX IF NOT EXISTS workflow_activity ON runs(workflow_id,created_at);
 CREATE INDEX IF NOT EXISTS queue ON runs(workflow_id,id) WHERE status='queued';
+CREATE INDEX IF NOT EXISTS pending_runs ON runs(id) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS expired ON runs(expires) WHERE status='running';
 CREATE UNIQUE INDEX IF NOT EXISTS one_job ON runs(agent_id) WHERE status='running';
 CREATE TABLE IF NOT EXISTS audit(

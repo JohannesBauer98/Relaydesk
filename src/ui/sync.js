@@ -9,9 +9,15 @@ async function sync(force = false) {
   session.loading = true;
   const token = ++session.syncId;
   try {
-    const user = await api("/me");
+    const previous = session.state;
+    const since = (!force && previous?.revision) || "";
+    const fresh = await api(`/state?include_audit=false&since=${since}`);
     if (token !== session.syncId) return;
-    const fresh = await api("/state?include_audit=false");
+    if (since && since === fresh.revision) {
+      fresh.runs = previous.runs;
+      fresh.skills = previous.skills;
+    }
+    const user = fresh.me || await api("/me");
     if (token !== session.syncId) return;
     applySnapshot(user, fresh, force);
     if (

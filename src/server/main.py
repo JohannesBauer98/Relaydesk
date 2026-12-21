@@ -55,6 +55,8 @@ async def lifespan(app):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # Running decisions can still write their final audit event after cancellation.
+        await asyncio.to_thread(workers.inference.shutdown, cancel_futures=True)
         pool.close()
 
 

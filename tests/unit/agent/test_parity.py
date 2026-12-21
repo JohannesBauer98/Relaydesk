@@ -206,6 +206,22 @@ class InterfaceParity(unittest.TestCase):
         expected = {"platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
         self.post.assert_called_once_with("claim", expected)
 
+    def test_shared_idle_wait_is_staggered_once_and_interruptible(self):
+        from agent.runtime.options import WorkerOptions
+        from agent.runtime.polling import poll_jobs
+
+        for platform in ("macos", "windows", "linux"):
+            api, stop = Mock(), Mock()
+            api.claim.return_value = {"job": None}
+            stop.exists.side_effect = [False, False, True]
+            opts = WorkerOptions(ExecutionMode.FULL_DESKTOP, stop)
+            waits = []
+            with patch("agent.runtime.polling.readiness", side_effect=["locked", "ready"]):
+                self.assertEqual(poll_jobs(api, opts, platform, wait=waits.append), 0)
+            self.assertTrue(1 <= waits[0] <= 3)
+            self.assertEqual(waits[1:], [3])
+            self.assertEqual(api.claim.call_args.args[0]["readiness"], "ready")
+
     def test_reject_changed_origin_and_failed_rotation(self):
         self.vault.get_password.return_value = json.dumps(
             {"url": self.url, "token": self.secret}

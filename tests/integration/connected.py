@@ -45,6 +45,26 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    def test_conditional_state(self):
+        url = "/api/state?include_audit=false&since="
+        guest = TestClient(app)
+        self.addCleanup(guest.close)
+        snapshot = self.admin.get(url).json()
+        self.assertIn("skills", snapshot)
+        self.assertEqual(snapshot["me"]["role"], "admin")
+        url += snapshot["revision"]
+        self.assertEqual(guest.get(url).status_code, 401)
+        delta = self.admin.get(url).json()
+        self.assertNotIn("skills", delta)
+        self.assertNotIn("runs", delta)
+        self.assertIn("agents", delta)
+        rid = snapshot["runs"][0]["id"]
+        query(f"""INSERT INTO audit(actor,action,target)
+                  VALUES('sample','run.step','{rid}') RETURNING id""")
+        updated = self.admin.get(url).json()
+        self.assertNotEqual(snapshot["revision"], updated["revision"])
+        self.assertEqual(updated["runs"][0]["last_event"], "run.step")
+
     def test_run_history(self):
         guest = TestClient(app)
         self.addCleanup(guest.close)
@@ -259,6 +279,19 @@ class ExternalFlows(unittest.TestCase):
         self.assertIsNone(reported())
         self.assertIsNone(claim())
         self.assertEqual(reported(), "managed")
+        def version():
+            return query(f"SELECT xmin::text FROM agents WHERE id={aid}")
+
+        previous = version()
+        self.assertIsNone(claim())
+        self.assertEqual(previous, version())
+        self.assertIsNone(claim("locked"))
+        self.assertNotEqual(previous, version())
+        query(f"UPDATE agents SET last_seen=now()-interval '10 seconds' WHERE id={aid} RETURNING id")
+        previous = version()
+        self.assertIsNone(claim("locked"))
+        self.assertNotEqual(previous, version())
+        self.assertIsNone(claim())
         self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 405)
         self.configure()
         flow = create("workflows", name="Local access", skill_id=skill["id"], timeout=60,

@@ -114,6 +114,13 @@ function render() {
 
 export { render };
 
+function snapshotKey(state) {
+  // The revision covers both arrays, including the latest event for each run.
+  return JSON.stringify(state?.revision
+    ? { ...state, skills: undefined, runs: undefined }
+    : state);
+}
+
 export function applySnapshot(user, fresh, force) {
   const userChanged =
     session.me && JSON.stringify(session.me) !== JSON.stringify(user);
@@ -127,10 +134,11 @@ export function applySnapshot(user, fresh, force) {
   const changed =
     force ||
     userChanged ||
-    JSON.stringify(fresh) !== JSON.stringify(session.state);
+    snapshotKey(fresh) !== snapshotKey(session.state);
   const table = $("#run-table");
   const runsChanged =
-    table && JSON.stringify(session.state?.runs) !== JSON.stringify(fresh.runs);
+    table && session.state?.runs !== fresh.runs &&
+    JSON.stringify(session.state?.runs) !== JSON.stringify(fresh.runs);
   session.me = user;
   session.state = fresh;
   const previous = eventView;

@@ -32,6 +32,8 @@ services:
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
     environment:
+      RELAYDESK_DB_POOL_SIZE: "${RELAYDESK_DB_POOL_SIZE:-16}"
+      RELAYDESK_INFERENCE_LIMIT: "${RELAYDESK_INFERENCE_LIMIT:-8}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
       SSO_ISSUER: "${SSO_ISSUER:-}"
       SSO_CLIENT_ID: "${SSO_CLIENT_ID:-}"

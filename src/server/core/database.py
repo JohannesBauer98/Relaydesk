@@ -11,7 +11,7 @@ hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 pool = ConnectionPool(
     open=False,
     min_size=1,
-    max_size=16,
+    max_size=int(os.getenv("RELAYDESK_DB_POOL_SIZE", "16")),
     timeout=5,
     kwargs=dict(
         host="db",
