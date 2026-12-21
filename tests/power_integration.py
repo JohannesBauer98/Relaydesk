@@ -212,10 +212,10 @@ class Power(TestCase):
             sql(f"UPDATE agents SET last_seen=NULL WHERE id={self.aid}")
             with (
                 self.subTest(provider=provider),
-                patch("host.providers.run") as cli,
-                patch("host.providers.Remote._request") as remote,
-                patch("host.providers.socket") as udp,
-                patch("host.providers.subprocess.Popen") as launch,
+                patch("host.providers.base.run") as cli,
+                patch("host.providers.base.Remote._request") as remote,
+                patch("host.providers.wake_on_lan.socket") as udp,
+                patch("host.providers.tart.subprocess.Popen") as launch,
                 patch.dict(
                     "os.environ",
                     PVE_TOKEN="fixture",
