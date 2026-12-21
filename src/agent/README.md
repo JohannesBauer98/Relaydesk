@@ -114,7 +114,7 @@ Only allowed paths are reported on the next poll. Admins can inspect **Computers
 ### Workflow app permissions
 
 1. On each VM, run the local preview below and copy the installation paths. Start the updated worker with managed app access or explicit `--desktop-app` paths. Use protected installation directories. Only approve trusted apps.
-2. In **New workflow** or **Edit workflow**, choose a Computer Use skill and a computer pool. Under **App access**, select **Only listed desktop apps**. This is the default for new Computer Use workflows in the console. Choose **Add app** for the relevant platform and enter the full installation path. Add up to six apps per platform. Use the pencil to edit a path or the trash icon to remove permission. Save the workflow to apply changes. Use the same installations on every computer of that platform in the pool. Use separate workflows if installations differ.
+2. In **New workflow** or **Edit workflow**, choose a Computer Use skill and a computer pool. Under **Workflow apps**, select one to six locally allowed apps per platform. For managed computers, the list updates when agents report changes. Each job needs one computer with all selected apps for its platform. A missing grant stays visible until you remove it or restore access locally. For standalone workers or computers without a report, select **Only listed desktop apps** and use **Add app** to enter a path. Save the workflow to apply the selection.
 3. Save and review **Computer pool → Allowed desktop apps**. Paths are visible to console members and recorded in the audit log. Avoid sensitive directory names. Recheck permissions after changing a computer's platform.
 
 | Platform | Example path | Capture |

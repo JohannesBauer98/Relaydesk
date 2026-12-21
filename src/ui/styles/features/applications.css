@@ -144,3 +144,64 @@
 .approved-choices .flex {
   flex-wrap: wrap;
 }
+
+.app-options {
+  max-height: 310px;
+  overflow-y: auto;
+  margin: 0 -5px;
+  padding: 3px 5px;
+}
+.app-list .between small {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.app-choice {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border-color: transparent;
+  padding: 9px;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+.app-choice small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+}
+.app-choice svg {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--muted);
+}
+.app-choice[aria-pressed=true] {
+  background: #f5f2ff;
+  border-color: #cabdfa;
+}
+.app-choice[aria-pressed=true] svg {
+  color: var(--purple);
+}
+.app-list > .app-match {
+  display: flex;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.app-match svg { flex: none; color: var(--purple); }
+.no-grants {
+  padding: 24px 12px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.no-grants svg {
+  display: block;
+  margin: 0 auto 12px;
+  color: var(--purple);
+  width: 26px;
+  height: 26px;
+}

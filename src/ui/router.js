@@ -124,6 +124,7 @@ export function applySnapshot(user, fresh, force) {
   if (changed) {
     render();
     refreshAppAccess();
+    $("#app-groups")?.dispatchEvent(new Event("agent-report"));
   }
   if (table?.isConnected) table.refresh(force || runsChanged);
   if (

@@ -150,7 +150,7 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
 4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](src/agent/README.md#install-from-the-repository-root) and [preview supported apps](src/agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
-5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
+5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **Workflow apps**, select the viewer. If the computer has yet to connect, enter the installation path with **Add app**. Enable result review.
 6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
 ### Connect a worker and run the task
@@ -190,11 +190,11 @@ In **Relaydesk Agent → App access**, search for supported apps and allow only 
 
 **Upgrade:** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](src/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
 
-In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
+Under **Workflow apps**, select one to six locally allowed apps per platform. A single computer must allow the full selection for its platform. The list updates when the agent reports changes. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
 
 ![Computer pool showing the allowed PDF viewer for Linux, macOS and Windows](docs/images/app-access-details.png)
 
-*Sample PDF workflow. [Configure app access](docs/images/app-access-after.png) or [add](docs/images/app-access-add.png), [edit](docs/images/app-access-edit.png) and [remove](docs/images/app-access-remove.png) individual paths.*
+*Sample PDF workflow. [Select managed apps](docs/images/local-access/workflow-selection-after.png) or [add](docs/images/app-access-add.png), [edit](docs/images/app-access-edit.png) and [remove](docs/images/app-access-remove.png) individual paths.*
 
 ## Optional power management
 
