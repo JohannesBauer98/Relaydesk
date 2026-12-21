@@ -1,8 +1,7 @@
 import { $, dlg } from "./components/dom.js";
 import { action } from "./actions.js";
 import { closeModal, toast } from "./components/modal.js";
-import { session } from "./core/state.js";
-import { resetEvents } from "./features/audit/events.js";
+import { session, view } from "./core/state.js";
 import { render } from "./router.js";
 import { find } from "./core/selectors.js";
 import { fetchOutside, sync } from "./sync.js";
@@ -32,11 +31,10 @@ window.addEventListener("hashchange", () => {
   if (!session.state) return;
   if (!dlg.querySelector('[aria-busy="true"]') && !dlg.querySelector(".secret"))
     closeModal();
-  session.step = 0;
-  resetEvents();
   render();
   window.scrollTo(0, 0);
-  if (session.page === "runs" && session.id && !find("runs", session.id)) void fetchOutside(session.id, session.syncId);
+  if (view.page === "runs" && view.id && !find("runs", view.id))
+    void fetchOutside(view.id, session.syncId);
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && session.me) void sync();

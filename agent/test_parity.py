@@ -89,9 +89,10 @@ class InterfaceParity(unittest.TestCase):
         self.assertIn("desktop", self.cli("profile", "load"))
         self.cli("profile", "start", "--mode", "managed", expected=2)
         with patch("agent.runtime.polling.poll_jobs", return_value=0) as poll:
-            self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
+            revision = self.helper("load")[1]["revision"]
+            self.assertEqual(bridge.main(["start", "managed", revision], io.BytesIO(), Mock()), 1)
             poll.assert_not_called()
-            self.assertEqual(bridge.main(["start", "desktop", self.helper("load")[1]["revision"]], io.BytesIO(), Mock()), 0)
+            self.assertEqual(bridge.main(["start", "desktop", revision], io.BytesIO(), Mock()), 0)
             self.cli("profile", "start")
             self.assertEqual(poll.call_count, 2)
             for call in poll.call_args_list:

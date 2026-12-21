@@ -92,7 +92,7 @@ async function api(route, req) {
     state.openai_revision++;
     return ok({});
   }
-  if (url === "state")
+  if (url === "state?include_audit=false")
     return ok({
       ...state,
       pending: state.runs.filter((r) => r.status === "pending"),

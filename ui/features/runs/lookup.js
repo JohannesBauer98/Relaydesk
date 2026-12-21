@@ -1,7 +1,6 @@
 import { closeModal, form } from "../../components/modal.js";
 import { api } from "../../core/api.js";
-import { session } from "../../core/state.js";
-import { render } from "../../router.js";
+import { view } from "../../core/state.js";
 
 function lookupForm() {
   form(
@@ -10,10 +9,9 @@ function lookupForm() {
     "Open run",
     async (d) => {
       const r = await api(`/runs/${Number(d.key)}`);
-      session.outsideRun = r;
+      view.outsideRun = r;
       closeModal();
       location.hash = "runs/" + r.id;
-      render();
     },
   );
 }

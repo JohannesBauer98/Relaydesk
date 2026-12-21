@@ -1,6 +1,6 @@
 import { esc, icon, note } from "../../components/markup.js";
 import { statusColors, statusName, statusTag } from "../../components/status.js";
-import { session } from "../../core/state.js";
+import { view } from "../../core/state.js";
 import { fmt } from "../../core/selectors.js";
 import { $ } from "../../components/dom.js";
 import { api } from "../../core/api.js";
@@ -44,7 +44,7 @@ function runPages(page, count) {
 }
 
 function runResults({rows, total}) {
-  const {page, size, sort, direction} = session.runFilters;
+  const {page, size, sort, direction} = view.runFilters;
   const offset = (page - 1) * size;
   const headers = Object.entries(runColumns).map(([key,title]) => {
     const active = sort === key;
@@ -72,7 +72,7 @@ function runResults({rows, total}) {
 }
 
 function bindRunTable(table) {
-  const filters = session.runFilters, results = $("#run-results");
+  const filters = view.runFilters, results = $("#run-results");
   let generation = 0, timer, markup, lastLoad = 0;
   async function load() {
     clearTimeout(timer);

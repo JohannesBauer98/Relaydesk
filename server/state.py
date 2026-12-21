@@ -11,7 +11,7 @@ router = APIRouter()
 
 
 @router.get("/state")
-def state(request: Request, u=Depends(member)):
+def state(request: Request, include_audit: bool = True, u=Depends(member)):
     with pool.connection() as c:
         privileged = u["role"] == "admin"
         # Console refreshes every five seconds. Record one access per session window.
@@ -47,7 +47,7 @@ def state(request: Request, u=Depends(member)):
                 f"SELECT {RUN} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
             ).fetchall(),
             audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
-            if privileged
+            if privileged and include_audit
             else [],
             **openai_settings.summary(c, privileged),
             sso_enabled=sso.enabled(),

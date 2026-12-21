@@ -1,8 +1,7 @@
 import { api } from "../../core/api.js";
 import { esc, icon, password, primary, username } from "../../components/markup.js";
 import { resetEvents } from "../audit/events.js";
-import { session } from "../../core/state.js";
-import { newRunFilters } from "../../core/filters.js";
+import { session, resetView } from "../../core/state.js";
 import { listFilters } from "../../components/search.js";
 import { bindForm, closeModal } from "../../components/modal.js";
 import { $ } from "../../components/dom.js";
@@ -22,12 +21,11 @@ async function showSSO(container) {
 }
 function signIn(hint = "") {
   resetEvents();
-  session.runFilters = newRunFilters();
+  resetView();
   listFilters.workflows = listFilters.skills = 0;
+  session.epoch++;
   session.me = null;
   session.state = null;
-  session.outsideRun = null;
-  session.lastMarkup = "";
   session.syncId++;
   session.loading = false;
   closeModal();
@@ -44,6 +42,7 @@ function signIn(hint = "") {
   $("input").focus();
   bindForm($(".login"), async (data) => {
     session.me = await api("/login", data);
+    session.epoch++;
     await sync(true);
   });
 }

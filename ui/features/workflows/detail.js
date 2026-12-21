@@ -4,7 +4,7 @@ import { btn, esc, icon, link, note, row, textBlock, tile } from "../../componen
 import { platforms, reviewHelp } from "../../core/navigation.js";
 import { computerStatus } from "../../core/computers.js";
 import { appSummary } from "./applications.js";
-import { session } from "../../core/state.js";
+import { session, view } from "../../core/state.js";
 import { details, joined, titlebar } from "../../components/list.js";
 import { flowActions } from "./list.js";
 import { admin } from "../../core/permissions.js";
@@ -54,14 +54,14 @@ function workflow(f) {
     titlebar(
       f.name,
       joined([
-        `Workflow #${session.id}`,
+        `Workflow #${view.id}`,
         f.enabled ? "Active" : "Paused",
         `${f.timeout}s timeout`,
       ]),
       flowActions(f) +
         (admin() && machines.length
           ? btn(
-              "toggle:" + session.id,
+              "toggle:" + view.id,
               f.enabled ? "Pause" : "Resume",
               f.enabled ? "pause" : "play",
             )
@@ -69,8 +69,8 @@ function workflow(f) {
         launch(f),
     ) +
     (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
-    `<div class="editor"><div class="canvas"><div class="over">Workflow</div>${panels.map(([title, i, value, c], k) => `<button data-action="panel:${k}" class="node ${k === session.step ? "selected" : ""}" aria-pressed="${k === session.step}">${tile(i, c)}<span>${title}<span class="sub">${esc(value)}</span></span>${icon("chevron-right")}</button>`).join('<div class="connector"></div>')}</div>
- <section class="panel"><div class="between"><h2>${panels[session.step][0]}</h2><small>Step ${session.step + 1} of 4</small></div><hr>${panels[session.step][4]}</section></div>`
+    `<div class="editor"><div class="canvas"><div class="over">Workflow</div>${panels.map(([title, i, value, c], k) => `<button data-action="panel:${k}" class="node ${k === view.step ? "selected" : ""}" aria-pressed="${k === view.step}">${tile(i, c)}<span>${title}<span class="sub">${esc(value)}</span></span>${icon("chevron-right")}</button>`).join('<div class="connector"></div>')}</div>
+ <section class="panel"><div class="between"><h2>${panels[view.step][0]}</h2><small>Step ${view.step + 1} of 4</small></div><hr>${panels[view.step][4]}</section></div>`
   );
 }
 

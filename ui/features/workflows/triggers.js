@@ -2,7 +2,7 @@ import { joined, onOff } from "../../components/list.js";
 import { fmt } from "../../core/selectors.js";
 import { admin, canRun } from "../../core/permissions.js";
 import { btn, esc, icon, link, textBlock } from "../../components/markup.js";
-import { session } from "../../core/state.js";
+import { view } from "../../core/state.js";
 import { mailSummary, mailboxFor, readyBoxes } from "./mail.js";
 
 function scheduleSummary(schedule, enabled) {
@@ -36,7 +36,7 @@ function triggerSummary(f) {
 function triggerPanel(f) {
   const endpoint = `${location.origin}/api/hooks/${f.id}`;
   const hookActions = admin()
-    ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + session.id, "Rotate secret", "refresh-cw") + btn("hookoff:" + session.id, "Disable", "ban") : btn("hookon:" + session.id, "Enable webhook", "webhook")}</div>`
+    ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + view.id, "Rotate secret", "refresh-cw") + btn("hookoff:" + view.id, "Disable", "ban") : btn("hookon:" + view.id, "Enable webhook", "webhook")}</div>`
     : "";
   const mailReady = readyBoxes().length > 0;
   const box = mailboxFor(f);

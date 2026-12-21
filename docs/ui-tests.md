@@ -41,6 +41,9 @@ These native screenshots use test profiles. Windows protocol tests and a cross-b
 
 Run `make check-ui test-architecture` to validate syntax and local module
 imports. The Chrome runner loads shared fixtures from tests/e2e/console.cjs.
+The recovery scenarios in tests/e2e/recovery.cjs cover audit navigation,
+unreadable submission replies, missing or invalid run IDs and a late 401
+after signing back in.
 Run `RELAYDESK_REVIEW_IMAGE=/tmp/relaydesk-review.png make test-ui` with
 a fresh output path to capture the synthetic history page. Use separate
 paths for each revision and verify both images before posting.

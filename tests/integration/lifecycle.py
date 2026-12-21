@@ -243,6 +243,7 @@ class EndToEnd(unittest.TestCase):
         for value in (PWD, a["token"], hook, job["lease"]):
             self.assertNotIn(value, json.dumps(data))
         self.assertIn("run.approved", [e["action"] for e in data["audit"]])
+        self.assertEqual(admin("state?include_audit=false")["audit"], [])
 
         # Simulate a missing export before the Compose restart.
         skill_file(1, "rm")

@@ -1,15 +1,23 @@
+import { refreshManualStatus } from "./features/computers/applications.js";
+import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
 import { pages } from "./core/navigation.js";
 import { admin } from "./core/permissions.js";
-import { session } from "./core/state.js";
+import { session, view, resetView } from "./core/state.js";
 import { btn, esc, icon, link, note, tag } from "./components/markup.js";
 import { logo } from "./components/brand.js";
 import { workflow } from "./features/workflows/detail.js";
 import { runDetail } from "./features/runs/detail.js";
 import { listPage } from "./pages.js";
 import { $, dlg } from "./components/dom.js";
-import { bindEvents } from "./features/audit/events.js";
-import { filterList } from "./components/search.js";
+import { bindRunTable } from "./features/runs/history.js";
+import {
+  bindEvents,
+  resetEvents,
+  eventView,
+  loadEvents,
+} from "./features/audit/events.js";
+import { filterList, listFilters } from "./components/search.js";
 
 function shell(content) {
   const pending = pendingRuns().length;
@@ -20,30 +28,38 @@ function shell(content) {
         (k === "workflows" || k === "agents"
           ? `<div class="over">${k === "agents" ? "Management" : "Automation"}</div>`
           : "") +
-        `<a href="#${k}" ${session.page === k ? 'aria-current="page" class="active"' : ""}>${icon(i)}${text}${k === "approvals" && pending ? `<span class="push">${pending}</span>` : ""}</a>`,
+        `<a href="#${k}" ${view.page === k ? 'aria-current="page" class="active"' : ""}>${icon(i)}${text}${k === "approvals" && pending ? `<span class="push">${pending}</span>` : ""}</a>`,
     )
     .join("");
   return `<div class="workspace"><aside>${logo()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
- <main><header><div class="flex">${link(session.page, pages[session.page][0], pages[session.page][1], "bare")}${session.id ? icon("chevron-right") + `#${session.id}` : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
+ <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
  <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
  ${content}</main></div>`;
 }
 function render() {
   if (!session.state) return;
+  if (location.hash !== view.lastRoute) {
+    view.step = 0;
+    resetEvents();
+  }
   const [key, raw] = location.hash.slice(1).split("/");
-  session.page =
+  view.page =
     Object.hasOwn(pages, key) && (admin() || !["users", "audit"].includes(key))
       ? key
       : "workflows";
-  session.id =
-    ["runs", "workflows"].includes(session.page) && /^\d+$/.test(raw) ? Number(raw) : 0;
-  document.title = `${pages[session.page][0]} · Relaydesk`;
+  view.id =
+    ["runs", "workflows"].includes(view.page) && /^\d+$/.test(raw)
+      ? Number(raw)
+      : 0;
+  document.title = `${pages[view.page][0]} · Relaydesk`;
   let html;
-  if (session.page === "workflows" && session.id) {
-    const f = find("workflows", session.id);
+  if (view.page === "workflows" && view.id) {
+    const f = find("workflows", view.id);
     html = f ? workflow(f) : note("Workflow not found.");
-  } else if (session.page === "runs" && session.id) {
-    const r = find("runs", session.id) || (session.outsideRun?.id === session.id ? session.outsideRun : null);
+  } else if (view.page === "runs" && view.id) {
+    const r =
+      find("runs", view.id) ||
+      (view.outsideRun?.id === view.id ? view.outsideRun : null);
     html = r
       ? runDetail(r)
       : `<div id="outside" class="note">Loading run…</div>`;
@@ -54,11 +70,20 @@ function render() {
   // Agent heartbeats update last_seen frequently. Preserve text selection and
   // keyboard focus when a poll has not changed the visible view.
   const next = shell(html);
-  if (next === session.lastMarkup && $(".workspace")) return;
-  session.lastMarkup = next;
-  const search = $(`#flow-search[data-page="${session.page}"]`);
+  // Two audit URLs can render identical shells but need distinct filter bindings.
+  if (
+    location.hash === view.lastRoute &&
+    next === view.lastMarkup &&
+    $(".workspace")
+  )
+    return;
+  view.lastRoute = location.hash;
+  view.lastMarkup = next;
+  const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
   bindEvents();
+  const table = $("#run-table");
+  if (table) bindRunTable(table);
   if ($("#flow-search")) {
     $("#flow-search").value = search?.value || "";
     $("#flow-search").oninput = filterList;
@@ -75,3 +100,53 @@ function render() {
 }
 
 export { render };
+
+export function applySnapshot(user, fresh, force) {
+  const userChanged =
+    session.me && JSON.stringify(session.me) !== JSON.stringify(user);
+  if (userChanged) {
+    session.epoch++;
+    resetEvents();
+    resetView();
+    closeModal();
+    listFilters.workflows = listFilters.skills = 0;
+  }
+  const changed =
+    force ||
+    userChanged ||
+    JSON.stringify(fresh) !== JSON.stringify(session.state);
+  const table = $("#run-table");
+  const runsChanged =
+    table && JSON.stringify(session.state?.runs) !== JSON.stringify(fresh.runs);
+  session.me = user;
+  session.state = fresh;
+  const previous = eventView;
+  if (changed) {
+    render();
+    refreshManualStatus();
+  }
+  if (table?.isConnected) table.refresh(force || runsChanged);
+  if (
+    previous &&
+    previous === eventView &&
+    (force ||
+      (previous.run &&
+        (find("runs", previous.run)
+          ? previous.rows?.at(-1)?.id !==
+            find("runs", previous.run).last_event_id
+          : ["running", "queued", "pending"].includes(
+              view.outsideRun?.status,
+            ))))
+  )
+    void loadEvents(previous);
+  if ($("#offline")) $("#offline").hidden = true;
+}
+
+export function showOffline(e) {
+  if ($("#offline")) $("#offline").hidden = false;
+  else {
+    $("#app").innerHTML =
+      `<main class="welcome"><section class="login">${logo()}<h1>Connection failed</h1><p>${esc(e.message)}</p><hr>${btn("refresh", "Try again", "refresh-cw", "primary")}</section></main>`;
+    lucide.createIcons();
+  }
+}

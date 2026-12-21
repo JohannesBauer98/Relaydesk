@@ -2617,6 +2617,18 @@
     "/api/state": {
       "get": {
         "operationId": "state_api_state_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_audit",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Audit",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -2625,6 +2637,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "State"

@@ -1,6 +1,6 @@
 import { admin, canRun } from "../../core/permissions.js";
 import { btn, link, note, tag, textBlock } from "../../components/markup.js";
-import { session } from "../../core/state.js";
+import { view } from "../../core/state.js";
 import { details, titlebar } from "../../components/list.js";
 import { find, fmt, nameOf } from "../../core/selectors.js";
 import { statusTag } from "../../components/status.js";
@@ -12,14 +12,14 @@ function runDetail(r) {
   const active = ["queued", "running"].includes(r.status);
   const actions =
     active && canRun()
-      ? btn("cancel:" + session.id, "Cancel run", "circle-stop")
+      ? btn("cancel:" + view.id, "Cancel run", "circle-stop")
       : r.status === "pending" && admin()
-        ? btn("reject:" + session.id, "Reject", "x") +
-          btn("approve:" + session.id, "Approve", "check", "primary")
+        ? btn("reject:" + view.id, "Reject", "x") +
+          btn("approve:" + view.id, "Approve", "check", "primary")
         : "";
   return (
     titlebar(
-      "Run #" + session.id,
+      "Run #" + view.id,
       nameOf("workflows", r.workflow_id),
       statusTag(r.status) +
         actions +

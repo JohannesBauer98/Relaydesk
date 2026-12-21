@@ -1,8 +1,24 @@
 import { newRunFilters } from "./filters.js";
 
-const session = {
-  me: null, state: null, page: "", id: 0, step: 0, outsideRun: null,
-  syncId: 0, loading: false, lastMarkup: "", runFilters: newRunFilters(),
+// Poll generations change on refresh. The epoch changes only at an account boundary.
+export const session = {
+  me: null,
+  state: null,
+  epoch: 0,
+  syncId: 0,
+  loading: false,
 };
 
-export { session };
+export const view = {};
+export function resetView() {
+  Object.assign(view, {
+    page: "",
+    id: 0,
+    step: 0,
+    outsideRun: null,
+    lastMarkup: "",
+    lastRoute: "",
+    runFilters: newRunFilters(),
+  });
+}
+resetView();

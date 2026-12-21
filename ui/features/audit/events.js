@@ -1,4 +1,4 @@
-import { session } from "../../core/state.js";
+import { session, view } from "../../core/state.js";
 import { btn, esc, icon, link, note, textBlock } from "../../components/markup.js";
 import { statusName, statusTag } from "../../components/status.js";
 import { $ } from "../../components/dom.js";
@@ -6,7 +6,6 @@ import { api } from "../../core/api.js";
 import { formatCost, requestCost, runCost } from "./cost.js";
 import { fmt } from "../../core/selectors.js";
 import { details, joined } from "../../components/list.js";
-import { bindRunTable } from "../runs/history.js";
 
 let eventView = null;
 function resetEvents() {
@@ -159,7 +158,7 @@ function eventRow(e) {
     d.estimated_cost_usd && formatCost(requestCost(e)),
     d.actions?.join(", "),
   ].filter(Boolean);
-  const heading = session.page === "audit"
+  const heading = view.page === "audit"
     ? `<b>${esc(label)}</b><span>${e.outcome ? statusTag(e.outcome) : "—"}</span>
        <span>${esc(e.actor)}</span><span>${e.run_id ? "#" + esc(e.run_id) : "—"}</span>
        <time>${fmt(e.created_at)}</time>${icon("chevron-right")}`
@@ -168,7 +167,7 @@ function eventRow(e) {
  ${summary.length ? "<span>" + esc(joined(summary)) + "</span>" : ""}`;
   return `<details data-event="${e.id}"><summary>${heading}</summary>
  ${details([
-   ...(session.page === "audit" ? [["Event ID", e.id]] : []),
+   ...(view.page === "audit" ? [["Event ID", e.id]] : []),
    ["Recorded (UTC)", new Date(e.created_at).toISOString()],
    ["Target", e.target],
    ...(e.workflow_id ? [["Workflow ID", e.workflow_id]] : []),
@@ -186,7 +185,7 @@ function eventRow(e) {
      ]),
  ])}
  ${d.request_preview ? "<h3>OpenAI request · redacted preview</h3>" + textBlock(JSON.stringify(d.request_preview, null, 2)) : ""}
- ${session.page === "audit" && e.run_id ? link("runs/" + e.run_id, "Open run #" + e.run_id) : ""}</details>`;
+ ${view.page === "audit" && e.run_id ? link("runs/" + e.run_id, "Open run #" + e.run_id) : ""}</details>`;
 }
 function paintEvents() {
   const el = $("#history"),
@@ -252,8 +251,6 @@ function bindEvents() {
     form = $("#filters");
   if (form && v) bindFilters(form, v);
   paintEvents();
-  const table = $("#run-table");
-  if (table) bindRunTable(table);
 }
 
 export { bindEvents, eventPanel, eventView, loadEvents, paintEvents, resetEvents };

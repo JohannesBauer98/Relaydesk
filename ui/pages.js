@@ -1,5 +1,5 @@
 import { btn, icon, link, row, tag } from "./components/markup.js";
-import { session } from "./core/state.js";
+import { session, view } from "./core/state.js";
 import { empty, joined, list, onOff, titlebar } from "./components/list.js";
 import { pages, platforms, roleHelp } from "./core/navigation.js";
 import { admin } from "./core/permissions.js";
@@ -21,8 +21,8 @@ function onboarding() {
  </div>`;
 }
 function listPage() {
-  const head = (text, actions) => titlebar(pages[session.page][0], text, actions);
-  switch (session.page) {
+  const head = (text, actions) => titlebar(pages[view.page][0], text, actions);
+  switch (view.page) {
     case "workflows": {
       const bar = head(
         "Open a workflow to manage its triggers, or edit its skill and computers.",

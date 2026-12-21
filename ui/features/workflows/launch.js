@@ -28,13 +28,18 @@ function launchForm(f) {
       note(caution + " All workspace users can see the input and result."),
     "Start run",
     async (d) => {
-      const run = await api(`/workflows/${f.id}/run`, d).catch((e) => {
+      let run;
+      try {
+        run = await api(`/workflows/${f.id}/run`, d);
+        if (!Number.isSafeInteger(run?.id) || run.id < 1)
+          throw new TypeError("Missing run ID.");
+      } catch (e) {
         if (e.name === "TimeoutError" || e.name === "TypeError")
           throw new Error(
             "No response received. Check Runs before retrying to avoid duplicate jobs.",
           );
         throw e;
-      });
+      }
       done(`Run #${run.id} submitted`, "runs/" + run.id);
     },
   );
