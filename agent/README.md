@@ -197,3 +197,17 @@ Each claim poll reports one readiness value. Managed workers must report `ready`
 Create `~/.relaydesk-stop` (PowerShell `New-Item "$HOME\.relaydesk-stop" -ItemType File`, POSIX `touch ~/.relaydesk-stop`) to stop local work before the next action. Override with `--stop-file PATH`. Remove it manually when ready to restart. Ctrl+C terminates the worker. The console can also cancel a run. Heartbeats normally check every eight seconds. Network failures terminate further actions when detected. Pending I/O may take time to return. A hard shutdown may leave a lease until the console marks it uncertain. Always check for partial effects before retrying.
 
 Run the offline checks from the repository root with `python3 -m unittest discover -s agent -p 'test_*.py'`. They mock screenshots, input and model responses. They do not certify OS permissions or window control. Validate each desktop build in a controlled environment before deployment.
+
+## Source layout and offline checks
+
+Run from the checkout root. Keep `relaydesk_client/` beside `agent/` and
+`host/` when distributing sources. The CLI enters through `cli/commands.py`.
+The native helper enters through `bridge.py`. Both profile starts and standalone
+CLI starts reach `runtime/polling.py`. Lease cancellation and action validation
+live in `runtime/lease.py` and `permissions/actions.py`. Platform probes are
+separate from the lazy driver imports under `platforms/<os>/`.
+
+Run `python3 -S -m agent --help` to check the dependency-free CLI and
+`make test-agent` for permissions, parity and cancellation. The two image
+fixture tests require Pillow. See [native checks](../native/README.md)
+for OS-specific verification. These offline tests do not exercise live input.
