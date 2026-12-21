@@ -25,6 +25,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
 | Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
 | Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Selected apps | Selected apps | Selected apps |
+| Review managed apps | `profile apps` lists checked entries first | Allowed apps, then Other apps | Allowed apps, then Other apps | Allowed apps, then Other apps |
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 

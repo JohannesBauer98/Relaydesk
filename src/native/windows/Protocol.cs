@@ -11,7 +11,13 @@ internal sealed record Settings(string url, string mode = "managed")
         JsonSerializer.Serialize(new { url, mode, token = token.Trim() });
 }
 
-internal sealed record LocalApp(string name, string path, bool allowed);
+internal sealed record LocalApp(string name, string path, bool allowed)
+{
+    internal static IEnumerable<IGrouping<bool, LocalApp>> Groups(IEnumerable<LocalApp> apps, string search) =>
+        apps.Where(a => a.name.Contains(search, System.StringComparison.OrdinalIgnoreCase))
+            .OrderBy(a => a.name, System.StringComparer.CurrentCultureIgnoreCase)
+            .GroupBy(a => a.allowed).OrderByDescending(group => group.Key);
+}
 internal sealed record AccessRequest(string revision, string? path = null, bool? allow = null);
 
 internal sealed record DesktopCheck(string Name, bool Ready, string? Hint)

@@ -120,12 +120,12 @@ class Window(Gtk.ApplicationWindow):
         access.add(self.managed_panel)
         access = self.managed_panel
         bar = Gtk.Box()
-        bar.add(Gtk.Label(label="<b>Allowed apps</b>", use_markup=True))
+        bar.add(Gtk.Label(label="<b>App access</b>", use_markup=True))
         self.reload = Gtk.Button(label="Refresh")
         self.reload.connect("clicked", lambda _: self.access())
         bar.pack_end(self.reload, False, False, 0)
         access.add(bar)
-        access.add(Gtk.Label(label="Workflows can use these apps. "
+        access.add(Gtk.Label(label="Workflows can use allowed apps. "
                              "Revoking access can interrupt a running job.",
                              wrap=True, xalign=0, max_width_chars=52))
         self.search = Gtk.SearchEntry(placeholder_text="Search supported apps")
@@ -311,9 +311,15 @@ class Window(Gtk.ApplicationWindow):
         for widget in self.app_list.get_children():
             widget.destroy()
         query = self.search.get_text().casefold()
-        for app in self.entries:
-            if query not in app["name"].casefold():
-                continue
+        matches = [app for app in self.entries if query in app["name"].casefold()]
+        if query and not matches:
+            self.app_list.add(Gtk.Label(label="No matching apps", xalign=0))
+        previous = None
+        for app in sorted(matches, key=lambda a: (not a["allowed"], a["name"].casefold())):
+            if app["allowed"] != previous:
+                previous = app["allowed"]
+                title = "Allowed apps" if previous else "Other apps"
+                self.app_list.add(Gtk.Label(label=f"<b>{title}</b>", use_markup=True, xalign=0))
             row = Gtk.Box(spacing=10)
             label = Gtk.Label(label=app["name"], xalign=0, wrap=True, max_width_chars=32)
             label.set_tooltip_text(app["path"])

@@ -92,9 +92,9 @@
        <StackPanel x:Name="ManagedPanel">
        <DockPanel>
         <Button Content="Refresh" DockPanel.Dock="Right" x:Name="Reload" Click="ReloadAccess"/>
-        <TextBlock Text="Allowed apps" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="App access" FontWeight="SemiBold" VerticalAlignment="Center"/>
        </DockPanel>
-       <TextBlock Text="Workflows can use these apps. Removing access can stop a running job."
+       <TextBlock Text="Workflows can use allowed apps. Removing access can stop a running job."
                   TextWrapping="Wrap" Foreground="#5F677A" Margin="0,10"/>
        <Label Target="{Binding ElementName=Search}" Content="Search supported apps" Padding="0"/>
        <TextBox x:Name="Search" TextChanged="FilterApps"/>

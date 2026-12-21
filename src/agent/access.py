@@ -88,7 +88,9 @@ def apps(revision, request):
         selected = prune(db, revision, inventory)
     return [
         dict(name=name, path=target, allowed=target in selected)
-        for name, target in inventory.items()
+        for name, target in sorted(
+            inventory.items(), key=lambda item: (item[1] not in selected, item[0].casefold())
+        )
     ]
 
 
