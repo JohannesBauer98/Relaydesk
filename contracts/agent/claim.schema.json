@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "AppSelection": {
+      "properties": {
+        "paths": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "title": "AppSelection",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "checked_apps": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "maxProperties": 32,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Checked Apps"
+    },
+    "desktop_apps": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AppSelection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "desktop_readiness": {
+      "anyOf": [
+        {
+          "enum": [
+            "ready",
+            "locked",
+            "app_missing",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Desktop Readiness"
+    },
+    "mode": {
+      "default": "desktop",
+      "enum": [
+        "desktop",
+        "managed"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "path_filter": {
+      "default": false,
+      "title": "Path Filter",
+      "type": "boolean"
+    },
+    "platform": {
+      "enum": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "title": "Platform",
+      "type": "string"
+    },
+    "readiness": {
+      "anyOf": [
+        {
+          "enum": [
+            "ready",
+            "locked",
+            "app_missing",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Readiness"
+    }
+  },
+  "required": [
+    "platform"
+  ],
+  "title": "Poll",
+  "type": "object"
+}

@@ -1,0 +1,38 @@
+"""Regenerate reviewed snapshots with make contracts."""
+import json
+import unittest
+from pathlib import Path
+
+from server.main import app
+
+ROOT = Path("/app/contracts")
+
+
+def snapshots():
+    api = app.openapi()
+    yield ROOT / "api/openapi.json", api
+    for action in ("claim", "heartbeat", "step", "finish", "action", "verify"):
+        yield ROOT / f"agent/{action}.schema.json", app_model(action).model_json_schema()
+
+
+def app_model(action):
+    route = next(r for r in app.routes if r.path == f"/api/agent/{action}")
+    return route.body_field.type_
+
+
+class ContractTests(unittest.TestCase):
+    def test_wire_contracts(self):
+        for path, data in snapshots():
+            with self.subTest(path=path):
+                self.assertEqual(path.read_text(), json.dumps(data, sort_keys=True, indent=2) + "\n")
+
+    def test_examples(self):
+        for name in ("claim", "finish"):
+            app_model(name).model_validate_json(
+                (ROOT / f"examples/{name}.json").read_text()
+            )
+
+
+if __name__ == "__main__":
+    for path, data in snapshots():
+        path.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n")

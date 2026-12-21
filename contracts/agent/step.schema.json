@@ -1,0 +1,83 @@
+{
+  "properties": {
+    "browser_modifier": {
+      "anyOf": [
+        {
+          "enum": [
+            "cmd",
+            "ctrl"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Browser Modifier"
+    },
+    "can_close_browser": {
+      "default": false,
+      "title": "Can Close Browser",
+      "type": "boolean"
+    },
+    "can_close_window": {
+      "default": false,
+      "title": "Can Close Window",
+      "type": "boolean"
+    },
+    "feedback": {
+      "maxLength": 1000,
+      "title": "Feedback",
+      "type": "string"
+    },
+    "full_desktop": {
+      "default": false,
+      "title": "Full Desktop",
+      "type": "boolean"
+    },
+    "id": {
+      "title": "Id",
+      "type": "integer"
+    },
+    "image": {
+      "maxLength": 8388608,
+      "title": "Image",
+      "type": "string"
+    },
+    "lease": {
+      "maxLength": 100,
+      "title": "Lease",
+      "type": "string"
+    },
+    "multi_app": {
+      "default": false,
+      "title": "Multi App",
+      "type": "boolean"
+    },
+    "shortcut_modifier": {
+      "anyOf": [
+        {
+          "enum": [
+            "cmd",
+            "ctrl"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Shortcut Modifier"
+    }
+  },
+  "required": [
+    "id",
+    "lease",
+    "image",
+    "feedback"
+  ],
+  "title": "Step",
+  "type": "object"
+}

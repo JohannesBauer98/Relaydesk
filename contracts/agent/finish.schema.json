@@ -1,0 +1,31 @@
+{
+  "properties": {
+    "error": {
+      "maxLength": 1000,
+      "title": "Error",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "integer"
+    },
+    "lease": {
+      "maxLength": 100,
+      "title": "Lease",
+      "type": "string"
+    },
+    "result": {
+      "maxLength": 12000,
+      "title": "Result",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "lease",
+    "result",
+    "error"
+  ],
+  "title": "Finish",
+  "type": "object"
+}
