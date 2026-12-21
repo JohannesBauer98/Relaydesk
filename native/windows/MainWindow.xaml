@@ -2,22 +2,22 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="Relaydesk Agent" Width="520" Height="690" MinWidth="470" MinHeight="460"
- WindowStartupLocation="CenterScreen" Background="#F4F7F9" Foreground="#162C37"
+ WindowStartupLocation="CenterScreen" Background="#F8F9FB" Foreground="#20232E"
  FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Padding" Value="13,8"/>
    <Setter Property="Background" Value="White"/>
-   <Setter Property="BorderBrush" Value="#BCCDD6"/>
+   <Setter Property="BorderBrush" Value="#DCDFE7"/>
    <Setter Property="Template">
     <Setter.Value>
      <ControlTemplate TargetType="Button">
-      <Border CornerRadius="5" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+      <Border CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
               BorderThickness="1" Padding="{TemplateBinding Padding}" x:Name="Frame">
        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
       </Border>
       <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#128677"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#6646CE"/></Trigger>
        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value=".7"/></Trigger>
        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value=".5"/></Trigger>
       </ControlTemplate.Triggers>
@@ -27,7 +27,7 @@
   </Style>
   <Style TargetType="TextBoxBase">
    <Setter Property="Padding" Value="8,6"/>
-   <Setter Property="BorderBrush" Value="#BCCDD6"/>
+   <Setter Property="BorderBrush" Value="#DCDFE7"/>
    <Setter Property="Margin" Value="0,5,0,13"/>
   </Style>
   <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBoxBase}}"/>
@@ -39,30 +39,27 @@
  <ScrollViewer VerticalScrollBarVisibility="Auto">
   <StackPanel Margin="26" x:Name="Panel">
    <StackPanel Orientation="Horizontal">
-    <Border Background="#125B52" CornerRadius="9" Width="39" Height="39" Margin="0,0,12,0">
-     <Path Stroke="#ACF7D6" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-           Data="M11,26 L11,20 M19,26 L19,11 M27,26 L27,16"/>
-    </Border>
-    <TextBlock Text="Relaydesk Agent" FontWeight="SemiBold" FontSize="25" VerticalAlignment="Center"/>
+    <Image Source="waypoints.png" Width="32" Height="32" Margin="0,0,9,0"/>
+    <TextBlock Text="Relaydesk Agent" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center"/>
    </StackPanel>
-   <Border Background="#DDF2EB" CornerRadius="6" Padding="14,11" Margin="0,18,0,15">
-    <TextBlock x:Name="Status" Foreground="#10594F" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+   <Border Background="#F0ECFF" CornerRadius="8" Padding="14,11" Margin="0,18,0,15">
+    <TextBlock x:Name="Status" Foreground="#5336B5" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                Text="Connect this computer to your Relaydesk console."/>
    </Border>
-   <Border CornerRadius="8" Background="White" Padding="18" BorderBrush="#DFE7EB" BorderThickness="1">
+   <Border CornerRadius="12" Background="White" Padding="18" BorderBrush="#E3E5EC" BorderThickness="1">
     <StackPanel x:Name="Fields">
-     <TextBlock Text="Console address" FontWeight="SemiBold"/>
-     <TextBox x:Name="Url" AutomationProperties.Name="Console address"/>
+     <TextBlock Text="Console URL" FontWeight="SemiBold"/>
+     <TextBox x:Name="Url" AutomationProperties.Name="Console URL"/>
      <TextBlock Text="Computer token" FontWeight="SemiBold"/>
-     <PasswordBox x:Name="Token" Padding="8,6" BorderBrush="#BCCDD6" Margin="0,5,0,4"
+     <PasswordBox x:Name="Token" Padding="8,6" BorderBrush="#DCDFE7" Margin="0,5,0,4"
                   AutomationProperties.Name="Computer token"/>
-     <TextBlock Text="Stored in Windows Credential Manager after verification." Foreground="#526677" FontSize="12" Margin="0,0,0,13"/>
+     <TextBlock Text="Stored in Windows Credential Manager after verification." Foreground="#5F677A" FontSize="12" Margin="0,0,0,13"/>
      <TextBlock Text="Desktop mode" FontWeight="SemiBold"/>
      <ComboBox x:Name="Mode" SelectedIndex="0" Margin="0,5,0,0" Padding="8,6" AutomationProperties.Name="Desktop mode">
       <ComboBoxItem Content="Managed desktop apps"/>
       <ComboBoxItem Content="Desktop apps"/>
      </ComboBox>
-     <TextBlock x:Name="ModeNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#526677"
+     <TextBlock x:Name="ModeNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#5F677A"
                 Text=""/>
      <DockPanel Margin="0,12,0,0">
       <Button DockPanel.Dock="Right" Content="Check desktop" Click="Check"/>
@@ -73,8 +70,8 @@
    <CheckBox x:Name="Login" Content="Run saved settings at sign-in" Margin="1,16,0,19" Click="ChangeLogin"/>
    <DockPanel LastChildFill="False">
     <Button x:Name="Forget" Content="Forget" Click="Remove"/>
-    <Button DockPanel.Dock="Right" x:Name="Go" Content="Start agent" Background="#125B52" Foreground="White"
-            BorderBrush="#125B52" FontWeight="SemiBold" Click="Toggle"/>
+    <Button DockPanel.Dock="Right" x:Name="Go" Content="Start agent" Background="#6646CE" Foreground="White"
+            BorderBrush="#6646CE" FontWeight="SemiBold" Click="Toggle"/>
     <Button DockPanel.Dock="Right" x:Name="Save" Content="Verify and save" Margin="0,0,9,0" Click="Verify"/>
    </DockPanel>
   </StackPanel>

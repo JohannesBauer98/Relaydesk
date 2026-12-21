@@ -3,7 +3,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 temp="$(mktemp -d)"
 mkdir "$temp/worker"
-trap 'rm "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$temp"' EXIT
+cp "$here/../branding/waypoints.png" "$temp/"
+trap 'rm "$temp/waypoints.png" "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$temp"' EXIT
 cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
 #!/bin/bash
 set -eu

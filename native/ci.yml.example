@@ -32,6 +32,8 @@ jobs:
           xvfb-run -a dbus-run-session -- /usr/bin/python3 native/linux/test_gtk.py
           mkdir dist/Relaydesk
           cp native/linux/{relaydesk-agent,login.py} dist/Relaydesk/
+          mkdir dist/Relaydesk/branding
+          cp native/branding/waypoints.png ui/LUCIDE-LICENSE.txt dist/Relaydesk/branding/
           mv dist/relaydesk-worker dist/Relaydesk/worker
           xvfb-run -a dbus-run-session -- dist/Relaydesk/relaydesk-agent --screenshot "$PWD/sample.png"
           tar czf artifact.tar.gz -C dist Relaydesk

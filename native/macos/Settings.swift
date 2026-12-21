@@ -1,24 +1,44 @@
 import SwiftUI
 
+enum Brand {
+  static let logo = Bundle.main.url(forResource: "waypoints", withExtension: "png")
+    .flatMap { NSImage(contentsOf: $0) }
+}
+
+private struct Card: GroupBoxStyle {
+  @Environment(\.colorScheme) var scheme
+
+  func makeBody(configuration: Configuration) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 12)
+    return configuration.content
+      .padding(5)
+      .background(scheme == .dark ? Color(nsColor: .controlBackgroundColor) : .white, in: shape)
+      .overlay(shape.stroke(scheme == .dark ? Color(nsColor: .separatorColor) :
+        Color(red: 227/255, green: 229/255, blue: 236/255)))
+  }
+}
+
 struct SettingsPanel: View {
   @ObservedObject var model: Model
   @State private var confirmForget = false
-  private let teal = Color(red: 0.06, green: 0.51, blue: 0.43)
+  @Environment(\.colorScheme) private var scheme
+  private let purple = Color(red: 102/255, green: 70/255, blue: 206/255)
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 18) {
-      HStack(spacing: 12) {
-        Image(systemName: "desktopcomputer")
-          .font(.system(size: 24, weight: .medium))
-          .foregroundStyle(.white).frame(width: 48, height: 48)
-          .background(teal.gradient, in: RoundedRectangle(cornerRadius: 12))
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Relaydesk Agent").font(.title2.bold())
-          Text(verbatim: model.status).foregroundStyle(.secondary)
-            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 9) {
+        if let logo = Brand.logo {
+          Image(nsImage: logo).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
         }
-        Spacer()
+        Text("Relaydesk Agent").font(.system(size: 21, weight: .bold)).tracking(-0.6)
       }
+      Text(verbatim: model.status)
+        .fixedSize(horizontal: false, vertical: true)
+        .fontWeight(.medium)
+        .foregroundStyle(scheme == .dark ? Color.primary : purple)
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .background(scheme == .dark ? purple.opacity(0.3) :
+          Color(red: 240/255, green: 236/255, blue: 1), in: RoundedRectangle(cornerRadius: 8))
       GroupBox {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
           GridRow {
@@ -60,7 +80,7 @@ struct SettingsPanel: View {
             HStack {
               let ok = model.checks[label] == true
               Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? teal : .orange)
+                .foregroundStyle(ok ? .green : .orange)
               Text(verbatim: label)
               Spacer()
               Text(ok ? "Ready" : "Needs attention").foregroundStyle(.secondary)
@@ -106,7 +126,9 @@ struct SettingsPanel: View {
     }
     .padding(24)
     .frame(width: 550)
-    .background(Color(nsColor: .windowBackgroundColor))
-    .tint(teal)
+    .background(scheme == .dark ? Color(nsColor: .windowBackgroundColor) :
+      Color(red: 248/255, green: 249/255, blue: 251/255))
+    .groupBoxStyle(Card())
+    .tint(purple)
   }
 }

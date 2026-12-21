@@ -12,7 +12,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -33,6 +33,14 @@ class Window(Gtk.ApplicationWindow):
         self.connect("delete-event", self.close_request)
 
         header = Gtk.HeaderBar(title="Relaydesk Agent", show_close_button=True)
+        branding = HERE / "branding"
+        if not branding.is_dir():
+            branding = HERE.parent / "branding"  # Source checkout
+        self.set_icon_from_file(str(branding / "waypoints.png"))
+        title = Gtk.Box(spacing=9)
+        title.add(Gtk.Image.new_from_pixbuf(self.get_icon().scale_simple(32, 32, GdkPixbuf.InterpType.BILINEAR)))
+        title.add(Gtk.Label(label="Relaydesk Agent"))
+        header.set_custom_title(title)
         self.set_titlebar(header)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=20)
         self.add(box)
@@ -41,17 +49,29 @@ class Window(Gtk.ApplicationWindow):
         box.add(self.status)
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-            #status { background: #d9f3e8; color: #15574b; padding: 12px;
-                      border-radius: 7px; font-weight: bold; }
-            button.suggested-action { background: #116656; color: white;
-                border-color: #115b50; text-shadow: none; }
-            button.suggested-action:hover { background: #167561; }
+            window, headerbar { background: #f8f9fb; color: #20232e; }
+            headerbar label { font-size: 21px; font-weight: bold; }
+            #status { background: #f0ecff; color: #5336b5; padding: 12px;
+                      border-radius: 8px; font-weight: bold; }
+            #card { background: white; border: 1px solid #e3e5ec;
+                    border-radius: 12px; padding: 16px; }
+            .dim-label { color: #5f677a; opacity: 1; }
+            button, entry { background: white; color: #20232e; text-shadow: none;
+                            border: 1px solid #dcdfe7; border-radius: 8px; }
+            button:hover { background: #f5f5fa; }
+            button:disabled, entry:disabled { opacity: 0.5; }
+            entry:focus { border-color: #6646ce; }
+            button.suggested-action { background: #6646ce; color: white; border-color: #6646ce; }
+            button.suggested-action:hover { background: #5336b5; }
         """)
         Gtk.StyleContext.add_provider_for_screen(
             self.get_screen(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
         self.form = Gtk.Grid(row_spacing=10, column_spacing=16)
-        box.add(self.form)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        card.set_name("card")
+        box.add(card)
+        card.add(self.form)
 
         def field(row, name, hint):
             edit = Gtk.Entry(placeholder_text=hint, hexpand=True)
@@ -73,9 +93,10 @@ class Window(Gtk.ApplicationWindow):
         self.form.attach(self.mode, 1, 2, 1, 1)
         self.note = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
         self.note.get_style_context().add_class("dim-label")
-        box.add(self.note)
+        card.add(self.note)
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.add(self.panel)
+        card.add(Gtk.Separator())
+        card.add(self.panel)
         row = Gtk.Box()
         self.panel.add(row)
         row.add(Gtk.Label(label="<b>Linux desktop</b>", use_markup=True))
@@ -85,7 +106,6 @@ class Window(Gtk.ApplicationWindow):
         self.results = Gtk.Grid(row_spacing=5, column_spacing=12)
         self.panel.add(self.results)
 
-        box.add(Gtk.Separator())
         self.login = Gtk.CheckButton(label="Run saved settings at login")
         box.add(self.login)
         actions = Gtk.Box(spacing=8)

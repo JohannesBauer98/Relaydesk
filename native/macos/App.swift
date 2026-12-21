@@ -25,8 +25,11 @@ final class Delegate: NSObject, NSApplicationDelegate {
     window.isReleasedWhenClosed = false
     window.center()
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(
-      systemSymbolName: "desktopcomputer", accessibilityDescription: "Relaydesk")
+    let icon = Brand.logo?.copy() as? NSImage
+    icon?.size = NSSize(width: 18, height: 18)
+    icon?.isTemplate = true
+    icon?.accessibilityDescription = "Relaydesk"
+    item.button?.image = icon
     let menu = NSMenu()
     menu.addItem(withTitle: "Show Relaydesk", action: #selector(show), keyEquivalent: "").target =
       self

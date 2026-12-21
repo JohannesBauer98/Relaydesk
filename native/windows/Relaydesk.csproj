@@ -7,9 +7,12 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationIcon>../branding/Agent.ico</ApplicationIcon>
     <AssemblyName>Relaydesk</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="../branding/waypoints.png" Link="waypoints.png"/>
+    <Content Include="../../ui/LUCIDE-LICENSE.txt" Link="LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/>
     <Compile Remove="tests/**/*.cs"/>
   </ItemGroup>
 </Project>
