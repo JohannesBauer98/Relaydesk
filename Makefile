@@ -38,3 +38,17 @@ contracts: check-image
 	$(RUN_TEST) $(CONTRACTS) $(CHECK_IMAGE) python -m tests.contracts.test_api
 integration:
 	sh scripts/integration.sh
+
+.PHONY: fmt lint typecheck test-architecture verify
+export PATH := $(CURDIR)/.venv-dev/bin:$(PATH)
+SOURCES = server agent host relaydesk_client scripts tests
+fmt:
+	ruff format $(SOURCES)
+lint:
+	ruff check $(SOURCES)
+typecheck:
+	ty check host/providers relaydesk_client agent/permissions agent/runtime/lease.py
+test-architecture:
+	$(PYTHON) scripts/test/architecture.py
+	node --experimental-vm-modules scripts/test/modules.cjs
+verify: check lint typecheck test-architecture test-ui integration

@@ -4,15 +4,8 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 from server.agents.validation import validate_paths
-from server.core.database import (
-    AGENT,
-    audit,
-    digest,
-    interrupt,
-    one,
-    pool,
-    token,
-)
+from server.core.audit import audit
+from server.core.database import AGENT, digest, interrupt, one, pool, token
 
 from .schemas import Agent
 

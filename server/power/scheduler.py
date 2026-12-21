@@ -1,6 +1,7 @@
 """Outbound host inventory, admin bindings and demand-driven power operations."""
 
-from server.core.database import audit, pool, token
+from server.core.audit import audit
+from server.core.database import pool, token
 
 
 def event(c, row, action, outcome="succeeded"):

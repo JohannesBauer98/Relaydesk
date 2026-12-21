@@ -4,9 +4,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
-from server.integrations.openai import policy
 from server.agents.schemas import AppSelection
 from server.core.schemas import Platform
+from server.integrations.openai import policy
 
 Readiness = Literal["ready", "locked", "app_missing", "unavailable"]
 

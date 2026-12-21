@@ -7,13 +7,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
-from server.core.database import audit, cleanup, pool
+from server.core.audit import audit
+from server.core.database import cleanup, pool
 
 from . import auth, events, power, skill_files, state, triggers
-from .integrations import sso
-from .integrations.openai import settings as openai_settings
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
+from .integrations import sso
+from .integrations.openai import settings as openai_settings
 from .runs import routes as runs
 from .skills import routes as skills
 from .webhooks import routes as webhooks

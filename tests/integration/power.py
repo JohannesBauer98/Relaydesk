@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from host.__main__ import Target, poll
 from relaydesk_client.api import Api
-from tests.integration import URL, Client, sql
+from tests.support.compose import URL, Client, sql
 
 
 class Machine:

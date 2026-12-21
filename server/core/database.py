@@ -7,6 +7,8 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from .audit import audit
+
 hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
 pool = ConnectionPool(
     open=False,
@@ -49,10 +51,6 @@ def one(c, sql, *args, code=404, detail="Not found"):
     if not row:
         raise HTTPException(code, detail)
     return row
-
-
-from .audit import audit
-from .audit import request_id as request_id
 
 
 def interrupt(c, where, args, reason, actor="system", status="uncertain"):

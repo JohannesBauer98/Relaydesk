@@ -6,12 +6,8 @@ import time
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from server.core.database import (
-    audit,
-    one,
-    pool,
-    token,
-)
+from server.core.audit import audit
+from server.core.database import one, pool, token
 from server.queueing import Run, enqueue
 
 

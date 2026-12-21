@@ -7,7 +7,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from server.auth import admin
-from server.core.database import audit, digest, one, pool, token
+from server.core.audit import audit
+from server.core.database import digest, one, pool, token
 
 from .scheduler import expire as expire
 from .scheduler import reconcile, schedule

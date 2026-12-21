@@ -6,8 +6,8 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 
-from server.core.database import audit, hasher
-
+from server.core.audit import audit
+from server.core.database import hasher
 from server.integrations.openai.settings import initialize
 
 

@@ -4,7 +4,8 @@ from uuid import uuid4
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from server.core.database import audit, pool, request_id
+from server.core.audit import audit, request_id
+from server.core.database import pool
 
 
 def error(status, text):

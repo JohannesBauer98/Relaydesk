@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from server.auth import admin
-from server.core.database import FLOW, audit, one, pool
+from server.core.audit import audit
+from server.core.database import FLOW, one, pool
 from server.integrations import mail
 
 from .schedules import next_slot

@@ -1,10 +1,10 @@
 import asyncio
 
-
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 
-from server.core.database import audit, digest, one, pool, token
+from server.core.audit import audit
+from server.core.database import digest, one, pool, token
 
 from .inference import decide
 from .leases import ACTIVE, active, authenticate

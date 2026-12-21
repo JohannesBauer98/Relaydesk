@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from cronsim import CronSim, CronSimError
 from fastapi import HTTPException
 
-from server.core.database import audit, pool
+from server.core.audit import audit
+from server.core.database import pool
 from server.queueing import Run, enqueue
 
 

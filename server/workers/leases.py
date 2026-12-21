@@ -4,7 +4,8 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 from server.agents.validation import validate_paths
-from server.core.database import audit, digest, one
+from server.core.audit import audit
+from server.core.database import digest, one
 
 
 def authenticate(c, request, poll=None):

@@ -6,7 +6,8 @@ import os
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from server.core.database import audit, digest, pool, token
+from server.core.audit import audit
+from server.core.database import digest, pool, token
 from server.integrations import mail
 from server.queueing import Run, enqueue
 

@@ -3,8 +3,9 @@
 from fastapi import HTTPException, Request
 from psycopg.types.json import Jsonb
 
+from server.core.audit import audit
+from server.core.database import one, pool, token
 from server.integrations.openai import model
-from server.core.database import audit, one, pool, token
 from server.integrations.openai.settings import credentials
 
 from .leases import ACTIVE, active, authenticate

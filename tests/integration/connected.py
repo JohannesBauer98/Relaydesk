@@ -1,6 +1,5 @@
 """Uses the real API, queue and session DB, with only external providers mocked."""
 
-import httpx
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -8,11 +7,12 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 from fastapi.testclient import TestClient
 
-from server.integrations import mail, sso
 from server import triggers
 from server.core.database import pool
+from server.integrations import mail, sso
 from server.main import app
 
 HEADERS = {"X-Relaydesk": "1"}
@@ -76,6 +76,7 @@ class ExternalFlows(unittest.TestCase):
 
     def test_retired_skill_upgrade(self):
         from psycopg.rows import tuple_row
+
         from server.migrate import retire_skills
 
         with pool.connection() as conn, conn.transaction(force_rollback=True):
@@ -334,8 +335,8 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(update([]).json()["paths"], [])
 
     def test_trace(self):
-        from tests.test_model import call, png, response
         from server.integrations.openai import client
+        from tests.unit.test_model import call, png, response
 
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)

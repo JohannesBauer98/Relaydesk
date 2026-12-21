@@ -1,0 +1,9 @@
+[tool.ruff]
+target-version = "py39"
+extend-exclude = [".relaydesk", "dist"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.ty.environment]
+python-version = "3.12"

@@ -1,12 +1,8 @@
 from fastapi import HTTPException
 
 from server import skill_files
-from server.core.database import (
-    audit,
-    digest,
-    one,
-    pool,
-)
+from server.core.audit import audit
+from server.core.database import digest, one, pool
 
 
 def save_skill(data, actor, sid=None):

@@ -2,13 +2,8 @@ import re
 
 from fastapi import HTTPException
 
-from server.core.database import (
-    RUN,
-    audit,
-    interrupt,
-    one,
-    pool,
-)
+from server.core.audit import audit
+from server.core.database import RUN, interrupt, one, pool
 from server.queueing import enqueue
 
 
