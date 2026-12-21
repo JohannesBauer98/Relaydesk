@@ -216,11 +216,27 @@ async function managedApps(browser) {
   const paths = ["/System/Applications/Calculator.app", "/Applications/Sample Viewer.app",
     "/System/Applications/Preview.app", "/System/Applications/TextEdit.app"];
   state.agents = [{id: 1, name: "Office Mac", platform: "macos", enabled: true, online: true,
-    desktop_apps: paths, manual_apps: {}, approved_apps: [paths[0]], desktop_readiness: "ready"}];
+    poll_mode: "managed", desktop_apps: paths, manual_apps: {}, approved_apps: [paths[0]], desktop_readiness: "ready"}];
   state.skills = [{id: 1, name: "Read a document", kind: "computer", instructions: "Read the title."}];
   await p.route("**/*", mock);
   await p.goto(origin + "/#agents");
   await p.click('[data-action="editComputer:1"]');
+  assert.equal(await p.innerText(".mode-cell"), "Managed desktop apps");
+  for (const width of [320, 1360]) {
+    await p.setViewportSize({width, height: 900});
+    const footer = p.locator("dialog form .buttons");
+    assert.ok(await footer.evaluate(el => {
+      const centers = [...el.children].map(c => c.offsetTop + c.offsetHeight / 2);
+      return el.scrollWidth <= el.clientWidth && Math.max(...centers) - Math.min(...centers) < 2;
+    }));
+  }
+  await p.fill("[name=name]", "Unsaved");
+  await p.click('[data-action="mode:1"]');
+  assert.match(await p.innerText("dialog"), /full-screen screenshots/);
+  await p.check('input[value="managed"]');
+  assert.match(await p.innerText("dialog"), /last mode reported/);
+  await p.getByText("Back to settings").click();
+  assert.equal(await p.inputValue("[name=name]"), "Unsaved");
   assert.doesNotMatch(await p.innerText("dialog"), /1 of 4/);
   await p.click('[data-action="desktopApps:1"]');
   assert.doesNotMatch(await p.innerText("dialog"), /Detected apps|Sample Viewer|TextEdit/);
@@ -428,10 +444,15 @@ async function smoke(browser) {
   await expectSecret("agent-token");
   assert.ok(!("mode" in state.agents[0]));
   await nav("agents");
-  await click("viewComputer:1");
+  async function more(type, action) {
+    await click("edit" + type + ":1");
+    await p.click(".more-actions summary");
+    await click(action + type + ":1");
+  }
+  await more("Computer", "view");
   assert.equal(await p.locator("dialog button").count(), 1);
   assert.deepEqual(await p.locator(".computer-table .flow-head span").allTextContents(),
-    ["Computer", "Platform", "Last seen", "Status", "Actions"]);
+    ["Computer", "Desktop mode", "Last seen", "Status", "Actions"]);
   await p.click(".pairing > summary");
   await p.click(".pairing summary:text('Managed desktop apps')");
   await p.click(".pairing summary:text-is('Desktop apps')");
@@ -443,7 +464,7 @@ async function smoke(browser) {
   assert.doesNotMatch(pairing, /--desktop-app /);
   await p.keyboard.press("Escape");
   await click("editComputer:1");
-  assert.equal(await p.locator('[data-action="power:1"]').count(), 0);
+  assert.equal(await p.locator('[data-action="power:1"]').count(), 1);
   assert.equal(await p.locator('[data-action="switch:1"], [data-action="rotate:1"]').count(), 2);
   assert.equal(await p.inputValue("[name=name]"), "Mac mini");
   await field("name", "Linux PC");
@@ -451,11 +472,11 @@ async function smoke(browser) {
   await submit();
   await p.waitForSelector("text=Linux PC");
   assert.equal(state.agents[0].platform, "linux");
-  await click("deleteComputer:1");
+  await more("Computer", "delete");
   assert.match(await p.innerText("dialog"), /Linux PC/);
   await p.click("dialog form [data-action=close]");
   assert.equal(state.agents.length, 1);
-  await click("deleteComputer:1");
+  await more("Computer", "delete");
   await submit();
   await p.waitForSelector("text=No computers registered");
   await click("agent");
@@ -476,12 +497,15 @@ async function smoke(browser) {
     assert.ok(Object.keys(example.targets.office).length > 1);
   }
   await expectSecret("host-token");
-  await click("viewHost:1");
+  assert.deepEqual(await p.locator(".host-table .flow-head span").allTextContents(),
+    ["Host", "Desktop mode", "Power control", "Last seen", "Status", "Actions"]);
+  assert.match(await p.innerText(".provider-cell"), /Wake-on-LAN/);
+  await more("Host", "view");
   assert.equal(await p.locator("dialog input[readonly]").count(), 2);
   assert.equal(await p.locator("dialog button").count(), 1);
   assert.equal(await p.locator("dialog script").count(), 0);
   await p.keyboard.press("Escape");
-  await click("deleteHost:1");
+  await more("Host", "delete");
   assert.match(await p.innerText("dialog"), /Office host/);
   await p.click("dialog form [data-action=close]");
   assert.equal(state.hosts.length, 1);
@@ -492,11 +516,13 @@ async function smoke(browser) {
   await p.waitForSelector("text=Host limits saved");
   assert.equal(state.hosts[0].max_starts, 2);
   await click("editHost:1");
+  await p.click(".more-actions summary");
   await click("rotateHost:1");
   await submit();
   await expectSecret("replacement");
   for (const enabled of [false, true]) {
     await click("editHost:1");
+    await p.click(".more-actions summary");
     await click("enableHost:1");
     await submit();
     await p.waitForSelector(enabled ? "text=Host enabled" : "text=Host disabled");
@@ -510,7 +536,10 @@ async function smoke(browser) {
   await p.check("[name=auto_start]");
   await submit();
   await p.waitForSelector("text=Power settings saved");
-  await p.waitForSelector('[data-action="deleteHost:1"]', {state: "detached"});
+  await click("editHost:1");
+  assert.equal(await p.locator('[data-action="deleteHost:1"]').count(), 0);
+  assert.match(await p.innerText("dialog"), /Not reported/);
+  await p.keyboard.press("Escape");
   assert.equal(state.power[0].idle_action, "none");
   assert.equal(state.power[0].auto_start, true);
   await click("editComputer:1");
@@ -862,7 +891,8 @@ async function smoke(browser) {
   await click("power:1");
   await click("unlink:1");
   await submit();
-  await click("deleteHost:1");
+  await p.waitForSelector("text=0 linked computers");
+  await more("Host", "delete");
   await submit();
   await p.waitForSelector("text=No hosts connected");
   assert.equal(state.hosts.length, 0);

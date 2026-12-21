@@ -21,11 +21,12 @@ public partial class MainWindow : Window
     private Process? worker;
     private Settings? saved;
     private bool running, quitting, stopping;
-    private Settings Current => new(Url.Text.Trim());
+    private Settings Current => new(Url.Text.Trim(), Mode.SelectedIndex == 1 ? "desktop" : "managed");
 
     public MainWindow()
     {
         InitializeComponent();
+        Mode.SelectionChanged += (_, _) => Refresh();
         Url.TextChanged += (_, _) => Refresh();
         Token.PasswordChanged += (_, _) => Refresh();
         Closing += (_, e) =>
@@ -90,6 +91,7 @@ public partial class MainWindow : Window
     private void Apply(Settings? profile)
     {
         saved = profile;
+        Mode.SelectedIndex = saved?.mode == "desktop" ? 1 : 0;
         Url.Text = saved?.url ?? "";
         Token.Clear();
         Token.ToolTip = saved == null ? "Paste the token from Computers." : "Leave blank to reuse the saved token for this console.";
@@ -99,6 +101,9 @@ public partial class MainWindow : Window
     {
         bool idle = worker == null;
         Fields.IsEnabled = idle;
+        ModeNote.Text = Current.mode == "managed"
+            ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
+            : "All detected apps are available. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots.";
         Save.IsEnabled = idle && Current.url.Length > 0 && (Token.Password.Length > 0 || Current.url == saved?.url);
         Forget.IsEnabled = idle && saved != null;
         Go.IsEnabled = running ? !stopping : idle && saved == Current && Token.Password.Length == 0;
@@ -109,7 +114,7 @@ public partial class MainWindow : Window
     {
         if (worker != null) return false;
         var path = Path.Combine(AppContext.BaseDirectory, "worker", "relaydesk-worker.exe");
-        var info = new ProcessStartInfo(path, action) {
+        var info = new ProcessStartInfo(path, action == "start" ? "start " + Current.mode : action) {
             UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = AppContext.BaseDirectory,
             RedirectStandardInput = true, StandardInputEncoding = new UTF8Encoding(false),

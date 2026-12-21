@@ -2,7 +2,7 @@
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
+[What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
 ![Relaydesk workflow editor showing four triggers, two computers with restricted apps, a document title skill and a review policy](docs/images/workflow.png)
 
@@ -14,7 +14,7 @@
 
 ## What's new in 0.2.0
 
-- **Desktop agents** — Run the [CLI](agent/README.md) or try the [native test builds](native/README.md) for macOS, Windows and Linux X11. Managed workers report supported apps for admin approval.
+- **Desktop agents** — Run the [CLI](agent/README.md) or try the [native test builds](native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
 - **OpenAI settings and costs** — Admins can [change the model or replace the key](docs/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/openai.md#estimated-api-cost) when usage and prices are available.
 - **Workflows and skills** — Edit a workflow without losing its triggers, choose from [multiple inboxes](docs/mail.md#multiple-inboxes) and manage reusable [skill files](docs/operations.md#skill-files).
 - **Desktop permissions** — [Limit each workflow](#limit-desktop-apps-per-workflow) to specific locally approved apps on each operating system.
@@ -33,7 +33,7 @@
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
 | [Power management](docs/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
-| Computers | Register physical machines or VMs. Check availability, last contact and occupancy. Disable a device or rotate its token. |
+| Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to launch and switch between automatically detected desktop apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Find older runs by ID. Admins can approve or reject submitted results. |
@@ -149,18 +149,18 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
-4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](agent/README.md#install-from-the-repository-root) and [preview supported apps](agent/README.md#automatic-discovery) with `--list-desktop-apps`. The preview runs locally without claiming work.
+4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](agent/README.md#install-from-the-repository-root) and [preview supported apps](agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
 5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
 6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
 ### Connect a worker and run the task
 
-Use a dedicated, unlocked desktop session. Open a non-sensitive sample document in the approved viewer. Choose one way to connect `Docs 01`.
+Use a dedicated, unlocked desktop session. Open a non-sensitive sample document in the viewer. For this walkthrough, connect `Docs 01` in managed mode using **one** of these options.
 
-- **CLI** — [Pair the worker](agent/README.md#pair-an-agent) and start it with [`--desktop`](agent/README.md#automatic-discovery). Keep the workflow restricted to the viewer.
-- **Graphical agent** — Follow the [native setup](native/README.md#connect-a-computer), start the agent and [approve the viewer](#limit-desktop-apps-per-workflow) in the console. The app uses managed mode. Keep the CLI worker stopped.
+- **CLI** — [Pair the worker](agent/README.md#pair-an-agent) and start it with [`--managed-apps`](agent/README.md#managed-desktop-apps).
+- **Graphical agent** — Follow the [native setup](native/README.md#connect-a-computer). Select **Managed desktop apps**, choose **Verify and save**, then **Start agent**.
 
-Confirm that `Docs 01` is available under **Computers → Workers**.
+In **Computers → Workers**, wait for `Docs 01` to report **Managed desktop apps**. [Approve the viewer](#limit-desktop-apps-per-workflow) and confirm the worker is available before submitting the task.
 
 **This run sends screenshots to OpenAI and can incur charges.** Choose **Run**, enter `Read the title` and compare the result with your sample document before approving or rejecting it under **Approvals**.
 Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or choose **Stop agent** in the app.
@@ -168,6 +168,21 @@ Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or c
 ![Sample run awaiting review with the input, result, assigned computer, timestamps and approval controls](docs/images/review.png)
 
 *Sample scheduled run with estimated API cost and the timeline filtered to OpenAI requests. A manual run shows the initiating user instead.*
+
+## Choose a desktop mode
+
+Choose the mode on the computer that runs the agent. The console shows the last mode reported when the worker polled for work. **Verify and save** checks the registration without polling, so a new worker shows **Not reported** until it starts.
+
+| Desktop mode | Standalone CLI flag | App access |
+| --- | --- | --- |
+| Managed desktop apps | `--managed-apps` | The default for new agent profiles. The worker shares supported paths with the console. An admin must approve each app. The worker skips workflows set to **Use worker settings**. |
+| Desktop apps | `--desktop` | The worker discovers supported apps locally. Workflows using **Use worker settings** can access the local catalog and capture the full screen. Use **Only listed desktop apps** to restrict capture to approved windows. |
+
+![Computers showing reported desktop modes, worker availability and a host with two linked computers](docs/images/desktop-modes/overview-after.png)
+
+Under **Host agents**, **Desktop mode** summarizes linked workers and **Power control** lists the providers reported by the host. Admins can choose **Edit** to inspect links or **Edit → More actions** to view details, rotate tokens, change access or delete a registration.
+
+**Switching to Desktop apps clears managed approvals on the first poll.** Let active work finish and stop the agent. In the native app, select **Desktop mode**, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. For [CLI profiles](agent/README.md#use-the-app-profile-from-the-cli), use `profile verify` with the console URL and `--mode managed` or `--mode desktop`, then `profile start`. When switching back to managed mode, approve the apps again.
 
 ## Limit desktop apps per workflow
 

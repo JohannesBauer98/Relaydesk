@@ -152,9 +152,13 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(public("agent/verify", dict(platform="linux"), 200, bearer), {"verified": True})
         verified = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
         self.assertIsNone(verified["last_seen"])
+        self.assertIsNone(verified["poll_mode"])
         self.assertFalse(verified["online"])
         public("agent/claim", dict(platform="windows"), 403, bearer)
         public("agent/claim", dict(platform="linux"), 200, bearer)
+        reported = next(a for a in op("state")["agents"] if a["id"] == extra["id"])
+        self.assertEqual(reported["poll_mode"], "desktop")
+        self.assertNotIn("desktop_apps", reported)
         skill = admin(
             "skills", dict(name="Search", instructions="Read headings")
         )

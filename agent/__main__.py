@@ -52,7 +52,11 @@ def profile_command(args):
     parser.add_argument("command", choices=bridge.COMMANDS)
     parser.add_argument("--url", help="Console origin for verify")
     parser.add_argument("--token-file", type=Path, help="Private token file for verify")
+    parser.add_argument("--mode", choices=("managed", "desktop"),
+                        help="Save a desktop mode with verify. Desktop shares full-screen screenshots and clears managed approvals.")
     opts = parser.parse_args(args)
+    if opts.mode and opts.command != "verify":
+        parser.error("--mode applies only to profile verify.")
     request = None
     if opts.command == "verify":
         if not opts.url:
@@ -61,6 +65,10 @@ def profile_command(args):
         if opts.token_file and not token:
             parser.error("The token file is empty.")
         request = {"url": opts.url, "token": token}
+        if opts.mode:
+            request["mode"] = opts.mode
+            if opts.mode == "desktop":
+                print("Desktop apps shares full-screen screenshots and clears managed approvals on connection.")
     else:
         if opts.url is not None or opts.token_file is not None:
             parser.error("--url and --token-file apply only to profile verify.")
@@ -73,6 +81,7 @@ def profile_command(args):
         print(status, flush=True)
         if fields.get("profile"):
             print(fields["profile"]["url"])
+            print("Desktop mode:", fields["profile"]["mode"])
         for name, ready in fields.get("checks", {}).items():
             print(f"{name}: {'ready' if ready else 'unavailable'}")
             failed_checks |= not ready

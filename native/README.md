@@ -1,17 +1,19 @@
 # Relaydesk desktop agents
 
-These test builds run the same managed desktop worker as `python -m agent --managed-apps`. Use a separate, standard user in a disposable, unlocked session. Install the entire application in a trusted directory. Never run two workers with the same registration.
+These test builds support the same two startup modes as `python -m agent --managed-apps` and `python -m agent --desktop`. Use a separate, standard user in a disposable, unlocked session. Install the entire application in a trusted directory. Never run two workers with the same registration.
 
 See the [CLI and desktop parity matrix](../agent/README.md#interface-parity) for equivalent commands, credential handling and platform differences.
 
 ## Connect a computer
 
 1. Deploy the server from this branch first. Stop the CLI worker and check the queue. Register the actual OS in **Computers**.
-2. Open Relaydesk Agent, enter the HTTPS console origin and paste the computer token. HTTP is allowed only on loopback. **Verify and save** checks the token and platform without taking work. A blank token reuses the saved token only for the same address.
+2. Open Relaydesk Agent, enter the HTTPS console origin and paste the computer token. HTTP is allowed only on loopback. Select **Desktop mode**. **Verify and save** checks the token and platform without taking work. A blank token reuses the saved token only for the same address.
 3. Review desktop permissions. On macOS, use **Request permissions**, grant Screen Recording and Accessibility in System Settings, quit and reopen the app. Recheck all indicators, including input. Windows requires the standard interactive desktop and unelevated apps. Linux requires a local X11 session, logind, xdotool, XTEST, Composite and an EWMH window manager. Wayland is unsupported.
-4. **Start agent** shares supported app paths with the console and can immediately accept queued work. Approve only the required apps in Computers and restrict the workflow to those apps. Desktop jobs send screenshots to the console and OpenAI. Keep other windows and notifications free of private data.
+4. **Start agent** can immediately accept queued work. **Managed desktop apps** (default) shares supported paths with the console. Approve only required apps in Computers and restrict each workflow. **Desktop apps** discovers supported apps locally and allows full-screen capture. The first standalone poll clears managed approvals. Desktop jobs send screenshots to the console and OpenAI. Keep other windows and notifications free of private data.
 5. Enable login startup only after a supervised test. On macOS and Linux this also resumes polling when the application is reopened. On Windows the registered sign-in command enables automatic polling. A locked session cannot perform desktop work.
 6. **Stop agent** requests a cooperative stop. In-flight requests can take time to finish. Inspect partial changes. Closing the window on Mac or Windows leaves the app in the menu bar or tray. On Linux minimize the window to keep it running. Closing it stops the worker.
+
+To switch modes, wait for work to finish, stop the worker, select the new mode, choose **Verify and save**, then **Start agent**. The saved mode also applies at login. When returning to managed mode, approve apps again. If another client changed the profile, reopen the app before starting. Profiles saved before mode selection load as managed. Before downgrading the helper, forget the new profile and re-pair with the earlier build.
 
 Disable startup before moving or uninstalling. Use **Forget** to delete local credentials and disable or rotate the registration in the console to revoke access. To roll back, quit the app and restart the previous CLI worker with a valid token. No database migration is needed for these clients.
 
@@ -70,4 +72,4 @@ Before rollout, verify installation on clean accounts, denial and regrant, login
 
 ## Local protocol
 
-Each frontend launches its bundled helper directly. The only commands are `load`, `verify`, `checks`, `start` and `forget`. Verification reads one UTF-8 JSON line containing `url` and `token` from stdin. The helper returns JSON lines with fixed status text, optional public profile (URL only) or diagnostic booleans. The private profile lives in Keychain, Windows Credential Manager or Secret Service. No plaintext fallback is provided. Closing the start pipe signals a stop even if the UI disappears. The normal emergency stop file still applies.
+Each frontend launches its bundled helper directly. The only commands are `load`, `verify`, `checks`, `start` and `forget`. Verification reads one UTF-8 JSON line containing `url`, `token` and `mode` (`managed` or `desktop`) from stdin. Native clients pass the expected mode as the second argument to `start`. The helper rejects mismatches. A legacy one-argument start expects managed mode. The helper returns JSON lines with fixed status text, optional public profile (URL and mode) or diagnostic booleans. The private profile lives in Keychain, Windows Credential Manager or Secret Service. No plaintext fallback is provided. Closing the start pipe signals a stop even if the UI disappears. The normal emergency stop file still applies.
