@@ -30,8 +30,11 @@ def vault():
 class Profile:
     url: str
     token: str = field(repr=False)
+    mode: str = "managed"
 
     def __post_init__(self):
+        if self.mode not in ("managed", "desktop"):
+            raise ValueError("Invalid desktop mode.")
         if not self.token or not self.token.isascii() or not self.token.isprintable():
             raise ValueError("Enter the computer token.")
 
@@ -65,13 +68,23 @@ class Profile:
         from .__main__ import poll_jobs
 
         opts = SimpleNamespace(
-            managed_apps=True,
+            managed_apps=self.mode == "managed",
             desktop_app=None,
             app=None,
             once=False,
             stop_file=stop,
         )
+        if not opts.managed_apps:
+            from .catalog import discover
+
+            opts.desktop_app = discover()
+            if not opts.desktop_app:
+                raise NoDesktopApps()
         return poll_jobs(Api(self.url, self.token), opts, PLATFORM, notify, stop.wait)
+
+
+class NoDesktopApps(Exception):
+    """Automatic discovery found no usable apps."""
 
 
 class StopSignal(threading.Event):

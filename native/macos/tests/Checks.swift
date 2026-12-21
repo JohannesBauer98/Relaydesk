@@ -21,17 +21,20 @@ struct Tests {
     let data = try JSONEncoder().encode(request)
     let fields = try JSONSerialization.jsonObject(with: data) as! NSDictionary
     assert(
-      fields.count == 2 && fields["url"] as? String == model.profile.url
+      fields.count == 3 && fields["mode"] as? String == "managed" && fields["url"] as? String == model.profile.url
         && fields["token"] as? String == "sample")
     let update = try JSONDecoder().decode(
       Update.self,
       from: Data(
         """
-        {"status":"Saved","profile":{"url":"https://relaydesk.example.com"}}
+        {"status":"Saved","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}
         """.utf8))
     model.saved = update.profile
     model.token = ""
     assert(model.canStart && model.canVerify)
+    model.profile.mode = .desktop
+    assert(!model.canStart && model.canVerify)
+    model.profile.mode = .managed
     model.profile.url = "https://different.example.com"
     assert(!model.canStart && !model.canVerify)
     model.profile = model.saved!

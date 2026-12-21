@@ -6,12 +6,13 @@ For graphical setup, see the [native desktop agent test builds](../native/README
 
 ## Interface parity
 
-The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share the managed worker. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
+The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop modes. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
 
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
 | Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
-| Read the saved address | `profile load` | On open | On open | On open |
+| Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
+| Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Check desktop | Check desktop |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
@@ -24,14 +25,16 @@ For optional profile storage install `agent/requirements-profile.txt` in the wor
 
 ```sh
 python -m agent profile checks
-python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token
+python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token --mode managed
 python -m agent profile load
 python -m agent profile start
 ```
 
-Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and stays in managed mode. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
+Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and uses the saved mode. New and legacy profiles default to managed. Omitting `--mode` retains the selection for the same URL and token. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
 
-`profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. The graphical clients keep managed app restrictions. Never use an alternate interface to bypass an approval.
+To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Desktop apps allows local discovery and full-screen capture. The first standalone poll clears managed approvals. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
+
+`profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. All clients enforce managed app restrictions in managed mode. Never use an alternate interface to bypass an approval.
 
 ## Set local permissions
 
@@ -116,7 +119,7 @@ The check limits Relaydesk's launcher, capture and input. An approved applicatio
 
 ### Automatic discovery
 
-Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → View**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` to make every installed app in the [built-in catalog](catalog.py) available to Computer Use. This requires no per-app setup. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 

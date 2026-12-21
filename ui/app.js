@@ -128,10 +128,10 @@ function modal(title, body, actions = "") {
   else dlg.querySelector("button")?.focus();
   dlg.scrollTop = 0;
 }
-function form(title, body, submit, handler) {
+function form(title, body, submit, handler, more = "") {
   modal(
     title,
-    `<form>${body}<p role="alert"></p><hr><div class="buttons">${btn("close", "Cancel")}${primary(submit)}</div></form>`,
+    `<form>${body}<p role="alert"></p><hr><div class="buttons">${more}${btn("close", "Cancel")}${primary(submit)}</div></form>`,
   );
   bindForm($("dialog form"), handler);
 }
@@ -473,13 +473,8 @@ function listPage() {
         bar +
         (admin() ? '<h2 class="group-title">Workers</h2>' : "") +
         (state.agents.length
-          ? computerTable("Computer", "Platform", state.agents.map((a) => {
-              const power = admin() && powerFor(a);
-              return computerRow(a, tile("monitor", "blue"),
-                power ? nameOf("hosts", power.host_id) + " / " + power.target : "",
-                platforms[a.platform], computerStatus(a),
-                itemActions("Computer", a));
-            }))
+          ? computerTable("Computer", state.agents.map((a) =>
+              computerRow(a, platforms[a.platform], modeBadge(a.poll_mode), computerStatus(a))))
           : empty(
               "monitor",
               "No computers registered",
@@ -1368,26 +1363,50 @@ const providers = {
 const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
-function computerTable(name, info, rows) {
-  return `<section class="flow-list"><div class="flow-table computer-table${info ? "" : " host-table"}">
-    <div class="flow-row flow-head"><span>${name}</span>${info ? `<span>${info}</span>` : ""}<span>Last seen</span><span>Status</span><span>Actions</span></div>
+const desktopModes = {
+  managed: ["Managed desktop apps", "shield-check"],
+  desktop: ["Desktop apps", "panels-top-left"],
+};
+function modeBadge(mode) {
+  const known = Object.hasOwn(desktopModes, mode);
+  const [label, symbol] = known ? desktopModes[mode] : ["Not reported", "circle-help"];
+  return `<span class="desktop-mode ${known ? mode : ""}">${icon(symbol)}${label}</span>`;
+}
+function computerTable(name, rows, host = false) {
+  return `<section class="flow-list"><div class="flow-table computer-table${host ? " host-table" : ""}">
+    <div class="flow-row flow-head"><span>${name}</span><span>Desktop mode</span>${host ? "<span>Power control</span>" : ""}<span>Last seen</span><span>Status</span><span>Actions</span></div>
     ${rows.join("")}</div></section>`;
 }
-function computerRow(item, icon, subtitle, info, status, actions) {
+function computerRow(item, subtitle, modes, status, power = "") {
+  const type = power ? "Host" : "Computer";
+  const action = admin() ? btn("edit" + type + ":" + item.id, "Edit", "pencil")
+    : btn("viewComputer:" + item.id, "View");
   return `<div class="flow-row">
-    <div class="flex">${icon}<div><strong>${esc(item.name)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div></div>
-    ${info == null ? "" : `<div>${esc(info)}</div>`}<div class="last-seen">${esc(fmt(item.last_seen))}</div>
-    <div>${status}</div><div class="buttons">${actions}</div></div>`;
+    <div class="flex">${power ? tile("server") : tile("monitor", "blue")}<div><strong>${esc(item.name)}</strong><small>${esc(subtitle)}</small></div></div>
+    <div class="mode-cell">${modes}</div>${power ? `<div class="provider-cell">${power}</div>` : ""}
+    <div class="last-seen">${esc(fmt(item.last_seen))}</div><div>${status}</div><div class="buttons">${action}</div></div>`;
+}
+function linkedComputers(h) {
+  return state.power.filter(p => p.host_id === h.id).map(p => find("agents", p.agent_id)).filter(Boolean);
 }
 function hostList() {
   if (!admin()) return "";
   const hosts = state.hosts || [];
   return '<h2 class="group-title">Host agents</h2>' +
-    (hosts.length ? computerTable("Host", null, hosts.map((h) =>
-      computerRow(h, tile("server"), "", null, hostTag(h),
-        itemActions("Host", h, state.power.some((link) => link.host_id === h.id))),
-    )) : empty("server", "No hosts connected",
+    (hosts.length ? computerTable("Host", hosts.map(h => {
+      const linked = linkedComputers(h);
+      const modes = [...new Set(linked.map(a => a.poll_mode))].map(modeBadge).join("");
+      const power = [...new Set(h.targets.map(t => t.provider))].map(code =>
+        `<span class="flex">${icon("power")}${esc(powerProvider(code))}</span>`).join("");
+      return computerRow(h, linked.length + (linked.length === 1 ? " linked computer" : " linked computers"),
+        modes || "No linked computers", hostTag(h), power || "No targets");
+    }), true) : empty("server", "No hosts connected",
       "Add a host to start virtual machines or wake physical computers on demand."));
+}
+function moreActions(type, item, controls, canDelete = true) {
+  return `<details class="more-actions"><summary aria-label="More actions">${icon("ellipsis")}<span>More actions</span></summary>
+    <div>${btn("view" + type + ":" + item.id, "View details", "info")}${controls}
+    ${canDelete ? btn("delete" + type + ":" + item.id, "Delete", "trash-2", "danger") : ""}</div></details>`;
 }
 const numericField = (name, title, min, max, value) =>
   `<label>${esc(title)}<input name="${name}" type="number" min="${min}" max="${max}" value="${esc(value)}" required></label>`;
@@ -1428,17 +1447,21 @@ function hostForm(h, readOnly = false) {
     numericField("max_starts", "Concurrent starts", 1, 100, h?.max_starts ?? 1) +
     numericField("max_running", "Running machines", 1, 1000, h?.max_running ?? 1) +
     "</div>";
-  const targets = h ? '<hr><h3>Approved targets</h3>' +
-    (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
+  const targets = h ? (h.targets.map((t) => row("monitor", t.key, powerProvider(t.provider),
       tag(powerState(t.status)), "blue")).join("") || "<p>Waiting for the host to report targets.</p>") : "";
   if (readOnly) {
-    modal("View host", fields + targets);
+    modal("View host", fields + "<hr><h3>Approved targets</h3>" + targets);
     for (const input of dlg.querySelectorAll("input")) input.readOnly = true;
     return;
   }
+  const linked = h ? linkedComputers(h) : [];
+  const linkedRows = linked.map(a =>
+    setting("editComputer:" + a.id, "monitor", a.name, modeBadge(a.poll_mode))).join("");
+  const modes = h ? '<h3>Desktop mode</h3>' + (linkedRows ?
+    `<small>Each linked computer reports its own mode. The host manages power.</small>
+    <div class="agent-settings">${linkedRows}</div>` : "<p>No linked computers</p>") : "";
   form(h ? "Edit host" : "Add host",
-    fields + targets + (h ?
-      `<div class="buttons">${btn("hostSetup", "Setup guide")}${btn("enableHost:" + h.id, h.enabled ? "Disable host" : "Enable host")}${btn("rotateHost:" + h.id, "Rotate token", "refresh-cw")}</div>` :
+    fields + modes + (h ? `<details class="pairing"><summary>Approved targets (${h.targets.length})</summary>${targets}</details>` :
       note("The provider selection opens a setup example after registration. You can combine providers in the local host configuration.")),
     h ? "Save changes" : "Create host token",
     async (d) => {
@@ -1450,7 +1473,10 @@ function hostForm(h, readOnly = false) {
         return done("Host limits saved");
       }
       hostSetup((await api("/hosts", {name: d.name, ...limits})).token, d.example);
-    });
+    }, h ? moreActions("Host", h, btn("hostSetup", "Setup guide", "book-open") +
+      btn("rotateHost:" + h.id, "Rotate token", "refresh-cw") +
+      btn("enableHost:" + h.id, h.enabled ? "Disable host" : "Enable host", h.enabled ? "ban" : "check"),
+      !state.power.some(p => p.host_id === h.id)) : "");
 }
 function changeHost(h, rotate) {
   const title = rotate ? "Rotate host token" : h.enabled ? "Disable host" : "Enable host";
@@ -1562,24 +1588,72 @@ function powerForm(a) {
   host.onchange = targets;
   targets();
 }
+function setting(action, symbol, label, detail) {
+  return `<button type="button" class="agent-setting" data-action="${action}">${tile(symbol, "blue")}
+    <span>${esc(label)}<small>${detail}</small></span>${icon("chevron-right")}</button>`;
+}
 function workerSettings(a) {
-  return '<hr><div class="buttons">' +
-    (a.desktop_apps ? btn("desktopApps:" + a.id, "Manage apps", "shield-check") : "") +
-    (state.hosts?.length ? btn("power:" + a.id, "Power management", "settings-2") : "") +
-    btn("switch:" + a.id, a.enabled ? "Disable" : "Enable", a.enabled ? "ban" : "check") +
-    btn("rotate:" + a.id, "Rotate token", "refresh-cw") +
-    "</div>";
+  const p = powerFor(a);
+  const description = a.poll_mode === "managed" ? "Only apps approved in Relaydesk can be used." :
+    a.poll_mode === "desktop" ? "The worker selects apps locally." : "Waiting for a worker report.";
+  return `<div class="agent-access"><strong>Desktop mode</strong>
+    <div class="between">${modeBadge(a.poll_mode)}${btn("mode:" + a.id, a.poll_mode ? "Change mode" : "Set up mode", "chevron-right")}</div>
+    <small>${description}</small></div>
+    <div class="agent-settings">${a.desktop_apps ? setting("desktopApps:" + a.id, "blocks", "Manage apps",
+      a.approved_apps.length + (a.approved_apps.length === 1 ? " approved app" : " approved apps")) : ""}
+    ${setting("power:" + a.id, "power", "Power management",
+      p ? esc(nameOf("hosts", p.host_id) + " / " + p.target) : "Not configured")}</div>`;
+}
+function modeGuide(a) {
+  const form = dlg.querySelector("form");
+  const heading = dlg.querySelector("#modal-title");
+  const title = heading.textContent;
+  heading.textContent = a.poll_mode ? "Change desktop mode" : "Set up desktop mode";
+  form.hidden = true;
+  const guide = document.createElement("section");
+  const target = a.poll_mode === "managed" ? "desktop" : "managed";
+  guide.innerHTML = `<p>${esc(a.name)} · ${esc(platforms[a.platform])}</p>
+    ${Object.keys(desktopModes).map(mode => `<label class="mode-choice">
+      <input type="radio" name="mode" value="${mode}" ${mode === target ? "checked" : ""}>
+      <span>${modeBadge(mode)} ${mode === a.poll_mode ? tag("Current", "green") : ""}
+      <small>${mode === "managed" ? "Admins approve apps in Relaydesk. Each workflow uses a subset." :
+        "The worker can use all supported apps detected at startup."}</small></span></label>`).join("")}
+    <div class="mode-steps" aria-live="polite"></div><hr><button type="button">${icon("arrow-left")}Back to settings</button>`;
+  function explain() {
+    const mode = guide.querySelector(":checked").value;
+    const desktop = mode === "desktop";
+    guide.querySelector("[aria-live]").innerHTML = mode === a.poll_mode ?
+      note("This is the last mode reported by the worker.") :
+      `<h3>Set up on the computer</h3><ol>
+      <li>Wait for active work to finish, then stop the agent.</li>
+      <li>In Relaydesk Agent, select <strong>${desktopModes[mode][0]}</strong> under Desktop mode. Choose Verify and save, then Start agent.
+      For a standalone CLI worker, restart with <code>${desktop ? "--desktop" : "--managed-apps"}</code> and the same server URL and token.</li>
+      <li>Check the mode here after reconnecting.${desktop ? "" : " Approve apps under Manage apps."}</li></ol>` +
+      note(desktop ? "Starting clears managed approvals. OpenAI receives full-screen screenshots. Use a dedicated session." :
+        "The worker shares supported app paths with admins. OpenAI receives the selected window and launcher.");
+  }
+  guide.onchange = explain;
+  guide.querySelector("button").onclick = () => {
+    guide.remove();
+    heading.textContent = title;
+    form.hidden = false;
+    form.querySelector('[data-action^="mode:"]').focus();
+  };
+  dlg.append(guide);
+  explain();
+  lucide.createIcons();
+  guide.querySelector(":checked").focus();
 }
 function agentForm(agent) {
   form(
     agent ? "Edit computer" : "Add computer",
-    nameInput("Computer name", "Mac mini 01") +
+    '<div class="agent-fields">' + nameInput("Computer name", "Mac mini 01") +
       select(
         "platform",
         "Operating system",
         Object.entries(platforms),
         agent?.platform,
-      ) +
+      ) + "</div>" +
       note(
         agent
           ? "Changing the operating system interrupts active work. The token stays valid for the selected platform."
@@ -1594,8 +1668,16 @@ function agentForm(agent) {
       const a = await api("/agents", d);
       secret("Computer registered", "Agent token", a.token, pairing(a));
     },
+    agent ? moreActions("Computer", agent,
+      btn("rotate:" + agent.id, "Rotate token", "refresh-cw") +
+      btn("switch:" + agent.id, agent.enabled ? "Disable" : "Enable", agent.enabled ? "ban" : "check")) : "",
   );
-  if (agent) dlg.querySelector("[name=name]").value = agent.name;
+  if (agent) {
+    dlg.querySelector("[name=name]").value = agent.name;
+    const platform = dlg.querySelector("[name=platform]");
+    platform.onchange = () => { dlg.querySelector(".note").hidden = platform.value === agent.platform; };
+    platform.onchange();
+  }
 }
 function deleteComputer(agent) {
   const flows = state.workflows.filter((f) => f.agent_ids.includes(agent.id));
@@ -1759,7 +1841,7 @@ function agentDetail(a) {
   modal(
     "View computer",
     row("monitor", a.name, "Last seen " + fmt(a.last_seen), computerStatus(a), "blue") +
-      details([["Platform", platforms[a.platform]]]) +
+      details([["Platform", platforms[a.platform]], ["Desktop mode", desktopModes[a.poll_mode]?.[0] || "Not reported"]]) +
       (admin() ? managedSummary(a) + pairing(a, false) : ""),
   );
 }
@@ -2272,6 +2354,8 @@ function action(a, k) {
       });
     case "agent":
       return agentForm();
+    case "mode":
+      return modeGuide(find("agents", k));
     case "editComputer":
       return agentForm(find("agents", k));
     case "deleteComputer":
@@ -2419,6 +2503,8 @@ async function copySecret() {
   }
 }
 document.addEventListener("click", async (e) => {
+  const more = $(".more-actions[open]");
+  if (more && !e.target.closest(".more-actions")) more.open = false;
   const menu = $("#audit-export[open]");
   if (menu && !e.target.closest("#audit-export summary")) menu.open = false;
   const b = e.target.closest("[data-action]");

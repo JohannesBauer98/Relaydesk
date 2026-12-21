@@ -42,6 +42,7 @@ def main(executable):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         assert run("load")["profile"] is None
         profile = {
+            "mode": "managed",
             "url": f"http://127.0.0.1:{server.server_port}",
         }
         assert run("verify", dict(profile, token="fixture-token"))["profile"] == profile

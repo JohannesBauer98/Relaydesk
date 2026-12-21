@@ -6,7 +6,7 @@ import sys
 import threading
 from contextlib import redirect_stdout
 
-from agent.profile import PLATFORM, Profile, StopSignal
+from agent.profile import PLATFORM, NoDesktopApps, Profile, StopSignal
 from agent.worker import ApiError, Unauthorized
 
 
@@ -25,7 +25,7 @@ def diagnostics():
 
 def public(profile):
     if profile:
-        return {"url": profile.url}
+        return {"url": profile.url, "mode": profile.mode}
     return None
 
 
@@ -61,13 +61,18 @@ def serve(command, send, request, source):
         token = request["token"].strip()
         if not token and saved and url == saved.url:
             token = saved.token
-        profile = Profile(url, token)
+        default = saved.mode if saved and (url, token) == (saved.url, saved.token) else "managed"
+        profile = Profile(url, token, request.get("mode", default))
         profile.verify()
         profile.save()
         send("Verified and saved", profile=public(profile))
         return 0
     if not saved:
         send("Verify and save a profile first")
+        return 1
+    # A CLI edit while a native window was open must not silently expand access.
+    if source is not None and (request or {}).get("mode", "managed") != saved.mode:
+        send("Desktop mode changed. Reload the saved profile before starting.")
         return 1
     stop = StopSignal()
 
@@ -92,6 +97,8 @@ def serve(command, send, request, source):
 
 
 def main(args, source, send):
+    if len(args) == 2 and args[0] == "start" and args[1] in ("managed", "desktop"):
+        return execute("start", send, request={"mode": args[1]}, source=source)
     return execute(args[0] if len(args) == 1 else "", send, source=source)
 
 
@@ -108,6 +115,8 @@ def execute(command, send, *, request=None, source=None):
             send("Run as a standard user")
             return 1
         return serve(command, send, request, source)
+    except NoDesktopApps:
+        send("No supported desktop apps found. Check the installation.")
     except Unauthorized:
         send("Registration refused. Check platform and token.")
     except ApiError:

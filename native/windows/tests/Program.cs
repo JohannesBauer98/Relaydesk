@@ -8,13 +8,16 @@ var profile = new Settings("https://relaydesk.example.com");
 var request = profile.Verification(" test-token ");
 using var data = JsonDocument.Parse(request);
 if (data.RootElement.GetProperty("token").GetString() != "test-token"
-    || data.RootElement.EnumerateObject().Count() != 2
+    || data.RootElement.EnumerateObject().Count() != 3
     || request.Contains('\n') || JsonSerializer.Deserialize<Settings>(request) != profile)
     throw new Exception("Verification must preserve public fields and send one trimmed token.");
 
 var loaded = Reply.Parse("""
     {"status":"Profile loaded","profile":{"url":"https://relaydesk.example.com"}}
     """);
+var desktop = profile with { mode = "desktop" };
+if (loaded.profile == desktop || JsonSerializer.Deserialize<Settings>(desktop.Verification("")) != desktop)
+    throw new Exception("Mode changes require verification and must round-trip.");
 if (loaded.profile != profile || loaded.profile == (profile with { url = "https://other.example.com" }))
     throw new Exception("A changed profile must require verification.");
 if (Reply.Parse("""{"status":"Connect this computer","profile":null}""").profile != null)

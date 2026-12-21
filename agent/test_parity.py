@@ -69,13 +69,54 @@ class InterfaceParity(unittest.TestCase):
         store = self.vault.set_password.call_args.args
         self.assertEqual(store[:2], (SERVICE, ACCOUNT))
         self.vault.get_password.return_value = store[2]
-        self.assertEqual(self.helper("load")[1]["profile"], {"url": self.url})
+        self.assertEqual(self.helper("load")[1]["profile"], {"url": self.url, "mode": "managed"})
         self.helper("verify", url=self.url, token="")
         self.assertEqual(store, self.vault.set_password.call_args.args)
         self.assertIn(self.url, self.cli("profile", "load"))
         self.cli("profile", "forget")
         self.vault.delete_password.assert_called_once_with(SERVICE, ACCOUNT)
         self.assertEqual(self.post.call_count, 2)
+
+    def test_mode_round_trip_and_stale_start(self):
+        self.post.return_value = {"verified": True}
+        os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+        self.cli("profile", "verify", "--url", self.url, "--mode", "desktop")
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        self.assertEqual(self.helper("load")[1]["profile"]["mode"], "desktop")
+        self.assertIn("desktop", self.cli("profile", "load"))
+        self.cli("profile", "start", "--mode", "managed", expected=2)
+        with patch("agent.__main__.poll_jobs", return_value=0) as poll:
+            self.assertEqual(bridge.main(["start", "managed"], io.BytesIO(), Mock()), 1)
+            with patch("agent.catalog.discover", return_value={}):
+                self.assertIn("No supported", self.cli("profile", "start", expected=1))
+            poll.assert_not_called()
+            apps = {"Editor": "/bin/editor"}
+            with patch("agent.catalog.discover", return_value=apps):
+                self.assertEqual(bridge.main(["start", "desktop"], io.BytesIO(), Mock()), 0)
+                self.cli("profile", "start")
+            self.assertEqual(poll.call_count, 2)
+            for call in poll.call_args_list:
+                self.assertFalse(call.args[1].managed_apps)
+                self.assertEqual(call.args[1].desktop_app, apps)
+        self.helper("verify", url=self.url, token="", mode="managed")
+        self.vault.get_password.return_value = self.vault.set_password.call_args.args[2]
+        self.assertIn("managed", self.cli("profile", "load"))
+
+    def test_saved_desktop_uses_standalone_claim_and_no_managed_paths(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret, "mode": "desktop"}
+        )
+        self.post.side_effect = Unauthorized("revoked")
+        with (
+            patch("agent.catalog.discover", return_value={"Test": "/test"}),
+            patch("agent.__main__.readiness", return_value="locked"),
+            patch("pathlib.Path.exists", return_value=False),
+        ):
+            self.cli("profile", "start", expected=1)
+        expected = {"platform": bridge.PLATFORM, "mode": "desktop", "readiness": "locked"}
+        if Path("/test").is_absolute():
+            expected["path_filter"] = True
+        self.post.assert_called_once_with("claim", expected)
 
     def test_reject_changed_origin_and_failed_rotation(self):
         self.vault.get_password.return_value = json.dumps(

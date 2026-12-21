@@ -213,7 +213,13 @@ class ExternalFlows(unittest.TestCase):
             ))
             self.assertEqual(response.status_code, 200)
 
+        def reported():
+            agents = self.admin.get("/api/state").json()["agents"]
+            return next(a["poll_mode"] for a in agents if a["id"] == aid)
+
+        self.assertIsNone(reported())
         self.assertIsNone(claim())
+        self.assertEqual(reported(), "managed")
         self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 422)
         self.configure()
         for name, paths in [("Native", {"macos": [calculator]}), ("Unrestricted", None)]:
@@ -239,6 +245,9 @@ class ExternalFlows(unittest.TestCase):
             f"SELECT worker_mode FROM runs WHERE agent_id={aid} ORDER BY id"
         )], ["desktop"])
         self.assertEqual(self.admin.put(apps, json={"paths": []}).status_code, 200)
+
+        create("agents/" + str(aid) + "/rotate")
+        self.assertIsNone(reported())
 
     def test_manual_apps(self):
         agent = self.admin.post("/api/agents", json={"name":"Manual Mac", "platform":"macos"}).json()

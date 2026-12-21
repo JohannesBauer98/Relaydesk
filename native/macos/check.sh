@@ -7,7 +7,7 @@ trap 'rm "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$t
 cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
 #!/bin/bash
 set -eu
-[[ $# == 1 ]]
+[[ $# == 1 || ( "$1" == start && "$2" == managed ) ]]
 case "$1" in
   load)
     echo '{"status":"Connect this computer","profile":null}'
@@ -18,7 +18,7 @@ case "$1" in
   verify)
     read -r line
     [[ "$line" == *'"token":"sample"'* ]]
-    echo '{"status":"Verified","profile":{"url":"https://relaydesk.example.com"}}'
+    echo '{"status":"Verified","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}'
     ;;
   start)
     echo '{"status":"Connected"}'

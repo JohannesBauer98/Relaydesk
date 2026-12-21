@@ -22,3 +22,17 @@ NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" RELAYDESK_TEST_UI=1 make integ
 ```
 
 This opt-in path uses Chrome and a real host broker against the disposable Compose deployment. It registers a host, loads the console's Wake-on-LAN example, replaces the destination with loopback, links a worker, queues a job and checks locked and ready transitions through completion. UDP traffic stays on 127.0.0.1. The guest worker responses are simulated. No cloud account, LAN host, real desktop session or OpenAI key is required.
+
+## Desktop mode review
+
+The Chrome test uses fixture workers and hosts. It checks the mode guide, unsaved edits, the action menu, linked computers, providers and the edit footer at 320 and 1360 pixels. The optional Compose test waits for the updated host link count before deleting the test host.
+
+| Sample screen | Before | After |
+| --- | --- | --- |
+| Computers | [Overview](images/desktop-modes/overview-before.png) | [Overview](images/desktop-modes/overview-after.png) |
+| Worker settings | [Edit](images/desktop-modes/edit-before.png) | [Edit](images/desktop-modes/edit-after.png) and [mode guide](images/desktop-modes/mode-after.png) |
+| Host settings | [Edit](images/desktop-modes/host-before.png) | [Edit](images/desktop-modes/host-after.png) |
+| macOS | [Settings](images/desktop-modes/mac-before.png) | [Settings](images/desktop-modes/mac-after.png) |
+| Linux X11 | [Settings](images/desktop-modes/linux-before.png) | [Settings](images/desktop-modes/linux-after.png) |
+
+These native screenshots use test profiles. Windows protocol tests and a cross-build do not exercise WPF rendering. Use the [Windows sample command](../native/windows/README.md) to verify it on Windows.

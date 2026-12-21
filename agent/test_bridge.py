@@ -25,6 +25,7 @@ class BridgeTests(unittest.TestCase):
         self.data = {
             "url": "https://console.example.com",
             "token": "fixture-secret",
+            "mode": "managed",
         }
 
     def invoke(self, command, data=None, code=0):
@@ -75,6 +76,7 @@ class BridgeTests(unittest.TestCase):
     @patch("agent.profile.Api.post")
     def test_invalid_profiles_do_not_call_console(self, post):
         for change in (
+            {"mode": "other"},
             {"url": "http://remote.example"},
             {"url": "https://user@host"},
             {"url": "https://host:99999"},

@@ -152,6 +152,10 @@ Check the decision in **Audit log**. Stop the worker with Ctrl+C when finished.
 
 ## Limit desktop apps per workflow
 
+**Computers** shows the last desktop mode each worker reported. Under **Host agents**, Desktop mode summarizes linked computers and Power control lists the providers reported by the host. Select **Edit** to see individual links. **More actions** includes details, token rotation, access controls and deletion.
+
+Change mode on the computer itself. Stop the agent, select **Desktop mode**, choose **Verify and save**, then restart. See the [CLI equivalents](agent/README.md#interface-parity). Switching to **Desktop apps** allows full-screen screenshots and clears managed approvals when the worker polls.
+
 For a [managed desktop worker](agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app. Choose a Computer Use skill and a pool. In **App access**, list the allowed installation paths for each selected platform. Only locally approved apps can be selected. See the [worker setup and isolation limits](agent/README.md#workflow-app-permissions) before deployment.
 
 [Before](docs/images/app-access-before.png) · [After](docs/images/app-access-after.png) · [Add](docs/images/app-access-add.png) · [Edit](docs/images/app-access-edit.png) · [Remove](docs/images/app-access-remove.png) · [Saved permissions](docs/images/app-access-details.png)

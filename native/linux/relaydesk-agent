@@ -64,11 +64,14 @@ class Window(Gtk.ApplicationWindow):
         self.token = field(1, "Computer token", "")
         self.token.set_visibility(False)
         self.token.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.mode = Gtk.ComboBoxText()
+        self.mode.append("managed", "Managed desktop apps")
+        self.mode.append("desktop", "Desktop apps")
+        self.mode.set_active_id("managed")
+        self.mode.connect("changed", self.controls)
+        self.form.attach(Gtk.Label(label="Desktop mode", xalign=0), 0, 2, 1, 1)
+        self.form.attach(self.mode, 1, 2, 1, 1)
         self.note = Gtk.Label(xalign=0, wrap=True, max_width_chars=52)
-        self.note.set_text(
-            "Approve apps in the console. Use an isolated account. "
-            "Screenshots go to the server and OpenAI."
-        )
         self.note.get_style_context().add_class("dim-label")
         box.add(self.note)
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -99,7 +102,7 @@ class Window(Gtk.ApplicationWindow):
         actions.pack_end(self.verify, False, False, 0)
         self.show_all()
         if screenshot:
-            self.populate(dict(url="https://relaydesk.example.com"))
+            self.populate(dict(url="https://relaydesk.example.com", mode="managed"))
             self.diagnostics(dict.fromkeys([
                 "Local X11 session (no Wayland)", "xdotool installed", "X11 window activation",
                 "XComposite window capture", "XTEST input", "Unlocked session with loginctl and xdotool"
@@ -139,16 +142,23 @@ class Window(Gtk.ApplicationWindow):
             self.status.set_text(str(error))
 
     def profile(self):
-        return dict(url=self.url.get_text().strip())
+        return dict(url=self.url.get_text().strip(), mode=self.mode.get_active_id())
 
     def populate(self, profile):
         self.saved = profile
+        self.mode.set_active_id(profile["mode"])
         self.url.set_text(profile["url"])
         self.token.set_text("")
 
     def controls(self, *_):
         same = self.saved and self.saved["url"] == self.url.get_text().strip()
         self.token.set_placeholder_text("Saved · Paste to replace" if same else "Paste the token from Computers")
+        self.note.set_text(
+            "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
+            if self.mode.get_active_id() == "managed" else
+            "All detected apps are available. Starting clears managed approvals. "
+            "The server and OpenAI receive full-screen screenshots."
+        )
         idle = self.action is None
         self.form.set_sensitive(idle)
         self.check.set_sensitive(idle)
@@ -177,14 +187,15 @@ class Window(Gtk.ApplicationWindow):
         payload = None
         if action == "verify":
             payload = dict(self.profile(), token=self.token.get_text().strip())
-        threading.Thread(target=self.worker, args=(action, payload), daemon=True).start()
+        mode = self.mode.get_active_id()
+        threading.Thread(target=self.worker, args=(action, payload, mode), daemon=True).start()
 
-    def worker(self, action, payload):
+    def worker(self, action, payload, mode):
         success = False
         result = {}
         try:
             with subprocess.Popen(
-                [str(WORKER), action], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                [str(WORKER), action] + ([mode] if action == "start" else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, encoding="utf-8"
             ) as child:
                 if payload:
@@ -227,6 +238,7 @@ class Window(Gtk.ApplicationWindow):
         if success:
             if action == "forget":
                 self.saved = None
+                self.mode.set_active_id("managed")
                 self.token.set_text("")
             if result.get("profile"):
                 self.populate(result["profile"])
