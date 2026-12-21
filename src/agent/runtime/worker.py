@@ -26,7 +26,12 @@ def execute(options: WorkerOptions, apps, paths, lease):
 
 def handle(api, options, job, apps):
     result = message = ""
-    with Lease(api, job, options.stop_file) as lease:
+    stop = options.stop_file
+    if options.mode is ExecutionMode.MANAGED_APPS and options.revision:
+        from agent.access import AccessGuard
+
+        stop = AccessGuard(stop, options.revision, job.get("app_paths") or [])
+    with Lease(api, job, stop) as lease:
         try:
             lease.check()
             if job["kind"] != "computer":

@@ -109,38 +109,6 @@ def signed_bundle(path, stamps):
         return False
 
 
-def manual_bundles(inventory, requested):
-    """Match admin requests against local macOS bundles. Never launch a supplied path."""
-    apps = inventory.copy()
-    checked = {}
-    if sys.platform != "darwin" or not requested:
-        return apps, checked
-    wanted = set(requested[:32])
-    for folder in (Path("/Applications"), Path("/System/Applications")):
-        for path in folder.glob("*.app"):
-            if (
-                str(path) not in wanted
-                or path.stem in apps
-                or path.stem.startswith(".")
-            ):
-                continue
-            try:
-                if trusted_bundle(path):
-                    apps[path.stem] = str(path)
-                    checked[str(path)] = True
-            except (
-                OSError,
-                RuntimeError,
-                ValueError,
-                TypeError,
-                plistlib.InvalidFileException,
-            ):
-                pass
-    for target in wanted:
-        checked.setdefault(target, False)
-    return apps, checked
-
-
 # Never offer general command surfaces, privileged settings or credential managers.
 _UNSAFE = re.compile(
     r"terminal|console|shell|commandprompt|cmd\.exe|powershell|wt\.exe|iterm|"
@@ -154,7 +122,7 @@ _UNSAFE = re.compile(
 )
 
 
-def mac_apps(folder, system=False):
+def mac_apps(folder, system=False, *, managed=False, target=None):
     for entry in sorted(folder.glob("*.app")):
         try:
             if entry.name.startswith(".") or not entry.stem.isprintable():
@@ -166,6 +134,8 @@ def mac_apps(folder, system=False):
                 root = Path("/System/Volumes/Preboot/Cryptexes/App/System/Applications")
                 if path.parent != root or path.name != entry.name:
                     continue
+            if target is not None and str(path) != target:
+                continue
             if not installed(path):
                 continue
             with (path / "Contents/Info.plist").open("rb") as source:
@@ -188,7 +158,10 @@ def mac_apps(folder, system=False):
                 continue
             if _UNSAFE.search(f"{entry.stem} {identity} {exe.name}"):
                 continue
-            if not system:
+            if managed and not system:
+                if not trusted_bundle(path):
+                    continue
+            elif not system:
                 stamps = tuple(
                     (f.stat().st_ino, f.stat().st_ctime_ns)
                     for f in (path, path / "Contents/Info.plist", exe)
@@ -309,13 +282,12 @@ def windows_apps():
             continue
 
 
-def discover(*, managed=False):
-    """Desktop mode stays local. Managed claims have a 64-path wire limit."""
+def discover(*, managed=False, target=None):
+    """Match only local registrations. Never open a path supplied by a caller."""
     if sys.platform == "darwin":
-        system = mac_apps(Path("/System/Applications"), system=True)
-        # Third-party managed bundles must still pass the explicit manual grant flow.
-        candidates = (
-            system if managed else chain(system, mac_apps(Path("/Applications")))
+        candidates = chain(
+            mac_apps(Path("/System/Applications"), system=True, target=target),
+            mac_apps(Path("/Applications"), managed=managed, target=target),
         )
     elif sys.platform == "win32":
         candidates = windows_apps()
@@ -336,6 +308,8 @@ def discover(*, managed=False):
             or path in seen
             or _UNSAFE.search(f"{label} {path.name}")
         ):
+            continue
+        if target is not None and str(path) != target:
             continue
         if label not in apps:
             apps[label] = str(path)

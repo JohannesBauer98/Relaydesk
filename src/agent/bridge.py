@@ -9,10 +9,11 @@ from agent.permissions.guidance import GUIDANCE
 from agent.permissions.user import standard_user
 from contextlib import redirect_stdout
 
+from agent import access
 from agent.profile import PLATFORM, Profile, StopSignal
 from relaydesk_client.errors import ApiError, Unauthorized
 
-COMMANDS = ("load", "verify", "checks", "start", "forget")
+COMMANDS = ("load", "verify", "checks", "start", "forget", "apps")
 
 
 def diagnostics():
@@ -41,10 +42,13 @@ def serve(command, send, request, source):
         )
         return 0
     if command == "forget":
+        previous = Profile.load()
+        if previous:
+            access.clear(previous.revision)
         Profile.forget()
         send("Saved profile removed")
         return 0
-    if command not in ("load", "verify", "start"):
+    if command not in COMMANDS:
         send("Unsupported operation")
         return 1
     saved = Profile.load()
@@ -55,12 +59,31 @@ def serve(command, send, request, source):
             revision=saved.revision if saved else None,
         )
         return 0
-    if command == "verify":
+    if command in ("verify", "apps"):
         if source is not None:
             line = source.readline(16385)
             if len(line) > 16384 or not line.endswith(b"\n"):
                 raise ValueError()
             request = json.loads(line.decode("utf-8-sig"))
+        if command == "apps":
+            if (
+                not saved
+                or not saved.revision
+                or saved.mode != "managed"
+                or (source is not None and request.get("revision") != saved.revision)
+            ):
+                send("Verify and save a managed profile first.")
+                return 1
+            try:
+                entries = access.apps(saved.revision, request)
+            except ValueError:
+                send("Choose a supported app from the local list.")
+                return 1
+            if request.get("path") is None:
+                send("Local app access", apps=entries)
+            else:
+                send("App access saved", allowed=entries)
+            return 0
         url = request["url"].strip()
         token = request["token"].strip()
         if not token and saved and url == saved.url:
@@ -75,6 +98,8 @@ def serve(command, send, request, source):
         revision = saved.revision if unchanged and saved.revision else uuid4().hex
         profile = Profile(url, token, mode, revision)
         profile.verify()
+        if saved and not unchanged:
+            access.clear(saved.revision)
         profile.save()
         send("Verified and saved", profile=public(profile), revision=profile.revision)
         return 0

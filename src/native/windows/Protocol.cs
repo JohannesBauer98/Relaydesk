@@ -11,13 +11,16 @@ internal sealed record Settings(string url, string mode = "managed")
         JsonSerializer.Serialize(new { url, mode, token = token.Trim() });
 }
 
+internal sealed record LocalApp(string name, string path, bool allowed);
+internal sealed record AccessRequest(string revision, string? path = null, bool? allow = null);
+
 internal sealed record DesktopCheck(string Name, bool Ready, string? Hint)
 {
     public string Status => Ready ? "✓ Ready" : "⚠ Check";
 }
 
 internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks, string? revision = null,
-    Dictionary<string, string>? guidance = null)
+    Dictionary<string, string>? guidance = null, LocalApp[]? apps = null, string[]? allowed = null)
 {
     internal IEnumerable<DesktopCheck> Rows =>
         checks?.Select(pair => new DesktopCheck(pair.Key, pair.Value, guidance?.GetValueOrDefault(pair.Key)))

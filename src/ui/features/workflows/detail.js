@@ -21,7 +21,7 @@ function workflow(f) {
       "monitor",
       `${machines.length} registered · ${f.app_paths ? "Restricted apps" : machines.filter((a) => a.enabled && a.online).length + " online"}`,
       "",
-      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill && !retired(skill) ? appSummary(f) : ""}`,
+      `<p>One available worker claims each job.</p>${machines.map((a) => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}${link("agents", "Manage computers", "arrow-right")}${skill && !retired(skill) ? appSummary(f, machines) : ""}`,
     ],
     [
       "Skill",

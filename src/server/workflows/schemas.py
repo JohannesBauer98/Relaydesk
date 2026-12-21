@@ -1,11 +1,11 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from server.agents.schemas import AppPaths
-from server.core.schemas import Label, Platform
+from server.core.schemas import Label
 
 
 class Workflow(BaseModel):
-    app_paths: dict[Platform, AppPaths] | None = None
+    model_config = ConfigDict(extra="forbid")
+
     name: Label
     skill_id: int
     agent_ids: list[int] = Field(min_length=1, max_length=1000)

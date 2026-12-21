@@ -1,4 +1,4 @@
-import { refreshManualStatus } from "./features/computers/applications.js";
+import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
 import { pages } from "./core/navigation.js";
@@ -123,7 +123,8 @@ export function applySnapshot(user, fresh, force) {
   const previous = eventView;
   if (changed) {
     render();
-    refreshManualStatus();
+    refreshAppAccess();
+    $("#app-groups")?.dispatchEvent(new Event("agent-report"));
   }
   if (table?.isConnected) table.refresh(force || runsChanged);
   if (

@@ -22,9 +22,7 @@ def state(request: Request, include_audit: bool = True, u=Depends(member)):
         ).rowcount:
             audit(c, u["username"], "access.state", "console", role=u["role"])
         app_fields = (
-            ",desktop_apps,approved_apps,desktop_readiness,manual_apps"
-            if privileged
-            else ""
+            ",apps_reported_at,approved_apps,desktop_readiness" if privileged else ""
         )
         return dict(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()

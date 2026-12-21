@@ -4,6 +4,11 @@ using System.Linq;
 using System.Text.Json;
 using Relaydesk;
 
+var report = Reply.Parse("""{"status":"Local app access","apps":[{"name":"Reader","path":"Reader.exe","allowed":true}]}""");
+if (report.apps?.Single().allowed != true ||
+    JsonSerializer.Serialize(new AccessRequest("fixture", "Reader.exe", false)).Contains("token"))
+    throw new Exception("App access must use the local revision without credentials.");
+
 var profile = new Settings("https://relaydesk.example.com");
 var request = profile.Verification(" test-token ");
 using var data = JsonDocument.Parse(request);

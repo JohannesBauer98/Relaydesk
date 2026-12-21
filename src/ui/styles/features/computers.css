@@ -37,7 +37,7 @@
   grid-template-columns: 1.2fr 1fr;
   gap: 13px;
 }
-.agent-access, .agent-settings, .mode-choice {
+.agent-access, .agent-settings {
   border: 1px solid var(--line);
   padding: 14px;
   border-radius: 11px;
@@ -49,11 +49,6 @@
 }
 .agent-access .between {
   margin: 6px 0;
-}
-.agent-access button {
-  color: var(--purple);
-  padding: 7px 10px;
-  flex-direction: row-reverse;
 }
 .agent-settings {
   padding: 0;
@@ -68,7 +63,7 @@
 .agent-setting > span:nth-child(2) {
   flex: 1;
 }
-.agent-setting small, .mode-choice small {
+.agent-setting small {
   display: block;
   font-weight: 400;
   margin-top: 3px;
@@ -79,32 +74,6 @@
 }
 .agent-setting + .agent-setting {
   border-top: 1px solid var(--line);
-}
-.mode-choice {
-  display: flex;
-  gap: 12px;
-  cursor: pointer;
-}
-.agent-settings + .pairing, .mode-steps {
-  margin-top: 16px;
-}
-.mode-steps li + li {
-  margin-top: 6px;
-}
-.mode-choice:has(:checked) {
-  background: #f8f6ff;
-  border-color: var(--purple);
-}
-.mode-choice input {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  accent-color: var(--purple);
-  margin: 2px 0;
-}
-.mode-choice .tag {
-  margin-left: 6px;
-  vertical-align: top;
 }
 .buttons:has(.more-actions) {
   flex-wrap: nowrap;

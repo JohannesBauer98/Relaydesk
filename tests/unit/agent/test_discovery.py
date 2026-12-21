@@ -80,18 +80,7 @@ class DiscoveryTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
     @patch("sys.platform", "darwin")
-    def test_managed_does_not_send_third_party_inventory(self):
-        def scan(folder, system=False):
-            label = "Public" if system else "Private"
-            return [(label, folder / (label + ".app"))]
-
-        with patch.object(discovery, "mac_apps", side_effect=scan):
-            self.assertEqual(set(discovery.discover()), {"Private", "Public"})
-            self.assertEqual(set(discovery.discover(managed=True)), {"Public"})
-
-    @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
-    @patch("sys.platform", "darwin")
-    def test_manual_macos_bundles(self):
+    def test_managed_macos_bundles(self):
         info = {
             "CFBundlePackageType": "APPL",
             "CFBundleExecutable": "Reader",
@@ -102,6 +91,9 @@ class DiscoveryTests(unittest.TestCase):
         self.binary("Reader.app/Contents/MacOS/Reader", b"fixture")
         path = self.root / "Reader.app"
         with patch.object(discovery, "signed_bundle", return_value=True) as verify:
+            self.assertEqual(list(discovery.mac_apps(self.root, managed=True, target="/other")), [])
+            verify.assert_not_called()
+            self.assertEqual(list(discovery.mac_apps(self.root, managed=True, target=str(path))), [("Reader", path)])
             self.assertTrue(discovery.trusted_bundle(path))
             verify.return_value = False
             self.assertFalse(discovery.trusted_bundle(path))
@@ -113,18 +105,6 @@ class DiscoveryTests(unittest.TestCase):
                 file.write_bytes(plistlib.dumps(dict(info, **fields)))
                 self.assertFalse(discovery.trusted_bundle(path))
             verify.assert_not_called()
-        requested = [
-            "/Applications/Reader.app",
-            "/tmp/Reader.app",
-            "/Applications/../Reader.app",
-        ]
-        with (
-            patch.object(Path, "glob", return_value=[Path(requested[0])]),
-            patch.object(discovery, "trusted_bundle", return_value=True),
-        ):
-            apps, checked = discovery.manual_bundles({}, requested)
-            self.assertEqual(apps, {"Reader": requested[0]})
-            self.assertEqual(list(filter(checked.get, requested)), requested[:1])
 
     @patch("sys.platform", "win32")
     def test_windows_only_registered_gui_binaries_in_protected_roots(self):

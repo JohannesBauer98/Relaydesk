@@ -180,10 +180,15 @@ class ExternalFlows(unittest.TestCase):
                 ).status_code,
                 422,
             )
-        flow = create("workflows", **config, app_paths=paths)
+        self.assertEqual(self.admin.post("/api/workflows", json=dict(config, app_paths=paths)).status_code, 422)
+        flow = create("workflows", **config)
+        self.assertIsNone(flow["app_paths"])
+        # Simulate a workflow stored before central access editing was removed.
+        from psycopg.types.json import Jsonb
+        with pool.connection() as c:
+            c.execute("UPDATE workflows SET app_paths=%s WHERE id=%s", (Jsonb(paths), flow["id"]))
         url = f"/api/workflows/{flow['id']}"
-        self.assertEqual(flow["app_paths"], paths)
-        self.assertEqual(self.admin.put(url, json=config).status_code, 409)
+        self.assertEqual(self.admin.put(url, json=config).json()["app_paths"], paths)
         with patch("server.runs.queueing.openai_settings.summary", return_value={"openai_configured": False}):
             self.assertEqual(
                 self.admin.post(url + "/run", json={"input": "test"}).status_code, 409
@@ -199,10 +204,12 @@ class ExternalFlows(unittest.TestCase):
                 "/api/agent/claim", headers=auth, json=dict(platform="linux", **body)
             ).json()["job"]
 
+        self.assertIsNone(claim(mode="full", path_filter=True))
+        self.assertIsNone(claim(mode="managed", desktop_readiness="ready",
+                                allowed_apps={"paths": ["/usr/bin/other"]}))
         self.assertIsNone(claim(mode="desktop"))
         job = claim(mode="desktop", path_filter=True)
         self.assertEqual(job["app_paths"], paths["linux"])
-        config["app_paths"] = None
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)
         self.assertEqual(
             self.admin.post(
@@ -214,7 +221,8 @@ class ExternalFlows(unittest.TestCase):
             ).status_code,
             200,
         )
-        self.assertIsNone(self.admin.put(url, json=config).json()["app_paths"])
+        self.assertEqual(self.admin.put(url, json=dict(config, app_paths=None)).status_code, 422)
+        self.assertEqual(self.admin.put(url, json=config).json()["app_paths"], paths)
 
     def test_managed_worker(self):
         def create(path, **body):
@@ -233,7 +241,7 @@ class ExternalFlows(unittest.TestCase):
         def claim(ready="ready", detected=selection):
             response = self.admin.post("/api/agent/claim", headers=auth, json=dict(
                 mode="managed", platform="macos", readiness="ready",
-                desktop_apps=detected, desktop_readiness=ready,
+                allowed_apps=detected, desktop_readiness=ready,
             ))
             self.assertEqual(response.status_code, 200, response.text)
             return response.json()["job"]
@@ -251,88 +259,40 @@ class ExternalFlows(unittest.TestCase):
         self.assertIsNone(reported())
         self.assertIsNone(claim())
         self.assertEqual(reported(), "managed")
-        self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 422)
+        self.assertEqual(self.admin.put(apps, json={"paths": ["/Other.app"]}).status_code, 405)
         self.configure()
-        for name, paths in [("Native", {"macos": [calculator]}), ("Unrestricted", None)]:
-            flow = create("workflows", name=name, skill_id=skill["id"], timeout=60,
-                          require_approval=False, agent_ids=[aid], app_paths=paths)
-            response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": name})
-            self.assertEqual(response.status_code, 202)
+        flow = create("workflows", name="Local access", skill_id=skill["id"], timeout=60,
+                      require_approval=False, agent_ids=[aid])
+        response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": "Read"})
+        self.assertEqual(response.status_code, 202)
         self.assertIsNone(claim("locked"))
-        self.assertIsNone(claim())
-        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
         self.assertIsNone(claim("unavailable"))
         self.assertIsNone(claim(detected={"paths": []}))
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 405)
+        legacy = dict(mode="managed", platform="macos", desktop_apps=selection, desktop_readiness="ready")
+        self.assertEqual(self.admin.post("/api/agent/claim", headers=auth, json=legacy).status_code, 422)
+        granted = [f"/Applications/Reader{i}.app" for i in range(8)]
+        native = claim(detected={"paths": granted})
+        self.assertEqual(native["app_paths"], granted)
         self.assertIsNone(claim())
-        self.assertEqual(self.admin.put(apps, json=selection).status_code, 200)
-        native = claim()
-        self.assertEqual(native["app_paths"], [calculator])
-        self.assertIsNone(claim())
-        self.assertEqual(self.admin.put(apps, json=selection).status_code, 409)
+        self.assertEqual(self.admin.put(apps, json=selection).status_code, 405)
         finish(native)
-        self.assertIsNone(claim())  # No unrestricted jobs on managed workers.
-        self.assertEqual(self.admin.post(f"/api/runs/{response.json()['id']}/cancel", json={}).status_code, 200)
+        self.assertIsNone(claim())
         self.assertEqual([r["worker_mode"] for r in query(
             f"SELECT worker_mode FROM runs WHERE agent_id={aid} ORDER BY id"
         )], ["desktop"])
-        self.assertEqual(self.admin.put(apps, json={"paths": []}).status_code, 200)
+        self.assertIsNone(claim(detected={"paths": []}))
+        row = next(a for a in self.admin.get("/api/state").json()["agents"] if a["id"] == aid)
+        self.assertEqual(row["approved_apps"], [])
+        self.assertTrue(row["apps_reported_at"])
+        self.assertNotIn("desktop_apps", row)
 
+        result = self.admin.post("/api/agent/claim", headers=auth,
+                                 json=dict(mode="full", platform="macos", readiness="ready"))
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(reported(), "full")
         create("agents/" + str(aid) + "/rotate")
         self.assertIsNone(reported())
-
-    def test_manual_apps(self):
-        agent = self.admin.post("/api/agents", json={"name":"Manual Mac", "platform":"macos"}).json()
-        url = f"/api/agents/{agent['id']}/apps"
-        path = "/Applications/Sample Reader.app"
-
-        def report(checked):
-            r = self.admin.post("/api/agent/claim", headers={
-                "Authorization": "Bearer " + agent["token"]
-            }, json=dict(mode="managed", platform="macos", readiness="ready",
-                         desktop_apps={"paths":[]}, desktop_readiness="ready", checked_apps=checked))
-            self.assertEqual(r.status_code, 200, r.text)
-            return r.json()["manual_apps"]
-
-        def update(paths):
-            return self.admin.put(url, json=dict(paths=[], manual=paths))
-
-        self.assertEqual(update([path]).status_code, 422)
-        self.assertEqual(report({}), [])
-        for bad in ["/tmp/Reader.app", "/Applications/../Reader.app", "https://example.org/a.app",
-                    "/Applications/Reader.app/Contents/MacOS/Reader"]:
-            self.assertEqual(update([bad]).status_code, 422)
-        self.assertEqual(update([path]).json()["manual_apps"], {path: "pending"})
-        self.assertEqual(report({}), [path])
-        self.assertEqual(update([path]).json()["paths"], [])
-        self.assertEqual(report({path: True}), [path])
-        self.assertEqual(update([path]).json()["paths"], [path])
-        skill = self.admin.post("/api/skills", json={
-            "name": "Manual reader", "kind": "computer", "instructions": "Read"
-        }).json()
-        workflow = self.admin.post("/api/workflows", json=dict(
-            name="Manual application", skill_id=skill["id"], timeout=60, require_approval=False,
-            agent_ids=[agent["id"]], app_paths={"macos": [path]},
-        )).json()
-        self.configure()
-        self.assertEqual(self.admin.post(
-            f"/api/workflows/{workflow['id']}/run", json={"input": "test"}
-        ).status_code, 202)
-        auth = {"Authorization": "Bearer " + agent["token"]}
-        poll = dict(mode="managed", platform="macos", readiness="ready",
-                    desktop_apps={"paths":[]}, desktop_readiness="ready")
-        self.assertIsNone(self.admin.post("/api/agent/claim", headers=auth,
-            json=dict(poll, checked_apps={})).json()["job"])
-        job = self.admin.post("/api/agent/claim", headers=auth,
-            json=dict(poll, checked_apps={path:True})).json()["job"]
-        self.assertEqual(job["app_paths"], [path])
-        self.assertEqual(self.admin.post("/api/agent/finish", headers=auth, json=dict(
-            id=job["id"], lease=job["lease"], result="Done", error="",
-        )).status_code, 200)
-        self.assertEqual(report({path: False}), [])
-        self.assertEqual(update([path]).json()["paths"], [])
-        self.assertEqual(update([]).json()["manual_apps"], {})
-        self.assertEqual(report({path: True}), [])
-        self.assertEqual(update([]).json()["paths"], [])
 
     def test_trace(self):
         from server.integrations.openai import client

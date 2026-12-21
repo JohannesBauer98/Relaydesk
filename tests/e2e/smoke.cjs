@@ -58,13 +58,13 @@ async function smoke(browser) {
     ["Computer", "Desktop mode", "Last seen", "Status", "Actions"]);
   await p.click(".pairing > summary");
   assert.match(await p.innerText("dialog"), /src\/agent\/README\.md/);
-  await p.click(".pairing summary:text('Managed desktop apps')");
-  await p.click(".pairing summary:text-is('Desktop apps')");
+  await p.click(".pairing summary:text('Selected apps')");
+  await p.click(".pairing summary:text-is('Full desktop access')");
   assert.match(await p.innerText("dialog"), /--managed-apps/);
   const pairing = await p.innerText("dialog");
   assert.doesNotMatch(pairing, /--start-url/);
   assert.match(pairing, /--desktop\b/);
-  assert.doesNotMatch(pairing, /--list-desktop-apps/);
+  assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);
   await p.keyboard.press("Escape");
   await click("editComputer:1");
@@ -219,7 +219,7 @@ async function smoke(browser) {
   await nav("workflows");
   await click("flow");
   await field("name", "Search the public docs");
-  await p.selectOption("[name=access]", "local");
+  assert.equal(await p.locator("[name=access]").count(), 0);
   await p.check('[name="require_approval"]');
   await submit();
   await p.waitForSelector(".node");

@@ -34,6 +34,14 @@ if command == "verify":
     assert profile.pop("token") == "fixture"
     assert profile == {"url": "https://example.com", "mode": "desktop"}
     print(json.dumps(dict(profile=profile, status="Saved", revision="fixture")))
+elif command == "apps":
+    request = json.load(sys.stdin)
+    assert request["revision"] == "fixture"
+    apps = [dict(name="Viewer", path="/usr/bin/viewer", allowed=request.get("allow", False))]
+    if request.get("allow"):
+        print(json.dumps(dict(status="Saved", allowed=["/usr/bin/viewer"])))
+    else:
+        print(json.dumps(dict(status="Access", apps=apps)))
 elif command == "checks":
     print(json.dumps(dict(status="Ready", checks={"X11": True}, guidance={"X11": "Use X11"})))
 elif command == "start":
@@ -71,13 +79,25 @@ else:
                 window.url.set_text("https://example.com")
                 window.token.set_text("fixture")
                 self.assertEqual(window.mode.get_active_id(), "managed")
+                window.revision = "fixture"
+                window.populate(dict(url="https://example.com", mode="managed"))
+                window.tabs.set_current_page(1)
+                wait_until(lambda: bool(window.entries))
+                self.assertFalse(window.entries[0]["allowed"])
+                window.set_access(None, True, "/usr/bin/viewer")
+                wait_until(lambda: window.entries[0]["allowed"])
+                window.tabs.set_current_page(0)
+                window.token.set_text("fixture")
                 window.mode.set_active_id("desktop")
                 self.assertIn("full-screen", window.note.get_text())
+                self.assertFalse(window.managed_panel.get_visible())
+                self.assertIn("full-screen", window.mode_note.get_text())
                 self.assertIn("full desktop directly", window.note.get_text())
                 window.verify.clicked()
                 wait_until(lambda: not window.action)
                 self.assertEqual(window.token.get_text(), "")
                 window.mode.set_active_id("managed")
+                self.assertTrue(window.managed_panel.get_visible())
                 self.assertFalse(window.go.get_sensitive())
                 window.mode.set_active_id("desktop")
                 self.assertTrue(window.go.get_sensitive())

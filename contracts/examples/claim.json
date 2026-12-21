@@ -1,1 +1,1 @@
-{"platform":"linux","mode":"managed","readiness":"locked"}
+{"platform":"linux","mode":"managed","readiness":"locked","desktop_readiness":"locked","allowed_apps":{"paths":["/usr/bin/evince"]}}

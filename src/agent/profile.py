@@ -66,7 +66,7 @@ class Profile:
     def run(self, stop, notify):
         from .runtime.polling import poll_jobs
 
-        opts = WorkerOptions(ExecutionMode(self.mode), stop)
+        opts = WorkerOptions(ExecutionMode(self.mode), stop, revision=self.revision)
         return poll_jobs(Api(self.url, self.token), opts, PLATFORM, notify, stop.wait)
 
 
