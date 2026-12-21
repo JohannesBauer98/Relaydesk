@@ -13,7 +13,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
-| Check desktop readiness | `profile checks` | Recheck | Check desktop | Check desktop |
+| Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
+| Resolve a desktop check | Failed check guidance on stderr | Open Settings for control and capture | How to | How to |
 | Standard user required | All starts | Required | Required | Required |
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |

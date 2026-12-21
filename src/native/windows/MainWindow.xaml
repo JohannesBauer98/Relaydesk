@@ -25,6 +25,12 @@
     </Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="PermissionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="#F0ECFF"/>
+   <Setter Property="Foreground" Value="#5336B5"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="10,4"/>
+  </Style>
   <Style TargetType="TextBoxBase">
    <Setter Property="Padding" Value="8,6"/>
    <Setter Property="BorderBrush" Value="#DCDFE7"/>
@@ -47,7 +53,8 @@
                Text="Connect this computer to your Relaydesk console."/>
    </Border>
    <Border CornerRadius="12" Background="White" Padding="18" BorderBrush="#E3E5EC" BorderThickness="1">
-    <StackPanel x:Name="Fields">
+    <StackPanel>
+     <StackPanel x:Name="Fields">
      <TextBlock Text="Console URL" FontWeight="SemiBold"/>
      <TextBox x:Name="Url" AutomationProperties.Name="Console URL"/>
      <TextBlock Text="Computer token" FontWeight="SemiBold"/>
@@ -61,10 +68,31 @@
      </ComboBox>
      <TextBlock x:Name="ModeNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#5F677A"
                 Text=""/>
-     <DockPanel Margin="0,12,0,0">
-      <Button DockPanel.Dock="Right" Content="Check desktop" Click="Check"/>
-      <TextBlock x:Name="Checks" Text="Keep the desktop unlocked and run apps without elevation." TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0"/>
+     </StackPanel>
+     <DockPanel Margin="0,12,0,4">
+      <Button x:Name="Recheck" DockPanel.Dock="Right" Content="Recheck" Click="Check" Style="{StaticResource PermissionButton}"/>
+      <TextBlock Text="Desktop permissions" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
+     <ItemsControl x:Name="Checks">
+      <ItemsControl.ItemTemplate>
+       <DataTemplate>
+        <DockPanel Margin="0,4">
+         <Button DockPanel.Dock="Right" Content="How to" Click="Explain" Margin="12,0,0,0"
+                 AutomationProperties.Name="{Binding Name}">
+          <Button.Style>
+           <Style TargetType="Button" BasedOn="{StaticResource PermissionButton}">
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding Hint}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers>
+           </Style>
+          </Button.Style>
+         </Button>
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" Width="70" Foreground="#5F677A" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        </DockPanel>
+       </DataTemplate>
+      </ItemsControl.ItemTemplate>
+     </ItemsControl>
     </StackPanel>
    </Border>
    <Border CornerRadius="12" Background="White" Padding="18" Margin="0,14" BorderBrush="#E3E5EC" BorderThickness="1">

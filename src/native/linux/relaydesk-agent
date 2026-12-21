@@ -65,6 +65,9 @@ class Window(Gtk.ApplicationWindow):
             .dim-label { color: #5f677a; opacity: 1; }
             button, entry { background: white; color: #20232e; text-shadow: none;
                             border: 1px solid #dcdfe7; border-radius: 8px; }
+            button.permission { background: #f0ecff; color: #5336b5; border: none;
+                                padding: 3px 9px; min-height: 18px; }
+            button.permission:hover { background: #e4dcff; }
             button:hover { background: #f5f5fa; }
             button:disabled, entry:disabled { opacity: 0.5; }
             entry:focus { border-color: #6646ce; }
@@ -106,8 +109,9 @@ class Window(Gtk.ApplicationWindow):
         card.add(self.panel)
         row = Gtk.Box()
         self.panel.add(row)
-        row.add(Gtk.Label(label="<b>Linux desktop</b>", use_markup=True))
-        self.check = Gtk.Button(label="Check desktop")
+        row.add(Gtk.Label(label="<b>Desktop permissions</b>", use_markup=True))
+        self.check = Gtk.Button(label="Recheck")
+        self.check.get_style_context().add_class("permission")
         self.check.connect("clicked", lambda _: self.launch("checks"))
         row.pack_end(self.check, False, False, 0)
         self.results = Gtk.Grid(row_spacing=5, column_spacing=12)
@@ -150,10 +154,11 @@ class Window(Gtk.ApplicationWindow):
         self.show_all()
         if screenshot:
             self.populate(dict(url="https://relaydesk.example.com", mode="managed"))
-            self.diagnostics(dict.fromkeys([
+            sample = dict.fromkeys([
                 "Local X11 session (no Wayland)", "xdotool installed", "X11 window activation",
                 "XComposite window capture", "XTEST input", "Unlocked session with loginctl and xdotool"
-            ], True))
+            ], True)
+            self.diagnostics(sample, dict.fromkeys(sample, "Sample instructions"))
             self.status.set_text("Verified and saved · Ready to start")
             self.controls()
             self.set_focus(None)
@@ -253,13 +258,27 @@ class Window(Gtk.ApplicationWindow):
         clean = self.saved == self.profile() and not self.token.get_text()
         self.go.set_sensitive((idle and clean) or (self.action == "start" and not self.stopping))
 
-    def diagnostics(self, checks):
+    def diagnostics(self, checks, guidance):
         for widget in self.results.get_children():
             widget.destroy()
         for row, (name, ready) in enumerate(checks.items()):
-            self.results.attach(Gtk.Label(label=name, xalign=0, hexpand=True), 0, row, 1, 1)
-            self.results.attach(Gtk.Label(label="✓ Ready" if ready else "Check"), 1, row, 1, 1)
+            label = Gtk.Label(label=name, xalign=0, hexpand=True, wrap=True, max_width_chars=30)
+            self.results.attach(label, 0, row, 1, 1)
+            status = Gtk.Label(label="✓ Ready" if ready else "⚠ Check", xalign=0)
+            self.results.attach(status, 1, row, 1, 1)
+            if guidance.get(name):
+                button = Gtk.Button(label="How to")
+                button.get_style_context().add_class("permission")
+                button.get_accessible().set_name("How to: " + name)
+                button.connect("clicked", self.show_guidance, name, guidance[name])
+                self.results.attach(button, 2, row, 1, 1)
         self.results.show_all()
+
+    def show_guidance(self, button, name, hint):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.CLOSE, text=name)
+        dialog.format_secondary_text(hint)
+        dialog.connect("response", lambda widget, _: widget.destroy())
+        dialog.show()
 
     def launch(self, action):
         if self.preview or self.action or self.closing:
@@ -316,7 +335,8 @@ class Window(Gtk.ApplicationWindow):
             return
         self.status.set_text(result.get("status", "Worker unavailable. Check the installation."))
         if action == "checks":
-            self.diagnostics(result.get("checks") or {"Desktop diagnostics unavailable": False})
+            self.diagnostics(result.get("checks") or {"Desktop diagnostics unavailable": False},
+                             result.get("guidance") or {})
             if self.initial_checks:
                 self.initial_checks = False
                 self.launch("load")

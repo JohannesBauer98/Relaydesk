@@ -35,7 +35,7 @@ if command == "verify":
     assert profile == {"url": "https://example.com", "mode": "desktop"}
     print(json.dumps(dict(profile=profile, status="Saved", revision="fixture")))
 elif command == "checks":
-    print(json.dumps(dict(status="Ready", checks={"X11": True})))
+    print(json.dumps(dict(status="Ready", checks={"X11": True}, guidance={"X11": "Use X11"})))
 elif command == "start":
     assert sys.argv[2:] == ["desktop", "fixture"]
     print(json.dumps(dict(status="Online")), flush=True)
@@ -55,7 +55,13 @@ else:
                 wait_until(lambda: not window.action)
                 self.assertFalse(window.go.get_sensitive())
                 self.assertTrue(window.panel.get_visible())
-                self.assertEqual(len(window.results.get_children()), 2)
+                self.assertEqual(len(window.results.get_children()), 3)
+                window.results.get_child_at(2, 0).clicked()
+                dialog = next(w for w in Gtk.Window.list_toplevels() if isinstance(w, Gtk.MessageDialog))
+                self.assertEqual(dialog.props.secondary_text, "Use X11")
+                dialog.response(Gtk.ResponseType.CLOSE)
+                window.diagnostics({"Unknown": False}, {})
+                self.assertIsNone(window.results.get_child_at(2, 0))
                 window.check.clicked()
                 wait_until(lambda: not window.action)
                 self.assertEqual(window.status.get_text(), "Ready")
