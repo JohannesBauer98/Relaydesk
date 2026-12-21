@@ -69,35 +69,6 @@
         "title": "Agent",
         "type": "object"
       },
-      "AppGrants": {
-        "properties": {
-          "manual": {
-            "items": {
-              "maxLength": 1024,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 32,
-            "title": "Manual",
-            "type": "array"
-          },
-          "paths": {
-            "items": {
-              "maxLength": 1024,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 64,
-            "title": "Paths",
-            "type": "array"
-          }
-        },
-        "required": [
-          "paths"
-        ],
-        "title": "AppGrants",
-        "type": "object"
-      },
       "AppSelection": {
         "properties": {
           "paths": {
@@ -477,22 +448,7 @@
       },
       "Poll": {
         "properties": {
-          "checked_apps": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "boolean"
-                },
-                "maxProperties": 32,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checked Apps"
-          },
-          "desktop_apps": {
+          "allowed_apps": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AppSelection"
@@ -523,7 +479,8 @@
             "default": "desktop",
             "enum": [
               "desktop",
-              "managed"
+              "managed",
+              "full"
             ],
             "title": "Mode",
             "type": "string"
@@ -932,6 +889,7 @@
         "type": "object"
       },
       "Workflow": {
+        "additionalProperties": false,
         "properties": {
           "agent_ids": {
             "items": {
@@ -941,34 +899,6 @@
             "minItems": 1,
             "title": "Agent Ids",
             "type": "array"
-          },
-          "app_paths": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "items": {
-                    "maxLength": 1024,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "maxItems": 6,
-                  "minItems": 1,
-                  "type": "array"
-                },
-                "propertyNames": {
-                  "enum": [
-                    "macos",
-                    "windows",
-                    "linux"
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "App Paths"
           },
           "name": {
             "maxLength": 100,
@@ -1449,53 +1379,6 @@
           }
         },
         "summary": "Update Agent"
-      }
-    },
-    "/api/agents/{aid}/apps": {
-      "put": {
-        "operationId": "approve_apps_api_agents__aid__apps_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "aid",
-            "required": true,
-            "schema": {
-              "title": "Aid",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AppGrants"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Approve Apps"
       }
     },
     "/api/agents/{aid}/power": {

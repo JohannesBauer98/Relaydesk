@@ -14,7 +14,7 @@ def authenticate(c, request, poll=None):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,connected,approved_apps,manual_apps FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
+        """SELECT id,platform,connected,approved_apps,poll_mode FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
         digest(auth[7:]),
         code=401,
         detail="Unknown or disabled agent",
@@ -23,53 +23,39 @@ def authenticate(c, request, poll=None):
     if not agent["connected"]:
         audit(c, request.state.actor, "agent.connected", agent["id"])
     if poll:
-        manual = None
+        paths = []
         if poll.mode == "managed":
-            if poll.desktop_apps is None or poll.desktop_readiness is None:
-                raise HTTPException(422, "Missing desktop inventory or readiness")
-            paths = poll.desktop_apps.paths
+            if poll.allowed_apps is None or poll.desktop_readiness is None:
+                raise HTTPException(
+                    422, "Update the agent and report local app access."
+                )
+            paths = sorted(poll.allowed_apps.paths)
             validate_paths({poll.platform: paths}, {poll.platform})
-            approved = set(agent["approved_apps"]).intersection(paths)
-            approved.difference_update(agent["manual_apps"] or {})
-            if poll.platform == "macos" and poll.checked_apps is not None:
-                manual = agent["manual_apps"] or {}
-                for path, status in manual.items():
-                    if status == "unavailable":
-                        continue
-                    if path not in poll.checked_apps:
-                        manual[path] = "pending"
-                        continue
-                    result = "approved" if poll.checked_apps[path] else "unavailable"
-                    if result != status:
-                        manual[path] = result
-                        audit(
-                            c,
-                            request.state.actor,
-                            "agent.app_checked",
-                            agent["id"],
-                            path=path,
-                            result=result,
-                        )
-                    if result == "approved":
-                        approved.add(path)
-            agent["approved_apps"] = sorted(approved)
-        else:
-            paths = None
-            agent["approved_apps"] = []
+        elif poll.allowed_apps is not None:
+            raise HTTPException(422, "App access requires managed mode.")
+        if agent["approved_apps"] != paths or agent["poll_mode"] != poll.mode:
+            audit(
+                c,
+                request.state.actor,
+                "agent.apps_updated",
+                agent["id"],
+                before=agent["approved_apps"],
+                after=paths,
+                previous_mode=agent["poll_mode"],
+                mode=poll.mode,
+            )
+        agent["approved_apps"] = paths
         c.execute(
             """UPDATE agents SET last_seen=now(),connected=true,readiness=%s,poll_mode=%s,
-               desktop_apps=%s,approved_apps=%s,desktop_readiness=%s,manual_apps=%s WHERE id=%s""",
+               approved_apps=%s,desktop_readiness=%s,apps_reported_at=now() WHERE id=%s""",
             (
                 poll.readiness,
                 poll.mode,
-                Jsonb(paths) if paths is not None else None,
-                Jsonb(agent["approved_apps"]),
+                Jsonb(paths),
                 poll.desktop_readiness,
-                Jsonb(manual) if manual is not None else None,
                 agent["id"],
             ),
         )
-        agent["manual_apps"] = manual
     else:
         c.execute(
             "UPDATE agents SET last_seen=now(),connected=true WHERE id=%s",

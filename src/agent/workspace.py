@@ -55,7 +55,7 @@ def filtered_apps(apps, paths):
 
     if (
         not isinstance(paths, list)
-        or not 1 <= len(paths) <= 6
+        or not 1 <= len(paths) <= 64
         or not all(isinstance(path, str) for path in paths)
     ):
         raise Stop("Invalid workflow app permissions.")

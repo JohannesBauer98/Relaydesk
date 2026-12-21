@@ -120,6 +120,13 @@ class WorkspaceTests(unittest.TestCase):
 
     @patch("agent.workspace.Path", PurePosixPath)
     @patch("sys.platform", "linux")
+    def test_full_managed_list_stays_window_restricted(self):
+        apps = {str(i): f"/usr/bin/reader{i}" for i in range(64)}
+        self.assertEqual(filtered_apps(apps, list(apps.values())), apps)
+        with self.assertRaises(Stop):
+            filtered_apps(apps, [*apps.values(), "/other"])
+
+    @patch("sys.platform", "linux")
     def test_require_every_path(self):
         apps = {"Editor": "/usr/bin/editor", "Other": "/usr/bin/other"}
         self.assertEqual(

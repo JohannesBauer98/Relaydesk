@@ -22,6 +22,44 @@ final class Model: ObservableObject {
     showMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
   }
 
+  @Published var apps: [LocalApp] = []
+  @Published var accessBusy = false
+  @Published var accessStatus = ""
+  var canEditApps: Bool {
+    saved == profile && token.isEmpty && profile.mode == .managed && (worker == nil || running)
+  }
+
+  func access(_ app: LocalApp? = nil) {
+    guard canEditApps && !accessBusy else { return }
+    accessBusy = true
+    accessStatus = app == nil ? "Finding supported apps…" : "Updating access…"
+    var received: Update?
+    let request = AccessRequest(revision: revision, path: app?.path, allow: app.map { !$0.allowed })
+    do {
+      try Worker(.apps).run(request: request, mode: profile.mode, revision: revision) { event in
+        received = event
+      } finished: { [self] success in
+        accessBusy = false
+        guard revision == request.revision else { return }
+        if success, let allowed = received?.allowed {
+          apps = apps.map { LocalApp(name: $0.name, path: $0.path, allowed: allowed.contains($0.path)) }
+          accessStatus = "Changes are saved on this Mac."
+          return
+        }
+        guard success, let entries = received?.apps else {
+          apps = []
+          accessStatus = received?.status ?? "Cannot read app access. Try again."
+          return
+        }
+        apps = entries
+        accessStatus = entries.isEmpty ? "No supported apps found." : "Changes are saved on this Mac."
+      }
+    } catch {
+      accessBusy = false
+      accessStatus = "Cannot launch the bundled worker."
+    }
+  }
+
   @Published var profile = Profile()
   @Published var token = ""
   @Published var saved: Profile?
@@ -55,7 +93,7 @@ final class Model: ObservableObject {
   }
 
   func launch(_ action: Action, startAfterCheck: Bool = false) {
-    guard worker == nil else { return }
+    guard worker == nil && action != .apps else { return }
     if action == .checks { checks = [:] }
     let next = Worker(action)
     worker = next
@@ -86,7 +124,10 @@ final class Model: ObservableObject {
           return
         }
         switch action {
+        case .apps: break
         case .load, .verify:
+          apps = []
+          accessStatus = ""
           saved = event.profile
           revision = event.revision ?? ""
           profile = saved ?? Profile()
@@ -98,6 +139,8 @@ final class Model: ObservableObject {
           checks = event.checks ?? [:]
           if startAfterCheck && canStart { launch(.start) }
         case .forget:
+          apps = []
+          accessStatus = ""
           profile = Profile()
           saved = nil
           revision = ""

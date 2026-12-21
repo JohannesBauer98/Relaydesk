@@ -4,14 +4,9 @@ from server.auth import admin
 from server.core.schemas import Enable
 
 from . import service
-from .schemas import Agent, AppGrants
+from .schemas import Agent
 
 router = APIRouter()
-
-
-@router.put("/agents/{aid}/apps")
-def approve_apps(aid: int, data: AppGrants, u=Depends(admin)):
-    return service.approve_apps(aid, data, u)
 
 
 @router.post("/agents")

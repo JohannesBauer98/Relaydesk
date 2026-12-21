@@ -11,10 +11,14 @@ CREATE TABLE IF NOT EXISTS agents(
  digest text UNIQUE NOT NULL, enabled boolean DEFAULT true NOT NULL, last_seen timestamptz);
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS deleted boolean NOT NULL DEFAULT false;
 ALTER TABLE agents DROP COLUMN IF EXISTS mode;
-ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_apps jsonb;
-ALTER TABLE agents ADD COLUMN IF NOT EXISTS manual_apps jsonb;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS apps_reported_at timestamptz;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS approved_apps jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS desktop_readiness text;
+-- Legacy console grants are not evidence of local consent.
+UPDATE agents SET approved_apps='[]',desktop_readiness=NULL
+ WHERE apps_reported_at IS NULL AND approved_apps <> '[]';
+ALTER TABLE agents DROP COLUMN IF EXISTS desktop_apps;
+ALTER TABLE agents DROP COLUMN IF EXISTS manual_apps;
 ALTER TABLE agents DROP CONSTRAINT IF EXISTS agents_name_key;
 CREATE UNIQUE INDEX IF NOT EXISTS active_agent_name ON agents(name) WHERE NOT deleted;
 CREATE TABLE IF NOT EXISTS skills(

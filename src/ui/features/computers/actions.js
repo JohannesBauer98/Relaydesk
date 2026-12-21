@@ -7,7 +7,7 @@ import { note } from "../../components/markup.js";
 import { done } from "../../commands.js";
 import { changeHost, hostForm, hostSetup } from "./hosts.js";
 import { powerForm } from "./power.js";
-import { agentForm, deleteComputer, modeGuide } from "./settings.js";
+import { agentForm, deleteComputer } from "./settings.js";
 import { agentDetail, desktopApps } from "./applications.js";
 import { pairing } from "./pairing.js";
 
@@ -64,9 +64,6 @@ export const computersActions = {
   },
   agent() {
     return agentForm();
-  },
-  mode(k) {
-    return modeGuide(find("agents", k));
   },
   editComputer(k) {
     return agentForm(find("agents", k));

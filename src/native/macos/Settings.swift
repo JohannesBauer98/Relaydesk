@@ -13,17 +13,90 @@ private struct Card: GroupBoxStyle {
     return configuration.content
       .padding(5)
       .background(scheme == .dark ? Color(nsColor: .controlBackgroundColor) : .white, in: shape)
-      .overlay(shape.stroke(scheme == .dark ? Color(nsColor: .separatorColor) :
-        Color(red: 227/255, green: 229/255, blue: 236/255)))
+      .overlay(
+        shape.stroke(
+          scheme == .dark
+            ? Color(nsColor: .separatorColor)
+            : Color(red: 227 / 255, green: 229 / 255, blue: 236 / 255)))
   }
 }
 
 struct SettingsPanel: View {
   @ObservedObject var model: Model
   @State private var settingsError = false
+  @State var tab = "General"
+  @State private var search = ""
   @State private var confirmForget = false
   @Environment(\.colorScheme) private var scheme
-  private let purple = Color(red: 102/255, green: 70/255, blue: 206/255)
+  private let purple = Color(red: 102 / 255, green: 70 / 255, blue: 206 / 255)
+
+  private var accessPanel: some View {
+    GroupBox {
+      VStack(alignment: .leading, spacing: 10) {
+        Text("Desktop mode").font(.headline)
+        Picker("Desktop mode", selection: $model.profile.mode) {
+          Text("Selected apps").tag(DesktopMode.managed)
+          Text("Full desktop access").tag(DesktopMode.desktop)
+        }.labelsHidden().pickerStyle(.segmented).disabled(model.worker != nil)
+        if model.running {
+          Text("Stop the agent to change desktop mode.").foregroundStyle(.secondary)
+        }
+        Divider()
+        if model.profile.mode == .desktop {
+          Label("Full desktop access", systemImage: "exclamationmark.triangle.fill")
+            .font(.headline).foregroundStyle(.orange)
+          Text(
+            "The agent can control every app on this Mac. Full-screen screenshots are sent to the server and OpenAI."
+          )
+          .fixedSize(horizontal: false, vertical: true)
+          if model.saved?.mode != .desktop {
+            Text("Verify and save to clear the app list and enable full desktop access.")
+              .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          }
+        } else if model.canEditApps {
+          HStack {
+            Text("Allowed apps").font(.headline)
+            Spacer()
+            Text("\(model.apps.filter(\.allowed).count) allowed").foregroundStyle(.secondary)
+            Button {
+              model.access()
+            } label: {
+              Image(systemName: "arrow.clockwise")
+            }
+            .accessibilityLabel("Refresh apps").disabled(model.accessBusy)
+          }
+          Text(
+            "Workflows can use these apps on this Mac. Removing access can stop a running job."
+          )
+          .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          TextField("Search supported apps", text: $search).textFieldStyle(.roundedBorder)
+          ScrollView {
+            LazyVStack {
+              ForEach(
+                model.apps.filter {
+                  search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+                }
+              ) { app in
+                HStack {
+                  Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(
+                    width: 32, height: 32)
+                  Toggle(isOn: Binding(get: { app.allowed }, set: { _ in model.access(app) })) {
+                    Text(verbatim: app.name).frame(maxWidth: .infinity, alignment: .leading)
+                  }.toggleStyle(.switch).disabled(model.accessBusy)
+                }.padding(.vertical, 4).help(app.path)
+                Divider()
+              }
+            }
+          }.frame(height: 285)
+          Text(verbatim: model.accessStatus).foregroundStyle(.secondary)
+        } else {
+          Text("Enter your connection details in General, then verify and save to choose apps.")
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+    }.onAppear { if model.apps.isEmpty { model.access() } }
+      .onChange(of: model.canEditApps) { ready in if ready { model.access() } }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
@@ -38,117 +111,144 @@ struct SettingsPanel: View {
         .fontWeight(.medium)
         .foregroundStyle(scheme == .dark ? Color.primary : purple)
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(scheme == .dark ? purple.opacity(0.3) :
-          Color(red: 240/255, green: 236/255, blue: 1), in: RoundedRectangle(cornerRadius: 8))
-      GroupBox {
-        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
-          GridRow {
-            Text("Console URL")
-            TextField("https://relaydesk.example.com", text: $model.profile.url)
-              .accessibilityLabel("Console URL")
-          }
-          GridRow {
-            Text("Computer token")
-            SecureField(
-              model.saved?.url == model.profile.url && model.saved != nil
-                ? "Saved in Keychain" : "Paste from Computers", text: $model.token
-            )
-            .accessibilityLabel("Computer token")
-          }
-          GridRow {
-            Text("Desktop mode")
-            Picker("Desktop mode", selection: $model.profile.mode) {
-              Text("Managed desktop apps").tag(DesktopMode.managed)
-              Text("Desktop apps").tag(DesktopMode.desktop)
-            }.labelsHidden().pickerStyle(.segmented)
-          }
-        }
-        .textFieldStyle(.roundedBorder)
-        .padding(12)
-      }
-      .disabled(model.worker != nil)
-      GroupBox {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack {
-            Text("Desktop permissions").font(.headline)
-            Spacer()
-            Button("Recheck") { model.launch(.checks) }
-              .disabled(model.worker != nil)
-          }
-          Text(
-            model.profile.mode == .managed
-              ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
-              : "Computer Use controls the full desktop directly. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots."
-          )
-          .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          Divider()
-          Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-            ForEach(model.checks.keys.sorted(), id: \.self) { label in
-              GridRow {
-                let ok = model.checks[label] == true
-                HStack {
-                  Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(ok ? .green : .orange)
-                  Text(verbatim: label)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Text(ok ? "Ready" : "Needs attention").foregroundStyle(.secondary)
-                if let pane = PrivacyPane(check: label) {
-                  Button {
-                    settingsError = !NSWorkspace.shared.open(pane.url)
-                  } label: {
-                    HStack(spacing: 4) {
-                      Text("Open Settings")
-                      Image(systemName: "arrow.up.right")
-                    }
-                  }
-                  .accessibilityLabel("Open Settings for " + label)
-                  .help(pane == .accessibility ? "Privacy & Security → Accessibility" :
-                    "Privacy & Security → Screen & System Audio Recording")
-                }
-              }
-              if label != model.checks.keys.max() { Divider() }
+        .background(
+          scheme == .dark ? purple.opacity(0.3) : Color(red: 240 / 255, green: 236 / 255, blue: 1),
+          in: RoundedRectangle(cornerRadius: 8))
+      Picker("Settings", selection: $tab) {
+        ForEach(["General", "App access", "Permissions"], id: \.self) { Text($0) }
+      }.labelsHidden().pickerStyle(.segmented)
+      if tab == "General" {
+        GroupBox {
+          Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
+            GridRow {
+              Text("Console URL")
+              TextField("https://relaydesk.example.com", text: $model.profile.url)
+                .accessibilityLabel("Console URL")
+            }
+            GridRow {
+              Text("Computer token")
+              SecureField(
+                model.saved?.url == model.profile.url && model.saved != nil
+                  ? "Saved in Keychain" : "Paste from Computers", text: $model.token
+              )
+              .accessibilityLabel("Computer token")
+            }
+            GridRow {
+              Text("Desktop mode")
+              Text(model.profile.mode == .managed ? "Selected apps" : "Full desktop access")
+              Button("App access") { tab = "App access" }
             }
           }
-          .alert("Could not open System Settings", isPresented: $settingsError) {
-            Button("OK", role: .cancel) {}
-          } message: {
-            Text("In Privacy & Security, open Accessibility for control or Screen Recording for capture.")
-          }
-          Text("After changes in Privacy & Security, quit and reopen Relaydesk.")
-            .font(.callout).foregroundStyle(.secondary)
+          .textFieldStyle(.roundedBorder)
+          .padding(12)
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      }
-      .buttonStyle(.bordered)
-      .controlSize(.regular)
-      GroupBox {
-        VStack(alignment: .leading, spacing: 10) {
-          Text("Background activity").font(.headline)
-          Toggle(
-            "Open and run saved settings at login",
-            isOn: Binding(get: { model.login }, set: model.setLogin)
+        .disabled(model.worker != nil)
+        if model.profile.mode == .desktop {
+          Text(
+            "Full desktop control shares full-screen screenshots with OpenAI. Saving this mode clears app access."
           )
-          .disabled(model.saved == nil || (model.worker != nil && !model.running))
-          Divider()
-          Toggle("Show in Dock", isOn: $model.showDock)
-          Toggle("Show in menu bar", isOn: $model.showMenuBar)
-          Text("The agent keeps running when you close this window. To reopen it, launch Relaydesk Agent from Applications or Spotlight.")
+          .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+      } else if tab == "App access" {
+        accessPanel
+      } else {
+        GroupBox {
+          VStack(alignment: .leading, spacing: 10) {
+            HStack {
+              Text("Desktop permissions").font(.headline)
+              Spacer()
+              Button("Recheck") { model.launch(.checks) }
+                .disabled(model.worker != nil)
+            }
+            Text(
+              model.profile.mode == .managed
+                ? "Choose apps in App access. The server and OpenAI receive the selected window and launcher."
+                : "Computer Use controls the full desktop directly. Saving clears managed approvals. The server and OpenAI receive full-screen screenshots."
+            )
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+              ForEach(model.checks.keys.sorted(), id: \.self) { label in
+                GridRow {
+                  let ok = model.checks[label] == true
+                  HStack {
+                    Image(
+                      systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                    )
+                    .foregroundStyle(ok ? .green : .orange)
+                    Text(verbatim: label)
+                  }.frame(maxWidth: .infinity, alignment: .leading)
+                  Text(ok ? "Ready" : "Needs attention").foregroundStyle(.secondary)
+                  if let pane = PrivacyPane(check: label) {
+                    Button {
+                      settingsError = !NSWorkspace.shared.open(pane.url)
+                    } label: {
+                      HStack(spacing: 4) {
+                        Text("Open Settings")
+                        Image(systemName: "arrow.up.right")
+                      }
+                    }
+                    .accessibilityLabel("Open Settings for " + label)
+                    .help(
+                      pane == .accessibility
+                        ? "Privacy & Security → Accessibility"
+                        : "Privacy & Security → Screen & System Audio Recording")
+                  }
+                }
+                if label != model.checks.keys.max() { Divider() }
+              }
+            }
+            .alert("Could not open System Settings", isPresented: $settingsError) {
+              Button("OK", role: .cancel) {}
+            } message: {
+              Text(
+                "In Privacy & Security, open Accessibility for control or Screen Recording for capture."
+              )
+            }
+            Text("After changes in Privacy & Security, quit and reopen Relaydesk.")
+              .font(.callout).foregroundStyle(.secondary)
+          }
+          .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+      }
+      if tab == "General" {
+        GroupBox {
+          VStack(alignment: .leading, spacing: 10) {
+            Text("Background activity").font(.headline)
+            Toggle(
+              "Open and run saved settings at login",
+              isOn: Binding(get: { model.login }, set: model.setLogin)
+            )
+            .disabled(model.saved == nil || (model.worker != nil && !model.running))
+            Divider()
+            Toggle("Show in Dock", isOn: $model.showDock)
+            Toggle("Show in menu bar", isOn: $model.showMenuBar)
+            Text(
+              "The agent keeps running when you close this window. To reopen it, launch Relaydesk Agent from Applications or Spotlight."
+            )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+          }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
       Divider()
       HStack {
-        Button("Forget…") { confirmForget = true }
-          .disabled(model.saved == nil || model.worker != nil)
-          .alert("Remove this computer’s saved settings?", isPresented: $confirmForget) {
-            Button("Forget", role: .destructive) { model.launch(.forget) }
-            Button("Cancel", role: .cancel) {}
-          } message: {
-            Text("To revoke the token, disable this computer in the console.")
-          }
+        if tab == "General" {
+          Button("Forget…") { confirmForget = true }
+            .disabled(model.saved == nil || model.worker != nil)
+            .alert("Remove this computer’s saved settings?", isPresented: $confirmForget) {
+              Button("Forget", role: .destructive) { model.launch(.forget) }
+              Button("Cancel", role: .cancel) {}
+            } message: {
+              Text("To revoke the token, disable this computer in the console.")
+            }
+        }
         Spacer()
-        Button("Verify and save") { model.launch(.verify) }
-          .disabled(!model.canVerify || model.worker != nil)
+        if tab != "Permissions" {
+          Button("Verify and save") { model.launch(.verify) }
+            .disabled(!model.canVerify || model.worker != nil)
+        }
         Button(model.running ? "Stop agent" : "Start agent") {
           if model.running { model.stop() } else { model.launch(.start) }
         }
@@ -158,8 +258,11 @@ struct SettingsPanel: View {
     }
     .padding(24)
     .frame(width: 550)
-    .background(scheme == .dark ? Color(nsColor: .windowBackgroundColor) :
-      Color(red: 248/255, green: 249/255, blue: 251/255))
+    .background(
+      scheme == .dark
+        ? Color(nsColor: .windowBackgroundColor)
+        : Color(red: 248 / 255, green: 249 / 255, blue: 251 / 255)
+    )
     .groupBoxStyle(Card())
     .tint(purple)
   }

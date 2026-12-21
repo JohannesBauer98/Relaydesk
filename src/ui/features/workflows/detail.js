@@ -37,7 +37,7 @@ function settings({ data, editable }, machines, full) {
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
     ["Model", session.state.model],
     ...(full ? [["On failure", "Stop and report"]] : []),
-    ["App access", data.app_paths ? "Only listed apps" : "Worker settings"],
+    ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
     ["Result review", data.require_approval ? "Admin approval" : "Automatic"],
     ...(!full || !editable ? [["Timeout", data.timeout + " seconds"]] : []),
   ]);
@@ -50,7 +50,7 @@ function settings({ data, editable }, machines, full) {
     ${editable ? `<label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>` : ""}
     <hr><h3>Computer pool</h3><p>One available worker claims each job.</p>
     ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}
-    ${link("agents", "Manage computers", "arrow-right")}${appSummary(data)}`;
+    ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
 }
 
 function tool(id, label, image, disabled = false) {

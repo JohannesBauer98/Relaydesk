@@ -2,7 +2,9 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -132,6 +134,8 @@ public partial class MainWindow : Window
 
     private void Apply(Settings? profile, string? version = null)
     {
+        entries = [];
+        AppList.Children.Clear();
         revision = version ?? "";
         saved = profile;
         Mode.SelectedIndex = saved?.mode == "desktop" ? 1 : 0;
@@ -143,20 +147,25 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         bool idle = worker == null;
-        Fields.IsEnabled = idle;
-        Recheck.IsEnabled = idle;
+        Fields.IsEnabled = Recheck.IsEnabled = Mode.IsEnabled = idle;
+        ManagedPanel.Visibility = Current.mode == "managed" ? Visibility.Visible : Visibility.Collapsed;
+        Reload.IsEnabled = AppList.IsEnabled = CanEditApps && !loadingApps;
+        if (Current.mode == "desktop") AccessStatus.Text = "";
+        else if (!CanEditApps) AccessStatus.Text = "Verify and save to choose apps.";
         ModeNote.Text = Current.mode == "managed"
-            ? "Approve apps in the console. The server and OpenAI receive the selected window and launcher."
-            : "Computer Use controls the full desktop directly. Starting clears managed approvals. The server and OpenAI receive full-screen screenshots.";
+            ? "Selected apps · Choose apps in App access."
+            : "Full desktop access · The server and OpenAI receive full-screen screenshots.";
+        AccessNote.Text = (running ? "Stop the agent to change desktop mode. " : "") +
+            (Current.mode == "managed" ? "The server and OpenAI receive the selected window and launcher."
+            : "The agent can control the full desktop. Saving clears the app list. The server and OpenAI receive full-screen screenshots.");
         Save.IsEnabled = idle && Current.url.Length > 0 && (Token.Password.Length > 0 || Current.url == saved?.url);
         Forget.IsEnabled = idle && saved != null;
         Go.IsEnabled = running ? !stopping : idle && saved == Current && Token.Password.Length == 0;
         Go.Content = running ? "Stop agent" : "Start agent";
     }
 
-    private async Task<bool> Execute(string action)
+    private static ProcessStartInfo Helper(string action)
     {
-        if (worker != null) return false;
         var path = Path.Combine(AppContext.BaseDirectory, "worker", "relaydesk-worker.exe");
         var info = new ProcessStartInfo(path) {
             UseShellExecute = false, CreateNoWindow = true,
@@ -166,6 +175,80 @@ public partial class MainWindow : Window
             RedirectStandardError = true
         };
         info.ArgumentList.Add(action);
+        return info;
+    }
+
+    private LocalApp[] entries = [];
+    private bool loadingApps;
+    private bool CanEditApps => saved == Current && Current.mode == "managed"
+        && Token.Password.Length == 0 && (worker == null || running);
+
+    private async void OpenAccess(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded && AppTab.IsSelected && e.OriginalSource == sender) await Access();
+    }
+
+    private async void ReloadAccess(object sender, RoutedEventArgs e) => await Access();
+
+    private void FilterApps(object sender, RoutedEventArgs e) => RenderApps();
+
+    private void RenderApps()
+    {
+        AppList.Children.Clear();
+        foreach (var app in entries.Where(a => a.name.Contains(Search.Text, StringComparison.OrdinalIgnoreCase)))
+        {
+            var box = new System.Windows.Controls.CheckBox {
+                Content = new System.Windows.Controls.TextBlock { Text = app.name },
+                IsChecked = app.allowed, ToolTip = app.path, Margin = new Thickness(0, 9, 0, 9)
+            };
+            box.Click += async (_, _) => await Access(app);
+            AppList.Children.Add(box);
+        }
+    }
+
+    private async Task Access(LocalApp? app = null)
+    {
+        if (!CanEditApps || loadingApps) return;
+        loadingApps = true;
+        Refresh();
+        AccessStatus.Text = "Checking local app access…";
+        var request = new AccessRequest(revision, app?.path, !app?.allowed);
+        using var child = new Process { StartInfo = Helper("apps") };
+        try
+        {
+            child.Start();
+            var drain = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            await child.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+            child.StandardInput.Close();
+            var output = await child.StandardOutput.ReadToEndAsync();
+            await child.WaitForExitAsync();
+            await drain;
+            if (revision != request.revision) return;
+            var reply = Reply.Parse(output);
+            if (child.ExitCode == 0 && reply.allowed is { } allowed)
+                entries = entries.Select(item => item with { allowed = allowed.Contains(item.path) }).ToArray();
+            else
+                entries = child.ExitCode == 0 && reply.apps != null ? reply.apps : [];
+            AccessStatus.Text = child.ExitCode != 0 ? reply.status : entries.Length == 0
+                ? "No supported apps found." : $"{entries.Count(a => a.allowed)} allowed · Saved locally";
+        }
+        catch (Exception)
+        {
+            entries = [];
+            AccessStatus.Text = "Cannot update local app access. Refresh and try again.";
+        }
+        finally
+        {
+            loadingApps = false;
+            RenderApps();
+            Refresh();
+        }
+    }
+
+    private async Task<bool> Execute(string action)
+    {
+        if (worker != null) return false;
+        var info = Helper(action);
         if (action == "start")
         {
             info.ArgumentList.Add(Current.mode);
@@ -239,7 +322,10 @@ public partial class MainWindow : Window
         else await Execute("start");
     }
 
-    private async void Verify(object sender, RoutedEventArgs e) => await Execute("verify");
+    private async void Verify(object sender, RoutedEventArgs e)
+    {
+        if (await Execute("verify") && AppTab.IsSelected) await Access();
+    }
     private void Explain(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: DesktopCheck { Hint: string hint } check })

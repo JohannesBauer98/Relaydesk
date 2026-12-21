@@ -11,7 +11,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
 | Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
-| Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | Desktop mode | Desktop mode | Desktop mode |
+| Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
 | Resolve a desktop check | Failed check guidance on stderr | Open Settings for control and capture | How to | How to |
@@ -23,8 +23,9 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
 | Application shortcuts | Direct or launcher | Command | Control | Control |
 | Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
-| Direct screen control | `--desktop` | Desktop apps | Desktop apps | Desktop apps |
-| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Managed desktop apps | Managed desktop apps | Managed desktop apps |
+| Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Selected apps | Selected apps | Selected apps |
+| Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 ### Use the app profile from the CLI
@@ -42,12 +43,14 @@ For optional profile storage install `src/agent/requirements-profile.txt` in the
 python -m agent profile checks
 python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token --mode managed
 python -m agent profile load
+python -m agent profile apps
+python -m agent profile apps --allow "/System/Applications/Preview.app"
 python -m agent profile start
 ```
 
 Check the queue before starting. Stop any running app or CLI worker first. Verification never claims a job. Supply the console origin explicitly. A private token file takes precedence over `RELAYDESK_AGENT_TOKEN`. Omitting both reuses a saved token only for the same address. Once paired, `profile start` always uses the stored address and token. It ignores environment overrides and uses the saved mode. New and legacy profiles default to managed. Omitting `--mode` retains the selection for the same URL and token. Use `python -m agent profile forget` to remove that user's local profile. Disable the computer in the console to revoke access.
 
-To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Desktop apps provides direct full-screen control without an app list. The first standalone poll clears managed approvals. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
+To switch, stop the worker and run `python -m agent profile verify --url https://relaydesk.example.com --mode desktop` with your own origin. Restart with `python -m agent profile start`. This also changes the next login startup. Full desktop access provides direct full-screen control without an app list. Saving a different mode clears local profile grants. The next poll replaces the console report. To switch back, repeat with `--mode managed`, start the agent and approve apps again. Reopen other clients after changing the profile.
 
 `profile checks` runs without a saved profile or a server request. It returns zero if all probes pass and one if any probe fails. Each process checks its own permissions. The CLI and app may need separate OS consent or keychain authorization, particularly on macOS. Login registration and system permission prompts use native OS controls. The CLI supports external process supervision and retains its standalone targeting, inventory preview, custom stop file and one-job flags. All clients enforce managed app restrictions in managed mode. Never use an alternate interface to bypass an approval.
 
@@ -97,28 +100,22 @@ Stop the old worker and check queued jobs. Use the commands below on macOS and L
 
 ```sh
 .venv-agent/bin/python -m agent --managed-apps --list-desktop-apps
-.venv-agent/bin/python -m agent --managed-apps --token-file .relaydesk/agent.token
+.venv-agent/bin/python -m agent --managed-apps --token-file .relaydesk/agent.token --allow-app "/usr/bin/evince"
 ```
 
-The preview stays local. Starting with `--managed-apps` shares supported installation paths with the console. Restart after installing or removing software. The worker reads local installation metadata at startup. It excludes general-purpose launchers, terminals, system settings and password managers. Use a dedicated account.
+Replace the example with an exact path from the managed preview. Repeat `--allow-app` for additional apps. An unsupported path exits with code 1 before polling. Without this flag standalone managed polling reports zero apps. Token-file and environment starts never read the saved profile. Stop and restart with the revised list to change a standalone session.
 
-1. In **Computers → Workers → Edit → Manage apps**, paste a local file URL or installation path into **Local app URL** and choose **Add app**. Save to approve the selection. Windows and Linux paths must match supported installations reported by the worker. Initially none are approved. A missing app, changed registration or switch to another mode clears affected approvals.
-2. In **App access**, choose **Only listed desktop apps** for a window-only desktop job. Select one to six approved apps per platform. A worker needs every listed app for its platform. Managed workers skip workflows with **Use worker settings**.
-3. Check desktop readiness in **View**. Grant the OS permissions described below to the worker host, then restart it. The worker takes one job at a time.
+With a verified managed profile, run `python -m agent profile apps` to list supported apps and their current state. Use `python -m agent profile apps --allow "/usr/bin/evince"` or `python -m agent profile apps --deny "/usr/bin/evince"`. The same choices appear in the native **App access** tab. Refresh the list after edits from another client. Changes apply locally while polling. Revoking a required app stops a job at its next lease check. Inspect any partial changes.
 
-### Add a Mac app by path
+The private OS profile identifies a local grant set in `~/.relaydesk/access.sqlite3`. Protect the user account and home directory. The database holds paths and profile revisions, never credentials. Changing the saved origin, token or mode, or forgetting the profile, clears its grants. Restart after installing or removing software. Discovery drops missing approvals on refresh and startup.
 
-In Finder select the application and press **Option + Command + C**. Paste the path in **Computers → Workers → Edit → Manage apps → Local app URL**. For example, use `/Applications/Microsoft Excel.app` or `file:///Applications/Microsoft%20Excel.app`. Choose **Add app** and **Save app access**. Open **Manage apps** again to check the status. Remove an entry with its trash button and save to revoke access.
-
-Only the apps you add appear in Manage apps. Previously approved apps stay listed until you remove them or the worker revokes access. You can request up to 32 additional top-level bundles under `/Applications` and `/System/Applications`. The Mac checks for a locally installed GUI bundle with a supported category and an Apple-trusted signature. Links to other hosts, shortcuts, symlinks, unsigned apps, developer tools and utilities are excluded. Review each app before approving it. A signature and category cannot guarantee safe behavior. The worker reports results for requested paths without uploading a list of unrelated apps.
-
-Only **Approved** entries are eligible for workflows. For **Missing or unsupported**, check the exact path and the supported categories in `src/agent/discovery.py`. After correcting the installation, remove the entry, save and add it again.
+Only allowed paths are reported on the next poll. Admins can inspect **Computers → Workers → Edit → App access**. The report can be stale during work or while offline. No legacy console grants carry over. Reapprove locally after upgrading. See [migration and rollback](../../docs/contract.md#managed-workers).
 
 ### Workflow app permissions
 
-1. On each VM, run the local preview below and copy the installation paths. Start the updated worker with `--desktop` or explicit `--desktop-app` paths. Use protected installation directories. Only approve trusted apps.
-2. In **New workflow** or **Edit workflow**, choose a Computer Use skill and a computer pool. Under **App access**, select **Only listed desktop apps**. This is the default for new Computer Use workflows in the console. Choose **Add app** for the relevant platform and enter the full installation path. Add up to six apps per platform. Use the pencil to edit a path or the trash icon to remove permission. Save the workflow to apply changes. Use the same installations on every computer of that platform in the pool. Use separate workflows if installations differ.
-3. Save and review **Computer pool → Allowed desktop apps**. Paths are visible to console members and recorded in the audit log. Avoid sensitive directory names. Recheck permissions after changing a computer's platform.
+Select **App access → Selected apps** and grant up to 64 supported applications locally, or select **Full desktop access** to allow control of the entire desktop. Full-screen screenshots go to the server and OpenAI in full mode. The console displays the last report in **Desktop permissions** for each selected computer. Standalone single-window and custom workers use their own local settings.
+
+New workflows use the computer's current permissions at claim time. A managed worker needs at least one grant. Older workflow limits remain read-only and can further reduce access. A full desktop worker cannot take a job with those limits. Use separate workers when workflows require different permissions.
 
 | Platform | Example path | Capture |
 | --- | --- | --- |
@@ -129,8 +126,6 @@ Only **Approved** entries are eligible for workflows. For **Missing or unsupport
 An eligible worker checks the whole list against its local approvals before offering any launcher buttons. A mismatch fails the job. Windows compares paths case-insensitively. Only local targets can be launched. The launcher shows only matching apps. After selection the worker sends the selected window with the launcher. Capture errors stop execution. Older workers, single-window workers and workers configured only with bundle IDs skip these jobs. Without an eligible worker the job remains queued.
 
 The check limits Relaydesk's launcher, capture and input. An approved application may itself access files, the network, embedded content or other processes. A path does not verify the binary's signature. Global input can race focus changes and X11 clients share a display. For strict isolation restrict software, filesystem access and network access inside the VM and use a separate low-privilege session per trust boundary.
-
-**Use worker settings** uses the full desktop on direct workers. Explicitly configured workers retain their local limits.
 
 ### Automatic discovery
 
@@ -152,13 +147,13 @@ Windows PowerShell
 
 In managed mode, restart the agent after installing or removing apps. The launcher shows up to 48 apps at a time with **Next apps** and **Previous apps** for longer lists. No executable or launch argument is taken from model output.
 
-- macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed discovery automatically reports system apps only. Request third-party bundles through Manage apps.
+- macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed external bundles also require a supported application category.
 - Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
 - Linux reads system application entries under `/usr/share/applications`. Only plain native GUI binaries under `/usr/bin` in supported categories are launched. Entry arguments and shell commands never run.
 
-Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Some formerly listed apps may need an explicit path or a new approval after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
+Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Review and allow required apps locally after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
 
-Managed workers only accept restricted workflows. Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 

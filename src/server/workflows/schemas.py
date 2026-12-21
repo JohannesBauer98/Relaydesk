@@ -1,9 +1,8 @@
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from server.agents.schemas import AppPaths
-from server.core.schemas import Label, Platform
+from server.core.schemas import Label
 
 Instructions = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
@@ -33,7 +32,8 @@ class Plan(BaseModel):
 
 
 class Workflow(BaseModel):
-    app_paths: dict[Platform, AppPaths] | None = None
+    model_config = ConfigDict(extra="forbid")
+
     name: Label
     skill_id: int | None = None
     plan: Plan | None = None

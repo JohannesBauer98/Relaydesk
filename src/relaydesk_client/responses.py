@@ -17,7 +17,7 @@ def paths(value, limit):
 
 
 def claim(reply):
-    require("job" in reply and paths(reply.get("manual_apps", []), 32))
+    require("job" in reply and "manual_apps" not in reply)
     job = reply["job"]
     if job is not None:
         require(
@@ -30,7 +30,7 @@ def claim(reply):
             and 0 < job["timeout"] <= 1800
             and job.get("kind") == "computer"
             and type(job.get("trace_actions", False)) is bool
-            and (job.get("app_paths") is None or paths(job["app_paths"], 6))
+            and (job.get("app_paths") is None or paths(job["app_paths"], 64))
         )
     return reply
 

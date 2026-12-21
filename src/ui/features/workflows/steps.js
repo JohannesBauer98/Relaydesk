@@ -186,7 +186,10 @@ export function bindWorkflow(render) {
     document.querySelector("#edit-text").disabled = true;
     save.disabled = true;
     try {
-      await api("/workflows/" + id, data, "PUT");
+      const { name, agent_ids, timeout, require_approval } = data;
+      await api("/workflows/" + id, {
+        name, agent_ids, timeout, require_approval, plan,
+      }, "PUT");
       if (view.editor === editor) {
         editor.dirty = false;
         delete editor.removed;

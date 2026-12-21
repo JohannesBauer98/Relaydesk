@@ -21,23 +21,7 @@
     }
   },
   "properties": {
-    "checked_apps": {
-      "anyOf": [
-        {
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "maxProperties": 32,
-          "type": "object"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Checked Apps"
-    },
-    "desktop_apps": {
+    "allowed_apps": {
       "anyOf": [
         {
           "$ref": "#/$defs/AppSelection"
@@ -70,7 +54,8 @@
       "default": "desktop",
       "enum": [
         "desktop",
-        "managed"
+        "managed",
+        "full"
       ],
       "title": "Mode",
       "type": "string"

@@ -21,7 +21,22 @@ struct Request: Encodable {
   }
 }
 
+struct LocalApp: Decodable, Identifiable {
+  let name: String
+  let path: String
+  let allowed: Bool
+  var id: String { path }
+}
+
+struct AccessRequest: Encodable {
+  let revision: String
+  let path: String?
+  let allow: Bool?
+}
+
 struct Update: Decodable {
+  let apps: [LocalApp]?
+  let allowed: [String]?
   let status: String
   let profile: Profile?
   let revision: String?
@@ -29,7 +44,7 @@ struct Update: Decodable {
 }
 
 enum Action: String {
-  case load, verify, start, forget, checks
+  case load, verify, start, forget, checks, apps
 }
 
 // The helper receives secrets only through its private stdin. No shell, flags
@@ -46,7 +61,7 @@ final class Worker {
   }
 
   func run(
-    request: Request?, mode: DesktopMode, revision: String, update: @escaping (Update) -> Void,
+    request: (any Encodable)?, mode: DesktopMode, revision: String, update: @escaping (Update) -> Void,
     finished: @escaping (Bool) -> Void
   ) throws {
     let data = try request.map { try JSONEncoder().encode($0) + Data([10]) }
@@ -80,7 +95,7 @@ final class Worker {
           }
           DispatchQueue.main.async { update(event) }
         }
-        if buffer.count > 65536 {
+        if buffer.count > (action == .apps ? 1048576 : 65536) {
           valid = false
           stop()
           buffer.removeAll()

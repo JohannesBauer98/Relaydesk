@@ -1,4 +1,4 @@
-"""Fixed startup choices. Discovery and manual checks belong to the poll loop."""
+"""Fixed startup choices. Discovery and consent checks belong to the poll loop."""
 
 from dataclasses import dataclass
 from enum import Enum
@@ -23,6 +23,8 @@ class WorkerOptions:
     once: bool = False
     app: Optional[str] = None
     local_apps: tuple[tuple[str, str], ...] = ()
+    revision: str = ""
+    allowed_paths: tuple[str, ...] = ()
 
     def __post_init__(self):
         if not isinstance(self.mode, ExecutionMode):

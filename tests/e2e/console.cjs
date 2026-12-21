@@ -99,6 +99,7 @@ async function api(route, req) {
     });
   if (body?.plan && (url === "workflows" || url === "workflows/1")) {
     assert.equal(me.role, "admin");
+    assert.ok(!("app_paths" in body));
     const id = url === "workflows" ? state.skills.length + 1 : state.workflows[0].skill_id;
     state.skills[id - 1] = { id, kind: "computer", plan: { result: "", ...body.plan } };
     body.skill_id = id;
@@ -109,13 +110,6 @@ async function api(route, req) {
     delete record.password;
     state[url].push(record);
     return ok({ token: "agent-token", ...record });
-  }
-  if (url === "agents/1/apps") {
-    assert.equal(me.role, "admin");
-    assert.equal(req.method(), "PUT");
-    assert.deepEqual(body.manual, ["/Applications/Microsoft Excel.app"]);
-    state.agents[0].approved_apps = body.paths;
-    return ok(body);
   }
   if (url === "hosts") {
     assert.equal(me.role, "admin");
