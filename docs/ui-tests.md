@@ -11,7 +11,7 @@ NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/ui-smoke.cjs
 
 Alternatively, provide an existing installation with `PLAYWRIGHT_CORE` set to the absolute path of the playwright-core package directory. The test exits nonzero on failure.
 
-The test covers sign-in, registration, one-time tokens, both skill forms, workflow creation, search, filters, editing, confirmed deletion, simultaneous triggers, mailbox selection, webhook enablement, manual submission, approving a result, rendering untrusted text, mobile page width, creating users and role-specific controls.
+The test covers sign-in, registration, one-time tokens, both skill forms, workflow creation, search, filters, editing, confirmed deletion, simultaneous triggers, mailbox selection, webhook enablement, manual submission, run history pagination, sorting, filters, retry after a failed history request, approving a result, rendering untrusted text, mobile page width, creating users and role-specific controls.
 
 ## Host agent with the isolated server
 
