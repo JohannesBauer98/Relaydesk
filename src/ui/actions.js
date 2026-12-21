@@ -1,5 +1,4 @@
 import { closeModal } from "./components/modal.js";
-import { $ } from "./components/dom.js";
 import { sync } from "./sync.js";
 import { api } from "./core/api.js";
 import { signIn } from "./features/auth/session.js";
@@ -12,14 +11,12 @@ import { listFilters } from "./components/search.js";
 import { view } from "./core/state.js";
 import { render } from "./router.js";
 import { auditActions } from "./features/audit/actions.js";
-import { skillsActions } from "./features/skills/actions.js";
 import { computersActions } from "./features/computers/actions.js";
 import { workflowsActions } from "./features/workflows/actions.js";
 import { runsActions } from "./features/runs/actions.js";
 
 const actions = {
   ...auditActions,
-  ...skillsActions,
   ...computersActions,
   ...workflowsActions,
   ...runsActions,
@@ -54,12 +51,6 @@ const actions = {
   filter(k) {
     listFilters[view.page] = k;
     return render();
-  },
-  panel(k) {
-    view.step = k;
-    render();
-    if (innerWidth < 676) $(".panel").scrollIntoView();
-    return;
   },
 };
 

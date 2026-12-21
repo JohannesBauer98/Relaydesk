@@ -60,7 +60,7 @@ async function test(browser) {
     await submit();
     await page.waitForSelector("text=Power settings saved");
     const flow = await post("workflows", {name:"Loopback job",agent_ids:[worker.id],
-      skill_id:1,timeout:60,require_approval:false});
+      plan:{steps:[{name:"Read",instructions:"Read the title."}],result:"Return it."},timeout:60,require_approval:false});
     const run = await post("workflows/" + flow.id + "/run", {input:"Offline test"});
     await page.goto(TEST_URL + "/#runs/" + run.id);
     await page.waitForSelector("text=Waiting for worker", {timeout:30000});
@@ -69,6 +69,7 @@ async function test(browser) {
     await page.waitForSelector("text=Desktop locked");
     const {job} = await claim("ready");
     assert.equal(job.id, run.id);
+    assert.equal(job.instructions, "Read the title.\n\nReturn it.");
     await post("agent/finish", {id:job.id,lease:job.lease,result:"Loopback complete",error:""},worker.token);
     await page.waitForSelector("text=Loopback complete");
     await page.click('nav [href="#agents"]');

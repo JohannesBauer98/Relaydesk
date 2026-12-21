@@ -24,7 +24,6 @@ async function smoke(browser) {
     assert.equal(await row.getByRole("rowheader").count(), 1);
     assert.equal(await row.getByRole("cell").count(), headers.length - 1);
   };
-  const skillHeaders = ["Skill", "Workflows", "Status", "Actions"];
   const workflowHeaders = ["Workflow", "Triggers", "Last run", "Status", "Actions"];
   const field = (n, v) => p.fill('[name="' + n + '"]', v);
   const submit = () => p.click("dialog button[type=submit]");
@@ -171,60 +170,20 @@ async function smoke(browser) {
   await click("power:1");
   assert.equal(await p.inputValue("[name=idle_minutes]"), "15");
   await p.click("dialog form [data-action=close]");
-  await nav("skills");
-  await click("skill");
-  assert.equal(await p.locator("[name=kind]").count(), 0);
-  await field("name", "Read documents");
-  await field("instructions", "Read document titles.");
-  await submit();
-  await p.waitForSelector('[data-action="viewSkill:1"]');
-  await checkTable("Skills", skillHeaders);
-  await click("filter:1");
-  await p.fill("#flow-search", "documents");
-  await click("skill");
-  await p.click("dialog form [data-action=close]");
-  assert.equal(await p.inputValue("#flow-search"), "documents");
-  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "In use 0");
-  await click("skill");
-  await field("name", "Read labels");
-  await field("instructions", "Read the title.");
-  await submit();
-  await p.waitForSelector('[data-action="viewSkill:2"]');
-  assert.equal(await p.inputValue("#flow-search"), "");
-  assert.equal(await p.innerText(".flow-tabs [aria-pressed=true]"), "All 2");
-  await click("editSkill:2");
-  assert.equal(await p.inputValue('[name="instructions"]'), "Read the title.");
-  await field("name", "Read headings");
-  await field("description", "Review headings");
-  await field("instructions", "Read headings only.");
-  await submit();
-  await p.waitForSelector("text=Review headings");
-  assert.equal(state.skills[1].kind, undefined);
-  await p.fill("#flow-search", "REVIEW");
-  assert.ok(await p.isHidden('[data-action="viewSkill:1"]'));
-  await click("filter:1");
-  await p.waitForSelector("#no-flows:text('No matching skills')");
-  await click("filter:2");
-  await p.waitForSelector('[data-action="viewSkill:2"]');
-  await p.fill("#flow-search", "");
-  await click("filter:0");
-  await click("deleteSkill:2");
-  await p.click("dialog form [data-action=close]");
-  assert.equal(state.skills.length, 2);
-  await click("deleteSkill:2");
-  await submit();
-  await p.waitForSelector('[data-action="viewSkill:2"]', { state: "detached" });
-  assert.equal(state.skills.length, 1);
   state.openai_configured = true;
   await nav("workflows");
   await click("flow");
+  assert.equal(await p.locator('nav [href="#skills"]').count(), 0);
   await field("name", "Search the public docs");
+  await field("step", "Read documents");
+  await field("instructions", "Read document titles.");
   await p.selectOption("[name=access]", "local");
   await p.check('[name="require_approval"]');
   await submit();
   await p.waitForSelector(".node");
   assert.deepEqual(state.workflows[0].agent_ids, [1]);
-  assert.equal(state.workflows[0].skill_id, 1);
+  assert.equal(state.skills[0].plan.steps[0].instructions, "Read document titles.");
+  await p.locator(".node").first().click();
   await click("hookon:1");
   await submit();
   await expectSecret("webhook-secret");
@@ -266,17 +225,6 @@ async function smoke(browser) {
   await p.waitForSelector("text=Use subject as input");
   assert.equal(state.workflows[0].email.input, "");
   await nav("workflows");
-  await nav("skills");
-  await p.waitForSelector(".skills-list");
-  assert.equal(await p.innerText(".flow-row[data-status] > :nth-child(2)"), "1");
-  assert.equal(await p.locator('[data-action="deleteSkill:1"]').count(), 0);
-  await click("filter:2");
-  await p.waitForSelector("#no-flows");
-  await click("filter:1");
-  await p.fill("#flow-search", "read documents");
-  await click("viewSkill:1");
-  await p.click("dialog [data-action=close]");
-  await nav("workflows");
   await p.waitForSelector(".workflows-list");
   await checkTable("Workflows", workflowHeaders);
   assert.equal(await p.inputValue("#flow-search"), "");
@@ -288,10 +236,15 @@ async function smoke(browser) {
   await p.waitForSelector("#no-flows");
   await click("filter:0");
   await click("editFlow:1");
+  await p.click("#settings-tab");
+  await p.click("#edit-settings");
   assert.ok(await p.isChecked("[name=require_approval]"));
   await field("name", "Updated workflow");
   await submit();
   await p.waitForSelector("h1:text-is('Updated workflow')");
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Workflow saved')");
+  await p.locator(".node").first().click();
   assert.equal(state.workflows[0].email.mailbox, "support");
   assert.ok(state.workflows[0].schedule && state.workflows[0].webhook);
   await click("deleteFlow:1");
@@ -402,7 +355,6 @@ async function smoke(browser) {
   for (const page of [
     "users",
     "approvals",
-    "skills",
     "agents",
     "audit",
     "settings",
@@ -410,7 +362,6 @@ async function smoke(browser) {
   ]) {
     await nav(page);
     await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
-    if (page === "skills") await checkTable("Skills", skillHeaders);
     if (page === "workflows") await checkTable("Workflows", workflowHeaders);
     if (page === "settings") {
       assert.equal(await p.locator('[data-action="password"]').count(), 1);
@@ -464,16 +415,15 @@ async function smoke(browser) {
       Number(role === "operator"),
     );
     await p.click('a[href="#workflows/1"]');
-    await p.waitForSelector(".node");
+    await p.locator(".node").first().click();
     assert.equal(
       await p
         .locator('[data-action="schedule:1"],[data-action="email:1"]')
         .count(),
       0,
     );
-    await nav("skills");
-    await p.waitForSelector('[data-action="viewSkill:1"]');
-    assert.equal(await p.locator('[data-action="skill"], [data-action="editSkill:1"], [data-action="deleteSkill:1"]').count(), 0);
+    await p.locator(".node").nth(1).click();
+    assert.equal(await p.locator("#instructions, [data-insert], #save-workflow").count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');
     await p.waitForSelector('[data-action="viewComputer:1"]');

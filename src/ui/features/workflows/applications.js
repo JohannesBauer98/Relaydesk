@@ -1,6 +1,5 @@
-import { btn, esc, icon, note, tag } from "../../components/markup.js";
+import { esc, icon, note, tag } from "../../components/markup.js";
 import { platforms } from "../../core/navigation.js";
-import { admin } from "../../core/permissions.js";
 import { dlg } from "../../components/dom.js";
 
 const pathExamples = {
@@ -35,7 +34,7 @@ function appGroup(os, paths, editable) {
 function appSummary(f) {
   if (!f.app_paths) return note("App access follows the worker settings.");
   return `<hr><div class="between"><h3 class="flex">${icon("shield-check")} Allowed desktop apps</h3>
-    ${admin() ? btn("manageApps:" + f.id, "Manage", "pencil") : ""}</div>
+</div>
     ${Object.entries(f.app_paths).map(([os, paths]) => appGroup(os, paths, false)).join("")}`;
 }
 

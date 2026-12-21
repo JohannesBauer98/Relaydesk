@@ -1,8 +1,10 @@
 # Data ownership and recovery
 
 PostgreSQL is the source of truth. Users own sessions. Agents join workflows
-through the pool table. Workflows reference skills and optional schedules and
-email rules. Runs retain the initiating actor and selected model. A lease
+through the pool table. Workflows reference instructions and optional schedules
+and email rules. A non-null skills.plan identifies ordered steps owned by one
+workflow. The same transaction updates the flat instructions read by workers.
+Legacy standalone skills remain shareable until a workflow saves its own plan. Runs retain the initiating actor and selected model. A lease
 temporarily binds one running job to one agent. Audit writes accompany the
 mutation. A host manages configured power targets independently of desktop
 authorization.

@@ -10,12 +10,8 @@ import { emailForm, removeTrigger, scheduleForm, updateHook } from "./forms.js";
 import { launchForm } from "./launch.js";
 
 export const workflowsActions = {
-  manageApps(k) {
-    flowForm(find("workflows", k));
-    return dlg.querySelector("[name=access]").focus();
-  },
   editFlow(k) {
-    return flowForm(find("workflows", k));
+    location.hash = "workflows/" + k;
   },
   deleteFlow(k) {
     const f = find("workflows", k);

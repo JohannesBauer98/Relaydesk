@@ -9,15 +9,13 @@ import { fmt, nameOf, pendingRuns } from "./core/selectors.js";
 import { statusTag } from "./components/status.js";
 import { computerRow, computerTable, hostList, modeBadge } from "./features/computers/inventory.js";
 import { computerStatus } from "./core/computers.js";
-import { skillList } from "./features/skills/list.js";
 import { eventPanel } from "./features/audit/events.js";
 import { mailboxStatus } from "./features/workflows/mail.js";
 
 function onboarding() {
   return `<div class="setup"><div class="over">Getting started</div>
  ${row("monitor", "1. Register a computer", "Pair the worker on an isolated Mac, Windows or Linux machine.", session.state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
- ${row("blocks", "2. Choose a task", "Give Computer Use instructions for a desktop task.", session.state.skills.length ? link("skills", "View skills", "check") : btn("skill", "Create skill", "plus", session.state.agents.length ? "primary" : ""), "gold")}
- ${row("workflow", "3. Connect the steps", "Choose a computer pool, then run manually or add a schedule, email rule or webhook.", btn("flow", "New workflow", "plus", session.state.agents.length && session.state.skills.length ? "primary" : ""))}
+ ${row("workflow", "2. Create a workflow", "Choose a computer pool, then run manually or add a schedule, email rule or webhook.", btn("flow", "New workflow", "plus", session.state.agents.length ? "primary" : ""))}
  </div>`;
 }
 function listPage() {
@@ -25,7 +23,7 @@ function listPage() {
   switch (view.page) {
     case "workflows": {
       const bar = head(
-        "Open a workflow to manage its triggers, or edit its skill and computers.",
+        "Open a workflow to edit steps, triggers and computer access.",
         admin() && session.state.workflows.length
           ? btn("flow", "New workflow", "plus", "primary")
           : "",
@@ -91,7 +89,7 @@ function listPage() {
     }
     case "agents": {
       const bar = head(
-        "Each computer runs one skill at a time.",
+        "Each computer runs one job at a time.",
         admin() ? btn("host", "Add host", "server") + btn("agent", "Add computer", "plus", "primary") : "",
       );
       return (
@@ -105,22 +103,6 @@ function listPage() {
               "No computers registered",
               "Create a registration to get a worker token.",
             )) + hostList()
-      );
-    }
-    case "skills": {
-      const bar = head(
-        "Each skill is saved as SKILL.md. Edits apply to future runs.",
-        admin() ? btn("skill", "Create skill", "plus", "primary") : "",
-      );
-      return (
-        bar +
-        (session.state.skills.length
-          ? skillList()
-          : empty(
-              "blocks",
-              "No skills yet",
-              "Choose a search task or write computer use instructions.",
-            ))
       );
     }
     case "users":

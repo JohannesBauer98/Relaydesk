@@ -97,7 +97,14 @@ async function api(route, req) {
       ...state,
       pending: state.runs.filter((r) => r.status === "pending"),
     });
-  if (["agents", "skills", "workflows", "users"].includes(url)) {
+  if (body?.plan && (url === "workflows" || url === "workflows/1")) {
+    assert.equal(me.role, "admin");
+    const id = url === "workflows" ? state.skills.length + 1 : state.workflows[0].skill_id;
+    state.skills[id - 1] = { id, kind: "computer", plan: { result: "", ...body.plan } };
+    body.skill_id = id;
+    delete body.plan;
+  }
+  if (["agents", "workflows", "users"].includes(url)) {
     const record = { id: state[url].length + 1, enabled: true, ...body };
     delete record.password;
     state[url].push(record);
@@ -142,12 +149,6 @@ async function api(route, req) {
     if (req.method() === "DELETE") return ok(state.workflows.pop());
     assert.equal(req.method(), "PUT");
     return ok(Object.assign(state.workflows[0], body));
-  }
-  if (url === "skills/2") {
-    assert.equal(me.role, "admin");
-    if (req.method() === "DELETE") return ok(state.skills.pop());
-    assert.equal(req.method(), "PUT");
-    return ok(Object.assign(state.skills[1], body));
   }
   if (url === "agents/1") {
     assert.equal(me.role, "admin");

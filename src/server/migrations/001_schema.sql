@@ -20,6 +20,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS active_agent_name ON agents(name) WHERE NOT de
 CREATE TABLE IF NOT EXISTS skills(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, kind text NOT NULL, instructions text NOT NULL);
 ALTER TABLE skills ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+ALTER TABLE skills ADD COLUMN IF NOT EXISTS plan jsonb;
 CREATE TABLE IF NOT EXISTS workflows(
  id serial PRIMARY KEY, name text NOT NULL UNIQUE, skill_id int REFERENCES skills NOT NULL,
  enabled boolean DEFAULT true NOT NULL, salt text, require_approval boolean NOT NULL, timeout int NOT NULL);

@@ -1,13 +1,48 @@
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from server.agents.schemas import AppPaths
 from server.core.schemas import Label, Platform
+
+Instructions = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
+]
+
+
+class WorkflowStep(BaseModel):
+    name: Label
+    instructions: Instructions
+
+
+class Plan(BaseModel):
+    steps: list[WorkflowStep] = Field(min_length=1, max_length=100)
+    result: str = Field(default="", max_length=4000)
+
+    def instructions(self):
+        parts = [step.instructions for step in self.steps]
+        if self.result.strip():
+            parts.append(self.result.strip())
+        return "\n\n".join(parts)
+
+    @model_validator(mode="after")
+    def check_length(self):
+        if len(self.instructions()) > 4000:
+            raise ValueError("Combined instructions cannot exceed 4000 characters")
+        return self
 
 
 class Workflow(BaseModel):
     app_paths: dict[Platform, AppPaths] | None = None
     name: Label
-    skill_id: int
+    skill_id: int | None = None
+    plan: Plan | None = None
     agent_ids: list[int] = Field(min_length=1, max_length=1000)
     require_approval: bool
     timeout: int = Field(ge=30, le=1800)
+
+    @model_validator(mode="after")
+    def check_source(self):
+        if (self.skill_id is None) == (self.plan is None):
+            raise ValueError("Specify either a plan or a skill_id")
+        return self

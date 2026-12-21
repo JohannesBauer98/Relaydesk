@@ -1,0 +1,205 @@
+import { find, retired } from "../../core/selectors.js";
+import { view } from "../../core/state.js";
+import { admin } from "../../core/permissions.js";
+import { api } from "../../core/api.js";
+import { closeModal, form, toast } from "../../components/modal.js";
+import { esc } from "../../components/markup.js";
+import { flowForm } from "./editor.js";
+
+function snapshot(f) {
+  const { name, agent_ids, app_paths, timeout, require_approval } = f;
+  const skill = find("skills", f.skill_id);
+  const plan = skill?.plan ?? {
+    steps: [{ name: skill?.name ?? "Computer Use", instructions: skill?.instructions ?? "" }],
+    result: "",
+  };
+  return structuredClone({ name, agent_ids, app_paths, timeout, require_approval, plan });
+}
+
+// A draft belongs to this route and session. Polls must never replace local edits.
+export function draftFor(f) {
+  const current = snapshot(f);
+  const base = JSON.stringify(current);
+  if (!view.editor || (!view.editor.dirty && view.editor.base !== base)) {
+    // Identical markup can still have handlers bound to the previous draft.
+    view.lastMarkup = "";
+    view.editor = { base, data: current, dirty: false, mode: view.editor?.mode ?? "step" };
+  }
+  const editor = view.editor;
+  editor.stale = editor.base !== base;
+  editor.editable = admin() && !retired(find("skills", f.skill_id) ?? {});
+  view.step = Math.min(view.step, editor.data.plan.steps.length + 1);
+  return editor;
+}
+
+function editText(plan, apply) {
+  const parts = plan.steps.map(s => s.instructions);
+  // Pick a separator that is absent even in imported Markdown instructions.
+  let divider = "---";
+  while (parts.some(text => text.includes(divider))) divider += "-";
+  const separator = "\n" + divider + "\n";
+  form("Edit as text",
+    `<label>Instructions<textarea name="text" rows="12" required>${esc(parts.join(separator))}</textarea></label>
+    <small>Keep the ${divider} lines between actions. Add or remove actions on the canvas.</small>
+    <label>Expected result (optional)<textarea name="result">${esc(plan.result)}</textarea></label>`,
+    "Apply changes", ({ text, result }) => {
+      const blocks = text.split(separator);
+      if (blocks.length !== parts.length || blocks.some(b => !b.trim()))
+        throw new Error("Keep one non-empty block for each action.");
+      blocks.forEach((value, i) => { plan.steps[i].instructions = value; });
+      plan.result = result;
+      apply();
+    });
+}
+
+export function bindWorkflow(render) {
+  const root = document.querySelector(".editor");
+  if (!root || !view.editor) return;
+  const editor = view.editor;
+  const { data, editable } = editor;
+  const { plan } = data;
+  const { steps } = plan;
+  const id = view.id;
+  const panel = root.querySelector(".panel");
+  const save = document.querySelector("#save-workflow");
+  const update = () => {
+    editor.dirty = true;
+    view.lastMarkup = "";
+    if (save) save.disabled = false;
+    root.querySelector(".draft-status").hidden = false;
+    document.querySelector('[data-action^="launch:"]')?.setAttribute("disabled", "");
+  };
+  function show(index, mode = "step") {
+    view.step = index;
+    editor.mode = mode;
+    render();
+    if (innerWidth <= 675) document.querySelector(".panel").scrollIntoView();
+  }
+  function change(index) {
+    update();
+    show(index);
+  }
+  function move(from, to) {
+    if (from === to || from < 1 || to < 1 || to > steps.length) return;
+    steps.splice(to - 1, 0, steps.splice(from - 1, 1)[0]);
+    change(to);
+  }
+  root.querySelectorAll(".node").forEach((node, index) => {
+    node.onclick = () => show(index);
+    if (!node.draggable) return;
+    node.ondragstart = e => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("application/x-relaydesk-index", String(index));
+    };
+    node.ondragover = e => {
+      e.preventDefault();
+      node.classList.add("drop");
+    };
+    node.ondragleave = () => node.classList.remove("drop");
+    node.ondrop = e => {
+      e.preventDefault();
+      node.classList.remove("drop");
+      const from = Number(e.dataTransfer.getData("application/x-relaydesk-index"));
+      if (Number.isInteger(from) && from <= steps.length) move(from, index);
+    };
+  });
+  const bind = (selector, fn) => {
+    const button = root.querySelector(selector);
+    if (button) button.onclick = fn;
+  };
+  bind("#step-tab", () => show(view.step));
+  bind("#settings-tab", () => show(view.step, "settings"));
+  bind("#show-settings", () => show(view.step, "settings"));
+  if (!editable || editor.saving) return;
+  root.querySelectorAll("[data-insert]").forEach(button => {
+    button.onclick = () => {
+      const index = Number(button.dataset.insert);
+      steps.splice(index, 0, { name: "New step", instructions: "" });
+      change(index + 1);
+      document.querySelector("#step-name").select();
+    };
+  });
+  bind("#up", () => move(view.step, view.step - 1));
+  bind("#down", () => move(view.step, view.step + 1));
+  bind("#remove", () => {
+    const index = view.step - 1;
+    editor.removed = { index, step: steps.splice(index, 1)[0] };
+    change(view.step);
+  });
+  bind("#undo", () => {
+    if (steps.length >= 100) return toast("A workflow can have up to 100 actions.");
+    const { index, step } = editor.removed;
+    steps.splice(index, 0, step);
+    delete editor.removed;
+    change(index + 1);
+  });
+  bind("#discard", () => {
+    view.editor = null;
+    render();
+  });
+  panel.oninput = e => {
+    const field = e.target;
+    const step = steps[view.step - 1];
+    switch (field.id) {
+      case "step-name":
+        step.name = field.value;
+        root.querySelector(".selected .step-title").textContent = field.value || "Untitled step";
+        break;
+      case "instructions": step.instructions = field.value; break;
+      case "result": plan.result = field.value; break;
+      case "review":
+        data.require_approval = field.checked;
+        change(view.step);
+        return;
+      case "duration": data.timeout = Number(field.value); break;
+      default: return;
+    }
+    update();
+  };
+  const apply = settings => {
+    if (editor !== view.editor) throw new Error("Workflow changed. Reopen the editor.");
+    closeModal();
+    Object.assign(data, settings);
+    update();
+    render();
+  };
+  bind("#edit-settings", () => flowForm({ ...data, id }, apply));
+  document.querySelector("#edit-text").onclick = () => editText(plan, () => apply({}));
+  save.onclick = async () => {
+    if (editor.saving) return;
+    if (editor.stale) return toast("Workflow changed elsewhere. Discard this draft to reload.");
+    const invalid = steps.findIndex(s => !s.name.trim() || !s.instructions.trim());
+    if (invalid >= 0) {
+      show(invalid + 1);
+      return toast("Enter a name and instructions for this step.");
+    }
+    if (!Number.isInteger(data.timeout) || data.timeout < 30 || data.timeout > 1800) {
+      show(view.step, "settings");
+      return toast("Timeout must be between 30 and 1800 seconds.");
+    }
+    const parts = steps.map(s => s.instructions.trim());
+    if (plan.result?.trim()) parts.push(plan.result.trim());
+    if ([...parts.join("\n\n")].length > 4000)
+      return toast("Limit all instructions and the expected result to 4,000 characters.");
+    editor.saving = true;
+    root.inert = true;
+    document.querySelector("#edit-text").disabled = true;
+    save.disabled = true;
+    try {
+      await api("/workflows/" + id, data, "PUT");
+      if (view.editor === editor) {
+        editor.dirty = false;
+        delete editor.removed;
+        toast("Workflow saved");
+        window.dispatchEvent(new Event("relaydesk:refresh"));
+      }
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      editor.saving = false;
+      root.inert = false;
+      view.lastMarkup = "";
+      if (view.editor === editor) render();
+    }
+  };
+}

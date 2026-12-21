@@ -1,18 +1,20 @@
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
-from server import triggers
+from server import skill_files, triggers
 from server.agents.validation import validate_paths
 from server.core.audit import audit
 from server.core.database import FLOW, one, pool
 from server.runs.lifecycle import interrupt
 
+from .plans import current_skill, remove_plan, save_plan
 from .repository import lock_idle
 
 
 def delete_workflow(wid, u):
     with pool.connection() as c:
         lock_idle(c, wid)
+        old = current_skill(c, wid)
         c.execute("DELETE FROM schedules WHERE workflow_id=%s", (wid,))
         c.execute("DELETE FROM email_rules WHERE workflow_id=%s", (wid,))
         c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
@@ -21,6 +23,7 @@ def delete_workflow(wid, u):
                deleted_at=now() WHERE id=%s""",
             (wid,),
         )
+        remove_plan(c, old)
         audit(c, u["username"], "workflow.deleted", wid)
         return {"id": wid}
 
@@ -28,20 +31,20 @@ def delete_workflow(wid, u):
 def save_workflow(data, u, wid=None):
     ids = sorted(set(data.agent_ids))
     with pool.connection() as c:
-        kind = one(c, "SELECT kind FROM skills WHERE id=%s FOR SHARE", data.skill_id)[
-            "kind"
-        ]
         agents = c.execute(
             "SELECT id,platform FROM agents WHERE id=ANY(%s) AND enabled AND NOT deleted ORDER BY id FOR SHARE",
             (ids,),
         ).fetchall()
         if len(agents) != len(ids):
             raise HTTPException(422, "Invalid or disabled computer")
-        if kind != "computer":
-            raise HTTPException(409, "Choose an active skill")
         validate_paths(data.app_paths, {a["platform"] for a in agents})
         policy = Jsonb(data.app_paths) if data.app_paths is not None else None
-        values = (data.name, data.skill_id, data.require_approval, data.timeout, policy)
+        old = None
+        if wid is not None:
+            lock_idle(c, wid)
+            old = current_skill(c, wid)
+        sid = save_plan(c, data, old, u["username"])
+        values = (data.name, sid, data.require_approval, data.timeout, policy)
         if wid is None:
             action = "workflow.created"
             wid = one(
@@ -52,7 +55,6 @@ def save_workflow(data, u, wid=None):
             )["id"]
         else:
             action = "workflow.updated"
-            lock_idle(c, wid)
             if (
                 "app_paths" not in data.model_fields_set
                 and one(c, "SELECT app_paths FROM workflows WHERE id=%s", wid)[
@@ -76,12 +78,16 @@ def save_workflow(data, u, wid=None):
             u["username"],
             action,
             wid,
-            skill_id=data.skill_id,
+            skill_id=sid,
             agent_ids=ids,
             app_paths=data.app_paths,
             timeout=data.timeout,
             require_approval=data.require_approval,
         )
+        if data.plan:
+            skill_files.write_skill(one(c, "SELECT * FROM skills WHERE id=%s", sid))
+        elif old:
+            remove_plan(c, old)
         return one(c, f"SELECT {FLOW} FROM workflows WHERE id=%s", wid)
 
 

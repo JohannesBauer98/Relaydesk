@@ -18,6 +18,8 @@ async function appPermissions(browser) {
   await p.goto(origin + "/#workflows");
   const click = a => p.click(`[data-action="${a}"]`);
   await click("flow");
+  await p.fill("[name=step]", "Review PDF");
+  await p.fill("[name=instructions]", "Read the title.");
   await p.fill("[name=name]", "Review incoming reports");
   for (const box of await p.locator("[name=agent]").all()) await box.check();
   const group = os => p.locator(`#app-groups [data-os="${os}"]`);
@@ -67,14 +69,14 @@ async function appPermissions(browser) {
   await p.click("dialog button[type=submit]");
   await p.waitForSelector(".node");
   assert.deepEqual(state.workflows[0].app_paths, paths);
-  await click("panel:1");
+  await p.click("#settings-tab");
   await p.waitForSelector(".app-list");
   if (process.env.APP_SCREENS) {
     await p.setViewportSize({width: 1380, height: 1100});
     await p.waitForSelector("#toast:empty", {state:"attached"});
     await shot("details");
   }
-  await click("manageApps:1");
+  await p.click("#edit-settings");
   assert.equal(await group("linux").locator("code").innerText(), paths.linux[0]);
   await p.setViewportSize({width:390,height:844});
   assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -85,6 +87,8 @@ async function appPermissions(browser) {
   await p.selectOption("[name=access]", "local");
   await p.click("dialog button[type=submit]");
   await p.waitForSelector("dialog", {state:"hidden"});
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Workflow saved')");
   assert.equal(state.workflows[0].app_paths, null);
   await p.close();
   signOut();

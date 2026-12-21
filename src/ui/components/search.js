@@ -2,7 +2,7 @@ import { view } from "../core/state.js";
 import { pages } from "../core/navigation.js";
 import { $ } from "./dom.js";
 
-const listFilters = { workflows: 0, skills: 0 };
+const listFilters = { workflows: 0 };
 function searchableList(labels, active, total, columns, rows) {
   const counts = [total, active, total - active];
   const tabs = ["All", ...labels]

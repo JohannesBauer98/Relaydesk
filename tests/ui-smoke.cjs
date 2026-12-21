@@ -14,6 +14,7 @@ const smoke = require("./e2e/smoke.cjs");
     await runHistory(browser);
     await managedApps(browser);
     await appPermissions(browser);
+    await require("./e2e/workflowSteps.cjs")(browser);
     await smoke(browser);
   } finally {
     await browser.close();

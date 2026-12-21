@@ -27,8 +27,19 @@ document.addEventListener("click", async (e) => {
     toast(e.message);
   }
 });
+window.addEventListener("beforeunload", e => {
+  if (view.editor?.dirty) {
+    e.preventDefault();
+    e.returnValue = true;
+  }
+});
 window.addEventListener("hashchange", () => {
   if (!session.state) return;
+  if (view.editor?.dirty && location.hash !== view.lastRoute &&
+      !window.confirm("Discard unsaved workflow changes?")) {
+    history.replaceState(null, "", view.lastRoute);
+    return;
+  }
   if (!dlg.querySelector('[aria-busy="true"]') && !dlg.querySelector(".secret"))
     closeModal();
   render();

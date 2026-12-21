@@ -4,9 +4,9 @@
 
 [What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
-![Relaydesk workflow editor showing four triggers, two computers with restricted apps, a document title skill and a review policy](docs/images/workflow.png)
+![Workflow editor with three Computer Use actions and a settings panel](docs/images/workflow-editor-after.png)
 
-*The English console with sample data. The example uses two eligible workers. Only one claims each run.*
+*The editor shows a sample workflow for checking the time in Berlin.*
 
 > **Pilot scope**
 >
@@ -16,7 +16,7 @@
 
 - **Desktop agents** — Run the [CLI](src/agent/README.md) or try the [native test builds](src/native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
 - **OpenAI settings and costs** — Admins can [change the model or replace the key](docs/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/openai.md#estimated-api-cost) when usage and prices are available.
-- **Workflows and skills** — Edit a workflow without losing its triggers, choose from [multiple inboxes](docs/mail.md#multiple-inboxes) and manage reusable [skill files](docs/operations.md#skill-files).
+- **Workflow editor** — Write and reorder Computer Use steps directly in a workflow. Keep its triggers and choose from [multiple inboxes](docs/mail.md#multiple-inboxes).
 - **Desktop permissions** — [Limit each workflow](#limit-desktop-apps-per-workflow) to specific locally approved apps on each operating system.
 - **Computers** — Edit or retire registrations and optionally [wake or resume workers](#optional-power-management) when jobs queue.
 - **Run history** — Follow individual actions and OpenAI requests in the timeline. Admins can filter and export [audit events](docs/operations.md#audit-history).
@@ -27,11 +27,11 @@
 
 | Area | What you can do |
 | --- | --- |
-| Workflows | Bind one reusable skill to a pool of eligible computers. Set a 30–1,800 second execution timeout, require result review, pause or resume the workflow. |
+| Workflows | Write instructions and select a pool of eligible computers. Set a 30–1,800 second execution timeout, require result review, pause or resume the workflow. |
 | Manual runs | Enter a task parameter, start a run, watch its status and request cancellation. |
 | Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
-| Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the skill. |
+| Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the workflow. |
 | [Power management](docs/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
 | Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to control the desktop directly or work within approved apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
@@ -51,7 +51,7 @@ flowchart LR
     UI["Web console"] -->|Manual run| API["Relaydesk API"]
     Hook["External system"] -->|Signed webhook| API
     IDP["Entra ID or OIDC"] <-->|Sign-in| API
-    API <-->|Computer skills| Model["OpenAI"]
+    API <-->|Computer Use| Model["OpenAI"]
     API <--> DB
     Worker["Computer or VM agent"] -->|Poll and report| API
     Worker --> Desktop["Desktop window"]
@@ -145,12 +145,12 @@ Computer Use requires a server-side API key, even for a queue check. Saving the 
    ![Initial OpenAI settings with the default model and an empty API key field](docs/images/openai-dialog.png)
 
 2. Under **Computers → Add computer**, register `Docs 01` with its actual operating system. Save the one-time token privately.
-3. Under **Skills → Create skill**, name the skill `Read a document title` and enter these instructions.
+3. Under **Workflows → New workflow**, enter `Test routing` as the workflow name. Name the first step `Read a document title` and enter these instructions.
 
    > Select the approved document viewer. Read the title of the visible document. If no document is visible, stop. Do not type, open files or follow links.
 
 4. Find the full installation path of the document viewer on the test computer. If using the CLI, [install the worker](src/agent/README.md#install-from-the-repository-root) and [preview supported apps](src/agent/README.md#managed-desktop-apps) with `--managed-apps --list-desktop-apps`. The preview runs locally without claiming work.
-5. Create a workflow named `Test routing`. Select the skill and `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review.
+5. Select `Docs 01`. Under **App access**, add the absolute path of the approved viewer. Enable result review and choose **Create workflow**.
 6. Choose **Run** and enter `queue test`. Verify that the run is queued and cancel it. Check **Audit log** and confirm the queue is empty before starting a worker.
 
 ### Connect a worker and run the task
@@ -188,7 +188,7 @@ Under **Host agents**, **Desktop mode** summarizes linked workers and **Power co
 
 For a [managed desktop worker](src/agent/README.md#managed-desktop-apps), open **Computers → Workers → Edit → Manage apps** and paste a `file://` link or installation path in **Local app URL**. Choose **Add app** and save. Wait for the worker to confirm the app.
 
-In the workflow, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Verify the saved permissions under **Computer pool**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
+In **Workflow settings → Edit settings**, select **App access → Only listed desktop apps** and add one to six allowed installation paths per platform. All computers on the same platform in the pool must use the same paths. Choose **Apply settings**, then **Save workflow**. Verify the saved permissions under **Workflow settings**. See the [worker setup and isolation limits](src/agent/README.md#workflow-app-permissions) before deployment.
 
 ![Computer pool showing the allowed PDF viewer for Linux, macOS and Windows](docs/images/app-access-details.png)
 
@@ -204,9 +204,13 @@ The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azur
 
 ## Configure triggers
 
-Search by workflow, skill, trigger or mailbox and filter by active or paused status. Select a workflow name to manage triggers. Admins can choose **Edit** to change the name, skill, pool, timeout or review policy while keeping all triggers. The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
+Search by workflow, step name, trigger or mailbox and filter by active or paused status. Open a workflow and select a node on the left. Admins can edit its instructions on the right, insert actions with **+**, reorder by dragging or using the arrows, and undo the last deletion. At least one action must remain. **Edit as text** updates all actions together. Keep the separator lines between actions.
 
-Manual submission is available on every active workflow. Each successful trigger can start a new billable run for an OpenAI skill. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → workflow name → Triggers**. All four routes use the same skill, computer pool, timeout and review policy.
+**Completion** sets the expected result and optional admin review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered instructions and expected result as a single task. Step names organize the editor. They do not execute actions or create separate checkpoints.
+
+The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
+
+Manual submission is available on every active workflow. Each successful trigger can start a new billable Computer Use run. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → workflow name → Triggers**. All four routes use the same steps, computer pool, timeout and review policy.
 
 **To test delivery without executing actions**, stop the worker and enable `Test routing`. Configure a trigger and confirm that a queued run appears with the expected source and input. Remove the trigger and pause the workflow to cancel queued jobs before reconnecting the worker.
 
@@ -257,9 +261,9 @@ The server checks for new mail about once per minute. Rules ignore historical me
 
 | Role | Permissions |
 | --- | --- |
-| Viewer | Read computers, skills, workflows, all run inputs and results |
+| Viewer | Read computers, workflow steps, all run inputs and results |
 | Operator | Viewer access plus start and cancel runs |
-| Admin | Manage users, devices, skills, workflows, triggers and reviews. Read audit history. |
+| Admin | Manage users, devices, workflows, triggers and reviews. Read audit history. |
 
 Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/sso.md). The default required app role is `Relaydesk.User`. New identities start as Viewers. Mail access uses separate credentials.
 
@@ -280,8 +284,8 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 | Stop and restart | `docker compose down`, then `docker compose up -d --wait`. Named volumes persist. **Do not use `down -v` on a deployment you intend to keep.** |
 | Upgrade | Follow the [v0.1.0 to v0.2.0 upgrade and rollback guide](docs/operations.md#upgrade-from-v010-to-v020) before starting the new revision. |
 | Scale execution | Add equivalent workers when creating or editing a workflow. Each worker handles one active job. Monitor queue age, model quotas and application licensing. |
-| Manage skills | Under **Skills**, admins can create, edit or delete unused skills. Edits affect future runs of every linked workflow. Wait for queued and running jobs to finish before editing. See [SKILL.md storage](docs/operations.md#skill-files). |
-| Change a pool or skill | Pausing cancels queued runs. Let active runs finish, then choose **Workflows → Edit**. Review the retained triggers and app permissions before resuming. |
+| Edit instructions | Open the workflow and select an action. Saving a legacy workflow creates its own copy of the instructions. See [SKILL.md storage](docs/operations.md#skill-files). |
+| Change a pool or step | Pausing cancels queued runs. Let active runs finish, then choose **Workflows → Edit**. Review the retained triggers and app permissions before resuming. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
 | Retrieve older events | Use the search field or page numbers in **Runs** to browse the full history. Administrators can filter, page through and export audit history in batches of 200. |
 

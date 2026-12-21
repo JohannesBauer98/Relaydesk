@@ -4,7 +4,6 @@ const pages = {
   runs: ["Runs", "history"],
   approvals: ["Approvals", "inbox"],
   agents: ["Computers", "monitor"],
-  skills: ["Skills", "blocks"],
   users: ["Users", "users"],
   audit: ["Audit log", "scroll-text"],
   settings: ["Settings", "settings-2"],

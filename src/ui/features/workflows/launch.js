@@ -3,7 +3,6 @@ import { btn, esc, note } from "../../components/markup.js";
 import { session } from "../../core/state.js";
 import { form, modal } from "../../components/modal.js";
 import { nameOf } from "../../core/selectors.js";
-import { joined } from "../../components/list.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
 import { dlg } from "../../components/dom.js";
@@ -23,7 +22,7 @@ function launchForm(f) {
   const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
   form(
     "Run workflow",
-    `<h3>${esc(f.name)}</h3><small>${esc(joined([nameOf("skills", f.skill_id), computers]))}</small>
+    `<h3>${esc(f.name)}</h3><small>${esc(computers)}</small>
  <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
       note(caution + " All workspace users can see the input and result."),
     "Start run",

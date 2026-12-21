@@ -22,7 +22,7 @@ async function showSSO(container) {
 function signIn(hint = "") {
   resetEvents();
   resetView();
-  listFilters.workflows = listFilters.skills = 0;
+  listFilters.workflows = 0;
   session.epoch++;
   session.me = null;
   session.state = null;
