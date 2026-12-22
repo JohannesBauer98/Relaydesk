@@ -293,10 +293,12 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 Set positive integers in `.env` and recreate the app to change capacity.
 `RELAYDESK_DB_POOL_SIZE` caps PostgreSQL connections per app process (default 16).
 Budget for all replicas, migrations and administrative access before increasing it.
-`RELAYDESK_INFERENCE_LIMIT` caps parallel model decisions per process (default 8).
-The same number can wait without holding a database connection. Further steps
-receive HTTP 503 and the worker reports failure. Size for peak simultaneous
-workers, provider limits and screenshot memory. Check partial work before retrying.
+`RELAYDESK_INFERENCE_LIMIT` reserves one model slot per running job (default 8).
+Use the same limit on all app replicas sharing a database. Extra jobs stay queued
+until a worker polls after a slot opens. Waiting in the queue does not consume
+the workflow timeout. A run keeps its slot between model calls, including while
+the desktop performs actions. Size for provider limits and screenshot memory.
+Drain running jobs before lowering the limit to avoid delays on existing leases.
 
 | Task | Procedure |
 | --- | --- |

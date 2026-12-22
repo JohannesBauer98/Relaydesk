@@ -9,7 +9,12 @@
    and handles idempotency in the caller's transaction.
 3. workers/routes.py authenticates the poll and checks registration, power
    policy, active work and approved paths. It locks one eligible queued row
-   with SKIP LOCKED. runs/lifecycle.py starts the lease and records the audit.
+   with SKIP LOCKED. A transaction advisory lock serializes eligible starts
+   across replicas. A fresh read counts active leases and any local decisions
+   still draining after cancellation. At capacity the job remains queued.
+   Otherwise runs/lifecycle.py starts the lease and records the audit.
+   The running row reserves capacity across restarts until a terminal transition
+   or review handoff. No separate counter needs recovery.
 4. runtime/lease.py on the worker renews the lease. workers/inference.py
    reserves a step, releases the connection during inference and checks the
    lease and step again before saving results. Local policy and focus checks

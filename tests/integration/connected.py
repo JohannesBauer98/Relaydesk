@@ -244,6 +244,79 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(self.admin.put(url, json=dict(config, app_paths=None)).status_code, 422)
         self.assertEqual(self.admin.put(url, json=config).json()["app_paths"], paths)
 
+    @patch("server.workers.inference.model.step", return_value=({"actions": [], "result": "ok"}, []))
+    def test_inference_admission(self, model_step):
+        # Race this TestClient with the other process in the disposable stack.
+        peer = httpx.Client(base_url="http://app:8787", trust_env=False)
+        self.addCleanup(peer.close)
+
+        def post(path, body, agent=None):
+            headers = {"Authorization": "Bearer " + agent["token"]} if agent else {}
+            # Keep all model calls inside the process with the mock.
+            client = peer if path == "agent/claim" and agent["id"] % 2 else self.admin
+            response = client.post("/api/" + path, headers=headers, json=body)
+            response.raise_for_status()
+            return response.json()
+
+        self.configure()
+        agents = [
+            post("agents", dict(name=f"Capacity {i}", platform="linux"))
+            for i in range(12)
+        ]
+        flow = post("workflows", dict(
+            name="Capacity", plan={"steps": [{"name": "Read", "instructions": "Read"}]},
+            agent_ids=[a["id"] for a in agents], require_approval=False, timeout=60,
+        ))
+        ids = [
+            post(f"workflows/{flow['id']}/run", {"input": "sample"})["id"]
+            for _ in agents
+        ]
+
+        def claim(agent):
+            return post("agent/claim", {"platform": "linux"}, agent)["job"]
+
+        def auth(job):
+            return dict(id=job["id"], lease=job["lease"])
+
+        def complete(agent, job):
+            result = post("agent/step", dict(**auth(job), image="sample", feedback=""), agent)
+            post("agent/finish", dict(**auth(job), result=result["result"], error=""), agent)
+
+        with ThreadPoolExecutor(len(agents)) as workers:
+            jobs = list(workers.map(claim, agents))
+        active = [(a, j) for a, j in zip(agents, jobs) if j]
+        self.assertEqual(len(active), 2)
+        idle = agents[jobs.index(None)]
+        self.assertIsNone(claim(idle))
+        waiting = query(f"""SELECT id FROM runs WHERE workflow_id={flow['id']}
+            AND status='queued' AND agent_id IS NULL AND lease IS NULL
+            AND started_at IS NULL AND expires IS NULL AND deadline IS NULL ORDER BY id""")
+        self.assertEqual(len(waiting), 10)
+        first, second = active
+        self.assertFalse(post("agent/heartbeat", auth(first[1]), first[0])["cancel"])
+        complete(*first)
+        resumed = claim(idle)
+        self.assertEqual(resumed["id"], waiting[0]["id"])
+        post(f"runs/{second[1]['id']}/cancel", {})
+        next_job = claim(second[0])
+        self.assertEqual(next_job["id"], waiting[1]["id"])
+        self.assertIsNone(claim(first[0]))
+
+        for agent, job in ((idle, resumed), (second[0], next_job)):
+            while job:
+                complete(agent, job)
+                job = claim(agent)
+
+        self.assertEqual(model_step.call_count, 11)
+        rows = query(f"""SELECT id,status,
+            (SELECT count(*) FROM audit WHERE run_id=runs.id AND action='run.started') AS starts
+            FROM runs WHERE workflow_id={flow['id']} ORDER BY id""")
+        self.assertEqual([row["id"] for row in rows], ids)
+        for row in rows:
+            self.assertEqual(row["starts"], 1)
+            expected = "cancelled" if row["id"] == second[1]["id"] else "succeeded"
+            self.assertEqual(row["status"], expected)
+
     def test_managed_worker(self):
         def create(path, **body):
             response = self.admin.post("/api/" + path, json=body)
@@ -327,6 +400,7 @@ class ExternalFlows(unittest.TestCase):
         create("agents/" + str(aid) + "/rotate")
         self.assertIsNone(reported())
 
+    @patch("server.workers.routes.LIMIT", 1)
     def test_trace(self):
         from server.integrations.openai import client
         from tests.unit.server.test_model import call, png, response
@@ -432,11 +506,17 @@ class ExternalFlows(unittest.TestCase):
             ).json()["id"]
             job = post("claim", platform="linux", mode="desktop").json()["job"]
 
+            waiting = self.admin.post(
+                f"/api/workflows/{flow['id']}/run", json={"input": "wait"}
+            ).json()["id"]
+
             def cancel(*args, **kwargs):
                 self.assertEqual(
                     self.admin.post(f"/api/runs/{late}/cancel", json={}).status_code,
                     200,
                 )
+                # The cancelled decision still occupies the only inference thread.
+                self.assertIsNone(post("claim", platform="linux").json()["job"])
                 return result
 
             send.side_effect = cancel
@@ -446,6 +526,8 @@ class ExternalFlows(unittest.TestCase):
                 ).status_code,
                 409,
             )
+            self.assertEqual(post("claim", platform="linux").json()["job"]["id"], waiting)
+            self.admin.post(f"/api/runs/{waiting}/cancel", json={}).raise_for_status()
             events = self.admin.get(f"/api/runs/{late}/events").json()
             self.assertEqual(
                 [e["action"] for e in events][-3:],
