@@ -253,6 +253,7 @@ def _sign_in(claims):
     )
     username = "sso:" + slug + ":" + digest("\n".join(identity))[:16]
     with pool.connection() as c:
+        c.execute("SELECT pg_advisory_xact_lock(481233)")
         created = c.execute(
             """INSERT INTO users(username,password_hash,role,sso,sso_issuer,sso_subject)
                VALUES(%s,'!','viewer',true,%s,%s)
@@ -270,6 +271,29 @@ def _sign_in(claims):
         if not user["enabled"]:
             audit(c, user["username"], "sso.failed", "disabled")
             return _redirect(False)
+        c.execute(
+            "DELETE FROM identity_group_memberships WHERE user_id=%s", (user["id"],)
+        )
+        groups = claims.get("groups")
+        if (
+            isinstance(claims.get("tid"), str)
+            and isinstance(groups, list)
+            and not claims.get("hasgroups")
+            and not claims.get("_claim_names")
+        ):
+            for gid in groups:
+                try:
+                    external = UUID(str(gid))
+                except ValueError:
+                    continue
+                c.execute(
+                    """INSERT INTO identity_group_memberships VALUES(%s,%s,%s,%s,
+                    least(now()+interval '15 minutes',to_timestamp(%s))) ON CONFLICT DO NOTHING""",
+                    (user["id"], identity[0], claims["tid"], external, claims["exp"]),
+                )
+        from server.workspaces import reconcile
+
+        reconcile(c, "system")
         response = _redirect(True)
         issue_session(c, response, user["id"])
         audit(c, user["username"], "sso.login", "session")

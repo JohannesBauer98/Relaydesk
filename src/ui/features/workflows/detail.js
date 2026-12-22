@@ -106,7 +106,7 @@ export function workflow(f) {
   const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
     (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : "Resume", f.enabled ? "pause" : "play") : "") : "";
   return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`]),
-    actions + controls + (dirty ? "" : launch(f)))) +
+    (session.state.access ? btn("resourceAccess:" + f.id, "Resource access", "lock") : "") + actions + controls + (dirty ? "" : launch(f)))) +
     (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
     `<div class="editor" ${saving ? "inert" : ""}>${graph(f, editor)}
     <section class="panel">

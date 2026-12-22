@@ -12,7 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from server.core.audit import audit
 from server.core.database import one, pool
 
-from .auth import admin, member
+from .auth import auditor, member
 
 router = APIRouter()
 
@@ -22,6 +22,11 @@ def timeline(rid: int, u=Depends(member)):
     with pool.connection() as c:
         one(c, "SELECT id FROM runs WHERE id=%s", rid)
         audit(c, u["username"], "access.timeline", rid)
+        if "content" not in u["permissions"]:
+            return c.execute(
+                "SELECT id,run_id,action,outcome,created_at,'{}'::jsonb AS details FROM audit WHERE run_id=%s AND starts_with(action,'run.') ORDER BY id",
+                (rid,),
+            ).fetchall()
         return c.execute(
             "SELECT * FROM audit WHERE run_id=%s ORDER BY id", (rid,)
         ).fetchall()
@@ -74,8 +79,14 @@ def audit_page(
     until: datetime | None = None,
     q: str = Query("", max_length=200),
     export: Literal["csv", "json"] | None = None,
-    u=Depends(admin),
+    u=Depends(auditor),
 ):
+    full = "admin" in u["permissions"]
+    columns = (
+        "a.*"
+        if full
+        else "a.id,a.actor,a.action,a.target,a.request_id,a.run_id,a.outcome,a.created_at,'{}'::jsonb AS details"
+    )
     conditions = []
     values = []
     for condition, value in [
@@ -95,7 +106,9 @@ def audit_page(
         ("a.created_at >= %s", since),
         ("a.created_at < %s", until),
         (
-            "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target,a.request_id,a.details)),lower(%s))>0",
+            "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target,a.request_id,a.details)),lower(%s))>0"
+            if full
+            else "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target)),lower(%s))>0",
             q,
         ),
     ]:
@@ -105,7 +118,7 @@ def audit_page(
     where = " AND ".join(conditions) or "true"
     with pool.connection() as c:
         rows = c.execute(
-            f"""SELECT a.*,r.workflow_id,r.agent_id FROM audit a
+            f"""SELECT {columns},r.workflow_id,r.agent_id FROM audit a
             LEFT JOIN runs r ON r.id=a.run_id WHERE {where} ORDER BY a.id DESC LIMIT 200""",
             values,
         ).fetchall()

@@ -1,4 +1,6 @@
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from argon2.exceptions import VerifyMismatchError
@@ -7,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from server.core.audit import audit
 from server.core.database import USER, digest, hasher, one, pool, token
+from server.core.scope import Scope, current
 
 router = APIRouter()
 Name = Annotated[str, Field(min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")]
@@ -23,6 +26,8 @@ class Login(BaseModel):
 
 
 class NewUser(BaseModel):
+    # Legacy clients explicitly chose the initial role in Default.
+    default_access: bool = True
     username: Name
     password: Password
     role: Role
@@ -45,30 +50,78 @@ def check(encoded, password):
         return False
 
 
-def member(request: Request):
-    with pool.connection() as c:
-        user = one(
-            c,
-            f"""SELECT {USER} FROM users WHERE enabled AND id=(
-          SELECT user_id FROM sessions WHERE digest=%s AND expires>now())""",
-            digest(request.cookies.get(COOKIE, "")),
-            code=401,
-            detail="Sign in required",
-        )
-    request.state.actor = user["username"]
-    return user
+def authenticate():
+    with pool.connection():
+        return current.get().user
 
 
-def operator(u=Depends(member)):
-    if u["role"] == "viewer":
-        raise HTTPException(403, "Operator access required")
+@asynccontextmanager
+async def principal(request: Request, workspace=None):
+    route = request.scope["route"].path
+    scope = Scope(
+        digest(request.cookies.get(COOKIE, "")),
+        workspace,
+        exclusive=request.method != "GET"
+        and any(
+            part in route
+            for part in (
+                "/users",
+                "/members",
+                "/group-bindings",
+                "/roles",
+                "/service-accounts",
+                "/organization",
+            )
+        ),
+        history=route.endswith("/runs"),
+    )
+    marker = current.set(scope)
+    try:
+        user = await asyncio.to_thread(authenticate)
+        request.state.actor = user["username"]
+        request.state.workspace = workspace
+        yield user
+    finally:
+        current.reset(marker)
+
+
+async def identity(request: Request):
+    async with principal(request) as user:
+        yield user
+
+
+async def workspace_path(workspace_id: int):
+    if workspace_id < 1:
+        raise HTTPException(404, "Workspace not found")
+
+
+async def member(request: Request):
+    raw = request.path_params.get("workspace_id", "1")
+    if not str(raw).isdecimal() or len(str(raw)) > 9:
+        raise HTTPException(404, "Workspace not found")
+    async with principal(request, int(raw)) as user:
+        yield user
+
+
+def organization(u=Depends(identity)):
+    if not u["org_admin"]:
+        raise HTTPException(403, "Organization administrator required")
     return u
 
 
-def admin(u=Depends(member)):
-    if u["role"] != "admin":
-        raise HTTPException(403, "Administrator access required")
-    return u
+def require(permission):
+    def check_permission(u=Depends(member)):
+        if permission not in u["permissions"]:
+            raise HTTPException(403, "Workspace permission required")
+        return u
+
+    return check_permission
+
+
+operator = require("run")
+admin = require("admin")
+reviewer = require("review")
+auditor = require("audit")
 
 
 def issue_session(c, response: Response, user_id: int):
@@ -118,12 +171,12 @@ def login(data: Login, response: Response):
 
 
 @router.get("/me")
-def me(u=Depends(member)):
+def me(u=Depends(identity)):
     return u
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, u=Depends(member)):
+def logout(request: Request, response: Response, u=Depends(identity)):
     with pool.connection() as c:
         c.execute(
             "DELETE FROM sessions WHERE digest=%s", (digest(request.cookies[COOKIE]),)
@@ -134,7 +187,7 @@ def logout(request: Request, response: Response, u=Depends(member)):
 
 
 @router.post("/password")
-def change(data: Change, request: Request, u=Depends(member)):
+def change(data: Change, request: Request, u=Depends(identity)):
     if u["sso"]:
         raise HTTPException(403, "SSO passwords are managed by the identity provider")
     with pool.connection() as c:
@@ -154,7 +207,7 @@ def change(data: Change, request: Request, u=Depends(member)):
 
 
 @router.post("/users")
-def create(data: NewUser, u=Depends(admin)):
+def create(data: NewUser, u=Depends(organization)):
     with pool.connection() as c:
         row = one(
             c,
@@ -163,12 +216,18 @@ def create(data: NewUser, u=Depends(admin)):
             hasher.hash(data.password),
             data.role,
         )
+        if data.default_access:
+            c.execute(
+                "INSERT INTO workspace_memberships(workspace_id,user_id,role) VALUES(1,%s,%s)",
+                (row["id"], data.role),
+            )
+            c.execute("UPDATE workspaces SET revision=revision+1 WHERE id=1")
         audit(c, u["username"], "user.created." + data.role, row["username"])
         return row
 
 
 @router.patch("/users/{uid}")
-def edit(uid: int, data: EditUser, u=Depends(admin)):
+def edit(uid: int, data: EditUser, u=Depends(organization)):
     if uid == u["id"]:
         raise HTTPException(409, "Cannot change your own role or access")
     with pool.connection() as c:
@@ -181,6 +240,16 @@ def edit(uid: int, data: EditUser, u=Depends(admin)):
             uid,
         )
         c.execute("DELETE FROM sessions WHERE user_id=%s", (uid,))
+        if data.role != before["role"]:
+            c.execute("UPDATE workspaces SET revision=revision+1 WHERE id=1")
+            c.execute(
+                "UPDATE workspace_memberships SET role=%s WHERE workspace_id=1 AND user_id=%s",
+                (data.role, uid),
+            )
+        from server.workspaces import protect_admins, reconcile
+
+        protect_admins(c)
+        reconcile(c, u["username"])
         audit(
             c,
             u["username"],

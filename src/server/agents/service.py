@@ -102,6 +102,7 @@ def delete_agent(aid, u):
                WHERE agent_id=%s ORDER BY id FOR UPDATE OF workflows""",
             (aid,),
         ).fetchall()
+        c.execute("DELETE FROM computer_pool_members WHERE agent_id=%s", (aid,))
         c.execute("DELETE FROM pool WHERE agent_id=%s", (aid,))
         for flow in flows:
             wid = flow["id"]

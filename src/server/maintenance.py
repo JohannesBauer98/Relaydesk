@@ -11,6 +11,9 @@ def cleanup():
             (),
             "Lease expired. Check the target before rerunning.",
         )
+        from .workspaces import reconcile
+
+        reconcile(c, "system")
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
         for row in c.execute(
             "DELETE FROM sessions WHERE expires<now() RETURNING user_id"

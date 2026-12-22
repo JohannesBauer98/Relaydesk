@@ -4,6 +4,7 @@ const pages = {
   runs: ["Runs", "history"],
   approvals: ["Approvals", "inbox"],
   agents: ["Computers", "monitor"],
+  members: ["Members", "users"],
   users: ["Users", "users"],
   audit: ["Audit log", "scroll-text"],
   settings: ["Settings", "settings-2"],
@@ -15,7 +16,7 @@ const roles = [
 ];
 const platforms = { macos: "macOS", windows: "Windows", linux: "Linux" };
 const roleHelp =
-  "Viewers can see workflows, inputs and results. Operators can also run and cancel jobs. Admins can manage users, change configuration and review results.";
+  "Viewers see metadata only. Operators can run and cancel jobs. Reviewers can approve results. Workspace admins manage members and resources.";
 const reviewHelp =
   "Approval applies to the returned result. It cannot stop or undo actions on the computer.";
 

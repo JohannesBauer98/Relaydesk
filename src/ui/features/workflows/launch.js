@@ -24,7 +24,7 @@ function launchForm(f) {
     "Run workflow",
     `<h3>${esc(f.name)}</h3><small>${esc(computers)}</small>
  <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
-      note(caution + " All workspace users can see the input and result."),
+      note(caution + " Members with content access can see the input and result."),
     "Start run",
     async (d) => {
       let run;

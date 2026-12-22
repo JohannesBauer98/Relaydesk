@@ -8,7 +8,7 @@ Relaydesk trusts one OpenID Connect (OIDC) issuer at a time. This guide uses a M
 2. In **Authentication**, register a **Web** redirect URI matching the public Relaydesk origin and the path `/api/sso/callback`. For example, use `https://relaydesk.example.com/api/sso/callback`. Relaydesk requests `response_type=code` and uses a GET callback. No implicit grant is needed.
 3. In **Certificates & secrets** create a client secret. Save the secret **value** in a restricted secret store and record its expiry. Keep the secret on the server.
 4. In **App roles**, create an enabled role with allowed member type **Users/Groups**, display name **Relaydesk access** and value `Relaydesk.User`. Under **Enterprise applications** select this application's service principal. In **Properties** set **Assignment required?** to **Yes**, then assign a test user the new app role in **Users and groups**.
-5. Apply your organization's MFA and Conditional Access policies. The role above allows sign-in. Relaydesk assigns only Viewer at first login, even if a different claim in the ID token suggests elevated access.
+5. Apply your organization's MFA and Conditional Access policies. The role above allows sign-in. New accounts have no implicit workspace grants. Only configured group mappings can grant workspace access during sign-in.
 
 Consult Microsoft's [authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow), [app role configuration](https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-app-roles-in-apps) and [ID token claims](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference).
 
@@ -40,7 +40,7 @@ docker compose up --build -d --wait
 ## 3. Verify access
 
 - Keep a working local admin account. Visit `/api/sso/config` on your origin. `enabled: true` means the configuration is complete, not that the provider has authenticated a user.
-- In a private browser window open the same Relaydesk origin, choose the configured sign-in provider, and sign in with the assigned test account. A new Viewer can see all workspace inputs and results. An admin can grant Operator or Admin in **Users** after verifying the identity.
+- In a private browser window open the same Relaydesk origin, choose the configured sign-in provider, and sign in with the assigned test account. A new SSO account has no implicit workspace. After verifying the identity, grant access in **Members** using the username shown in **Users**.
 - Test an unassigned account and a user disabled in Relaydesk. Both must be denied. Check **Audit log** for sign-in, failure or account creation events. A disabled account stays disabled on later sign-ins.
 - If the provider refuses the callback, verify the registered URI, host, tenant, client secret value, clock and app role assignment. Start the flow again after five minutes. Each login transaction is single-use. Starting a second login in another tab can replace the first transaction's browser cookie.
 
@@ -56,4 +56,10 @@ Rotate secrets by installing a new value and recreating the app before retiring 
 
 Set `SSO_ISSUER` to an exact HTTPS issuer, customize `SSO_LABEL`, and use the registered client credentials. The provider must support standard discovery, HTTPS endpoints without query parameters, RS256 ID tokens with a key ID and single audience, the S256 PKCE method, and client-secret authentication by POST or Basic. Relaydesk validates the signature against the provider keys, issuer, audience, timestamps, nonce and subject. Entra also requires the expected tenant ID.
 
-Choose a required claim and exact, case-sensitive value returned in the ID token. A string or string array is accepted. For example, use `SSO_REQUIRED_CLAIM=groups` with `SSO_REQUIRED_VALUE` set to an assigned group ID. Missing claims fail closed. There is no directory lookup for overage claims. Only set `SSO_ALLOW_ALL=true` when every identity authorized by this issuer for this client should have Viewer access. This opt-in bypasses the application claim check.
+Choose a required claim and exact, case-sensitive value returned in the ID token. A string or string array is accepted. For example, use `SSO_REQUIRED_CLAIM=groups` with `SSO_REQUIRED_VALUE` set to an assigned group ID. Missing claims fail closed. There is no directory lookup for overage claims. Only set `SSO_ALLOW_ALL=true` when every identity authorized by this issuer for this client should be allowed to sign in. This opt-in bypasses the application claim check.
+
+## Entra groups
+
+Configure group object IDs in the ID token for the trusted tenant. Keep the application assignment check enabled. Map a group under **Members → Entra groups** with its immutable object ID, display label and workspace role. Relaydesk matches issuer, tenant and object ID. A label never authorizes access.
+
+A successful sign-in replaces cached group evidence. Evidence expires at the earlier of token expiry and 15 minutes after sign-in. Sign in again to renew. Missing groups and group overage do not grant rights. Limit emitted groups to those assigned to the app if needed. Relaydesk does not call Microsoft Graph to expand group membership. Separate direct grants remain effective. Use workspace suspension for immediate revocation before changing directory groups. See [workspace operations](workspaces.md).

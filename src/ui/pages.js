@@ -2,7 +2,8 @@ import { btn, icon, link, row, tag } from "./components/markup.js";
 import { session, view } from "./core/state.js";
 import { empty, joined, list, onOff, titlebar } from "./components/list.js";
 import { pages, platforms, roleHelp } from "./core/navigation.js";
-import { admin } from "./core/permissions.js";
+import { membersPage } from "./features/workspaces/access.js";
+import { admin, permitted, orgAdmin } from "./core/permissions.js";
 import { workflowList } from "./features/workflows/list.js";
 import { runTable } from "./features/runs/history.js";
 import { fmt, nameOf, pendingRuns } from "./core/selectors.js";
@@ -46,7 +47,7 @@ function listPage() {
     case "approvals": {
       const runs = pendingRuns();
       const bar = head(
-        "Up to 100 results awaiting admin review, oldest first.",
+        "Up to 100 results awaiting review, oldest first.",
         btn("lookup", "Find by ID", "search"),
       );
       if (!runs.length)
@@ -78,7 +79,7 @@ function listPage() {
                 statusTag(r.status) +
                   link(
                     "runs/" + r.id,
-                    admin() ? "Review" : "Details",
+                    permitted("review") ? "Review" : "Details",
                   ),
                 "blue",
               ),
@@ -105,10 +106,11 @@ function listPage() {
             )) + hostList()
       );
     }
+    case "members": return membersPage(location.hash.split("/")[1]);
     case "users":
       return (
         head(
-          "Manage workspace access.",
+          "Manage organization accounts and initial Default access. Use Members for workspace roles.",
           btn("user", "Add user", "user-plus", "primary"),
         ) +
         list(
@@ -161,7 +163,7 @@ function listPage() {
               "OpenAI",
               `Model · ${session.state.model}`,
               onOff(session.state.openai_configured, "Key configured", "Key missing") +
-                (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
+                (orgAdmin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
             row("shield-check", "Permissions", roleHelp),
         )

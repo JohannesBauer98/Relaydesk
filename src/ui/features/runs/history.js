@@ -5,7 +5,7 @@ import { fmt } from "../../core/selectors.js";
 import { $ } from "../../components/dom.js";
 import { api } from "../../core/api.js";
 
-const runSources = {manual:"mouse-pointer-2", schedule:"calendar-clock", webhook:"webhook", email:"mail"};
+const runSources = {manual:"mouse-pointer-2", schedule:"calendar-clock", webhook:"webhook", email:"mail", service:"server"};
 const runColumns = {id:"Run ID", workflow:"Workflow", status:"Status", source:"Source", computer:"Computer", started:"Started"};
 
 function runTable() {

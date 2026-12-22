@@ -60,7 +60,9 @@ function flowForm(f, apply) {
 }
 
 export function poolOptions(f) {
-  return session.state.agents.filter(a => a.enabled).map(a =>
+  const presets = session.state.access?.computer_pools || [];
+  const picker = presets.length ? `<label>Apply saved pool<select data-preset><option value="">Choose computers</option>${presets.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>` : "";
+  return picker + session.state.agents.filter(a => a.enabled).map(a =>
     `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${f.agent_ids.includes(a.id) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
   ).join("");
 }

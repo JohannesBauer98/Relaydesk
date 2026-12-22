@@ -1,3 +1,4 @@
+import { endpoint } from "../../core/api.js";
 import { icon } from "../../components/markup.js";
 import { platforms } from "../../core/navigation.js";
 
@@ -30,7 +31,7 @@ function agentDownloads(device, packages = []) {
     const label = target === "cli" ? "CLI" : platforms[target];
     const kind = ready ? (target === "cli" ? "Command line" : "Desktop app") : "Source";
     return `<a download="Relaydesk-${target}${ready ? "" : "-source"}.zip"
-        href="/api/agents/downloads/${target}${ready ? "" : "?source=true"}"
+        href="${endpoint("/agents/downloads/")}${target}${ready ? "" : "?source=true"}"
         class="agent-download${current ? " detected" : ""}">
       <svg aria-hidden="true" viewBox="0 0 32 32">${mark}</svg>
       <span><strong>${label}</strong>${current ? '<span class="device-label">This device</span>' : ""}

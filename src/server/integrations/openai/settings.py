@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
-from server.auth import admin
+from server.auth import organization
 from server.core.audit import audit
 from server.core.database import one, pool
 
@@ -100,7 +100,7 @@ def verify(model, key):
 
 
 @router.put("/settings/openai")
-def update(data: Settings, u=Depends(admin)):
+def update(data: Settings, u=Depends(organization)):
     with pool.connection() as c:
         current, key, revision = credentials(c)
     conflict = HTTPException(409, "Settings changed. Close this dialog and refresh.")

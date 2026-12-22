@@ -1,4 +1,4 @@
-import { admin, canRun } from "../../core/permissions.js";
+import { permitted, canRun } from "../../core/permissions.js";
 import { btn, link, note, tag, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
 import { details, titlebar } from "../../components/list.js";
@@ -13,17 +13,19 @@ function runDetail(r) {
   const actions =
     active && canRun()
       ? btn("cancel:" + view.id, "Cancel run", "circle-stop")
-      : r.status === "pending" && admin()
+      : r.status === "pending" && permitted("review")
         ? btn("reject:" + view.id, "Reject", "x") +
           btn("approve:" + view.id, "Approve", "check", "primary")
         : "";
+  if (!("input" in r)) return titlebar("Run #" + r.id, nameOf("workflows", r.workflow_id), statusTag(r.status)) +
+    note("Inputs and results require content access.") + eventPanel(r);
   return (
     titlebar(
       "Run #" + view.id,
       nameOf("workflows", r.workflow_id),
       statusTag(r.status) +
         actions +
-        (admin() ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
+        (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
     `<section class="run"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}

@@ -2,7 +2,7 @@ import { session, view } from "../../core/state.js";
 import { btn, esc, icon, link, note, textBlock } from "../../components/markup.js";
 import { statusName, statusTag } from "../../components/status.js";
 import { $ } from "../../components/dom.js";
-import { api } from "../../core/api.js";
+import { api, endpoint } from "../../core/api.js";
 import { formatCost, requestCost, runCost } from "./cost.js";
 import { fmt } from "../../core/selectors.js";
 import { details, joined } from "../../components/list.js";
@@ -221,7 +221,7 @@ function paintEvents() {
     $("#audit-export div").innerHTML = ["csv", "json"]
       .map(
         (f) =>
-          `<a class="button" download href="/api/audit?${esc(params.toString())}&amp;export=${f}">${f.toUpperCase()}</a>`,
+          `<a class="button" download href="${endpoint("/audit")}?${esc(params.toString())}&amp;export=${f}">${f.toUpperCase()}</a>`,
       )
       .join("");
   }

@@ -5,7 +5,8 @@ import { signIn } from "./features/auth/session.js";
 import { copySecret } from "./components/secret.js";
 import { passwordForm, userForm } from "./features/users/forms.js";
 import { find } from "./core/selectors.js";
-import { admin } from "./core/permissions.js";
+import { workspaceActions } from "./features/workspaces/access.js";
+import { orgAdmin } from "./core/permissions.js";
 import { openaiForm } from "./features/settings/openai.js";
 import { listFilters } from "./components/search.js";
 import { view } from "./core/state.js";
@@ -16,6 +17,7 @@ import { workflowsActions } from "./features/workflows/actions.js";
 import { runsActions } from "./features/runs/actions.js";
 
 const actions = {
+  ...workspaceActions,
   ...auditActions,
   ...computersActions,
   ...workflowsActions,
@@ -42,7 +44,7 @@ const actions = {
     return userForm(find("users", k));
   },
   openai() {
-    if (admin()) return openaiForm();
+    if (orgAdmin()) return openaiForm();
     return;
   },
   password() {

@@ -19,7 +19,7 @@ class Run(BaseModel):
 def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     flow = one(
         c,
-        """SELECT enabled,kind FROM workflows w JOIN skills s ON w.skill_id=s.id
+        """SELECT enabled,kind,w.workspace_id FROM workflows w JOIN skills s ON w.skill_id=s.id
                   WHERE w.id=%s FOR SHARE OF w,s""",
         wid,
     )
@@ -32,9 +32,9 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         raise HTTPException(409, "Configure OpenAI in Settings")
     model = settings["model"]
     row = c.execute(
-        f"""INSERT INTO runs(workflow_id,input,source,actor,request_id,openai_model)
-            VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
-        (wid, data.input, source, actor, request_id, model),
+        f"""INSERT INTO runs(workspace_id,workflow_id,input,source,actor,request_id,openai_model)
+            VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(workflow_id,request_id) DO NOTHING RETURNING {RUN}""",
+        (flow["workspace_id"], wid, data.input, source, actor, request_id, model),
     ).fetchone()
     if row:
         audit(c, actor, "run.queued", row["id"], workflow_id=wid, source=source)
