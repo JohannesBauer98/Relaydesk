@@ -19,6 +19,7 @@ const smoke = require("./e2e/smoke.cjs");
     await require("./e2e/workflowCreation.cjs")(browser);
     await require("./e2e/workflowSteps.cjs")(browser);
     await smoke(browser);
+    await require("./e2e/approvals.cjs")(browser);
   } finally {
     await browser.close();
   }

@@ -1,3 +1,4 @@
+import { approvalDetail } from "./approval.js";
 import { permitted, canRun } from "../../core/permissions.js";
 import { btn, link, note, tag, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
@@ -9,7 +10,10 @@ import { reviewHelp } from "../../core/navigation.js";
 import { eventPanel } from "../audit/events.js";
 
 function runDetail(r) {
-  const active = ["queued", "running"].includes(r.status);
+  const active = ["queued", "running", "awaiting_approval"].includes(r.status);
+  const result = r.approval
+    ? r.approval.receipt || (["pending", "succeeded", "failed", "approved", "rejected"].includes(r.status) ? r.result : "")
+    : r.result;
   const actions =
     active && canRun()
       ? btn("cancel:" + view.id, "Cancel run", "circle-stop")
@@ -28,7 +32,7 @@ function runDetail(r) {
         (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),
     ) +
     `<section class="run"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
- <hr><h2>Result</h2>${r.result ? textBlock(r.result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
+ ${approvalDetail(r)}<hr><h2>Result</h2>${result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
  ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
  ${r.status === "pending" ? note(reviewHelp) : ""}
  ${r.status === "uncertain" ? note("Check the target system for changes before you retry. This job will not run again automatically.") : ""}

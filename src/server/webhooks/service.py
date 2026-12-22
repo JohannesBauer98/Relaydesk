@@ -60,4 +60,8 @@ def inbound(wid, request):
             raise HTTPException(
                 422, "Expected a JSON object with a non-empty input string"
             ) from None
-        return enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
+        run = enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
+        # A replay can resolve to a run with a private approval snapshot.
+        run.pop("approval", None)
+        run.pop("approval_until", None)
+        return run

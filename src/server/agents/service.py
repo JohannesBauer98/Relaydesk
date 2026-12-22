@@ -27,6 +27,14 @@ def revoke(c, aid, actor):
     )
     interrupt(
         c,
+        "agent_id=%s AND approval IS NOT NULL AND status IN ('queued','awaiting_approval')",
+        (aid,),
+        "Approval computer revoked.",
+        actor,
+        "cancelled",
+    )
+    interrupt(
+        c,
         "agent_id=%s AND status='running'",
         (aid,),
         "Agent access revoked; check the target.",

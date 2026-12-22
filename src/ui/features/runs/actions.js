@@ -1,3 +1,4 @@
+import { decideApproval } from "./approval.js";
 import { form } from "../../components/modal.js";
 import { api } from "../../core/api.js";
 import { note } from "../../components/markup.js";
@@ -32,6 +33,9 @@ function decideRun(a, k) {
 }
 
 export const runsActions = {
+  approveAction: k => decideApproval(k, "approve"),
+  rejectAction: k => decideApproval(k, "reject"),
+  escalateAction: k => decideApproval(k, "escalate"),
   lookup() {
     return lookupForm();
   },

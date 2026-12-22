@@ -22,7 +22,7 @@ import {
 import { filterList, listFilters } from "./components/search.js";
 
 function shell(content, creating) {
-  const pending = pendingRuns().length;
+  const pending = pendingRuns().length + (session.state.action_requests?.length || 0);
   const nav = Object.entries(pages)
     .filter(([k]) => visible(k))
     .map(
@@ -157,7 +157,7 @@ export function applySnapshot(user, fresh, force) {
         (find("runs", previous.run)
           ? previous.rows?.at(-1)?.id !==
             find("runs", previous.run).last_event_id
-          : ["running", "queued", "pending"].includes(
+          : ["running", "queued", "pending", "awaiting_approval"].includes(
               view.outsideRun?.status,
             ))))
   )

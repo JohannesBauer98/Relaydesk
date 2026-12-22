@@ -18,6 +18,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Standard user required | All starts | Required | Required | Required |
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
+| [Required approval](../../docs/approvals.md) | Finish preparation, poll for a new lease | Shared worker | Shared worker | Shared worker |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |

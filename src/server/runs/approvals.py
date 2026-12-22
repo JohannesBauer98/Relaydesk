@@ -1,0 +1,377 @@
+"""One approval per prepared run. Every transition owns the run row lock."""
+
+import json
+from datetime import timedelta
+from typing import Annotated, Literal
+
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field, model_validator
+
+from server.core.audit import audit
+from server.core.database import digest, one, pool
+from server.core.schemas import Label
+
+Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
+Principal = Annotated[
+    str, Field(pattern=r"^(user:[1-9][0-9]{0,9}|group:[0-9a-f]{64})$")
+]
+
+
+class Approval(BaseModel, extra="forbid", str_strip_whitespace=True):
+    action: Label
+    mode: Literal["simulate", "desktop"]
+    instructions: str = Field(min_length=1, max_length=4000)
+    reviewers: list[Principal] = Field(min_length=1, max_length=50)
+    minutes: Minutes
+    on_timeout: Literal["stop", "escalate"]
+    recipients: list[Principal] = Field(default_factory=list, max_length=50)
+    escalators: list[Principal] = Field(default_factory=list, max_length=50)
+    final_minutes: Minutes = 15
+    notify: bool = True
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if self.on_timeout == "escalate":
+            if not self.recipients or set(self.recipients).intersection(self.reviewers):
+                raise ValueError("Choose distinct escalation recipients")
+        elif self.recipients or self.escalators:
+            raise ValueError("Unexpected escalation settings")
+        return self
+
+
+class Decision(BaseModel, extra="forbid", str_strip_whitespace=True):
+    decision: Literal["approve", "reject", "escalate"]
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    stage: Literal[1, 2]
+    reason: str = Field(default="", max_length=500)
+
+
+# External IDs are unique only within an issuer and tenant.
+GROUP_KEY = """'group:'||encode(sha256(convert_to(
+    jsonb_build_array(b.issuer,b.tenant,b.external_id)::text,'UTF8')), 'hex')"""
+
+
+def directory(c, w):
+    # A mapped group is eligible only through its own active reviewer grant.
+    return c.execute(
+        f"""SELECT 'user:'||u.id AS key,u.username AS name FROM workspace_access a
+        JOIN users u ON a.user_id=u.id WHERE a.workspace_id=%s AND a.permissions @> ARRAY['content','review']
+        UNION ALL SELECT {GROUP_KEY}, b.label FROM group_role_bindings b
+        JOIN workspace_roles r USING(workspace_id) WHERE b.workspace_id=%s AND r.name=b.role
+        AND r.permissions @> ARRAY['content','review'] ORDER BY name""",
+        (w, w),
+    ).fetchall()
+
+
+def validate(c, w, rule):
+    keys = set(rule.reviewers + rule.recipients + rule.escalators)
+    if keys - {p["key"] for p in directory(c, w)}:
+        raise HTTPException(422, "Choose eligible workspace reviewers")
+
+
+def identities(c, w, uid):
+    return {
+        row["key"]
+        for row in c.execute(
+            f"""SELECT 'user:'||user_id AS key FROM workspace_access
+       WHERE workspace_id=%s AND user_id=%s AND permissions @> ARRAY['content','review']
+       UNION ALL SELECT {GROUP_KEY} FROM group_role_bindings b
+       JOIN identity_group_memberships i USING(issuer,tenant,external_id)
+       JOIN workspace_roles r ON r.workspace_id=b.workspace_id AND r.name=b.role
+       JOIN workspace_access a ON a.workspace_id=b.workspace_id AND a.user_id=i.user_id
+       WHERE b.workspace_id=%s AND i.user_id=%s AND i.expires_at>statement_timestamp()
+       AND r.permissions @> ARRAY['content','review'] AND a.permissions @> ARRAY['content','review']""",
+            (w, uid, w, uid),
+        )
+    }
+
+
+def rights(g, uid, keys):
+    if uid == g["requester"]:
+        return []
+    rule = g["rule"]
+    initial = g["stage"] == 1
+    actions = []
+    if keys.intersection(rule["reviewers" if initial else "recipients"]):
+        actions.extend(["approve", "reject"])
+    if (
+        initial
+        and rule["on_timeout"] == "escalate"
+        and keys.intersection(rule["escalators"])
+    ):
+        actions.append("escalate")
+    return actions
+
+
+def context(c, rid):
+    return one(
+        c,
+        """SELECT r.id,r.workspace_id,r.workflow_id,r.input,r.actor,r.source,r.agent_id,
+        r.openai_model,r.result,w.approval AS rule,w.skill_id,w.app_paths,w.timeout,w.require_approval,
+        s.instructions,a.platform,a.approved_apps,a.poll_mode,
+        CASE WHEN r.source='manual' THEN (SELECT id FROM users WHERE username=r.actor)
+             WHEN r.source='service' THEN (SELECT owner_id FROM service_accounts WHERE
+                 workspace_id=r.workspace_id AND 'service:'||id=r.actor AND digest IS NOT NULL AND expires_at>statement_timestamp())
+             ELSE w.approval_owner END AS requester
+        FROM runs r JOIN workflows w ON w.id=r.workflow_id JOIN skills s ON w.skill_id=s.id
+        JOIN agents a ON a.id=r.agent_id WHERE r.id=%s""",
+        rid,
+    )
+
+
+def fingerprint(ctx):
+    return digest(json.dumps(ctx, sort_keys=True, separators=(",", ":")))
+
+
+def event(c, actor, rid, g, name, **extra):
+    audit(
+        c,
+        actor,
+        "run.approval_" + name,
+        rid,
+        stage=g["stage"],
+        fingerprint=g["fingerprint"],
+        **extra,
+    )
+
+
+def pin(c, rid):
+    ctx = context(c, rid)
+    ctx.pop("result")
+    c.execute(
+        "UPDATE runs SET preparation_hash=%s WHERE id=%s", (fingerprint(ctx), rid)
+    )
+
+
+def prepare(c, rid):
+    ctx = context(c, rid)
+    before = {k: v for k, v in ctx.items() if k != "result"}
+    if (
+        not ctx["requester"]
+        or not c.execute(
+            "SELECT 1 FROM runs WHERE id=%s AND preparation_hash=%s",
+            (rid, fingerprint(before)),
+        ).fetchone()
+    ):
+        c.execute(
+            "UPDATE runs SET status='failed',error='Preparation context changed.' WHERE id=%s",
+            (rid,),
+        )
+        audit(c, "system", "run.failed", rid, reason="Preparation context changed")
+        return {"status": "failed"}
+    rule = ctx["rule"]
+    g = dict(
+        rule=rule,
+        requester=ctx["requester"],
+        stage=1,
+        fingerprint=fingerprint(ctx),
+        proposal=ctx["result"],
+        model=ctx["openai_model"],
+        platform=ctx["platform"],
+        mode=ctx["poll_mode"],
+        apps=ctx["app_paths"].get(ctx["platform"])
+        if ctx["app_paths"]
+        else ctx["approved_apps"],
+    )
+    row = one(
+        c,
+        """UPDATE runs SET status='awaiting_approval',finished_at=NULL,expires=NULL,
+        approval=%s::jsonb || jsonb_build_object('remaining',floor(extract(epoch from deadline-clock_timestamp()))::int),
+        deadline=NULL, approval_until=clock_timestamp()+%s*interval '1 minute'
+        WHERE id=%s RETURNING approval_until""",
+        Jsonb(g),
+        rule["minutes"],
+        rid,
+    )
+    event(
+        c,
+        "system",
+        rid,
+        g,
+        "requested",
+        until=row["approval_until"].isoformat(),
+        outcome="requested",
+    )
+    # Keep the existing agent acknowledgement. The preparation lease is complete.
+    return {"status": "pending"}
+
+
+def current_context(c, r):
+    ctx = context(c, r["id"])
+    g = r["approval"]
+    if (
+        not ctx["requester"]
+        or fingerprint(ctx) != g["fingerprint"]
+        or ctx["rule"] != g["rule"]
+        or ctx["result"] != g["proposal"]
+    ):
+        return False
+    return bool(
+        c.execute(
+            """SELECT 1 FROM workspace_access WHERE workspace_id=%s AND user_id=%s
+        AND 'run'=ANY(permissions)""",
+            (r["workspace_id"], ctx["requester"]),
+        ).fetchone()
+    )
+
+
+def stop(c, r, reason, actor="system", status="approval_expired"):
+    c.execute(
+        """UPDATE runs SET status=%s,error=%s,finished_at=clock_timestamp()
+        WHERE id=%s""",
+        (status, reason, r["id"]),
+    )
+    event(
+        c,
+        actor,
+        r["id"],
+        r["approval"],
+        "rejected" if status == "action_rejected" else "expired",
+        reason=reason,
+        outcome="rejected" if status == "action_rejected" else "failed",
+    )
+
+
+def escalate(c, r, actor, automatic):
+    g = r["approval"]
+    until = (r["approval_until"] if automatic else r["instant"]) + timedelta(
+        minutes=g["rule"]["final_minutes"]
+    )
+    if until <= r["instant"]:
+        stop(c, r, "Both review windows expired.")
+        return
+    g["stage"] = 2
+    c.execute(
+        "UPDATE runs SET approval=%s,approval_until=%s WHERE id=%s",
+        (Jsonb(g), until, r["id"]),
+    )
+    event(
+        c,
+        actor,
+        r["id"],
+        g,
+        "escalated",
+        automatic=automatic,
+        until=until.isoformat(),
+        outcome="requested",
+    )
+
+
+def expire(c):
+    for r in c.execute("""SELECT *,clock_timestamp() AS instant FROM runs
+        WHERE status IN ('awaiting_approval','queued') AND approval IS NOT NULL
+        AND approval_until<=clock_timestamp() ORDER BY approval_until LIMIT 100 FOR UPDATE SKIP LOCKED""").fetchall():
+        g = r["approval"]
+        if (
+            r["status"] == "awaiting_approval"
+            and g["stage"] == 1
+            and g["rule"]["on_timeout"] == "escalate"
+        ):
+            event(c, "system", r["id"], g, "expired", outcome="failed")
+            escalate(c, r, "system", True)
+        else:
+            stop(c, r, "Approval expired before dispatch.")
+
+
+def decide(rid, data, u):
+    with pool.connection() as c:
+        r = one(c, "SELECT * FROM runs WHERE id=%s FOR UPDATE", rid)
+        g = r["approval"]
+        if (
+            r["status"] != "awaiting_approval"
+            or g["stage"] != data.stage
+            or g["fingerprint"] != data.fingerprint
+        ):
+            raise HTTPException(409, "This request has changed or closed")
+        keys = identities(c, r["workspace_id"], u["id"])
+        if data.decision not in rights(g, u["id"], keys):
+            raise HTTPException(403, "Independent assigned reviewer required")
+        if not current_context(c, r):
+            raise HTTPException(409, "Context changed. Cancel and prepare a new run.")
+        r["instant"] = one(c, "SELECT clock_timestamp() AS t")["t"]
+        if r["instant"] >= r["approval_until"]:
+            raise HTTPException(410, "Review window closed")
+        actor = u["username"]
+        if data.decision == "escalate":
+            escalate(c, r, actor, False)
+        elif data.decision == "reject":
+            if not data.reason:
+                raise HTTPException(422, "Enter a rejection reason")
+            stop(c, r, data.reason, actor, "action_rejected")
+        else:
+            g["approved_by"] = u["id"]
+            g["approver"] = actor
+            event(c, actor, rid, g, "approved", outcome="approved")
+            if g["rule"]["mode"] == "simulate":
+                # The receipt is the entire simulated effect. No external I/O.
+                g["receipt"] = f"SIM-{rid}"
+                result = one(
+                    c,
+                    """UPDATE runs SET approval=%s,result=%s,finished_at=clock_timestamp(),
+                    status=CASE WHEN (SELECT require_approval FROM workflows WHERE id=workflow_id)
+                    THEN 'pending' ELSE 'succeeded' END WHERE id=%s RETURNING status""",
+                    Jsonb(g),
+                    g["receipt"],
+                    rid,
+                )
+                event(c, "system", rid, g, "consumed", receipt=g["receipt"])
+                audit(c, "system", "run." + result["status"], rid)
+            else:
+                if g["remaining"] < 1:
+                    raise HTTPException(409, "Execution budget exhausted")
+                c.execute(
+                    "UPDATE runs SET approval=%s,status='queued' WHERE id=%s",
+                    (Jsonb(g), rid),
+                )
+                audit(c, "system", "run.queued", rid, phase="approved")
+        return one(c, "SELECT id,status FROM runs WHERE id=%s", rid)
+
+
+def resume(c, job):
+    r = one(c, "SELECT * FROM runs WHERE id=%s", job["id"])
+    g = r["approval"]
+    uid = g["approved_by"]
+    if not current_context(c, r) or "approve" not in rights(
+        g, uid, identities(c, r["workspace_id"], uid)
+    ):
+        stop(c, r, "Approval context or permissions changed.")
+        return False
+    if not c.execute(
+        """UPDATE runs SET steps=0,action_cursor=0 WHERE id=%s AND
+        approval_until>clock_timestamp()""",
+        (r["id"],),
+    ).rowcount:
+        stop(c, r, "Approval expired before dispatch.")
+        return False
+    job.update(timeout=g["remaining"], instructions=g["rule"]["instructions"])
+    event(c, "system", r["id"], g, "consumed")
+    return True
+
+
+def inbox(c, u):
+    if "content" not in u["permissions"]:
+        return {}
+    keys = identities(c, u["workspace_id"], u["id"])
+    rows = (
+        c.execute(
+            """SELECT id,workflow_id,actor,approval_until,approval->'rule'->>'action' AS action
+        FROM runs WHERE status='awaiting_approval' AND approval_until>clock_timestamp()
+        AND (approval->>'requester')::int IS DISTINCT FROM %s
+        AND ((approval->'rule'->(CASE WHEN approval->>'stage'='1' THEN 'reviewers' ELSE 'recipients' END)) ?| %s::text[]
+         OR (approval->>'stage'='1' AND approval->'rule'->'escalators' ?| %s::text[]))
+        ORDER BY approval_until,id LIMIT 100""",
+            (u["id"], list(keys), list(keys)),
+        ).fetchall()
+        if keys
+        else []
+    )
+    notices = c.execute(
+        """SELECT id,workflow_id,finished_at FROM runs WHERE status='action_rejected'
+      AND approval->'rule'->>'notify'='true' AND approval->>'requester'=%s
+      ORDER BY id DESC LIMIT 10""",
+        (str(u["id"]),),
+    ).fetchall()
+    return dict(
+        action_requests=rows, approval_keys=sorted(keys), rejection_notices=notices
+    )

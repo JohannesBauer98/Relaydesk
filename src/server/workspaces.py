@@ -70,7 +70,11 @@ def reconcile(c, actor):
        (expires_at<=now() OR NOT EXISTS(SELECT FROM workspace_access a WHERE a.workspace_id=s.workspace_id
         AND a.user_id=s.owner_id AND a.admin)) RETURNING id"""):
         audit(c, actor, "service.revoked", account["id"])
-    for status, result in (("queued", "cancelled"), ("running", "uncertain")):
+    for status, result in (
+        ("queued", "cancelled"),
+        ("awaiting_approval", "cancelled"),
+        ("running", "uncertain"),
+    ):
         interrupt(
             c,
             """status=%s AND ((source='service' AND NOT EXISTS(

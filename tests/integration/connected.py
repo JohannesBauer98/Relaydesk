@@ -45,6 +45,59 @@ class ExternalFlows(unittest.TestCase):
             200,
         )
 
+    @patch("server.workers.inference.model.step", return_value=({"actions": [], "result": "ok"}, [{"phase": "first"}]))
+    def test_approval_isolates_inference(self, model_step):
+        self.configure()
+        operator = TestClient(app, headers=HEADERS)
+        self.addCleanup(operator.close)
+
+        def post(path, body, agent=None, client=None):
+            headers = {"Authorization": "Bearer " + agent["token"]} if agent else {}
+            response = (client or self.admin).post("/api/" + path, headers=headers, json=body)
+            response.raise_for_status()
+            return response.json()
+
+        credentials = dict(username="invoiceoperator", password=os.environ["BOOTSTRAP_PASSWORD"])
+        post("users", dict(**credentials, role="operator"))
+        post("login", credentials, client=operator)
+        first, other = [
+            post("agents", dict(name=f"Approval machine {i}", platform="linux"))
+            for i in range(2)
+        ]
+        flow = post("workflows", dict(
+            name="Two tasks", plan={"steps": [{"name": "Read", "instructions": "Prepare only"}]},
+            agent_ids=[first["id"], other["id"]], require_approval=False, timeout=60,
+            approval=dict(action="Submit", instructions="Submit only", mode="desktop",
+                          reviewers=["user:1"], minutes=14, on_timeout="stop"),
+        ))
+        rid = post(f"workflows/{flow['id']}/run", {"input": "sample"}, client=operator)["id"]
+
+        def claim(agent):
+            return post("agent/claim", {"platform": "linux"}, agent)["job"]
+
+        def complete(job, instructions):
+            auth = dict(id=rid, lease=job["lease"])
+            post("agent/step", dict(**auth, image="sample", feedback=""), first)
+            self.assertEqual(model_step.call_args.kwargs["instructions"], instructions)
+            self.assertEqual(model_step.call_args.kwargs["history"], [])
+            post("agent/finish", dict(**auth, result="ok", error=""), first)
+
+        prep = claim(first)
+        complete(prep, "Prepare only")
+        self.assertIsNone(claim(first))
+        path = f"runs/{rid}"
+        gate = self.admin.get("/api/" + path).json()["approval"]
+        decision = dict(stage=1, decision="approve", fingerprint=gate["fingerprint"])
+        self.assertEqual(operator.post("/api/" + path + "/approval", json=decision).status_code, 403)
+        post(path + "/approval", decision)
+        self.assertIsNone(claim(other))
+        action = claim(first)
+        self.assertNotEqual(action["lease"], prep["lease"])
+        complete(action, "Submit only")
+        self.assertEqual(self.admin.get("/api/" + path).json()["status"], "succeeded")
+        self.assertIsNone(claim(first))
+        self.assertEqual(model_step.call_count, 2)
+
     def test_conditional_state(self):
         url = "/api/state?include_audit=false&since="
         guest = TestClient(app)

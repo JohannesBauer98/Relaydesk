@@ -26,7 +26,7 @@ async function sync(force = false) {
       !find("runs", view.id) &&
       (force ||
         view.outsideRun?.id !== view.id ||
-        ["running", "queued", "pending"].includes(view.outsideRun.status))
+        ["running", "queued", "pending", "awaiting_approval"].includes(view.outsideRun.status))
     )
       await fetchOutside(view.id, token);
   } catch (e) {

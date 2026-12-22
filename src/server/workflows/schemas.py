@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from server.core.schemas import Label
+from server.runs.approvals import Approval
 
 Instructions = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)
@@ -38,6 +39,7 @@ class Workflow(BaseModel):
     skill_id: int | None = None
     plan: Plan | None = None
     agent_ids: list[int] = Field(min_length=1, max_length=1000)
+    approval: Approval | None = None
     require_approval: bool
     timeout: int = Field(ge=30, le=1800)
 
