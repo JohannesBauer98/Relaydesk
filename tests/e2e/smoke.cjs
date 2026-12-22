@@ -42,6 +42,7 @@ async function smoke(browser) {
   await login("admin");
   await click("agent");
   await field("name", "Mac mini");
+  await p.selectOption("[name=platform]", "macos");
   await submit();
   await expectSecret("agent-token");
   assert.ok(!("mode" in state.agents[0]));
@@ -70,6 +71,8 @@ async function smoke(browser) {
   assert.equal(await p.locator('[data-action="power:1"]').count(), 1);
   assert.equal(await p.locator('[data-action="switch:1"], [data-action="rotate:1"]').count(), 2);
   assert.equal(await p.inputValue("[name=name]"), "Mac mini");
+  assert.equal(await p.inputValue("[name=platform]"), "macos");
+  assert.equal(await p.locator(".agent-download").count(), 0);
   await field("name", "Linux PC");
   await p.selectOption("[name=platform]", "linux");
   await submit();
@@ -84,6 +87,7 @@ async function smoke(browser) {
   await p.waitForSelector("text=No computers registered");
   await click("agent");
   await field("name", "Mac mini");
+  await p.selectOption("[name=platform]", "macos");
   await submit();
   await expectSecret("agent-token");
   await click("host");

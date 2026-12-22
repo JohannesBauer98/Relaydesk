@@ -1291,6 +1291,62 @@
         "summary": "Add Agent"
       }
     },
+    "/api/agents/downloads/{target}": {
+      "get": {
+        "operationId": "download_agent_api_agents_downloads__target__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "enum": [
+                "windows",
+                "macos",
+                "linux",
+                "cli"
+              ],
+              "title": "Target",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Source",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Agent"
+      }
+    },
     "/api/agents/{aid}": {
       "delete": {
         "operationId": "delete_agent_api_agents__aid__delete",

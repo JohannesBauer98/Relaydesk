@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse
 
 from server.auth import admin
 from server.core.schemas import Enable
 
-from . import service
+from . import downloads, service
 from .schemas import Agent
 
 router = APIRouter()
@@ -27,3 +28,12 @@ def update_agent(aid: int, data: Agent | Enable, u=Depends(admin)):
 @router.delete("/agents/{aid}")
 def delete_agent(aid: int, u=Depends(admin)):
     return service.delete_agent(aid, u)
+
+
+@router.get(
+    "/agents/downloads/{target}",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}},
+)
+def download_agent(target: downloads.Target, source: bool = False, u=Depends(admin)):
+    return downloads.download(target, source)

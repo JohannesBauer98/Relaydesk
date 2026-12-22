@@ -10,6 +10,7 @@ const smoke = require("./e2e/smoke.cjs");
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
+    await require("./e2e/downloads.cjs")(browser);
     await require("./e2e/recovery.cjs")(browser);
     await runHistory(browser);
     await managedApps(browser);
