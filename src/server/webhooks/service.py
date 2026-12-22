@@ -61,7 +61,5 @@ def inbound(wid, request):
                 422, "Expected a JSON object with a non-empty input string"
             ) from None
         run = enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
-        # A replay can resolve to a run with a private approval snapshot.
-        run.pop("approval", None)
-        run.pop("approval_until", None)
-        return run
+        # Webhook credentials authorize submission, not reading run content.
+        return {"id": run["id"], "status": run["status"]}

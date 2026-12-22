@@ -210,8 +210,8 @@ def current_context(c, r):
     return bool(
         c.execute(
             """SELECT 1 FROM workspace_access WHERE workspace_id=%s AND user_id=%s
-        AND 'run'=ANY(permissions)""",
-            (r["workspace_id"], ctx["requester"]),
+        AND 'run'=ANY(permissions) AND (%s <> 'service' OR admin)""",
+            (r["workspace_id"], ctx["requester"], r["source"]),
         ).fetchone()
     )
 

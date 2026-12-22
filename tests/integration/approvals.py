@@ -4,6 +4,7 @@ import concurrent.futures
 import unittest
 import time
 
+from scripts.trigger import sign
 from tests.support.compose import Client, PWD, sql
 
 
@@ -46,8 +47,9 @@ class Approvals(unittest.TestCase):
         def claim():
             return worker("agent/claim", dict(platform="linux"), 200, auth)["job"]
 
-        def prepare(actor=reviewer):
-            rid = actor(path + "/run", dict(input="Invoice 2048"), 202)["id"]
+        def prepare(actor=reviewer, rid=None):
+            if rid is None:
+                rid = actor(path + "/run", dict(input="Invoice 2048"), 202)["id"]
             job = claim()
             self.assertEqual(job["instructions"], "Read only")
             self.assertEqual(job["id"], rid)
@@ -65,6 +67,51 @@ class Approvals(unittest.TestCase):
             return route, dict(
                 stage=1, decision="approve", fingerprint=row["approval"]["fingerprint"]
             )
+
+        # Ownership changes invalidate outstanding work even before the first claim.
+        root = "workspaces/1/"
+        account = admin(
+            root + "service-accounts", dict(name="Gate service", workflow_id=wid)
+        )
+        rotate = root + f"service-accounts/{account['id']}/rotate"
+
+        def invoke(token):
+            return worker(
+                root + path + "/invoke",
+                dict(input="Invoice 2048"),
+                202,
+                {"Authorization": "Bearer " + token, "X-Relaydesk": "1"},
+            )["id"]
+
+        queued = invoke(account["token"])
+        token = reviewer(rotate, {})["token"]
+        self.assertEqual(admin(f"runs/{queued}")["status"], "cancelled")
+        self.assertIsNone(claim())
+        route, body = prepare(rid=invoke(token))
+        admin(rotate, {})
+        self.assertEqual(admin(route)["status"], "cancelled")
+        admin(route + "/approval", body, 409)
+        admin(root + f"service-accounts/{account['id']}", {}, method="DELETE")
+
+        # Replays must never return worker output, rejection reasons or the proposal.
+        secret = admin(path + "/webhook", {"enabled": True})["secret"]
+        payload = b'{"input":"Invoice 2048"}'
+        signature = sign(secret, "gate-1", payload)
+
+        def hook():
+            return worker(f"hooks/{wid}", payload, 202, signature)
+
+        rid = hook()["id"]
+        route, body = prepare(rid=rid)
+        self.assertEqual(hook(), {"id": rid, "status": "awaiting_approval"})
+        admin(route + "/approval", body, 403)
+        reviewer(route + "/approval", dict(body, decision="escalate"))
+        reviewer(
+            route + "/approval",
+            dict(body, stage=2, decision="reject", reason="Mismatch"),
+        )
+        self.assertEqual(hook(), {"id": rid, "status": "action_rejected"})
+        admin(path + "/webhook", {"enabled": False})
 
         route, body = prepare()
         decision = route + "/approval"
