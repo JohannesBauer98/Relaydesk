@@ -2,7 +2,7 @@ import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from threading import BoundedSemaphore
+from threading import Lock
 
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
@@ -19,7 +19,20 @@ from .schemas import ActionReport, Finish, Lease, Poll, Step, Verify
 router = APIRouter(prefix="/agent")
 LIMIT = int(os.getenv("RELAYDESK_INFERENCE_LIMIT", "8"))
 inference = ThreadPoolExecutor(max_workers=LIMIT, thread_name_prefix="inference")
-slots = BoundedSemaphore(2 * LIMIT)
+slots = asyncio.BoundedSemaphore(LIMIT)
+inflight = {}
+inflight_lock = Lock()
+
+
+def capacity_available(c):
+    # Serialize only eligible starts. A separate READ COMMITTED statement sees
+    # the previous claimant's commit, including claims from other API processes.
+    c.execute("SELECT pg_advisory_xact_lock(481232)")
+    running = c.execute("SELECT id FROM runs WHERE status='running'").fetchall()
+    # A cancelled lease may still have an outstanding provider call on this process.
+    with inflight_lock:
+        occupied = {row["id"] for row in running}.union(inflight.values())
+    return len(occupied) < LIMIT
 
 
 @router.post("/verify")
@@ -88,6 +101,8 @@ def claim(data: Poll, request: Request):
                 Jsonb(agent["approved_apps"]),
             ),
         ).fetchone()
+        if job and not capacity_available(c):
+            return {"job": None}
         if job:
             # Snapshot local consent for this lease. Legacy lists can only narrow it.
             if managed and job["app_paths"] is None:
@@ -118,16 +133,25 @@ def finish(data: Finish, request: Request):
 
 @router.post("/step")
 async def step(data: Step, request: Request):
-    # Separate capacity from both FastAPI sync routes and asyncio maintenance.
-    if not slots.acquire(blocking=False):
-        raise HTTPException(503, "Inference capacity exhausted")
+    # Existing leases can temporarily exceed the limit after a configuration
+    # change. Wait outside the database and revalidate the lease in decide().
+    loop = asyncio.get_running_loop()
+    await slots.acquire()
     try:
         future = inference.submit(copy_context().run, decide, data, request)
     except Exception:
         slots.release()
         raise
-    # Cancellation of the HTTP request cannot stop an already running thread.
-    future.add_done_callback(lambda _: slots.release())
+    with inflight_lock:
+        inflight[future] = data.id
+
+    def release(done):
+        # Cancelling an HTTP request cannot stop a running thread.
+        with inflight_lock:
+            del inflight[done]
+        loop.call_soon_threadsafe(slots.release)
+
+    future.add_done_callback(release)
     return await asyncio.wrap_future(future)
 
 

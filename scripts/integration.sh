@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 project="relaydesk-test-$$"
 export RELAYDESK_CONFIG="$(mktemp -d)"
+export RELAYDESK_INFERENCE_LIMIT=2
 export RELAYDESK_PORT=0 COOKIE_SECURE=false OPENAI_API_KEY="offline-test-placeholder" OPENAI_MODEL=gpt-6.2-sol
 export SSO_ISSUER="" SSO_CLIENT_ID="" SSO_CLIENT_SECRET="" SSO_ALLOW_ALL=false MAIL_ACCOUNTS="" MAIL_PROVIDER="" MAIL_GRAPH_CLIENT_SECRET="" MAIL_IMAP_PASSWORD=""
 compose() { docker compose --env-file /dev/null -p "$project" "$@"; }
