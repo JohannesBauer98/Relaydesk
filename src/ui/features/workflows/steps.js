@@ -1,3 +1,4 @@
+import { approvalError, bindApproval } from "./approval.js";
 import { bindTriggers, createWorkflow, newDraft } from "./creation.js";
 import { find, retired } from "../../core/selectors.js";
 import { view } from "../../core/state.js";
@@ -14,7 +15,7 @@ function snapshot(f) {
     steps: [{ name: skill?.name ?? "Computer Use", instructions: skill?.instructions ?? "" }],
     result: "",
   };
-  return structuredClone({ name, agent_ids, app_paths, timeout, require_approval, plan });
+  return structuredClone({ name, agent_ids, app_paths, timeout, require_approval, plan, approval: f.approval ?? null });
 }
 
 // A draft belongs to this route and session. Polls must never replace local edits.
@@ -25,7 +26,7 @@ export function draftFor(f) {
   if (!view.editor || (!view.editor.dirty && view.editor.base !== base)) {
     // Identical markup can still have handlers bound to the previous draft.
     view.lastMarkup = "";
-    view.editor = { base, data: current, dirty: false, mode: view.editor?.mode ?? "step" };
+    view.editor = { base, data: current, dirty: false, selected: view.editor?.selected, mode: view.editor?.mode ?? "step" };
   }
   const editor = view.editor;
   editor.stale = editor.base !== base;
@@ -73,6 +74,7 @@ export function bindWorkflow(render) {
   };
   function show(index, mode = "step") {
     view.step = index;
+    if (mode !== "settings") editor.selected = mode;
     editor.mode = mode;
     render();
     if (innerWidth <= 675) document.querySelector(".panel").scrollIntoView();
@@ -86,7 +88,7 @@ export function bindWorkflow(render) {
     steps.splice(to - 1, 0, steps.splice(from - 1, 1)[0]);
     change(to);
   }
-  root.querySelectorAll(".node").forEach((node, index) => {
+  root.querySelectorAll(".canvas > .node").forEach((node, index) => {
     node.onclick = () => show(index);
     if (!node.draggable) return;
     node.ondragstart = e => {
@@ -109,10 +111,11 @@ export function bindWorkflow(render) {
     const button = root.querySelector(selector);
     if (button) button.onclick = fn;
   };
-  bind("#step-tab", () => show(view.step));
+  bind("#step-tab", () => show(view.step, editor.selected));
   bind("#settings-tab", () => show(view.step, "settings"));
   bind("#show-settings", () => show(view.step, "settings"));
   if (!editable || editor.saving) return;
+  bindApproval(root, editor, show, update);
   root.querySelectorAll("[data-insert]").forEach(button => {
     button.onclick = () => {
       const index = Number(button.dataset.insert);
@@ -212,6 +215,11 @@ export function bindWorkflow(render) {
       show(view.step, "settings");
       return toast("Timeout must be between 30 and 1800 seconds.");
     }
+    const problem = approvalError(data.approval);
+    if (problem) {
+      show(steps.length + 1, "approval");
+      return toast(problem);
+    }
     const parts = steps.map(s => s.instructions.trim());
     if (plan.result?.trim()) parts.push(plan.result.trim());
     if ([...parts.join("\n\n")].length > 4000)
@@ -222,7 +230,7 @@ export function bindWorkflow(render) {
     save.disabled = true;
     try {
       const { name, agent_ids, timeout, require_approval } = data;
-      const payload = { name, agent_ids, timeout, require_approval, plan };
+      const payload = { name, agent_ids, timeout, require_approval, plan, approval: data.approval ?? null };
       if (creating) return await createWorkflow(editor, payload);
       await api("/workflows/" + id, payload, "PUT");
       if (view.editor === editor) {

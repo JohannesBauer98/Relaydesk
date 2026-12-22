@@ -23,8 +23,10 @@ compose up --wait -d
 export TEST_URL="http://$(compose port app 8787)"
 python3 -m unittest -v tests.integration.lifecycle.Persistence
 python3 -m unittest -v tests.integration.lifecycle.Timer
+python3 -m unittest -v tests.integration.approvals
 compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.integration.connected
 PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest -v tests.integration.power
 if [ "${RELAYDESK_TEST_UI:-}" = 1 ]; then
   NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/power.cjs
+  NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/approvalCompose.cjs
 fi

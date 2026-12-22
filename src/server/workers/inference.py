@@ -22,7 +22,7 @@ def decide(data: Step, request: Request):
             c,
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
-             RETURNING input,history,workflow_id,steps,openai_model""",
+             RETURNING input,history,workflow_id,steps,openai_model,approval""",
             marker,
             *active(data, aid),
             model.MAX_STEPS,
@@ -65,7 +65,9 @@ def decide(data: Step, request: Request):
         decision, history = model.step(
             api_key=api_key,
             model=job["openai_model"],
-            instructions=spec["instructions"],
+            instructions=job["approval"]["rule"]["instructions"]
+            if job["approval"]
+            else spec["instructions"],
             user_input=job["input"],
             image=data.image,
             feedback=data.feedback,

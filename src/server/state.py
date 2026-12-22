@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 
+from server.runs import approvals
 from server import power, triggers, workspaces
 from server.agents import downloads
 from server.auth import COOKIE, member
@@ -75,6 +76,10 @@ def state(
             )
         return dict(
             **history,
+            **approvals.inbox(c, u),
+            approval_directory=approvals.directory(c, u["workspace_id"])
+            if privileged
+            else [],
             workspaces=workspaces.directory(c, u),
             access=workspaces.overview(c, u["workspace_id"]) if privileged else None,
             agent_packages=downloads.available() if privileged else [],

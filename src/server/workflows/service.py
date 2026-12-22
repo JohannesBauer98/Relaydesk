@@ -1,5 +1,7 @@
 from fastapi import HTTPException
 
+from psycopg.types.json import Jsonb
+from server.runs import approvals
 from server import skill_files, triggers
 from server.core.audit import audit
 from server.core.database import FLOW, one, pool
@@ -39,6 +41,18 @@ def save_workflow(data, u, wid=None):
         if wid is not None:
             lock_idle(c, wid)
             old = current_skill(c, wid)
+        if data.approval:
+            approvals.validate(c, u["workspace_id"], data.approval)
+            if not data.plan:
+                raise HTTPException(
+                    422, "Approval requires workflow-owned instructions"
+                )
+        elif (
+            wid
+            and "approval" not in data.model_fields_set
+            and one(c, "SELECT approval FROM workflows WHERE id=%s", wid)["approval"]
+        ):
+            raise HTTPException(409, "Explicitly retain or remove the approval step")
         sid = save_plan(c, data, old, u["username"])
         values = (data.name, sid, data.require_approval, data.timeout)
         legacy = None
@@ -66,6 +80,14 @@ def save_workflow(data, u, wid=None):
                 (*values, wid),
             )
             c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
+        c.execute(
+            "UPDATE workflows SET approval=%s,approval_owner=%s WHERE id=%s",
+            (
+                Jsonb(data.approval.model_dump()) if data.approval else None,
+                u["id"] if data.approval else None,
+                wid,
+            ),
+        )
         c.execute("INSERT INTO pool SELECT %s,unnest(%s::int[])", (wid, ids))
         audit(
             c,
@@ -77,6 +99,7 @@ def save_workflow(data, u, wid=None):
             app_paths=legacy,
             timeout=data.timeout,
             require_approval=data.require_approval,
+            protected_mode=data.approval.mode if data.approval else None,
         )
         if data.plan:
             skill_files.write_skill(one(c, "SELECT * FROM skills WHERE id=%s", sid))
@@ -114,7 +137,15 @@ def toggle_flow(wid, data, u):
         if not data.enabled:
             interrupt(
                 c,
-                "workflow_id=%s AND status='queued'",
+                """workflow_id=%s AND status='running' AND EXISTS (
+                   SELECT FROM workflows WHERE id=runs.workflow_id AND approval IS NOT NULL)""",
+                (wid,),
+                "Workflow disabled during execution. Check for partial effects.",
+                u["username"],
+            )
+            interrupt(
+                c,
+                "workflow_id=%s AND status IN ('queued','awaiting_approval')",
                 (wid,),
                 "Workflow disabled.",
                 u["username"],

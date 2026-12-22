@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 
 from server.core.audit import audit
 from server.core.database import digest, one, pool
-from server.runs import lifecycle
+from server.runs import approvals, lifecycle
 from server.runs.lifecycle import ACTIVE, active
 
 from .inference import decide
@@ -57,6 +57,7 @@ def verify(data: Verify, request: Request):
 @router.post("/claim")
 def claim(data: Poll, request: Request):
     with pool.connection() as c:
+        c.execute("SELECT pg_advisory_xact_lock_shared(481233)")
         agent = authenticate(c, request, data)
         aid = agent["id"]
         if data.platform != agent["platform"]:
@@ -78,11 +79,12 @@ def claim(data: Poll, request: Request):
             return {"job": None}
         job = c.execute(
             """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id,
-                   w.app_paths -> %s::text AS app_paths
+                   w.app_paths -> %s::text AS app_paths,
+                   w.approval IS NOT NULL AS gated, r.approval IS NOT NULL AS resuming
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
-              AND s.kind='computer'
+              AND s.kind='computer' AND (r.approval IS NULL OR r.agent_id=p.agent_id)
               AND (r.source<>'service' OR EXISTS(
                 SELECT FROM service_accounts svc JOIN workspace_access a ON a.workspace_id=svc.workspace_id AND a.user_id=svc.owner_id
                 WHERE svc.workspace_id=r.workspace_id AND svc.workflow_id=w.id AND 'service:'||svc.id=r.actor
@@ -113,7 +115,12 @@ def claim(data: Poll, request: Request):
         # Snapshot local consent for this lease. Legacy lists can only narrow it.
         if managed and job["app_paths"] is None:
             job["app_paths"] = agent["approved_apps"]
+        gated, resuming = job.pop("gated"), job.pop("resuming")
+        if resuming and not approvals.resume(c, job):
+            return {"job": None}
         lifecycle.start(c, aid, job)
+        if gated and not resuming:
+            approvals.pin(c, job["id"])
     return {"job": job}
 
 

@@ -22,12 +22,12 @@ pool = ScopedPool(
         options="-c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000",
     ),
 )
-RUN = "id,workflow_id,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor"
+RUN = "id,workflow_id,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor,approval,approval_until"
 USER = "id,username,role,enabled,sso"
 AGENT = """id,name,platform,enabled,last_seen,poll_mode,
  coalesce(enabled AND last_seen > now()-interval '30 seconds',false) AS online,
  EXISTS(SELECT FROM runs r WHERE r.agent_id=agents.id AND status='running') AS busy"""
-FLOW = """id,name,app_paths,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,timeout,
+FLOW = """id,name,approval,app_paths,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,timeout,
  (SELECT jsonb_build_object('enabled',true,'cron',cron,'timezone',timezone,
    'input',input,'next_at',next_at,'error',error) FROM schedules WHERE workflow_id=workflows.id) AS schedule,
  (SELECT jsonb_build_object('enabled',true,'sender',sender,'subject',subject,

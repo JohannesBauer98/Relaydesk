@@ -70,7 +70,11 @@ def reconcile(c, actor):
        (expires_at<=now() OR NOT EXISTS(SELECT FROM workspace_access a WHERE a.workspace_id=s.workspace_id
         AND a.user_id=s.owner_id AND a.admin)) RETURNING id"""):
         audit(c, actor, "service.revoked", account["id"])
-    for status, result in (("queued", "cancelled"), ("running", "uncertain")):
+    for status, result in (
+        ("queued", "cancelled"),
+        ("awaiting_approval", "cancelled"),
+        ("running", "uncertain"),
+    ):
         interrupt(
             c,
             """status=%s AND ((source='service' AND NOT EXISTS(
@@ -394,6 +398,25 @@ def account(data: Account, u=Depends(admin)):
 def rotate(sid: int, u=Depends(admin)):
     with pool.connection() as c:
         secret = token()
+        account = one(
+            c, "SELECT owner_id FROM service_accounts WHERE id=%s FOR UPDATE", sid
+        )
+        if account["owner_id"] != u["id"]:
+            # Do not let a queued request acquire a different four-eyes identity.
+            # Rotation holds the exclusive access lock shared by invoke and claim.
+            gated = """source='service' AND actor=%s AND EXISTS (
+                SELECT FROM workflows WHERE id=runs.workflow_id AND approval IS NOT NULL)"""
+            reason = "Service owner changed. Check for partial effects."
+            args = (f"service:{sid}",)
+            interrupt(c, gated + " AND status='running'", args, reason, u["username"])
+            interrupt(
+                c,
+                gated + " AND status IN ('queued','awaiting_approval')",
+                args,
+                reason,
+                u["username"],
+                "cancelled",
+            )
         one(
             c,
             "UPDATE service_accounts SET owner_id=%s,digest=%s,expires_at=now()+interval '90 days' WHERE id=%s RETURNING id",

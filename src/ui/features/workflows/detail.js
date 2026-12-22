@@ -1,3 +1,4 @@
+import { approvalGraph, approvalPanel } from "./approval.js";
 import { accessLabel, creationBar, creationSettings } from "./creation.js";
 import { find } from "../../core/selectors.js";
 import { triggerPanel, triggerSummary } from "./triggers.js";
@@ -16,10 +17,10 @@ function graph(f, { data, editable, mode }) {
   const nodes = [
     ["Triggers", "zap", triggerSummary(f), "blue"],
     ...steps.map((s, i) => [s.name || (!f.id && !i ? "First step" : "Untitled step"), "mouse-pointer-2", `${i + 1} · Computer Use`, ""]),
-    ["Completion", "shield-check", data.require_approval ? "Request approval" : "Automatic", "green"],
+    ...(data.approval ? [] : [["Completion", "shield-check", data.require_approval ? "Request approval" : "Automatic", "green"]]),
   ];
   return `<div class="canvas"><div class="between"><div class="over">Workflow</div>
-    <small>${steps.length} action${steps.length === 1 ? "" : "s"}</small></div>` +
+    <small>${steps.length + (data.approval ? 1 : 0)} action${steps.length === 1 && !data.approval ? "" : "s"}</small></div>` +
     nodes.map(([title, image, summary, color], i) => {
       const active = mode === "step" && view.step === i;
       const drag = editable && !color;
@@ -29,8 +30,10 @@ function graph(f, { data, editable, mode }) {
       return `<button class="node ${active ? "selected" : ""}" draggable="${drag}" aria-pressed="${active}">
         ${tile(image, color)}<span><strong class="step-title">${esc(title)}</strong>
         <span class="sub">${esc(summary)}</span></span>${icon(drag ? "grip-vertical" : "chevron-right")}</button>` +
-        (i < nodes.length - 1 ? connector : "");
-    }).join("") + "</div>";
+        (i < nodes.length - 1 || data.approval ? connector : "");
+    }).join("") +
+    (data.approval ? `<div class="gate-flow">${approvalGraph(data.approval, mode, data.require_approval)}</div>`
+      : editable && session.state.approval_directory ? `<button id="add-gate">${icon("shield-check")} Add required approval</button>` : "") + "</div>";
 }
 
 function settings({ data, editable, creating }, machines, full) {
@@ -93,6 +96,8 @@ export function workflow(f) {
   if (editor.creating) f = data;
   const machines = data.agent_ids.map(k => find("agents", k)).filter(Boolean);
   const full = mode === "settings";
+  const gate = data.approval;
+  const summary = gate ? `<div class="workflow-summary"><h3>Required approval</h3><small>${gate.minutes} minutes · ${gate.on_timeout === "stop" ? "Stop run" : "Escalate once"}</small><button class="bare" data-path="gate">Edit step ${icon("arrow-right")}</button></div>` : "";
   const warn = editor.stale ? "This workflow changed elsewhere. Discard your draft to reload."
     : admin() && !editable ? "Retired instructions. Create a new workflow to replace them."
     : editor.creating && !machines.length ? "Select a computer in Workflow settings."
@@ -117,6 +122,6 @@ export function workflow(f) {
       <div class="draft-status between" ${dirty ? "" : "hidden"}><small>Unsaved changes</small>
         <div class="flex">${editor.removed ? '<button id="undo">Undo deletion</button>' : ""}
         <button id="discard">Discard changes</button></div></div>
-      ${full ? settings(editor, machines, true) : stepPanel(f, editor, machines)}
+      ${full ? settings(editor, machines, true) + summary : mode === "approval" && gate && editable ? approvalPanel(gate) : stepPanel(f, editor, machines)}
     </section></div>`;
 }

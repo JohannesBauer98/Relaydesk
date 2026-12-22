@@ -36,6 +36,7 @@
 | Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to control the desktop directly or work within approved apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
+| [Required approval](docs/approvals.md) | Gate a separate action after preparation. Choose reviewers, escalation and deadlines in the workflow. Desktop approval controls task dispatch only. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Search, filter and sort the full run history across pages. Admins can approve or reject submitted results. |
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
 | Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations.md#audit-history). Check integration status in Settings. |
@@ -218,7 +219,7 @@ The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azur
 
 Search by workflow, step name, trigger or mailbox and filter by active or paused status. Open a workflow and select a node on the left. Admins can edit its instructions on the right, insert actions with **+**, reorder by dragging or using the arrows, and undo the last deletion. At least one action must remain. **Edit as text** updates all actions together. Keep the separator lines between actions.
 
-**Completion** sets the expected result and optional admin review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered instructions and expected result as a single task. Step names organize the editor. They do not execute actions or create separate checkpoints.
+**Completion** sets the expected result and optional admin review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered preparation instructions and expected result as a single task. [Required approval](docs/approvals.md) optionally gates one additional task or simulation. Step names organize the editor. They do not execute actions or create separate checkpoints.
 
 The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
 

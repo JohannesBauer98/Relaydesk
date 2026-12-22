@@ -96,6 +96,7 @@ def demand(c, row):
         JOIN workflows w ON w.id=r.workflow_id JOIN skills s ON s.id=w.skill_id
         JOIN agents fr ON fr.id=p.agent_id
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
+          AND (r.approval IS NULL OR r.agent_id=p.agent_id)
           AND s.kind='computer'
           AND (w.app_paths IS NULL OR fr.poll_mode IS DISTINCT FROM 'full')
           AND (fr.poll_mode IS DISTINCT FROM 'managed'
@@ -106,6 +107,7 @@ def demand(c, row):
             SELECT FROM pool q JOIN agents a ON a.id=q.agent_id
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
+              AND (r.approval IS NULL OR r.agent_id=a.id)
               AND a.last_seen>now()-interval '30 seconds'
               AND b.phase IS DISTINCT FROM 'stopping'
               AND (w.app_paths IS NULL OR a.poll_mode IS DISTINCT FROM 'full')

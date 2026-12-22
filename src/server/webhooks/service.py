@@ -60,4 +60,6 @@ def inbound(wid, request):
             raise HTTPException(
                 422, "Expected a JSON object with a non-empty input string"
             ) from None
-        return enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
+        run = enqueue(c, wid, data, f"hook:{wid}", key, source="webhook")
+        # Webhook credentials authorize submission, not reading run content.
+        return {"id": run["id"], "status": run["status"]}

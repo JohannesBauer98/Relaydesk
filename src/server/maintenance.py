@@ -1,4 +1,5 @@
 from .core.audit import audit
+from .runs.approvals import expire
 from .core.database import pool
 from .runs.lifecycle import interrupt
 
@@ -14,6 +15,7 @@ def cleanup():
         from .workspaces import reconcile
 
         reconcile(c, "system")
+        expire(c)
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
         for row in c.execute(
             "DELETE FROM sessions WHERE expires<now() RETURNING user_id"

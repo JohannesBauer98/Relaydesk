@@ -6,7 +6,7 @@ from pydantic import AwareDatetime
 from server.auth import member, operator, reviewer
 from server.runs.queueing import Run
 
-from . import lifecycle, service
+from . import approvals, lifecycle, service
 from .schemas import Review
 
 router = APIRouter()
@@ -24,6 +24,9 @@ def run_history(
     q: str = Query("", max_length=200),
     status: Literal[
         "queued",
+        "awaiting_approval",
+        "approval_expired",
+        "action_rejected",
         "running",
         "pending",
         "approved",
@@ -56,6 +59,11 @@ def get_run(rid: int, u=Depends(member)):
 @router.post("/runs/{rid}/cancel")
 def cancel(rid: int, u=Depends(operator)):
     return lifecycle.cancel(rid, u)
+
+
+@router.post("/runs/{rid}/approval")
+def decision(rid: int, data: approvals.Decision, u=Depends(reviewer)):
+    return approvals.decide(rid, data, u)
 
 
 @router.post("/runs/{rid}/review")

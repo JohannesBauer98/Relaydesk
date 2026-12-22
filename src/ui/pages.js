@@ -1,3 +1,4 @@
+import { approvalInbox } from "./features/runs/approval.js";
 import { btn, icon, link, row, tag } from "./components/markup.js";
 import { session, view } from "./core/state.js";
 import { empty, joined, list, onOff, titlebar } from "./components/list.js";
@@ -47,9 +48,9 @@ function listPage() {
     case "approvals": {
       const runs = pendingRuns();
       const bar = head(
-        "Up to 100 results awaiting review, oldest first.",
+        "Action requests and completed results awaiting review.",
         btn("lookup", "Find by ID", "search"),
-      );
+      ) + approvalInbox();
       if (!runs.length)
         return (
           bar +
