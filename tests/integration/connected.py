@@ -244,14 +244,16 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(self.admin.put(url, json=dict(config, app_paths=None)).status_code, 422)
         self.assertEqual(self.admin.put(url, json=config).json()["app_paths"], paths)
 
-    def test_inference_admission(self):
+    @patch("server.workers.inference.model.step", return_value=({"actions": [], "result": "ok"}, []))
+    def test_inference_admission(self, model_step):
         # Race this TestClient with the other process in the disposable stack.
         peer = httpx.Client(base_url="http://app:8787", trust_env=False)
         self.addCleanup(peer.close)
 
         def post(path, body, agent=None):
             headers = {"Authorization": "Bearer " + agent["token"]} if agent else {}
-            client = peer if agent and agent["id"] % 2 else self.admin
+            # Keep all model calls inside the process with the mock.
+            client = peer if path == "agent/claim" and agent["id"] % 2 else self.admin
             response = client.post("/api/" + path, headers=headers, json=body)
             response.raise_for_status()
             return response.json()
@@ -276,6 +278,10 @@ class ExternalFlows(unittest.TestCase):
         def auth(job):
             return dict(id=job["id"], lease=job["lease"])
 
+        def complete(agent, job):
+            result = post("agent/step", dict(**auth(job), image="sample", feedback=""), agent)
+            post("agent/finish", dict(**auth(job), result=result["result"], error=""), agent)
+
         with ThreadPoolExecutor(len(agents)) as workers:
             jobs = list(workers.map(claim, agents))
         active = [(a, j) for a, j in zip(agents, jobs) if j]
@@ -288,7 +294,7 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(len(waiting), 10)
         first, second = active
         self.assertFalse(post("agent/heartbeat", auth(first[1]), first[0])["cancel"])
-        post("agent/finish", dict(**auth(first[1]), result="ok", error=""), first[0])
+        complete(*first)
         resumed = claim(idle)
         self.assertEqual(resumed["id"], waiting[0]["id"])
         post(f"runs/{second[1]['id']}/cancel", {})
@@ -298,9 +304,10 @@ class ExternalFlows(unittest.TestCase):
 
         for agent, job in ((idle, resumed), (second[0], next_job)):
             while job:
-                post("agent/finish", dict(**auth(job), result="ok", error=""), agent)
+                complete(agent, job)
                 job = claim(agent)
 
+        self.assertEqual(model_step.call_count, 11)
         rows = query(f"""SELECT id,status,
             (SELECT count(*) FROM audit WHERE run_id=runs.id AND action='run.started') AS starts
             FROM runs WHERE workflow_id={flow['id']} ORDER BY id""")

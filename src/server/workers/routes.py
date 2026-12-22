@@ -101,13 +101,12 @@ def claim(data: Poll, request: Request):
                 Jsonb(agent["approved_apps"]),
             ),
         ).fetchone()
-        if job and not capacity_available(c):
+        if not job or not capacity_available(c):
             return {"job": None}
-        if job:
-            # Snapshot local consent for this lease. Legacy lists can only narrow it.
-            if managed and job["app_paths"] is None:
-                job["app_paths"] = agent["approved_apps"]
-            lifecycle.start(c, aid, job)
+        # Snapshot local consent for this lease. Legacy lists can only narrow it.
+        if managed and job["app_paths"] is None:
+            job["app_paths"] = agent["approved_apps"]
+        lifecycle.start(c, aid, job)
     return {"job": job}
 
 
@@ -138,12 +137,12 @@ async def step(data: Step, request: Request):
     loop = asyncio.get_running_loop()
     await slots.acquire()
     try:
-        future = inference.submit(copy_context().run, decide, data, request)
+        with inflight_lock:
+            future = inference.submit(copy_context().run, decide, data, request)
+            inflight[future] = data.id
     except Exception:
         slots.release()
         raise
-    with inflight_lock:
-        inflight[future] = data.id
 
     def release(done):
         # Cancelling an HTTP request cannot stop a running thread.
