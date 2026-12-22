@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Request
 
 from server import power, triggers
+from server.agents import downloads
 from server.auth import COOKIE, member
 from server.core.audit import audit
 from server.core.database import AGENT, FLOW, RUN, USER, digest, pool
@@ -57,6 +58,7 @@ def state(
             )
         return dict(
             **history,
+            agent_packages=downloads.available() if privileged else [],
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if privileged
             else [],

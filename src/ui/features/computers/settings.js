@@ -1,3 +1,4 @@
+import { agentDownloads, devicePlatform } from "./downloads.js";
 import { powerFor } from "../../core/computers.js";
 import { modeBadge } from "./inventory.js";
 import { btn, esc, nameInput, note, select, tag, textBlock } from "../../components/markup.js";
@@ -24,20 +25,21 @@ function workerSettings(a) {
       p ? esc(nameOf("hosts", p.host_id) + " / " + p.target) : "Not configured")}</div>`;
 }
 function agentForm(agent) {
+  const platform = agent?.platform || devicePlatform();
+  const options = Object.entries(platforms);
+  if (!platform) options.unshift(["", "Choose OS"]);
   form(
     agent ? "Edit computer" : "Add computer",
     '<div class="agent-fields">' + nameInput("Computer name", "Mac mini 01") +
       select(
         "platform",
         "Operating system",
-        Object.entries(platforms),
-        agent?.platform,
+        options,
+        platform,
       ) + "</div>" +
-      note(
-        agent
-          ? "Changing the operating system interrupts active work. The token stays valid for the selected platform."
-          : "After registration, connect this computer with its one-time token. Describe the task when you create a workflow.",
-      ) + (agent ? workerSettings(agent) : ""),
+      (agent
+        ? note("Changing the operating system interrupts active work. The token stays valid for the selected platform.") + workerSettings(agent)
+        : agentDownloads(platform, session.state.agent_packages)),
     agent ? "Save changes" : "Register computer",
     async (d) => {
       if (agent) {

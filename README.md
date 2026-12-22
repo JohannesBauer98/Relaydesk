@@ -134,6 +134,14 @@ awk -F= '/^BOOTSTRAP_PASSWORD=/{printf "%s",$2}' .relaydesk/app.env | pbcopy
 
 Keep `.env`, `.relaydesk/`, database backups and resolved Compose configuration private. Distribute only clean source archives. Never copy a configured server checkout to another customer or worker.
 
+### Download the agent
+
+In **Computers → Add computer**, choose Windows, macOS, Linux (X11) or CLI. **This device** identifies the browser's desktop OS when available. Choose the actual target OS separately when registering another computer. CLI works across platforms. Downloading does not register a computer or include a token.
+
+The Docker build creates **Source · ZIP** downloads from the same checkout. Extract the whole archive and follow its README. Desktop source packages require a local build using the [native build instructions](src/native/README.md). The [CLI](src/agent/README.md) runs from the extracted directory with Python.
+
+To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
+
 ## Create your first workflow
 
 ### Configure OpenAI and test the queue

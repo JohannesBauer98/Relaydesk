@@ -1,0 +1,64 @@
+"""Build offline download archives from the console checkout, without operator data."""
+
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+COMMON = [
+    "LICENSE",
+    "agent/__main__.py",
+    "src/agent/**/*.py",
+    "src/agent/requirements-*.txt",
+    "src/agent/README.md",
+    "src/relaydesk_client/**/*.py",
+]
+DESKTOP = [
+    "scripts/build_worker.py",
+    "src/ui/LUCIDE-LICENSE.txt",
+    "src/native/README.md",
+    "src/native/branding/waypoints.png",
+]
+NATIVE = {
+    "windows": [
+        "branding/Agent.ico", "windows/*.cs", "windows/*.xaml",
+        "windows/Relaydesk.csproj", "windows/README.md",
+        "windows/tests/*.cs", "windows/tests/ProtocolTests.csproj",
+    ],
+    "macos": [
+        "branding/Agent.icns", "macos/*.swift", "macos/*.sh",
+        "macos/Info.plist", "macos/tests/*.swift",
+    ],
+    "linux": ["linux/relaydesk-agent", "linux/login.py", "linux/test_*.py"],
+}
+
+
+def build():
+    output = Path("downloads")
+    output.mkdir(exist_ok=True)
+    for target in [*NATIVE, "cli"]:
+        patterns = COMMON.copy()
+        guide = "src/agent/README.md"
+        if target != "cli":
+            patterns.extend(DESKTOP)
+            patterns.extend("src/native/" + item for item in NATIVE[target])
+            guide = "src/native/README.md"
+        with ZipFile(output / f"{target}-source.zip", "w", ZIP_DEFLATED) as archive:
+            archive.writestr(
+                "README.md",
+                f"# Relaydesk Agent ({target})\n\n"
+                f"Extract the complete archive. Follow [{guide}]({guide}) for "
+                "your platform, running commands from this directory. "
+                "This source package contains no credentials. Register the target "
+                "computer in Relaydesk to obtain its token.\n",
+            )
+            for pattern in patterns:
+                paths = sorted(Path().glob(pattern))
+                if not paths:
+                    raise FileNotFoundError(pattern)
+                for path in paths:
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError(path)
+                    archive.write(path)
+
+
+if __name__ == "__main__":
+    build()

@@ -1,22 +1,43 @@
 """Exercise the API across the actual Compose network. Only run via make integration."""
 
 import concurrent.futures
+import io
 import json
 import subprocess
 import time
 import unittest
+import zipfile
 
 from scripts.trigger import sign
-from tests.support.compose import PWD, Client, skill_file, sql
+from tests.support.compose import URL, PWD, Client, skill_file, sql
 
 
 class EndToEnd(unittest.TestCase):
     def test_api(self):
         public = Client().call
         public("state", expected=401)
+        download = "agents/downloads/"
+        public(download + "cli?source=true", expected=401)
         public("login", {"username": "admin", "password": PWD}, 403, {})
         public("login", {"username": "admin", "password": "invalid"}, 401)
-        admin = Client("admin").call
+        owner = Client("admin")
+        admin = owner.call
+        admin(download + "unknown", expected=422)
+        admin(download + "cli", expected=404)
+        for target, entry in {
+            "macos": "src/native/macos/build.sh",
+            "windows": "src/native/windows/Relaydesk.csproj",
+            "linux": "src/native/linux/relaydesk-agent",
+            "cli": "agent/__main__.py",
+        }.items():
+            with owner.opener.open(f"{URL}/api/{download}{target}?source=true", timeout=10) as response:
+                self.assertEqual(response.headers.get_filename(), f"Relaydesk-{target}-source.zip")
+                self.assertEqual(response.headers.get_content_type(), "application/zip")
+                with zipfile.ZipFile(io.BytesIO(response.read())) as archive:
+                    self.assertIsNone(archive.testzip())
+                    self.assertIn(entry, archive.namelist())
+                    self.assertIn("src/relaydesk_client/api.py", archive.namelist())
+                    self.assertFalse(any(name.startswith(("src/server/", ".relaydesk/")) for name in archive.namelist()))
         self.assertTrue(admin("state")["openai_configured"])
         self.assertEqual(
             sql("SELECT has_table_privilege('rd_app','audit','DELETE')"), "f"
@@ -35,6 +56,8 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(op("state")["hosts"], [])
         for client in (op, view):
             self.assertNotIn("openai_key_suffix", client("state"))
+            self.assertEqual(client("state")["agent_packages"], [])
+            client(download + "windows?source=true", expected=403)
             client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
         op("hosts/1", {}, 403, method="DELETE")
