@@ -10,7 +10,7 @@
 
 > **Pilot scope**
 >
-> One installation serves one organization. All signed-in users can read workflow inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+> One installation serves one organization. [Workspaces](docs/workspaces.md) isolate teams. Only members with content access can read run inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
 
 ## What's new in 0.2.0
 
@@ -273,16 +273,19 @@ The server checks for new mail about once per minute. Rules ignore historical me
 
 | Role | Permissions |
 | --- | --- |
-| Viewer | Read computers, workflow steps, all run inputs and results |
-| Operator | Viewer access plus start and cancel runs |
-| Admin | Manage users, devices, workflows, triggers and reviews. Read audit history. |
+| Viewer | Read workspace metadata and status |
+| Operator | Read inputs and results, start and cancel runs |
+| Reviewer | Read run content and review results |
+| Auditor | Search and export event metadata |
+| Workspace admin | Manage members, resources, triggers, reviews and workspace audit |
+| Organization admin | Manage accounts, create workspaces and configure OpenAI. Workspace access requires membership. |
 
-Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/sso.md). The default required app role is `Relaydesk.User`. New identities start as Viewers. Mail access uses separate credentials.
+Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/sso.md). The default required app role is `Relaydesk.User`. New SSO identities require a direct grant or mapped group. See [workspace setup, migration and rollback](docs/workspaces.md). Mail access uses separate credentials.
 
 ### Before connecting business applications
 
 - [ ] Use a dedicated hostname, trusted HTTPS certificate and private network access. Set `COOKIE_SECURE=true`. Keep PostgreSQL private. See the [reverse proxy example](docs/operations.md#https-and-credentials).
-- [ ] Separate organizations or teams that must not see each other's inputs and results. Each deployment supports one trusted issuer and [multiple monitored inboxes](docs/mail.md#multiple-inboxes). Each workflow can monitor one inbox.
+- [ ] Use separate deployments for different organizations and dedicated workspaces and computers for teams. Each deployment supports one trusted issuer and [multiple monitored inboxes](docs/mail.md#multiple-inboxes). Each workflow can monitor one inbox.
 - [ ] Give each execution session a distinct token, a low-privilege account and restricted network access. Never share an interactive desktop during automation.
 - [ ] Agree which data may appear in screenshots, go to OpenAI, and persist in results, logs and backups. Set retention and spending limits.
 - [ ] Test user revocation, expired leases, duplicate webhook delivery, recovery after a partial write and the actual business success criteria.

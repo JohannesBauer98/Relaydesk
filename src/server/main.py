@@ -3,7 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
@@ -12,7 +12,7 @@ from server.core.audit import audit
 from server.core.database import pool
 from server.maintenance import cleanup
 
-from . import auth, events, power, skill_files, state, triggers
+from . import auth, events, power, skill_files, state, triggers, workspaces
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
 from .integrations import sso
@@ -77,6 +77,9 @@ def health():
 
 
 for router in (
+    workspaces.router,
+    power.inbound_router,
+    webhooks.inbound_router,
     auth.router,
     state.router,
     agents.router,
@@ -92,4 +95,23 @@ for router in (
     sso.router,
 ):
     app.include_router(router, prefix="/api")
-app.mount("/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "ui", html=True))
+for scoped in (
+    state,
+    agents,
+    skills,
+    workflows,
+    webhooks,
+    runs,
+    events,
+    power,
+    triggers,
+):
+    app.include_router(
+        scoped.router,
+        prefix="/api/workspaces/{workspace_id}",
+        dependencies=[Depends(auth.workspace_path)],
+    )
+
+app.mount(
+    "/", StaticFiles(directory=Path(__file__).resolve().parents[1] / "ui", html=True)
+)

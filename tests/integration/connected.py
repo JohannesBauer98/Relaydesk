@@ -773,3 +773,231 @@ class ExternalFlows(unittest.TestCase):
             )
             for table in ("pool", "schedules", "email_rules"):
                 self.assertFalse(query(f"SELECT 1 FROM {table} WHERE workflow_id=1"))
+
+    def test_workspace_boundaries(self):
+        from psycopg.errors import ForeignKeyViolation
+
+        def create(name):
+            r = self.admin.post("/api/workspaces", json={"name": name})
+            r.raise_for_status()
+            return "/api/workspaces/" + str(r.json()["id"])
+
+        def submit(path, **data):
+            r = self.admin.post(path, json=data)
+            r.raise_for_status()
+            return r.json()
+
+        finance, hr = create("Finance"), create("HR")
+        password = "local-test-only!"
+        person = submit("/api/users", username="maya", password=password, role="viewer")
+        uid = person["id"]
+        browser = TestClient(app, headers=HEADERS)
+        self.addCleanup(browser.close)
+        browser.post(
+            "/api/login", json=dict(username="maya", password=password)
+        ).raise_for_status()
+        self.assertEqual(browser.get(hr + "/state").status_code, 403)
+        self.assertEqual(browser.get(finance + "/state").status_code, 403)
+
+        def grant(role, rev):
+            return self.admin.put(
+                finance + "/members/maya", json=dict(role=role, revision=rev)
+            )
+
+        grant("viewer", 1).raise_for_status()
+        self.assertEqual(grant("admin", 1).status_code, 409)
+        self.assertEqual(
+            self.admin.post(
+                finance + "/members/1/suspend", json=dict(reason="test", revision=2)
+            ).status_code,
+            409,
+        )
+        self.assertEqual(browser.get(finance + "/members").status_code, 403)
+        self.assertEqual(browser.get(finance + "/audit?export=csv").status_code, 403)
+        self.assertEqual(
+            browser.post("/api/workspaces", json={"name": "Test"}).status_code, 403
+        )
+        machines, flows, runs = [], [], []
+        for url, value in ((hr, "hr-only-marker"), (finance, "finance-only-marker")):
+            agent = submit(url + "/agents", name="Desktop", platform="linux")
+            machines.append(agent)
+            skill = submit(url + "/skills", name="Extract", instructions=value)
+            flow = submit(
+                url + "/workflows",
+                name="Invoice",
+                skill_id=skill["id"],
+                require_approval=True,
+                timeout=60,
+                agent_ids=[agent["id"]],
+            )
+            flows.append(flow)
+            run = submit(url + f"/workflows/{flow['id']}/run", input=value)
+            runs.append(run)
+        rid = runs[1]["id"]
+        detail = finance + f"/runs/{rid}"
+        action = finance + f"/workflows/{flows[1]['id']}/run"
+        for path in (
+            finance + "/state",
+            finance + "/state?since=",
+            detail,
+            detail + "/events",
+            finance + "/runs",
+            "/api/state",
+        ):
+            response = browser.get(path)
+            response.raise_for_status()
+            self.assertNotIn("hr-only-marker", response.text)
+            self.assertNotIn("finance-only-marker", response.text)
+        self.assertNotIn("input", browser.get(detail).json())
+        self.assertEqual(browser.post(action, json={"input": "test"}).status_code, 403)
+        self.assertEqual(
+            browser.get(finance + f"/runs/{runs[0]['id']}/events").status_code, 404
+        )
+        self.assertNotIn("hr-only-marker", self.admin.get(finance + "/state").text)
+        self.assertEqual(
+            self.admin.post(
+                finance + "/pools",
+                json=dict(name="Foreign", agent_ids=[machines[0]["id"]]),
+            ).status_code,
+            422,
+        )
+        with self.assertRaises(ForeignKeyViolation), pool.connection() as c:
+            c.execute(
+                "INSERT INTO pool(workspace_id,workflow_id,agent_id) VALUES(%s,%s,%s)",
+                (int(finance.split("/")[-1]), flows[1]["id"], machines[0]["id"]),
+            )
+        grant("auditor", 2).raise_for_status()
+        export = browser.get(finance + "/audit?export=csv")
+        export.raise_for_status()
+        self.assertNotIn("finance-only-marker", export.text)
+        self.assertNotIn("hr-only-marker", export.text)
+        self.assertNotIn("input", browser.get(detail).json())
+        grant("operator", 3).raise_for_status()
+        self.assertEqual(browser.get(detail).json()["input"], "finance-only-marker")
+        submit(detail + "/cancel")
+        personal = browser.post(action, json={"input": "first"}).json()
+        queued = browser.post(action, json={"input": "second"}).json()
+        agent_header = {"Authorization": "Bearer " + machines[1]["token"]}
+        job = self.admin.post(
+            "/api/agent/claim", json={"platform": "linux"}, headers=agent_header
+        ).json()["job"]
+        self.assertEqual(job["id"], personal["id"])
+        submit(finance + f"/members/{uid}/suspend", reason="Transfer", revision=4)
+        self.assertEqual(browser.get(finance + "/state").status_code, 403)
+        for run, status in ((personal, "uncertain"), (queued, "cancelled")):
+            self.assertEqual(
+                self.admin.get(finance + f"/runs/{run['id']}").json()["status"], status
+            )
+        self.assertEqual(
+            self.admin.post(
+                "/api/agent/finish",
+                headers=agent_header,
+                json=dict(id=job["id"], lease=job["lease"], result="late", error=""),
+            ).status_code,
+            409,
+        )
+        self.admin.request(
+            "DELETE", finance + f"/members/{uid}/suspension?version=5", json={}
+        ).raise_for_status()
+        browser.get(finance + "/state").raise_for_status()
+        account = submit(
+            finance + "/service-accounts", name="svc", workflow_id=flows[1]["id"]
+        )
+        invoke = action.removesuffix("run") + "invoke"
+
+        def call(url, key):
+            return browser.post(
+                url,
+                headers={"Authorization": "Bearer " + key},
+                json={"input": "offline"},
+            )
+
+        self.assertEqual(call(invoke, account["token"]).status_code, 202)
+        self.assertEqual(
+            call(
+                hr + f"/workflows/{flows[0]['id']}/invoke", account["token"]
+            ).status_code,
+            401,
+        )
+        service = finance + f"/service-accounts/{account['id']}"
+        rotated = submit(service + "/rotate")
+        self.assertEqual(call(invoke, account["token"]).status_code, 401)
+        self.admin.request("DELETE", service, json={}).raise_for_status()
+        self.assertEqual(call(invoke, rotated["token"]).status_code, 401)
+
+    def test_workspace_entra_and_reviews(self):
+        from time import time
+        from server.auth import COOKIE
+
+        tenant = "00000000-0000-0000-0000-000000000001"
+        group = "00000000-0000-0000-0000-000000000002"
+        issuer = f"https://login.microsoftonline.com/{tenant}/v2.0"
+        claims = dict(
+            iss=issuer, sub="sample-user", tid=tenant, groups=[group], exp=time() + 3600
+        )
+        browser = TestClient(app, headers=HEADERS)
+        self.addCleanup(browser.close)
+
+        def login(**changes):
+            response = sso._sign_in({**claims, **changes})
+            cookie = httpx.Cookies()
+            from http.cookies import SimpleCookie
+
+            for value in response.headers.getlist("set-cookie"):
+                if value.startswith(COOKIE + "="):
+                    cookie.set(COOKIE, SimpleCookie(value)[COOKIE].value)
+            browser.cookies = cookie
+            return browser.get("/api/workspaces").json()
+
+        workspace = self.admin.post("/api/workspaces", json={"name": "People"}).json()[
+            "id"
+        ]
+        root = f"/api/workspaces/{workspace}"
+        self.assertEqual(login(), [])
+        path = root + "/group-bindings/" + group
+        with patch.dict(
+            os.environ,
+            dict(
+                SSO_ISSUER=issuer,
+                SSO_CLIENT_ID="client",
+                SSO_CLIENT_SECRET="example",
+                SSO_REDIRECT_URI="http://localhost:8787/api/sso/callback",
+            ),
+        ):
+            self.admin.put(
+                path, json=dict(name="HR-Operators", role="operator", revision=1)
+            ).raise_for_status()
+        self.assertEqual(login()[0]["permissions"], ["content", "run"])
+        self.assertEqual(login(hasgroups=True), [])
+        self.assertEqual(login(groups=[]), [])
+        self.assertEqual(login(exp=time() - 1), [])
+        self.assertEqual(login(tid="other"), [])
+        login()
+        me = browser.get("/api/me").json()
+        self.admin.post(
+            root + "/roles",
+            json=dict(name="Compliance", permissions=["audit", "review"]),
+        ).raise_for_status()
+        self.admin.put(
+            root + "/members/" + me["username"],
+            json=dict(role="Compliance", revision=2, days=1),
+        ).raise_for_status()
+        self.assertEqual(
+            login()[0]["permissions"], ["audit", "content", "review", "run"]
+        )
+        self.admin.post(
+            root + f"/members/{me['id']}/suspend",
+            json=dict(reason="offboarding", revision=3),
+        ).raise_for_status()
+        self.assertEqual(login(), [])
+        self.admin.request(
+            "DELETE", root + f"/members/{me['id']}/suspension?version=4", json={}
+        ).raise_for_status()
+        self.admin.request("DELETE", path + "?version=5", json={}).raise_for_status()
+        self.assertEqual(login()[0]["permissions"], ["audit", "content", "review"])
+        with pool.connection() as c:
+            c.execute(
+                "UPDATE workspace_memberships SET expires_at=now() WHERE user_id=%s",
+                (me["id"],),
+            )
+        self.assertEqual(browser.get(root + "/state").status_code, 403)

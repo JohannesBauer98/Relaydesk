@@ -6,6 +6,7 @@ import { render } from "./router.js";
 import { find } from "./core/selectors.js";
 import { fetchOutside, sync } from "./sync.js";
 
+import { api } from "./core/api.js";
 import { signIn } from "./features/auth/session.js";
 
 window.addEventListener("relaydesk:unauthorized", () => {
@@ -59,3 +60,25 @@ setInterval(() => {
   if (session.me && !document.hidden) void sync();
 }, 5000);
 void sync();
+
+window.addEventListener("relaydesk:revoked", async () => {
+  signIn("Workspace access changed. Checking available workspaces…");
+  const epoch = session.epoch;
+  try {
+    const spaces = await api("/workspaces");
+    if (spaces.length) location.replace("/?workspace=" + spaces[0].id + "#workflows");
+    else signIn("No active workspace. Contact your organization administrator.");
+  } catch (e) {
+    if (session.epoch === epoch) signIn(e.message);
+  }
+});
+
+document.addEventListener("change", e => {
+  if (!e.target.matches("[data-preset]")) return;
+  const preset = session.state.access.computer_pools.find(p => p.id === Number(e.target.value));
+  if (!preset) return;
+  const boxes = e.target.closest("#pool").querySelectorAll("[name=agent]");
+  for (const box of boxes) box.checked = preset.agent_ids.includes(Number(box.value));
+  boxes[0]?.dispatchEvent(new Event("change", { bubbles: true }));
+  boxes[0]?.dispatchEvent(new Event("input", { bubbles: true }));
+});

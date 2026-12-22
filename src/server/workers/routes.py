@@ -83,6 +83,13 @@ def claim(data: Poll, request: Request):
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
               AND s.kind='computer'
+              AND (r.source<>'service' OR EXISTS(
+                SELECT FROM service_accounts svc JOIN workspace_access a ON a.workspace_id=svc.workspace_id AND a.user_id=svc.owner_id
+                WHERE svc.workspace_id=r.workspace_id AND svc.workflow_id=w.id AND 'service:'||svc.id=r.actor
+                AND svc.digest IS NOT NULL AND svc.expires_at>now() AND a.admin))
+              AND (r.source<>'manual' OR EXISTS(
+                SELECT FROM workspace_access a JOIN users u ON a.user_id=u.id
+                WHERE a.workspace_id=r.workspace_id AND u.username=r.actor AND 'run'=ANY(a.permissions)))
               AND ((w.app_paths IS NULL AND %s)
                 OR (w.app_paths ? %s AND (%s OR
                     (%s AND (w.app_paths -> %s::text) <@ %s::jsonb))))

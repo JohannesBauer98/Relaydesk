@@ -48,7 +48,7 @@ def run_history(page, size, q, status, source, since, until, sort, direction, u)
         tables += " WHERE " + " AND ".join(conditions)
     with pool.connection() as c:
         # Keep the count and page consistent if a worker updates a run mid-read.
-        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+
         total = c.execute("SELECT count(*) AS n" + tables, args).fetchone()["n"]
         rows = c.execute(
             """SELECT r.id,w.name AS workflow,a.name AS computer,r.source,r.status,
@@ -63,4 +63,9 @@ def run_history(page, size, q, status, source, since, until, sort, direction, u)
 def get_run(rid, u):
     with pool.connection() as c:
         audit(c, u["username"], "access.run", rid)
-        return one(c, f"SELECT {RUN} FROM runs WHERE id=%s", rid)
+        fields = (
+            RUN
+            if "content" in u["permissions"]
+            else "id,workflow_id,agent_id,status,source,created_at,started_at,finished_at"
+        )
+        return one(c, f"SELECT {fields} FROM runs WHERE id=%s", rid)

@@ -14,6 +14,7 @@ from .scheduler import expire as expire
 from .scheduler import reconcile, schedule
 
 router = APIRouter()
+inbound_router = APIRouter()
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$")]
 Action = Literal["start", "resume", "wake", "suspend", "shutdown"]
 
@@ -233,7 +234,7 @@ def configure(aid: int, data: Policy | Unlink, u=Depends(admin)):
         return {"id": aid}
 
 
-@router.post("/agent/host")
+@inbound_router.post("/agent/host")
 def poll(data: Poll, request: Request):
     auth = request.headers.get("authorization", "")
     if not auth.startswith("Bearer "):

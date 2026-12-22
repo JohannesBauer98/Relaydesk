@@ -2,7 +2,8 @@ import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
 import { pages } from "./core/navigation.js";
-import { admin } from "./core/permissions.js";
+import { switcher } from "./features/workspaces/access.js";
+import { admin, visible } from "./core/permissions.js";
 import { session, view, resetView } from "./core/state.js";
 import { btn, esc, icon, link, note, tag } from "./components/markup.js";
 import { logo } from "./components/brand.js";
@@ -23,7 +24,7 @@ import { filterList, listFilters } from "./components/search.js";
 function shell(content, creating) {
   const pending = pendingRuns().length;
   const nav = Object.entries(pages)
-    .filter(([k]) => admin() || !["users", "audit"].includes(k))
+    .filter(([k]) => visible(k))
     .map(
       ([k, [text, i]]) =>
         (k === "workflows" || k === "agents"
@@ -32,7 +33,7 @@ function shell(content, creating) {
         `<a href="#${k}" ${view.page === k ? 'aria-current="page" class="active"' : ""}>${icon(i)}${text}${k === "approvals" && pending ? `<span class="push">${pending}</span>` : ""}</a>`,
     )
     .join("");
-  return `<div class="workspace"><aside>${logo()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
+  return `<div class="workspace"><aside>${logo()}${switcher()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
  <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
  <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
  ${content}</main></div>`;
@@ -46,7 +47,7 @@ function render() {
   }
   const [key, raw] = location.hash.slice(1).split("/");
   view.page =
-    Object.hasOwn(pages, key) && (admin() || !["users", "audit"].includes(key))
+    Object.hasOwn(pages, key) && visible(key)
       ? key
       : "workflows";
   view.id =

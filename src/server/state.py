@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 
-from server import power, triggers
+from server import power, triggers, workspaces
 from server.agents import downloads
 from server.auth import COOKIE, member
 from server.core.audit import audit
@@ -21,7 +21,9 @@ def history_revision(c, user):
              coalesce((SELECT max(id) FROM audit WHERE run_id=r.id),0), ',' ORDER BY r.id)
            FROM (SELECT id,xmin::text AS version FROM runs ORDER BY id DESC LIMIT 100) r) AS runs
     """).fetchone()
-    return digest(f"{user['id']}:{user['role']}:{row['skills']}:{row['runs']}")
+    return digest(
+        f"{user['workspace_id']}:{user['id']}:{user['permissions']}:{row['skills']}:{row['runs']}"
+    )
 
 
 @router.get("/state")
@@ -33,6 +35,21 @@ def state(
 ):
     with pool.connection() as c:
         privileged = u["role"] == "admin"
+        org = u["org_admin"]
+        content = "content" in u["permissions"]
+        fields = (
+            RUN
+            if content
+            else "id,workflow_id,agent_id,source,status,created_at,started_at,finished_at"
+        )
+        skills = "*" if privileged else "id,name,kind,xmin::text AS version"
+        flows = (
+            FLOW
+            if privileged
+            else """id,name,enabled,skill_id,require_approval,timeout,
+            ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id) AS agent_ids,
+            (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run"""
+        )
         # Console refreshes every five seconds. Record one access per session window.
         if c.execute(
             """UPDATE sessions SET state_read=now() WHERE digest=%s
@@ -48,9 +65,9 @@ def state(
             history.update(me=u, revision=history_revision(c, u))
         if since is None or since != history["revision"]:
             history.update(
-                skills=c.execute("SELECT * FROM skills ORDER BY id").fetchall(),
+                skills=c.execute(f"SELECT {skills} FROM skills ORDER BY id").fetchall(),
                 runs=c.execute(
-                    f"""SELECT {RUN},latest.last_event,latest.last_event_id FROM runs
+                    f"""SELECT {fields},latest.last_event,latest.last_event_id FROM runs
                     LEFT JOIN LATERAL (SELECT action AS last_event,id AS last_event_id
                       FROM audit WHERE run_id=runs.id ORDER BY id DESC LIMIT 1) latest ON true
                     ORDER BY runs.id DESC LIMIT 100"""
@@ -58,24 +75,35 @@ def state(
             )
         return dict(
             **history,
+            workspaces=workspaces.directory(c, u),
+            access=workspaces.overview(c, u["workspace_id"]) if privileged else None,
             agent_packages=downloads.available() if privileged else [],
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
-            if privileged
+            if org
             else [],
             agents=c.execute(
                 f"SELECT {AGENT}{app_fields} FROM agents WHERE NOT deleted ORDER BY id"
             ).fetchall(),
             workflows=c.execute(
-                f"SELECT {FLOW} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
+                f"SELECT {flows} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
             ).fetchall(),
             pending=c.execute(
-                f"SELECT {RUN} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
+                f"SELECT {fields} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
             ).fetchall(),
             audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
             if privileged and include_audit
             else [],
-            **openai_settings.summary(c, privileged),
+            **openai_settings.summary(c, org),
             sso_enabled=sso.enabled(),
             **power.state(c, privileged),
-            **triggers.mail_status(c),
+            **(
+                triggers.mail_status(c)
+                if privileged and u["workspace_id"] == 1
+                else {
+                    "mailboxes": [],
+                    "mail_provider": None,
+                    "mail_error": None,
+                    "mail_checked_at": None,
+                }
+            ),
         )

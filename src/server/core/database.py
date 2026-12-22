@@ -5,10 +5,10 @@ import secrets
 from argon2 import PasswordHasher
 from fastapi import HTTPException
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from .scope import ScopedPool
 
 hasher = PasswordHasher(time_cost=3, memory_cost=32768, parallelism=1)
-pool = ConnectionPool(
+pool = ScopedPool(
     open=False,
     min_size=1,
     max_size=int(os.getenv("RELAYDESK_DB_POOL_SIZE", "16")),

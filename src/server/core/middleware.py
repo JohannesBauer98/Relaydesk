@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from server.core.audit import audit, request_id
 from server.core.database import pool
+from server.core.scope import set_workspace
 
 
 def error(status, text):
@@ -53,6 +54,9 @@ async def safety(request: Request, call_next):
 def log_failure(request, status):
     route = getattr(request.scope.get("route"), "path", "unknown")
     with pool.connection() as c:
+        workspace = getattr(request.state, "workspace", None)
+        if workspace is not None:
+            set_workspace(c, workspace)
         audit(
             c,
             getattr(request.state, "actor", "anonymous"),

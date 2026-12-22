@@ -12,7 +12,7 @@ function triggerInput(value = "") {
 function triggerNotice() {
   return note(
     "Each run sends input and screenshots to OpenAI and can incur charges." +
-      " All workspace users can see inputs and results.",
+      " Members with content access can see inputs and results.",
   );
 }
 function scheduleForm(f, stage) {

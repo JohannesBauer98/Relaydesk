@@ -307,3 +307,27 @@ dialog .between + h3 {
 [hidden] {
   display: none !important;
 }
+
+.space-switch {
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  color: var(--purple);
+}
+.access-tabs {
+  display: flex;
+  gap: 24px;
+  margin: 0 3% 20px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.access-tabs a {
+  padding: 10px 0;
+  white-space: nowrap;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+}
+.access-tabs a[aria-current] {
+  border-color: var(--purple);
+  color: var(--purple);
+  font-weight: 600;
+}

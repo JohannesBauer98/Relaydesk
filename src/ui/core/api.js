@@ -1,8 +1,15 @@
 import { session } from "./state.js";
 
+export function endpoint(path) {
+  const ws = new URLSearchParams(location.search).get("workspace") || session.me?.workspace_id;
+  const local = ws && /^\d{1,9}$/.test(ws) &&
+    !/^\/(login|logout|me|password|workspaces|users|settings|sso)(\/|$)/.test(path);
+  return "/api" + (local ? "/workspaces/" + ws : "") + path;
+}
+
 async function api(path, body, method = body ? "POST" : "GET") {
   const epoch = session.epoch;
-  const res = await fetch("/api" + path, {
+  const res = await fetch(endpoint(path), {
     method,
     cache: "no-store",
     credentials: "same-origin",
@@ -16,6 +23,10 @@ async function api(path, body, method = body ? "POST" : "GET") {
   if (res.status === 401 && path !== "/login" && path !== "/sso/config") {
     window.dispatchEvent(new Event("relaydesk:unauthorized"));
     throw new Error("Please sign in again.");
+  }
+  if (res.status === 403 && path.startsWith("/state?")) {
+    window.dispatchEvent(new Event("relaydesk:revoked"));
+    throw new Error("Workspace access changed.");
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null);

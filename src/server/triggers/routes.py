@@ -81,6 +81,8 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
 
 @router.post("/workflows/{wid}/email")
 def email(wid: int, data: Email | Remove, u=Depends(admin)):
+    if u["workspace_id"] != 1:
+        raise HTTPException(403,"Installation mailboxes belong to Default")
     with pool.connection() as c:
         locked_workflow(c, wid)
         before = c.execute(

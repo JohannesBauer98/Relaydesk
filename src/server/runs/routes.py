@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 
-from server.auth import admin, member, operator
+from server.auth import member, operator, reviewer
 from server.runs.queueing import Run
 
 from . import lifecycle, service
@@ -34,7 +34,7 @@ def run_history(
         "uncertain",
     ]
     | None = None,
-    source: Literal["manual", "schedule", "webhook", "email"] | None = None,
+    source: Literal["manual", "schedule", "webhook", "email", "service"] | None = None,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,
     sort: Literal[
@@ -59,5 +59,5 @@ def cancel(rid: int, u=Depends(operator)):
 
 
 @router.post("/runs/{rid}/review")
-def review(rid: int, data: Review, u=Depends(admin)):
+def review(rid: int, data: Review, u=Depends(reviewer)):
     return lifecycle.review(rid, data, u)
