@@ -9,6 +9,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here"/../branding/{Agent.icns,waypoints.png} "$here/../../ui/LUCIDE-LICENSE.txt" "$app/Contents/Resources/"
 ditto "$worker" "$app/Contents/Resources/worker"
 cp "$here/Info.plist" "$app/Contents/"
+plutil -insert CFBundleShortVersionString -string "$(cat "$here/../../../VERSION")" "$app/Contents/Info.plist"
 xcrun swiftc -O -target "$(uname -m)-apple-macosx13.0" "$here"/*.swift -o "$app/Contents/MacOS/Relaydesk"
 # Local testing only. Distribution requires Developer ID signatures and notarization.
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then

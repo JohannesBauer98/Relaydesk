@@ -63,11 +63,11 @@ Register the name and operating system. Choose `--managed-apps` for [managed des
 
 **Desktop** is experimental on macOS, Windows and Linux X11. Only approve trusted installed applications. The worker does not boot the computer, unlock the session or handle MFA. Never authorize a terminal, system settings, file manager, password manager or another general-purpose command surface.
 
-Only use the worker for applications you have permission to automate. Foreground checks are safeguards, not isolation boundaries. Use a disposable VM or separate low-privilege account, network controls and test data. Approvals in Relaydesk occur **after** execution. They cannot prevent or reverse clicks.
+Only use the worker for applications you have permission to automate. Foreground checks are safeguards, not isolation boundaries. Use a disposable VM or separate low-privilege account, network controls and test data. Required approval gates dispatch of a separate task after preparation. Completion review happens after execution. Neither reverses clicks.
 
 ## Install from the repository root
 
-Use Python 3.12 for new installations. Python 3.9 compatibility pins are provided for older macOS environments.
+Use Python 3.12 for new installations. Python 3.9 and 3.10 compatibility pins use older Pillow versions with known advisories. Upgrade the interpreter before handling real data. The release dependency audit targets Python 3.12 on Linux.
 
 macOS or Linux:
 
@@ -187,7 +187,7 @@ The older `--app` option on macOS and Windows still confines input and capture t
 - macOS needs [Screen Recording](https://support.apple.com/guide/mac-help/mchld6aa7d23/mac) and [Accessibility](https://support.apple.com/guide/mac-help/mh43185/mac) permission for the process hosting the worker. The worker also checks permission to post keyboard and mouse events. On macOS 27.3 a per-app Accessibility entry set to Ask First did not permit these events. Grant these rights only on a dedicated machine or account. Restart the host after changing permissions.
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
-- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions, 8 actions per decision, and 1,000 printable characters per type action. In direct and launcher modes, the agent permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R independently of the app name. Shortcuts can mean different things in each app. Use N only for a new window. W requires a window the agent observed opening during this run. If focus changes before input, the worker can discard the action and ask for a new decision twice per run. Managed workers return to the approved launcher. Partial text entry, unverified closure and cancellation stop the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
+- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. There are limits of 30 decisions per run across both approval phases, 8 actions per decision, and 1,000 printable characters per type action. In direct and launcher modes, the agent permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R independently of the app name. Shortcuts can mean different things in each app. Use N only for a new window. W requires a window the agent observed opening during this run. If focus changes before input, the worker can discard the action and ask for a new decision twice per run. Managed workers return to the approved launcher. Partial text entry, unverified closure and cancellation stop the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
 
 ## Readiness after a wake or resume
 

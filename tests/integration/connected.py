@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from server import triggers
 from server.core.database import pool
 from server.integrations import mail, sso
+from server.integrations.openai.errors import ModelError
 from server.main import app
 
 HEADERS = {"X-Relaydesk": "1"}
@@ -70,33 +71,73 @@ class ExternalFlows(unittest.TestCase):
             approval=dict(action="Submit", instructions="Submit only", mode="desktop",
                           reviewers=["user:1"], minutes=14, on_timeout="stop"),
         ))
-        rid = post(f"workflows/{flow['id']}/run", {"input": "sample"}, client=operator)["id"]
-
         def claim(agent):
             return post("agent/claim", {"platform": "linux"}, agent)["job"]
 
-        def complete(job, instructions):
-            auth = dict(id=rid, lease=job["lease"])
-            post("agent/step", dict(**auth, image="sample", feedback=""), first)
-            self.assertEqual(model_step.call_args.kwargs["instructions"], instructions)
-            self.assertEqual(model_step.call_args.kwargs["history"], [])
-            post("agent/finish", dict(**auth, result="ok", error=""), first)
+        def step(job):
+            return dict(id=job["id"], lease=job["lease"], image="sample", feedback="")
 
-        prep = claim(first)
-        complete(prep, "Prepare only")
-        self.assertIsNone(claim(first))
-        path = f"runs/{rid}"
-        gate = self.admin.get("/api/" + path).json()["approval"]
-        decision = dict(stage=1, decision="approve", fingerprint=gate["fingerprint"])
-        self.assertEqual(operator.post("/api/" + path + "/approval", json=decision).status_code, 403)
-        post(path + "/approval", decision)
-        self.assertIsNone(claim(other))
-        action = claim(first)
-        self.assertNotEqual(action["lease"], prep["lease"])
-        complete(action, "Submit only")
-        self.assertEqual(self.admin.get("/api/" + path).json()["status"], "succeeded")
-        self.assertIsNone(claim(first))
-        self.assertEqual(model_step.call_count, 2)
+        def finish(job, result):
+            return post("agent/finish", dict(
+                id=job["id"], lease=job["lease"], result=result, error=""
+            ), first)
+
+        headers = {"Authorization": "Bearer " + first["token"]}
+        for case in ("success", "model error", "last step", "exhausted"):
+            with self.subTest(case=case):
+                model_step.reset_mock(side_effect=True)
+                rid = post(f"workflows/{flow['id']}/run", {"input": "sample"}, client=operator)["id"]
+                path = f"runs/{rid}"
+                prep = claim(first)
+                count = {"last step": 29, "exhausted": 30}.get(case, 1)
+                for _ in range(count):
+                    post("agent/step", step(prep), first)
+                self.assertEqual(model_step.call_args.kwargs["instructions"], "Prepare only")
+                self.assertEqual(model_step.call_args_list[0].kwargs["history"], [])
+                outcome = finish(prep, "Proposal")
+                self.assertIsNone(claim(first))
+                gate = self.admin.get("/api/" + path).json()["approval"]
+                if case == "exhausted":
+                    self.assertEqual(outcome, {"status": "failed"})
+                    self.assertIsNone(gate)
+                    continue
+                decision = dict(stage=1, decision="approve", fingerprint=gate["fingerprint"])
+                self.assertEqual(operator.post("/api/" + path + "/approval", json=decision).status_code, 403)
+                post(path + "/approval", decision)
+                self.assertIsNone(claim(other))
+                action = claim(first)
+                self.assertNotEqual(action["lease"], prep["lease"])
+                running = self.admin.get("/api/" + path).json()
+                self.assertEqual(running["result"], "")
+                self.assertEqual(running["approval"]["proposal"], "Proposal")
+                if case == "model error":
+                    model_step.side_effect = ModelError("Synthetic failure")
+                    response = self.admin.post("/api/agent/step", json=step(action), headers=headers)
+                    self.assertEqual(response.status_code, 502)
+                    failed = self.admin.get("/api/" + path).json()
+                    self.assertEqual(failed["status"], "failed")
+                    self.assertEqual(failed["result"], "")
+                    self.assertEqual(failed["approval"]["proposal"], "Proposal")
+                elif case == "last step":
+                    batch = [{"type": "wait"}]
+                    model_step.return_value = (dict(actions=batch, result=None), [dict(actions=batch)])
+                    post("agent/step", step(action), first)
+                    for phase in ("started", "completed"):
+                        post("agent/action", dict(id=rid, lease=action["lease"], step=1,
+                                                  index=1, phase=phase), first)
+                    response = self.admin.post("/api/agent/step", json=step(action), headers=headers)
+                    self.assertEqual(response.status_code, 409)
+                    post(path + "/cancel", {}, client=operator)
+                else:
+                    post("agent/step", step(action), first)
+                    finish(action, "Executed")
+                    done = self.admin.get("/api/" + path).json()
+                    self.assertEqual(done["status"], "succeeded")
+                    self.assertEqual(done["result"], "Executed")
+                self.assertEqual(model_step.call_args.kwargs["instructions"], "Submit only")
+                self.assertEqual(model_step.call_args.kwargs["history"], [])
+                self.assertEqual(model_step.call_count, count + 1)
+                self.assertIsNone(claim(first))
 
     def test_conditional_state(self):
         url = "/api/state?include_audit=false&since="

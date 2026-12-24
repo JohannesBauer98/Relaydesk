@@ -4,6 +4,7 @@
 !src/server/**
 **/__pycache__/**
 !LICENSE
+!VERSION
 !agent/__main__.py
 !scripts/build_worker.py
 !scripts/package_agents.py

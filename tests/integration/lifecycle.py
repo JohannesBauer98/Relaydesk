@@ -35,6 +35,8 @@ class EndToEnd(unittest.TestCase):
                 self.assertEqual(response.headers.get_content_type(), "application/zip")
                 with zipfile.ZipFile(io.BytesIO(response.read())) as archive:
                     self.assertIsNone(archive.testzip())
+                    with open("VERSION", "rb") as version:
+                        self.assertEqual(archive.read("VERSION"), version.read())
                     self.assertIn(entry, archive.namelist())
                     self.assertIn("src/relaydesk_client/api.py", archive.namelist())
                     self.assertFalse(any(name.startswith(("src/server/", ".relaydesk/")) for name in archive.namelist()))

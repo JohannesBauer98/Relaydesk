@@ -54,7 +54,7 @@ def finish(c, data, aid):
         f"""UPDATE runs SET status=CASE WHEN %s THEN 'failed'
         WHEN (SELECT require_approval FROM workflows WHERE id=runs.workflow_id) THEN 'pending'
         ELSE 'succeeded' END, result=%s,error=%s,finished_at=now(),history='[]',lease=NULL
-        WHERE {ACTIVE} AND step_token IS NULL RETURNING status, approval IS NULL AND (SELECT approval IS NOT NULL FROM workflows WHERE id=runs.workflow_id) AS prepare""",
+        WHERE {ACTIVE} AND step_token IS NULL RETURNING status, steps, approval IS NULL AND (SELECT approval IS NOT NULL FROM workflows WHERE id=runs.workflow_id) AS prepare""",
         bool(data.error),
         data.result,
         data.error,
@@ -62,8 +62,9 @@ def finish(c, data, aid):
         code=409,
         detail="Lease inactive",
     )
+    steps = row.pop("steps")
     if row.pop("prepare") and not data.error:
-        return approvals.prepare(c, data.id)
+        return approvals.prepare(c, data.id, steps)
     audit(c, f"agent:{aid}", "run." + row["status"], data.id)
     return row
 
