@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — Unreleased public beta
+## [0.2.0](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0) — Public Beta · 2026-12-24
 
 - Configure workspaces, roles and group mappings. Review access and decisions in the audit history.
 - Run Computer Use workflows through the CLI or native test builds. Select approved applications locally or explicitly grant full desktop access.

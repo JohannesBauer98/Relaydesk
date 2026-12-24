@@ -116,7 +116,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the release once the `v0.2.0` tag is published, run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
+To install the [v0.2.0 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0), run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
