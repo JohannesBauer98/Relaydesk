@@ -100,6 +100,7 @@ class ExternalFlows(unittest.TestCase):
                 if case == "exhausted":
                     self.assertEqual(outcome, {"status": "failed"})
                     self.assertIsNone(gate)
+                    self.assertEqual(self.admin.get("/api/" + path).json()["result"], "")
                     continue
                 decision = dict(stage=1, decision="approve", fingerprint=gate["fingerprint"])
                 self.assertEqual(operator.post("/api/" + path + "/approval", json=decision).status_code, 403)
@@ -127,7 +128,13 @@ class ExternalFlows(unittest.TestCase):
                                                   index=1, phase=phase), first)
                     response = self.admin.post("/api/agent/step", json=step(action), headers=headers)
                     self.assertEqual(response.status_code, 409)
-                    post(path + "/cancel", {}, client=operator)
+                    stopped = self.admin.get("/api/" + path).json()
+                    self.assertEqual(stopped["status"], "uncertain")
+                    self.assertIn("budget exhausted", stopped["error"])
+                    self.assertEqual(stopped["result"], "")
+                    self.assertEqual(query(
+                        f"SELECT details->>'step' AS step FROM audit WHERE run_id={rid} AND action='action.completed'"
+                    ), [{"step": "30"}])
                 else:
                     post("agent/step", step(action), first)
                     finish(action, "Executed")

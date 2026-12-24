@@ -7,7 +7,7 @@ from server.core.audit import audit
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
-from server.runs.lifecycle import ACTIVE, active
+from server.runs.lifecycle import ACTIVE, active, interrupt
 
 from .leases import authenticate
 from .schemas import Step
@@ -18,35 +18,43 @@ def decide(data: Step, request: Request):
     with pool.connection() as c:
         agent = authenticate(c, request)
         aid = agent["id"]
-        job = one(
-            c,
+        job = c.execute(
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
              RETURNING input,history,workflow_id,steps,openai_model,approval""",
-            marker,
-            *active(data, aid),
-            model.MAX_STEPS,
-            code=409,
-            detail="Lease inactive, decision pending or step limit reached",
-        )
-        _, api_key, _ = credentials(c)
-        spec = one(
-            c,
-            """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id
-               WHERE w.id=%s AND kind='computer'""",
-            job["workflow_id"],
-            code=403,
-            detail="Not a computer skill",
-        )
-
-        if data.full_desktop and (
-            data.multi_app
-            or spec["app_paths"] is not None
-            or agent["poll_mode"] == "managed"
-        ):
-            raise HTTPException(
-                422, "Full desktop is incompatible with app restrictions"
+            (marker, *active(data, aid), model.MAX_STEPS),
+        ).fetchone()
+        if job is None:
+            # The worker stops on 409. Commit the interruption before replying,
+            # without disturbing another lease or a decision still in flight.
+            interrupt(
+                c,
+                f"{ACTIVE} AND step_token IS NULL AND steps>=%s",
+                (*active(data, aid), model.MAX_STEPS),
+                "Decision budget exhausted. Check the target before rerunning.",
             )
+        else:
+            _, api_key, _ = credentials(c)
+            spec = one(
+                c,
+                """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id
+                   WHERE w.id=%s AND kind='computer'""",
+                job["workflow_id"],
+                code=403,
+                detail="Not a computer skill",
+            )
+
+            if data.full_desktop and (
+                data.multi_app
+                or spec["app_paths"] is not None
+                or agent["poll_mode"] == "managed"
+            ):
+                raise HTTPException(
+                    422, "Full desktop is incompatible with app restrictions"
+                )
+
+    if job is None:
+        raise HTTPException(409, "Lease inactive, decision pending or step limit reached")
 
     def trace(status, metadata):
         # Commit independently so a late response survives cancellation.

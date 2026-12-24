@@ -156,7 +156,7 @@ def prepare(c, rid, steps):
         ).fetchone()
     ):
         c.execute(
-            "UPDATE runs SET status='failed',error='Preparation context changed.' WHERE id=%s",
+            "UPDATE runs SET status='failed',result='',error='Preparation context changed.' WHERE id=%s",
             (rid,),
         )
         audit(c, "system", "run.failed", rid, reason="Preparation context changed")
@@ -165,7 +165,7 @@ def prepare(c, rid, steps):
     if rule["mode"] == "desktop" and steps >= MAX_STEPS:
         reason = "Preparation used the entire decision budget."
         c.execute(
-            "UPDATE runs SET status='failed',error=%s WHERE id=%s", (reason, rid)
+            "UPDATE runs SET status='failed',result='',error=%s WHERE id=%s", (reason, rid)
         )
         audit(c, "system", "run.failed", rid, reason=reason)
         return {"status": "failed"}
