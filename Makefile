@@ -56,3 +56,12 @@ test-architecture:
 	$(PYTHON) scripts/test/architecture.py
 	node --experimental-vm-modules scripts/test/modules.cjs
 verify: check lint typecheck test-architecture test-ui integration
+
+.PHONY: security
+security:
+	bash scripts/test/security.sh
+
+# The Checks workflow runs lint on every push and pull request.
+ifeq ($(GITHUB_ACTIONS),true)
+lint: security
+endif

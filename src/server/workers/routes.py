@@ -172,10 +172,12 @@ async def step(data: Step, request: Request):
 def report(data: ActionReport, request: Request):
     with pool.connection() as c:
         aid = authenticate(c, request)["id"]
+        # Reports count decisions in this lease. Each actionable decision
+        # appends one history entry, while steps spans both approval phases.
         row = one(
             c,
-            f"""SELECT history, action_cursor FROM runs WHERE {ACTIVE}
-            AND steps=%s AND step_token IS NULL FOR UPDATE""",
+            f"""SELECT history, action_cursor, steps FROM runs WHERE {ACTIVE}
+            AND jsonb_array_length(history)=%s AND step_token IS NULL FOR UPDATE""",
             *active(data, aid),
             data.step,
             code=409,
@@ -194,7 +196,7 @@ def report(data: ActionReport, request: Request):
             f"agent:{aid}",
             "action." + data.phase,
             data.id,
-            step=data.step,
+            step=row["steps"],
             index=data.index,
             kind=actions[data.index - 1]["type"],
         )

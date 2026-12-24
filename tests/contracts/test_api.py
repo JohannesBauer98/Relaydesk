@@ -31,7 +31,7 @@ def snapshots():
 
 def app_model(action):
     route = next(r for r in app.routes if r.path == f"/api/agent/{action}")
-    return route.body_field.type_
+    return route.body_field.field_info.annotation
 
 
 class ContractTests(unittest.TestCase):

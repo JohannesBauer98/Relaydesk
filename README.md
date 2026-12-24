@@ -1,5 +1,11 @@
 # Relaydesk 0.2.0
 
+[![Checks](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml)
+[![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Latest tag](https://img.shields.io/github/v/tag/JohannesBauer98/Relaydesk?label=latest%20tag)](https://github.com/JohannesBauer98/Relaydesk/tags)
+
+**Public beta** · [One-minute demo](docs/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
+
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
 [What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
@@ -37,7 +43,7 @@
 | OpenAI computer use | Use instructions and screenshots to control the desktop directly or work within approved apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | [Required approval](docs/approvals.md) | Gate a separate action after preparation. Choose reviewers, escalation and deadlines in the workflow. Desktop approval controls task dispatch only. |
-| Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Search, filter and sort the full run history across pages. Admins can approve or reject submitted results. |
+| Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Search, filter and sort the full run history across pages. Workspace reviewers can approve or reject submitted results. |
 | Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
 | Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations.md#audit-history). Check integration status in Settings. |
 
@@ -86,7 +92,7 @@ sequenceDiagram
     R->>R: Record outcome and optional review
 ```
 
-**Approval happens after execution.** It records acceptance of a result. It cannot prevent or reverse an action. Keep consequential decisions under separate controls in the target application.
+**When does approval happen?** [Required approval](docs/approvals.md) pauses the run after preparation, before a separate desktop task or simulation. **Completion review** records acceptance or rejection of the final result after execution. Neither can undo clicks. Use a read-only account for preparation and enforce consequential decisions in the target application.
 
 ## Install the server
 
@@ -110,7 +116,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the release once the `v0.2.0` tag is published, run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
+To install the [v0.2.0 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0), run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
@@ -219,7 +225,7 @@ The initial adapters cover Parallels Desktop, Hyper-V, Proxmox VE, vSphere, Azur
 
 Search by workflow, step name, trigger or mailbox and filter by active or paused status. Open a workflow and select a node on the left. Admins can edit its instructions on the right, insert actions with **+**, reorder by dragging or using the arrows, and undo the last deletion. At least one action must remain. **Edit as text** updates all actions together. Keep the separator lines between actions.
 
-**Completion** sets the expected result and optional admin review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered preparation instructions and expected result as a single task. [Required approval](docs/approvals.md) optionally gates one additional task or simulation. Step names organize the editor. They do not execute actions or create separate checkpoints.
+**Completion** sets the expected result and optional result review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered preparation instructions and expected result as a single task. [Required approval](docs/approvals.md) optionally gates one additional task or simulation. Step names organize the editor. They do not execute actions or create separate checkpoints.
 
 The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
 

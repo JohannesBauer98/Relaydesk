@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 from server.core.audit import audit
 from server.core.database import digest, one, pool
 from server.core.schemas import Label
+from server.integrations.openai.policy import MAX_STEPS
 
 Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
 Principal = Annotated[
@@ -144,7 +145,7 @@ def pin(c, rid):
     )
 
 
-def prepare(c, rid):
+def prepare(c, rid, steps):
     ctx = context(c, rid)
     before = {k: v for k, v in ctx.items() if k != "result"}
     if (
@@ -155,12 +156,19 @@ def prepare(c, rid):
         ).fetchone()
     ):
         c.execute(
-            "UPDATE runs SET status='failed',error='Preparation context changed.' WHERE id=%s",
+            "UPDATE runs SET status='failed',result='',error='Preparation context changed.' WHERE id=%s",
             (rid,),
         )
         audit(c, "system", "run.failed", rid, reason="Preparation context changed")
         return {"status": "failed"}
     rule = ctx["rule"]
+    if rule["mode"] == "desktop" and steps >= MAX_STEPS:
+        reason = "Preparation used the entire decision budget."
+        c.execute(
+            "UPDATE runs SET status='failed',result='',error=%s WHERE id=%s", (reason, rid)
+        )
+        audit(c, "system", "run.failed", rid, reason=reason)
+        return {"status": "failed"}
     g = dict(
         rule=rule,
         requester=ctx["requester"],
@@ -337,8 +345,13 @@ def resume(c, job):
     ):
         stop(c, r, "Approval context or permissions changed.")
         return False
+    # Older approvals may already be queued with no decisions left.
+    if r["steps"] >= MAX_STEPS:
+        stop(c, r, "Decision budget exhausted before dispatch.")
+        return False
+    # Keep the run-wide counter. The proposal lives in the approval snapshot.
     if not c.execute(
-        """UPDATE runs SET steps=0,action_cursor=0 WHERE id=%s AND
+        """UPDATE runs SET result='',action_cursor=0 WHERE id=%s AND
         approval_until>clock_timestamp()""",
         (r["id"],),
     ).rowcount:

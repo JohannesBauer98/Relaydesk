@@ -42,3 +42,11 @@ require review.
 
 For console comparisons set RELAYDESK_REVIEW_IMAGE to a fresh PNG path
 before running make test-ui on each revision. Never capture operator data.
+
+## Release checks
+
+`make security` scans the Git index, including staged changes, in disposable containers. It needs network access to resolve dependencies and query advisories. The Checks workflow runs it through `make lint` on pushes and pull requests. See [coverage and exceptions](../../SECURITY.md).
+
+Set the numeric release version in `VERSION` before building. Python package metadata, macOS bundle marketing version, Windows application version and all four source downloads read it. Update the README and changelog, run the isolated installation and verify the tag matches the file before publishing.
+
+The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAPI validation error schema. Relaydesk still returns a redacted 422 response through its custom handler. Worker schemas and payloads are unchanged.

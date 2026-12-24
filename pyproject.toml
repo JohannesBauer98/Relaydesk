@@ -14,8 +14,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "relaydesk"
-version = "0.0.0"
+dynamic = ["version"]
 requires-python = ">=3.9"
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

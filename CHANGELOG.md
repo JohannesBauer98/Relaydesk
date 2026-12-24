@@ -1,0 +1,16 @@
+# Changelog
+
+## [0.2.0](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0) — Public Beta · 2026-12-24
+
+- Configure workspaces, roles and group mappings. Review access and decisions in the audit history.
+- Run Computer Use workflows through the CLI or native test builds. Select approved applications locally or explicitly grant full desktop access.
+- Add a [required decision](docs/approvals.md) before a separate desktop task or simulation. Completion review remains available after execution.
+- Preserve the preparation proposal separately when dispatching approved work. A model failure no longer shows the proposal as the final result. Both phases share the 30-decision limit.
+- Manage the model and key in Settings and review estimated costs. Configure multiple mailboxes and optional host power management.
+- Update FastAPI, Starlette and Pillow. Use Python 3.12 for agents and review [dependency coverage](SECURITY.md).
+
+**Upgrade from 0.1.0** — Browser workers and the built-in Google search skill are retired. Back up PostgreSQL, drain work and review [migration and rollback](docs/operations.md#upgrade-from-v010-to-v020) and [approval recovery](docs/approvals.md#upgrade-and-rollback) before upgrading. Rebuild agents and reapprove apps locally.
+
+## [0.1.0](https://github.com/JohannesBauer98/Relaydesk/tree/v0.1.0)
+
+Initial tagged release.

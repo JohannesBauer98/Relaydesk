@@ -5,6 +5,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 COMMON = [
     "LICENSE",
+    "VERSION",
     "agent/__main__.py",
     "src/agent/**/*.py",
     "src/agent/requirements-*.txt",
@@ -32,6 +33,7 @@ NATIVE = {
 
 
 def build():
+    version = Path("VERSION").read_text().strip()
     output = Path("downloads")
     output.mkdir(exist_ok=True)
     for target in [*NATIVE, "cli"]:
@@ -44,7 +46,7 @@ def build():
         with ZipFile(output / f"{target}-source.zip", "w", ZIP_DEFLATED) as archive:
             archive.writestr(
                 "README.md",
-                f"# Relaydesk Agent ({target})\n\n"
+                f"# Relaydesk Agent {version} ({target})\n\n"
                 f"Extract the complete archive. Follow [{guide}]({guide}) for "
                 "your platform, running commands from this directory. "
                 "This source package contains no credentials. Register the target "

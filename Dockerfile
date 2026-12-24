@@ -6,7 +6,7 @@ COPY src/agent src/agent
 COPY src/relaydesk_client src/relaydesk_client
 COPY src/native src/native
 COPY src/ui/LUCIDE-LICENSE.txt src/ui/
-COPY LICENSE .
+COPY LICENSE VERSION ./
 RUN python scripts/package_agents.py
 
 FROM python:3.12-slim

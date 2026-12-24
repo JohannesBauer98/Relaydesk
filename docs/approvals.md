@@ -21,6 +21,10 @@ Open **Approvals → Before action** and compare the input, proposal, exact inst
 - **New desktop session** starts a fresh model task with the protected instructions and original input on the same registered computer. The prior model history is cleared. The worker must claim before the current approval deadline, with the remaining execution budget and valid permissions. Cancellation, disabling the workflow or revoking the computer blocks outstanding requests. A lost lease after dispatch leaves an uncertain outcome. Inspect the target before starting another run.
 - A desktop task authorizes dispatch. Relaydesk cannot reliably detect a payment button, verify that an external record still matches the proposal, isolate the desktop while waiting or guarantee a single click. Even preparation might act if given write access. For real payments enforce authorization, record versions, idempotency and reconciliation at the destination. This implementation supplies no payment connector. Separate runs can duplicate an operation.
 
+## Decision budget and results
+
+Preparation and the approved desktop task share 30 model decisions. If preparation uses 29 decisions, the worker can request one more. At 30 the run fails without requesting desktop approval. A simulation can still issue a receipt because it needs no further decisions. The new lease clears the result field and keeps the original proposal in the approval snapshot. If the model fails, check the error and the actual target before retrying.
+
 ## Upgrade and rollback
 
 Back up PostgreSQL, drain runs and stop workers before upgrading the control plane. Migration 006 adds nullable workflow configuration and owner, a preparation digest, a run snapshot, an absolute deadline and a partial index. It can run repeatedly. Existing workflows have no gate. Workspace policies continue to apply. Run content readers can see the proposal, action instructions and reported app paths. Keep secrets out of these fields.
