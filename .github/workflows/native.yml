@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: apps/agent/native/macos/check.sh
+      - run: RELAYDESK_COVERAGE=1 apps/agent/native/macos/check.sh
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -36,5 +36,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
-      - run: xvfb-run -a dbus-run-session -- /usr/bin/python3 apps/agent/native/linux/test_gtk.py
+      - run: sudo apt-get update && sudo apt-get install -y python3-coverage python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
+      - run: |
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 -m coverage run --branch --include='*/linux/relaydesk-agent' apps/agent/native/linux/test_gtk.py
+          /usr/bin/python3 -m coverage report -m

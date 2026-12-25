@@ -19,7 +19,7 @@ profile changes are needed.
 
 | Command | Scope |
 | --- | --- |
-| make test-coverage | Combine Python unit and Compose integration coverage and require 100% of statements and branches in the application modules |
+| make test-coverage | Combine Python unit and Compose integration coverage and require 100% of statements and branches in the Python modules and operator scripts |
 | make check | Host, desktop, scripts, console logic and syntax, and containerized server and contract tests |
 | make test-scripts | Configuration, monitoring, webhook client, website links and source downloads using local fixtures |
 | make test-agent / make test-host | Local Python suites with mocked OS and provider I/O |
@@ -64,14 +64,40 @@ From a clean checkout of the intended release commit, run `python3 scripts/relea
 Run `make test-coverage` with Docker Compose and access to PyPI. The target
 installs coverage.py and Pillow in a temporary directory, instruments the
 isolated app and migration processes, then runs the unit suite without
-network access. The report includes `apps/agent/agent`, `apps/host/host`,
-`apps/server/server` and `packages`. It excludes checkout launchers, native
-frontends, tooling and tests. The threshold applies to this scope only.
+network access. The 100% threshold includes the Python agent, host,
+server, shared packages, checkout launchers, Linux login module and
+Python scripts. Test files are outside the denominator. Set
+`COVERAGE_JSON=/absolute/path/report.json` to retain per-file and branch
+results. The extensionless GTK launcher requires a separate Linux run.
 
-`make test-ui` reports Chrome usage across the mocked console scenarios.
-It counts UTF-16 source units covered at least once in first-party console
-JavaScript and CSS, including unloaded files in the denominator. Nested V8
-ranges distinguish skipped functions and blocks. CSS ranges indicate used
-rules. These numbers depend on Chrome and do not measure assertions,
-statement coverage, the public website or Node-only tests. Keep language
-and platform measurements separate.
+The native CI jobs print file-level results. On Linux, run the GTK tests
+under Xvfb and D-Bus with the system Python and coverage.py as shown in
+`.github/workflows/native.yml`. On macOS, use
+`RELAYDESK_COVERAGE=1 apps/agent/native/macos/check.sh` to profile the Swift
+fixtures with LLVM. The test target substitutes the login service and
+does not run the real application event loop.
+
+On Windows the protocol project also links the WPF window, uses an
+in-memory registry and builds a temporary worker from its own test binary.
+Run the Windows job commands in a clean test output directory. Coverlet
+measures the application files linked into the fixture executable, including
+the screenshot startup path. The production WPF build runs separately.
+The cross-platform .NET target still tests the protocol without WPF.
+
+`make test-ui` reports per-file Chrome usage across mocked console
+scenarios and local website fixtures. The collector saves coverage before
+full reloads and unions nested V8 ranges across scenarios. It measures
+UTF-16 source units, including unloaded first-party files in the console
+denominator. CSS ranges show used rules. Import directives, comments and
+whitespace may be outside all rule ranges. The website stylesheet is
+reported separately. No third-party scripts are counted.
+
+`make check-ui` tests website redirects and the module checker in Node.
+To collect their V8 profiles, set `NODE_V8_COVERAGE` to an empty temporary
+directory when running `node tests/unit/console/modules.cjs`. Each child
+writes a profile. Merge hits by source path and offset, including nested
+zero-count ranges, before computing a percentage.
+
+Do not average statement, branch, LLVM line, Chrome range and file
+execution percentages. They describe different units. An exercised line
+does not guarantee that its effects were asserted.
