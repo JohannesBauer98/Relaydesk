@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from uuid import uuid4
 
 from relaydesk_client.errors import ApiError, Unauthorized
-from relaydesk_diagnostics import event, interrupted, start
+from relaydesk_diagnostics import event, start
 
 from agent import access
 from agent.permissions.guidance import GUIDANCE
@@ -44,8 +44,6 @@ def serve(command, send, request, source):
         status = (
             "Desktop ready" if all(checks.values()) else "Check desktop permissions"
         )
-        if interrupted():
-            status += " · Previous session may still be active. Review Diagnostics."
         send(
             status,
             checks=checks,
@@ -155,26 +153,6 @@ def serve(command, send, request, source):
 
 
 def main(args, source, send):
-    if args == ["diagnostics"]:
-        # Public, fixed-shape response. No access to profile, token or polling.
-        from base64 import b64encode
-
-        from relaydesk_diagnostics.export import local, pack
-
-        try:
-            name, files = local("agent")
-            data = pack(files)
-            # Keep the native dialog readable even with a long recurrence list.
-            preview = files["summary.txt"].split("Occurrences by", 1)[0]
-            send(
-                preview + f"{len(data)} bytes",
-                archive=b64encode(data).decode("ascii"),
-                filename=name,
-            )
-            return 0
-        except (OSError, ValueError):
-            send("Cannot read local diagnostics.")
-            return 1
     if len(args) == 3 and args[0] == "start" and args[1] in ("managed", "desktop"):
         return execute(
             "start", send, request={"mode": args[1], "revision": args[2]}, source=source
@@ -207,8 +185,7 @@ def execute(command, send, *, request=None, source=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["diagnostics"]:
-        start("agent", sys.argv[1] if len(sys.argv) > 1 else None)
+    start("agent", sys.argv[1] if len(sys.argv) > 1 else None)
     output = sys.stdout.buffer
 
     def emit(status, **fields):

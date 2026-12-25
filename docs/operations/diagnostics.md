@@ -1,82 +1,109 @@
-# Support diagnostics
+# Find and share Relaydesk logs
 
-Open **Diagnostics** on the sign-in or connection failure screen or in the
-console header. Copy the case ID and review the files before saving. For a
-specific run, open its detail page first. Only users with the workspace
-audit permission can include its projected outcomes. Before sign-in only
-local browser events are available. Signing out clears that account's view.
+Relaydesk writes logs automatically. You can read the files even if sign-in
+fails or the agent no longer starts. No additional application is required.
 
-In the desktop app use **Permissions → Diagnostics**. For headless systems,
-run the appropriate command as the affected OS user. Use an existing private
-destination outside the repository. Replace export with preview to inspect
-the local contents without writing an archive.
+## If you use the desktop agent
+
+1. Note the approximate time, time zone and what you were trying to do. If an
+   action was interrupted, check its result before repeating it.
+2. Open the folder below as the OS user who ran the agent. Paste the path
+   directly into the location field to open the hidden folder.
+
+   | Platform | How to open the agent log folder |
+   | --- | --- |
+   | Windows | Press Win+R, enter `%USERPROFILE%\.relaydesk-diagnostics\agent` and press Enter. |
+   | macOS | In Finder press Shift+Command+G, enter `~/.relaydesk-diagnostics/agent` and press Return. |
+   | Linux | In Files press Ctrl+L, enter `~/.relaydesk-diagnostics/agent` and press Enter. |
+
+3. Sort by modification time. Open the relevant `.jsonl` file in a text editor.
+   Each line is one event. The file name begins with the UTC date for a new
+   session. Look for WARN, ERROR or FATAL near the time of the issue. After
+   a restart, check the file from just before the restart too.
+4. Review the relevant lines before sharing. Send only the needed file or
+   excerpt through your agreed private support channel. If several files are
+   needed, select them and use your file manager's Compress or ZIP action.
+   Include the time zone, app version and a short description separately.
+
+The CLI uses the same folder. A native helper that fails before logging starts
+may leave one numeric exit code in `.relaydesk-helper-failure` in your home
+folder. Check its modification time. A code of 255 can indicate a launch or
+protocol error. If no file exists, tell support when startup failed and which
+OS you use. Do not send your entire home or configuration directory.
+
+## If you operate the server
+
+From the checkout used for your deployment, use the same Compose project,
+environment and Docker context as at startup. These commands do not require
+a Relaydesk login. Run them with local Docker access.
 
 ```sh
-python -m agent diagnostics export --output "$HOME"
-python -m host diagnostics export --output "$HOME"
+docker compose ps -a
+docker compose logs --since 30m --no-log-prefix app migrate
+docker compose logs --since 30m --no-log-prefix db
 ```
 
-A report covers one machine or browser. Ask the operator for a separate report
-if the server is remote. No automatic upload or external service is involved.
-The ZIP is unencrypted and potentially linkable. Use a private support channel
-and delete copies when the case is closed. Never send raw logs or configuration.
+Look at migrate first if app never started. For a live view use
+`docker compose logs --follow --tail 50 app`. Stop following with Ctrl+C.
+Logs remain available after a container stops until it is removed or rotated.
+Collect evidence before recreating containers. If Docker itself is down,
+wait until its daemon is available.
 
-## Operator recovery
-
-Run from the deployment checkout with the same Compose project and environment.
-Docker access is required. This report can include technical events across
-workspaces. Keep it restricted to authorized operators.
+The structured files live in the diagnostics volume under
+`/app/diagnostics/app` and `/app/diagnostics/migrate`. Both services mount it.
+To inspect the files outside Docker, copy them into a new private directory.
+The following shell example also works with a stopped app container.
 
 ```sh
-scripts/diagnostics --preview
-scripts/diagnostics --output "$HOME"
+report_dir="$(mktemp -d)"
+docker compose cp app:/app/diagnostics/. "$report_dir/"
+ls -lt "$report_dir/app" "$report_dir/migrate"
 ```
 
-When app is running the local command reads the dedicated diagnostics volume
-through a fixed container command. If unavailable, it checks existing containers
-and the last 8,000 stdout lines per application service. Only recognized event
-fields and selected Docker state values survive. Database log bodies, full
-container inspection, environment variables and health check output are excluded.
-Collect before removing containers. Missing services and truncated history can
-limit attribution. Docker access is never granted to the API.
+If only the migration container exists, substitute `migrate` for `app` before
+the colon. Inspect the files locally and delete the copy after support is done.
+The database service uses Docker's log driver. Its raw output can include
+sensitive SQL. Never forward raw Docker logs, a database dump or environment files.
 
-## Investigate a case
+## Browser and host broker
 
-1. Read summary.txt for the first issue, preceding successful phase, recurrence
-   counts and a safe next step. A symptom alone cannot establish the root cause.
-2. Check environment.json for the version and manifest.json for sources, gaps
-   and retention limits. Review timeline.jsonl in UTC. The default window starts
-   ten minutes before the latest warning or failure and ends five minutes after
-   it or at export. Container status is a current observation. Sequence numbers
-   are local to one process. Allow for clock differences across machines.
-3. Match a request ID in **Audit log**. A network failure before a response can
-   leave it unknown. Run aliases are local to one file. Inspect the target
-   before repeating interrupted desktop actions.
-4. Group cases by version, source, code and code location. Record the confirmed
-   cause, fix and regression test in the ticket. Do not copy customer data.
+- For UI-only errors open the browser's developer tools, choose Console and
+  filter for `Relaydesk`. Reproduce the issue only if safe. The browser does
+  not persist a separate Relaydesk log file. A page that fails to load at all
+  may produce no application events. Check app logs on the server in that case.
+- For the optional power broker open `~/.relaydesk-diagnostics/host` under
+  its service account on the broker machine. On Windows use
+  `%USERPROFILE%\.relaydesk-diagnostics\host`.
 
-## Operation and rollback
+## Reading and protecting the logs
 
-Rebuild the images and recreate services with Compose. No schema migration is
-needed for diagnostics. The app and migration job share a dedicated writable
-volume under /app/diagnostics. Local events use a bounded queue and rotate
-at approximately 50 MiB per source or seven days during activity. The browser
-retains 200 events in memory. Docker rotates three 10 MiB files per service
-independently. Stored ZIP files are outside rotation. Each ZIP is limited to
-5 MiB. The native failure marker retains one numeric exit code (255 for a
-launch or protocol failure). The exporter ignores markers older than seven days.
+Timestamps use UTC. Match `request_id` across the browser, agent, server
+and the existing Audit log when available. A timeout without a response may
+have no request ID. The session field identifies a process, not a login token.
+Check the last successful event and the first subsequent warning or error.
+A missing STOP can indicate a running process or an abrupt termination.
+DROPPED indicates incomplete logging. Verify the target before retrying a
+run that reports LEASE_LOST.
 
-Set RELAYDESK_DIAGNOSTICS=debug before starting a process for 15 minutes of
-additional request timings. Remove the setting to avoid reactivation at restart.
-Set it to off to disable the new Python event writer. The existing audit trail,
-Docker service metadata and browser-local capture are independent.
-To roll back, restore the previous build and Compose file, recreate the services
-and remove only the detached diagnostics volume after the retention period.
-Never remove the database or skills volumes as part of this rollback.
+Structured events use predefined fields and omit passwords, tokens, message
+bodies, screenshots and exception text. Treat them as confidential. They can
+contain run IDs, request IDs, timestamps and version information. Server files
+can span workspaces. Avoid sending unrelated records, full browser consoles,
+cookies, network captures or screenshots. Nothing is uploaded automatically.
 
-Each polling process creates a session marker in its private directory.
-After a hard stop, the next permission check or polling start warns about
-an unfinished session. Another process may still be running. Do not start
-a second worker with the same registration. Inspect the machine first.
-The environment records versions observed in the selected window separately
-from the version of the exporter.
+## Retention and configuration
+
+New Python events use a bounded queue. During activity the writer prunes files
+older than seven days or beyond approximately 50 MiB per source. Docker rotates
+three 10 MiB files per service independently. Copies you make and the single
+native helper marker are outside this rotation.
+
+Set `RELAYDESK_DIAGNOSTICS=debug` before process startup to include extra
+request timings for 15 minutes. Remove the setting to avoid reactivation at
+restart. Use `off` to disable the Python event writer. Browser developer
+tools, native markers, Docker logs and the audit history are independent.
+
+Rebuild and recreate Compose services to install the logging changes.
+No database migration is required. To roll back, restore the previous images
+and Compose configuration. Retain the diagnostics volume until its contents
+are no longer needed. Keep the database and skills volumes intact.

@@ -18,10 +18,18 @@ compose up --build --wait -d
 python3 scripts/release/sync.py --container "$(compose ps -q app)"
 export TEST_URL="http://$(compose port app 8787)"
 export TEST_PROJECT="$project"
-COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES=/dev/null scripts/diagnostics --preview | grep 'CONTAINER_STATUS' >/dev/null
+compose logs --no-log-prefix migrate | grep '"code":"MIGRATED"' >/dev/null
 python3 -m unittest -v tests.integration.lifecycle.EndToEnd
 compose stop app
-COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES=/dev/null scripts/diagnostics --preview | grep '"source": "app".*"state": "exited"' >/dev/null
+# Docker retains the structured application log while the API is stopped.
+compose logs --no-log-prefix app | grep '"code":"START"' >/dev/null
+(
+  report_dir="$(mktemp -d)"
+  trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$report_dir"' EXIT
+  compose cp app:/app/diagnostics/. "$report_dir/"
+  grep '"code":"START"' "$report_dir"/app/*.jsonl >/dev/null
+  grep '"code":"MIGRATED"' "$report_dir"/migrate/*.jsonl >/dev/null
+)
 compose start app
 compose up --wait -d
 export TEST_URL="http://$(compose port app 8787)"

@@ -26,8 +26,7 @@ internal sealed record DesktopCheck(string Name, bool Ready, string? Hint)
 }
 
 internal sealed record Reply(string status, Settings? profile, Dictionary<string, bool>? checks, string? revision = null,
-    Dictionary<string, string>? guidance = null, LocalApp[]? apps = null, string[]? allowed = null,
-    string? archive = null, string? filename = null)
+    Dictionary<string, string>? guidance = null, LocalApp[]? apps = null, string[]? allowed = null)
 {
     internal IEnumerable<DesktopCheck> Rows =>
         checks?.Select(pair => new DesktopCheck(pair.Key, pair.Value, guidance?.GetValueOrDefault(pair.Key)))

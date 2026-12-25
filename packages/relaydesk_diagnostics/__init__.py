@@ -5,6 +5,7 @@ import json
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -15,12 +16,12 @@ from uuid import uuid4
 SOURCES = {"agent", "host", "app", "migrate", "db", "native"}
 CODES = set(
     """
-START STOP EXPORT_REQUESTED INTERRUPTED HELPER_FAILED CONFIG_INVALID PERMISSION_MISSING READY LOCKED
+START STOP INTERRUPTED HELPER_FAILED CONFIG_INVALID PERMISSION_MISSING READY LOCKED
 APP_MISSING VERSION_MISMATCH CONNECTED RETRY AUTH_DENIED REQUEST_OK REQUEST_FAILED
 NETWORK_TIMEOUT NETWORK_ERROR LEASE_LOST STOP_REQUESTED DEADLINE STEP_FAILED RUN_STARTED
 RUN_FAILED RUN_FINISHED PROVIDER_FAILED PROVIDER_OK PROVIDER_TIMEOUT RATE_LIMIT
 DB_UNAVAILABLE AUDIT_FAILED INTERNAL_ERROR BACKGROUND_FAILED MIGRATION_FAILED MIGRATED
-CONTAINER_STATUS DROPPED CHECKS_FAILED CHECKS_OK QUEUED CANCELLED APPROVED REJECTED
+DROPPED CHECKS_FAILED CHECKS_OK QUEUED CANCELLED APPROVED REJECTED
 PENDING SKIPPED UNCERTAIN REQUESTED SUCCEEDED FAILED STARTED
 """.split()
 )
@@ -29,21 +30,11 @@ ENUMS = {
     "code": CODES,
     "level": {"INFO", "WARN", "ERROR", "FATAL", "DEBUG"},
     "phase": set(
-        "support login sso api claim verify finish heartbeat step action host poll start checks load apps forget desktop managed database cleanup expire dispatch_schedules poll_mail migration run openai power".split()
+        "login sso api claim verify finish heartbeat step action host poll start checks load apps forget desktop managed database cleanup expire dispatch_schedules poll_mail migration run openai power".split()
     ),
     "provider": set(
         "redfish ipmi parallels hyperv proxmox vsphere azure aws wol tart libvirt".split()
     ),
-    "health": {"healthy", "unhealthy", "starting", "none"},
-    "state": {
-        "created",
-        "running",
-        "paused",
-        "restarting",
-        "removing",
-        "exited",
-        "dead",
-    },
     "mode": {"desktop", "full", "managed"},
     "module": set(
         "middleware main audit database scope migrate client transport polling execution worker lease bridge profile commands lifecycle inference routes service queueing actions model".split()
@@ -59,11 +50,8 @@ NUMBERS = {
     "attempt",
     "step",
     "count",
-    "exit_code",
-    "restarts",
     "line",
     "run",
-    "oom",
 }
 LIMIT = 50 * 1024 * 1024
 WEEK = 7 * 86400
@@ -111,7 +99,7 @@ def clean(row):
         ):
             result[key] = value
         elif (
-            key in ("utc", "first")
+            key == "utc"
             and isinstance(value, str)
             and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+00:00", value)
         ):
@@ -213,6 +201,24 @@ def _writer(folder):
             _pending.task_done()
 
 
+def version():
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    for candidate in (
+        base / "VERSION",
+        Path(__file__).resolve().parent.parent / "VERSION",
+    ):
+        if candidate.is_file():
+            value = candidate.read_text().strip()
+            if re.fullmatch(r"\d+\.\d+\.\d+", value):
+                return value
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("relaydesk")
+    except PackageNotFoundError:
+        return "unknown"
+
+
 def start(source, phase=None):
     global _source, _version, _debug_until
     if _source or os.getenv("RELAYDESK_DIAGNOSTICS") == "off":
@@ -226,8 +232,6 @@ def start(source, phase=None):
         if os.getenv("RELAYDESK_DIAGNOSTICS") == "debug":
             _debug_until = time.monotonic() + 900
         atexit.register(stop, thread)
-        from .export import version
-
         _version = version()
         event("START", phase=phase)
     except Exception:

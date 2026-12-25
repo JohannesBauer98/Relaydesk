@@ -119,7 +119,7 @@ async def trace(request: Request, call_next):
                 else "INTERNAL_ERROR"
             )
             event(code, "ERROR", request_id=rid, phase=phase, exc=exc)
-            response = error(500, "Request failed. Open Diagnostics for support.")
+            response = error(500, "Request failed. Check the server logs.")
             response.headers["Cache-Control"] = "no-store"
         status = response.status_code
         failed = status >= 400

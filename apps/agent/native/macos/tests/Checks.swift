@@ -60,8 +60,6 @@ struct Tests {
     assert(PrivacyPane(check: "Screen Recording")?.url.absoluteString == privacy + "ScreenCapture")
     assert(PrivacyPane(check: "Unlocked session") == nil)
     assert(PrivacyPane(check: "https://example.com") == nil)
-    let preview = try JSONDecoder().decode(Update.self, from: Data(#"{"status":"Preview","archive":"UEs=","filename":"sample.zip"}"#.utf8))
-    assert(preview.archive == "UEs=" && preview.filename == "sample.zip" && preview.profile == nil)
     let fixture = Model()
     fixture.launch(.load)
     waitFor { fixture.worker == nil }

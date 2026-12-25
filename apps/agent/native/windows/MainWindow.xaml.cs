@@ -359,34 +359,6 @@ public partial class MainWindow : Window
             MessageBox.Show(this, hint, check.Name, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private async void ExportDiagnostics(object sender, RoutedEventArgs e)
-    {
-        Support.IsEnabled = false;
-        try
-        {
-            using var child = Process.Start(Helper("diagnostics")) ?? throw new IOException();
-            child.StandardInput.Close();
-            var drain = child.StandardError.BaseStream.CopyToAsync(Stream.Null);
-            var line = await child.StandardOutput.ReadLineAsync();
-            await child.WaitForExitAsync();
-            await drain;
-            if (child.ExitCode != 0 || line == null || line.Length > 8000000) throw new InvalidDataException();
-            var reply = Reply.Parse(line);
-            var bytes = Convert.FromBase64String(reply.archive ?? throw new InvalidDataException());
-            if (MessageBox.Show(this, reply.status + "\nSave this private ZIP locally?", "Diagnostics",
-                MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
-            var picker = new SaveFileDialog { FileName = Path.GetFileName(reply.filename ?? "Relaydesk.zip"),
-                DefaultExt = ".zip", Filter = "Support archive|*.zip" };
-            if (picker.ShowDialog(this) == true)
-                await File.WriteAllBytesAsync(picker.FileName, bytes);
-        }
-        catch (Exception)
-        {
-            MessageBox.Show(this, "Cannot export diagnostics. Check the helper and destination.");
-        }
-        finally { Support.IsEnabled = true; }
-    }
-
     private async void Check(object sender, RoutedEventArgs e) => await Execute("checks");
 
     private async void Remove(object sender, RoutedEventArgs e)

@@ -1,7 +1,6 @@
 #!/usr/bin/python3 -I
 """GTK frontend for the bundled Relaydesk worker."""
 import argparse
-import base64
 import json
 import os
 import subprocess
@@ -150,9 +149,6 @@ class Window(Gtk.ApplicationWindow):
         self.check.get_style_context().add_class("permission")
         self.check.connect("clicked", lambda _: self.launch("checks"))
         row.pack_end(self.check, False, False, 0)
-        self.support = Gtk.Button(label="Diagnostics…")
-        self.support.connect("clicked", self.export_diagnostics)
-        self.panel.add(self.support)
         self.results = Gtk.Grid(row_spacing=5, column_spacing=12)
         self.panel.add(self.results)
 
@@ -387,41 +383,6 @@ class Window(Gtk.ApplicationWindow):
         dialog.connect("response", lambda widget, _: widget.destroy())
         dialog.show()
 
-    def export_diagnostics(self, button):
-        if self.preview:
-            return
-        button.set_sensitive(False)
-        threading.Thread(target=self.worker, args=("diagnostics", None, None, None), daemon=True).start()
-
-    def save_diagnostics(self, success, result):
-        self.support.set_sensitive(True)
-        if self.closing:
-            return
-        try:
-            if not success or len(result["archive"]) > 8000000:
-                raise ValueError
-            data = base64.b64decode(result["archive"], validate=True)
-            dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.OK_CANCEL,
-                                       text="Save a private diagnostics ZIP?")
-            dialog.format_secondary_text(result["status"])
-            try:
-                if dialog.run() != Gtk.ResponseType.OK:
-                    return
-            finally:
-                dialog.destroy()
-            picker = Gtk.FileChooserDialog(title="Save diagnostics", transient_for=self,
-                                           action=Gtk.FileChooserAction.SAVE)
-            picker.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.OK)
-            picker.set_current_name(Path(result["filename"]).name)
-            try:
-                if picker.run() == Gtk.ResponseType.OK:
-                    with os.fdopen(os.open(picker.get_filename(), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
-                        stream.write(data)
-            finally:
-                picker.destroy()
-        except (KeyError, OSError, TypeError, ValueError):
-            self.status.set_text("Cannot export diagnostics. Check the helper and choose a new file.")
-
     def launch(self, action):
         if self.preview or self.action or self.closing:
             return
@@ -469,9 +430,7 @@ class Window(Gtk.ApplicationWindow):
         except (OSError, ValueError, KeyError):
             self.record_failure(255)
             result = {}
-        if action == "diagnostics":
-            GLib.idle_add(self.save_diagnostics, success, result)
-        elif action == "apps":
+        if action == "apps":
             GLib.idle_add(self.received_apps, revision, success, result)
         else:
             GLib.idle_add(self.finished, success, result)

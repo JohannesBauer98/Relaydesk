@@ -112,7 +112,6 @@
       <Button x:Name="Recheck" DockPanel.Dock="Right" Content="Recheck" Click="Check" Style="{StaticResource PermissionButton}"/>
       <TextBlock Text="Desktop permissions" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
-     <Button x:Name="Support" Content="Diagnostics…" Click="ExportDiagnostics" HorizontalAlignment="Left" Margin="0,6"/>
      <ItemsControl x:Name="Checks">
       <ItemsControl.ItemTemplate>
        <DataTemplate>

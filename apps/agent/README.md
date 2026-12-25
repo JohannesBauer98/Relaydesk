@@ -4,6 +4,8 @@ Run the worker on the registered Mac, Windows PC or VM, separately from the Dock
 
 For graphical setup, see the [native desktop agent test builds](native/README.md) for macOS, Windows and Linux X11.
 
+See [local logs and troubleshooting](../../docs/operations/diagnostics.md) for log locations and sharing instructions.
+
 ## Interface parity
 
 The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop modes. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
@@ -14,8 +16,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Verify registration and version before saving | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
+| Automatic local logs | JSONL | JSONL | JSONL | JSONL |
 | Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
-| Save private support ZIP | `diagnostics export` | Permissions → Diagnostics | Permissions → Diagnostics | Permissions → Diagnostics |
 | Resolve a desktop check | Failed check guidance on stderr | Open Settings for control and capture | How to | How to |
 | Standard user required | All starts | Required | Required | Required |
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
@@ -236,24 +238,3 @@ Run `python3 -S -m agent --help` to check the dependency-free CLI and
 `make test-agent` for permissions, parity and cancellation. The two image
 fixture tests require Pillow. See [native checks](native/README.md)
 for OS-specific verification. These offline tests do not exercise live input.
-
-### Support diagnostics
-
-Choose **Permissions → Diagnostics** to review the local summary and save a ZIP.
-This works without a saved profile and during polling. The export helper never
-starts a job. If the window or helper cannot start, extract the CLI source on
-the same machine and run the following as the same OS user.
-
-```sh
-python -m agent diagnostics preview
-python -m agent diagnostics export --output /existing/private/directory
-```
-
-The default destination is the current directory. Review the four text files
-before sharing through an approved private support channel. The report includes
-technical events, versions, times and opaque request IDs. It excludes screen
-content, credentials and work inputs. No upload occurs. Delete saved ZIPs
-after use. Logs in ~/.relaydesk-diagnostics/agent rotate during use. The most
-recent native helper failure marker is ~/.relaydesk-helper-failure. Remove both
-after stopping the agent to clear local diagnostics. A missing stop marker can
-indicate an active session or an interruption. Check for partial work before retrying.

@@ -85,35 +85,6 @@ final class Model: ObservableObject {
     if enabled && !login { status = "Allow Relaydesk in System Settings → General → Login Items." }
   }
 
-  @Published var exporting = false
-
-  func exportDiagnostics() {
-    guard !exporting else { return }
-    exporting = true
-    let helper = Worker(.diagnostics)
-    var preview: Update?
-    do {
-      try helper.run(request: nil, mode: profile.mode, revision: "") { preview = $0 }
-        finished: { [self] success in
-          defer { exporting = false }
-          guard success, let reply = preview, let encoded = reply.archive,
-            let data = Data(base64Encoded: encoded) else {
-              status = "Cannot read diagnostics. Check the helper."
-              return
-          }
-          let picker = NSSavePanel()
-          picker.nameFieldStringValue = ((reply.filename ?? "Relaydesk.zip") as NSString).lastPathComponent
-          picker.message = reply.status
-          guard picker.runModal() == .OK, let url = picker.url else { return }
-          do { try data.write(to: url, options: .atomic) }
-          catch { status = "Cannot save diagnostics. Check the destination." }
-        }
-    } catch {
-      exporting = false
-      status = "Cannot launch the diagnostics helper."
-    }
-  }
-
   func stop() {
     guard running else { return }
     stopping = true
@@ -122,7 +93,7 @@ final class Model: ObservableObject {
   }
 
   func launch(_ action: Action, startAfterCheck: Bool = false) {
-    guard worker == nil && action != .apps && action != .diagnostics else { return }
+    guard worker == nil && action != .apps else { return }
     if action == .checks { checks = [:] }
     let next = Worker(action)
     worker = next
@@ -153,7 +124,7 @@ final class Model: ObservableObject {
           return
         }
         switch action {
-        case .apps, .diagnostics: break
+        case .apps: break
         case .load, .verify:
           apps = []
           accessStatus = ""

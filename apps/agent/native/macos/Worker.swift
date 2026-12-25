@@ -37,8 +37,6 @@ struct AccessRequest: Encodable {
 struct Update: Decodable {
   let apps: [LocalApp]?
   let allowed: [String]?
-  let archive: String?
-  let filename: String?
   let status: String
   let profile: Profile?
   let revision: String?
@@ -46,7 +44,7 @@ struct Update: Decodable {
 }
 
 enum Action: String {
-  case load, verify, start, forget, checks, apps, diagnostics
+  case load, verify, start, forget, checks, apps
 }
 
 // The helper receives secrets only through its private stdin. No shell, flags
@@ -106,7 +104,7 @@ final class Worker {
           }
           DispatchQueue.main.async { update(event) }
         }
-        if buffer.count > (action == .diagnostics ? 8000000 : action == .apps ? 1048576 : 65536) {
+        if buffer.count > (action == .apps ? 1048576 : 65536) {
           valid = false
           stop()
           buffer.removeAll()

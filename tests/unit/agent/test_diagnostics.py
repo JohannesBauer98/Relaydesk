@@ -1,7 +1,5 @@
 """Use temporary local telemetry only. No desktop, profile or live API."""
 
-import base64
-import io
 import json
 import os
 import queue
@@ -10,12 +8,8 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from zipfile import ZipFile
 
 import relaydesk_diagnostics as diag
-from relaydesk_diagnostics.export import bundle, local, pack, save
-
-from agent import bridge
 
 
 class Diagnostics(unittest.TestCase):
@@ -36,62 +30,26 @@ class Diagnostics(unittest.TestCase):
             run=89172,
         )
 
-    def test_strict_schema_before_write_and_export(self):
+    def test_log_schema_and_private_file(self):
         secret = "private@example.invalid"
         data = dict(
             self.row,
-            path=secret,
-            request_id=secret,
             token=secret,
-            phase=secret,
+            request_id=secret,
             kind=secret,
+            phase=secret,
             line=secret,
+            path=secret,
         )
         self.assertEqual(diag.clean(data), self.row)
-        lines = [
-            json.dumps(data),
-            b"broken",
-            b"[]",
-            json.dumps(dict(data, code=secret)),
-            json.dumps(dict(data, source="app")),
-            json.dumps(dict(data, utc=diag.utc(self.now - 700), level="INFO")),
-        ]
-        name, files = bundle(lines, {"agent"}, self.now)
-        contents = "".join(files.values())
-        self.assertNotIn(secret, contents)
-        self.assertNotIn('"run": 89172', contents)
-        self.assertEqual(json.loads(files["timeline.jsonl"])["run"], "run-1")
-        counts = json.loads(files["manifest.json"])["counts"]
-        self.assertEqual(counts["invalid"], 4)
-        self.assertEqual(counts["outside_window"], 1)
-        data = pack(files)
-        self.assertLess(len(data), 5 * 1024 * 1024)
-        path = save(name, data, self.root)
-        with self.assertRaises(FileExistsError):
-            save(name, data, self.root)
+        with self.assertRaises(ValueError):
+            diag.clean(dict(data, code=secret))
+        folder = diag.directory("agent")
+        diag.write(folder, diag.clean(data))
+        (path,) = folder.glob("*.jsonl")
+        self.assertEqual(json.loads(path.read_text()), self.row)
         if os.name == "posix":
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        with ZipFile(path) as archive:
-            self.assertIsNone(archive.testzip())
-            self.assertEqual(set(archive.namelist()), set(files))
-
-    def test_native_preview_and_cli_share_offline_snapshot(self):
-        marker = self.root / ".relaydesk-helper-failure"
-        marker.write_text("255")
-        reply = {}
-
-        def send(status, **fields):
-            reply.update(fields)
-
-        with (
-            patch.object(bridge.Profile, "load", side_effect=AssertionError),
-            patch.object(bridge.Profile, "run", side_effect=AssertionError),
-        ):
-            self.assertEqual(bridge.main(["diagnostics"], None, send), 0)
-        with ZipFile(io.BytesIO(base64.b64decode(reply["archive"]))) as archive:
-            timeline = archive.read("timeline.jsonl").decode()
-            self.assertEqual(timeline, local("agent")[1]["timeline.jsonl"])
-            self.assertEqual(json.loads(timeline)["code"], "HELPER_FAILED")
 
     def test_rotation_age_and_interruption(self):
         old = self.root / "old.jsonl"
@@ -101,9 +59,6 @@ class Diagnostics(unittest.TestCase):
         self.assertFalse(old.exists())
         folder = diag.directory("agent")
         diag.write(folder, dict(self.row, code="START", session="a" * 32))
-        self.assertEqual(
-            json.loads(local("agent")[1]["manifest.json"])["sessions_without_stop"], 1
-        )
         with patch.object(diag, "LIMIT", 1):
             diag.prune(folder, self.now)
         self.assertFalse(list(folder.glob("*.jsonl")))
@@ -139,50 +94,38 @@ class Diagnostics(unittest.TestCase):
             diag.write(folder, dict(self.row, code="STOP"))
             self.assertFalse(list(folder.glob("*.active")))
 
-    def test_keep_version_and_group_repeated_failures(self):
-        line = json.dumps(dict(self.row, version="0.1.0", mode="full"))
-        _, files = bundle([line, line], {"agent"}, self.now)
-        self.assertEqual(json.loads(files["timeline.jsonl"])["count"], 2)
-        env = json.loads(files["environment.json"])
-        self.assertEqual(env["observed_versions"], ["0.1.0"])
-        self.assertEqual(env["modes"], ["full"])
-
-    def test_cli_export_without_gui_or_profile(self):
+    def test_real_background_writer_and_shutdown_without_network(self):
         import subprocess
         import sys
 
-        for package in ("agent", "host"):
-            target = self.root / package
-            target.mkdir()
+        for source in ("agent", "host"):
             result = subprocess.run(
                 [
                     sys.executable,
                     "-E",
                     "-S",
-                    "-m",
-                    package,
-                    "diagnostics",
-                    "export",
-                    "--output",
-                    str(target),
+                    "-c",
+                    "import sys; sys.path.insert(0,'packages'); "
+                    "from relaydesk_diagnostics import start,event; start(sys.argv[1]); "
+                    "event('NETWORK_TIMEOUT','WARN',token='test-secret',request_id='a'*32)",
+                    source,
                 ],
                 env={
                     **os.environ,
                     "HOME": str(self.root),
                     "USERPROFILE": str(self.root),
+                    "RELAYDESK_DIAGNOSTICS": "on",
                 },
                 capture_output=True,
                 timeout=10,
+                check=True,
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            (archive,) = target.glob("*.zip")
-            with ZipFile(archive) as report:
-                self.assertEqual(
-                    set(report.namelist()),
-                    {
-                        "summary.txt",
-                        "manifest.json",
-                        "timeline.jsonl",
-                        "environment.json",
-                    },
-                )
+            self.assertEqual(result.stdout, b"")
+            (path,) = diag.directory(source).glob("*.jsonl")
+            self.assertNotIn("test-secret", path.read_text())
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual(
+                [r["code"] for r in rows], ["START", "NETWORK_TIMEOUT", "STOP"]
+            )
+            self.assertEqual(rows[1]["version"], Path("VERSION").read_text().strip())
+            self.assertEqual(rows[1]["request_id"], "a" * 32)

@@ -28,6 +28,7 @@ test-agent:
 	$(PYTHON) -m unittest discover -s tests/unit/agent -t .
 	$(PYTHON) -m unittest discover -s tests/unit/native -t .
 check-ui:
+	node tests/unit/console/logging.mjs
 	@set -e; for file in $$(find apps/console tests -type f \( -name "*.js" -o -name "*.cjs" \)); do node --check "$$file"; done
 test-ui:
 	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/smoke/console.cjs

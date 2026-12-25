@@ -2,6 +2,7 @@ FROM python:3.12-slim AS packages
 WORKDIR /build
 COPY agent agent
 COPY scripts scripts
+COPY docs/operations/diagnostics.md docs/operations/
 COPY apps/agent apps/agent
 COPY packages/relaydesk_client packages/relaydesk_client
 COPY packages/relaydesk_diagnostics packages/relaydesk_diagnostics

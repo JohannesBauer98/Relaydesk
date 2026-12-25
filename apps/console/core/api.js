@@ -1,4 +1,4 @@
-import { record, currentCase } from "./diagnostics.js";
+import { record } from "./diagnostics.js";
 import { session } from "./state.js";
 
 export function endpoint(path) {
@@ -25,7 +25,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
     throw error;
   });
   if (epoch !== session.epoch) throw new Error("Session changed.");
-  record(res.ok ? "REQUEST_OK" : [401, 403].includes(res.status) ? "AUTH_DENIED" : "REQUEST_FAILED",
+  if (!res.ok) record([401, 403].includes(res.status) ? "AUTH_DENIED" : "REQUEST_FAILED",
     res.status, res.headers.get("X-Request-ID"), performance.now() - started);
   if (res.status === 401 && path !== "/login" && path !== "/sso/config") {
     window.dispatchEvent(new Event("relaydesk:unauthorized"));
@@ -38,8 +38,6 @@ async function api(path, body, method = body ? "POST" : "GET") {
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     const detail = data?.detail;
-    if (res.status === 500)
-      throw new Error("Request failed. Open Diagnostics · " + currentCase());
     throw new Error(
       Array.isArray(detail)
         ? detail.map((x) => `${x.loc.slice(1).join(" ")} ${x.msg}`).join(". ")

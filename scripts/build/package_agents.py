@@ -6,6 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 COMMON = [
     "LICENSE",
+    "docs/operations/diagnostics.md",
     "VERSION",
     "agent/__main__.py",
     "apps/agent/agent/**/*.py",

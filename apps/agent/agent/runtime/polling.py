@@ -61,9 +61,6 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         flush=True,
     )
     if interrupted():
-        message = "Another session may still be active or interrupted. Review Diagnostics before retrying work."
-        notify(message)
-        print(message, file=sys.stderr)
         event("INTERRUPTED", "WARN", phase="poll")
     previous = None
     connected = False

@@ -20,4 +20,3 @@ host.json
 *.token
 *.egg-info/
 /build/
-Relaydesk-*-RD-*.zip

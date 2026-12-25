@@ -6,7 +6,6 @@ import json
 import os
 import re
 import stat
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -124,10 +123,6 @@ def poll(api, targets, executor, receipts):
 
 
 def main():
-    if sys.argv[1:2] == ["diagnostics"]:
-        from relaydesk_diagnostics.export import cli
-
-        return cli("host", sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--config", type=Path, required=True)

@@ -103,15 +103,11 @@ def profile_command(args, on_start):
 
 
 def main(*, on_start=None):
-    if sys.argv[1:2] == ["diagnostics"]:
-        from relaydesk_diagnostics.export import cli
-
-        return cli("agent", sys.argv[2:])
     if sys.argv[1:2] == ["profile"]:
         return profile_command(sys.argv[2:], on_start)
     parser = argparse.ArgumentParser(
         description="Poll Relaydesk for one registered machine.",
-        epilog="For shared desktop settings and diagnostics, run python -m agent profile --help. For a private support ZIP run python -m agent diagnostics export.",
+        epilog="For shared desktop settings and diagnostics, run python -m agent profile --help.",
     )
     parser.add_argument(
         "--url", default=os.environ.get("RELAYDESK_URL", "http://127.0.0.1:8787")
