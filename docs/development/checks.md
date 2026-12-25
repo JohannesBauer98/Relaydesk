@@ -19,7 +19,8 @@ profile changes are needed.
 
 | Command | Scope |
 | --- | --- |
-| make check | Host, desktop, browser syntax and containerized server tests |
+| make check | Host, desktop, scripts, console logic and syntax, and containerized server and contract tests |
+| make test-scripts | Configuration, monitoring, webhook client, website links and source downloads using local fixtures |
 | make test-agent / make test-host | Local Python suites with mocked OS and provider I/O |
 | make test-server / make test-contracts | Full server suite or reviewed snapshots in a network-disabled container |
 | make check-ui / make test-ui | Syntax or Chrome with intercepted sample responses |

@@ -1245,6 +1245,84 @@ class ExternalFlows(unittest.TestCase):
             for table in ("pool", "schedules", "email_rules"):
                 self.assertFalse(query(f"SELECT 1 FROM {table} WHERE workflow_id=1"))
 
+    def test_registration_access_reset(self):
+        agent = self.admin.post(
+            "/api/agents", json=dict(platform="linux", name="Access reset")
+        ).json()
+        path = f"/api/agents/{agent['id']}"
+        headers = {"Authorization": "Bearer " + agent["token"]}
+        poll = dict(
+            platform="linux", mode="managed", readiness="ready",
+            desktop_readiness="ready", allowed_apps=dict(paths=["/bin/editor"]),
+        )
+        self.assertEqual(self.admin.post("/api/agent/claim", json=poll).status_code, 401)
+        self.assertEqual(
+            self.admin.post("/api/agent/claim", headers=headers, json=dict(poll, mode="full")).status_code,
+            422,
+        )
+        self.admin.post("/api/agent/claim", headers=headers, json=poll).raise_for_status()
+        self.admin.patch(path, json=dict(enabled=False)).raise_for_status()
+        self.assertEqual(
+            self.admin.post("/api/agent/verify", headers=headers, json=dict(platform="linux")).status_code,
+            401,
+        )
+        self.admin.patch(path, json=dict(enabled=True)).raise_for_status()
+        state = self.admin.get("/api/state").json()
+        restored = next(a for a in state["agents"] if a["id"] == agent["id"])
+        self.assertEqual(restored["approved_apps"], [])
+        self.assertIsNone(restored["poll_mode"])
+        self.assertFalse(restored["online"])
+        self.admin.request("DELETE", path, json={}).raise_for_status()
+
+    def test_workspace_resources_and_revocation(self):
+        def post(path, **data):
+            response = self.admin.post(path, json=data)
+            response.raise_for_status()
+            return response.json()["id"]
+
+        source, target = [
+            post("/api/workspaces", name=name) for name in ("Design", "Publishing")
+        ]
+        root = f"/api/workspaces/{source}"
+        other = f"/api/workspaces/{target}"
+        agent = post(root + "/agents", name="Editor", platform="linux")
+        foreign = post(other + "/agents", name="Renderer", platform="linux")
+        rejected = self.admin.post(
+            root + "/pools", json=dict(name="Mixed", agent_ids=[agent, foreign])
+        )
+        self.assertEqual(rejected.status_code, 422)
+        pid = post(root + "/pools", name="Local", agent_ids=[agent])
+        budget = dict(cost_center="Design", monthly_budget=250)
+        self.admin.put(root + "/budget", json=budget).raise_for_status()
+        members = self.admin.get(root + "/members").json()
+        self.assertEqual(members["computer_pools"], [
+            dict(id=pid, name="Local", agent_ids=[agent])
+        ])
+        for key, value in budget.items():
+            self.assertEqual(members["workspace"][key], value)
+        for path, status in [(other, 404), (root, 200), (root, 404)]:
+            response = self.admin.request("DELETE", path + f"/pools/{pid}", json={})
+            self.assertEqual(response.status_code, status)
+
+        sid = post(root + "/skills", name="Layout", instructions="Review headings")
+        copied = post(root + f"/skills/{sid}/copy/{target}", name="Proof")
+        self.assertNotEqual(copied, sid)
+        skills = self.admin.get(other + "/state").json()["skills"]
+        self.assertEqual(
+            [(s["id"], s["name"], s["instructions"]) for s in skills],
+            [(copied, "Proof", "Review headings")],
+        )
+        user = post("/api/users", username="proofreader", password="local-test-only!", role="viewer")
+        self.admin.put(
+            root + "/members/proofreader", json=dict(role="viewer", revision=1)
+        ).raise_for_status()
+        for version, status in [(1, 409), (2, 200)]:
+            response = self.admin.request(
+                "DELETE", root + f"/members/{user}?version={version}", json={}
+            )
+            self.assertEqual(response.status_code, status)
+        self.assertNotIn(user, [m["id"] for m in self.admin.get(root + "/members").json()["members"]])
+
     def test_workspace_rename(self):
         created = self.admin.post("/api/workspaces", json={"name": "Design"}).json()
         root = f"/api/workspaces/{created['id']}"

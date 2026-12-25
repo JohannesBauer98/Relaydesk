@@ -230,3 +230,20 @@ class TestSSO(unittest.TestCase):
         ]
         self.assertEqual(sso._sign_in(self.claims).headers["location"], "/?sso_error=1")
         session.assert_not_called()
+
+    @patch.object(sso.httpx, "post")
+    @patch.object(sso.httpx, "get")
+    def test_secret_basic_and_unsupported_client_authentication(self, get, post):
+        flow = dict(verifier="fixture", nonce=self.claims["nonce"])
+        metadata = dict(METADATA, token_endpoint_auth_methods_supported=["private_key_jwt"])
+        with self.assertRaisesRegex(ValueError, "Unsupported client authentication"):
+            sso._redeem(self.cfg, metadata, "code", flow)
+        post.assert_not_called()
+        get.assert_not_called()
+        metadata.pop("token_endpoint_auth_methods_supported")
+        post.return_value = response(dict(id_token=self.signed()))
+        get.return_value = response(dict(keys=[self.jwk]))
+        result = sso._redeem(self.cfg, metadata, "code", flow)
+        self.assertEqual(result["sub"], self.claims["sub"])
+        self.assertEqual(post.call_args.kwargs["auth"], ("client", "example-only"))
+        self.assertNotIn("client_secret", post.call_args.kwargs["data"])

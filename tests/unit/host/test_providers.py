@@ -159,6 +159,14 @@ class Providers(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             vm.perform("start")
         launch.assert_called_once()
+        run.return_value = '{"State":"running"}'
+        vm.perform("suspend")
+        run.assert_called_with("tart", "suspend", "test-vm")
+        run.return_value = '{"State":"suspended"}'
+        launch.return_value.poll.return_value = 0
+        launch.return_value.wait.side_effect = None
+        with self.assertRaisesRegex(RuntimeError, "exited during startup"):
+            vm.perform("resume")
 
     @patch("host.providers.base.run")
     def test_cloud(self, run):
@@ -238,3 +246,16 @@ class Providers(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["timeout"], 20)
             self.assertNotIn("shell", run.call_args.kwargs)
             self.assertEqual(run.call_args.args[0][2], "describe-instances")
+
+    @patch("host.providers.base.run")
+    def test_unknown_inventory_never_dispatches_start(self, run):
+        for config, output in [
+            (dict(provider="parallels", uuid=UUID), "other stopped\ninvalid"),
+            (dict(provider="azure", subscription=UUID, group="billing", name="vm1"),
+             '{"instanceView":{"statuses":[{"code":"ProvisioningState/succeeded"}]}}'),
+        ]:
+            run.reset_mock()
+            run.return_value = output
+            with self.assertRaisesRegex(RuntimeError, "state changed"):
+                build(config).perform("start")
+            run.assert_called_once()

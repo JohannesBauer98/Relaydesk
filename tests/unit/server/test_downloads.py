@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -93,8 +94,14 @@ class AgentPackages(unittest.TestCase):
             message = f"Relaydesk:{VERSION}:linux:{hashlib.sha256(data).hexdigest()}".encode()
             path.with_suffix(".zip.sig").write_bytes(key.sign(message))
             self.assertEqual(downloads.available(), ["linux"])
+            response = downloads.download("linux", False)
+
+            async def collect():
+                return b"".join([part async for part in response.body_iterator])
+
             with downloads.verified_copy(path, "linux") as snapshot:
                 path.write_bytes(data + b"extra")
                 self.assertEqual(snapshot.read(), data)
+            self.assertEqual(asyncio.run(collect()), data)
             with self.assertRaises(HTTPException):
                 downloads.download("linux", False)

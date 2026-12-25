@@ -3,7 +3,9 @@
 import io
 import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from agent import bridge
@@ -17,7 +19,10 @@ class BridgeTests(unittest.TestCase):
     def setUp(self):
         self.store = Mock()
         self.store.get_password.return_value = None
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
         for context in (
+            patch.object(Path, "home", return_value=Path(home.name)),
             patch("agent.profile.vault", return_value=self.store),
             patch("agent.bridge.os.geteuid", return_value=501, create=True),
             patch("agent.platforms.windows.standard_user", return_value=True),

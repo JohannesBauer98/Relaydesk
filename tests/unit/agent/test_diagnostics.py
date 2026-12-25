@@ -130,3 +130,74 @@ class Diagnostics(unittest.TestCase):
             )
             self.assertEqual(rows[1]["version"], Path("VERSION").read_text().strip())
             self.assertEqual(rows[1]["request_id"], "a" * 32)
+
+    def test_expired_markers_and_daily_file_rollover(self):
+        marker = self.root / "stale.active"
+        marker.touch()
+        os.utime(marker, (0, 0))
+        diag.write(self.root, self.row)
+        (current,) = self.root.glob("*.jsonl")
+        with current.open("ab") as stream:
+            stream.truncate(1024 * 1024)
+        diag.write(self.root, self.row)
+        self.assertFalse(marker.exists())
+        self.assertEqual(len(list(self.root.glob("*.jsonl"))), 2)
+        self.assertEqual(json.loads(current.read_text()), self.row)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX symlink fixture")
+    def test_linked_folder_and_log_file_are_refused(self):
+        link = self.root / "linked"
+        link.symlink_to(self.root)
+        with self.assertRaises(OSError):
+            diag.write(link, self.row)
+        original = self.root / "original"
+        original.write_text("unchanged")
+        path = self.root / (self.row["utc"][:10] + "-" + diag.SESSION + ".jsonl")
+        path.symlink_to(original)
+        with self.assertRaises(OSError):
+            diag.write(self.root, self.row)
+        self.assertEqual(original.read_text(), "unchanged")
+
+    def test_debug_expires_and_queue_reports_drops_before_next_event(self):
+        pending = queue.Queue()
+        with (
+            patch.multiple(diag, _source=None, _pending=pending, _lost=0, _debug_until=0, _version=None),
+            patch.dict(os.environ, RELAYDESK_DIAGNOSTICS="debug"),
+            patch.object(diag.threading, "Thread") as thread,
+            patch.object(diag.atexit, "register"),
+            patch.object(diag.time, "monotonic", return_value=100) as now,
+        ):
+            diag.start("agent")
+            diag.start("host")
+            thread.return_value.start.assert_called_once()
+            self.assertEqual(pending.get_nowait()["code"], "START")
+            now.return_value = 999
+            diag.event("REQUEST_OK", "DEBUG")
+            self.assertEqual(pending.get_nowait()["level"], "DEBUG")
+            now.return_value = 1000
+            diag.event("REQUEST_OK", "DEBUG")
+            self.assertTrue(pending.empty())
+            diag._lost = 3
+            try:
+                raise LookupError("private")
+            except LookupError as exc:
+                diag.event("INTERNAL_ERROR", "ERROR", exc=exc)
+            warning = pending.get_nowait()
+            self.assertEqual((warning["code"], warning["count"]), ("DROPPED", 3))
+            failure = pending.get_nowait()
+            self.assertEqual(failure["kind"], "Other")
+            self.assertNotIn("private", str(failure))
+            self.assertEqual(diag._lost, 0)
+
+    def test_disabled_or_failed_writer_does_not_activate_logging(self):
+        with (
+            patch.object(diag, "_source", None),
+            patch.dict(os.environ, RELAYDESK_DIAGNOSTICS="off"),
+            patch.object(diag.threading, "Thread", side_effect=RuntimeError) as thread,
+        ):
+            diag.start("host")
+            thread.assert_not_called()
+            os.environ["RELAYDESK_DIAGNOSTICS"] = "on"
+            diag.start("host")
+            thread.assert_called_once()
+            self.assertIsNone(diag._source)
