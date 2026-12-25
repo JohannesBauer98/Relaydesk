@@ -14,7 +14,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args is ["--screenshot", var path])
+        Start(e.Args);
+    }
+
+    private void Start(string[] args)
+    {
+        if (args is ["--screenshot", var path])
         {
             new MainWindow().Screenshot(path);
             Shutdown();
@@ -37,7 +42,7 @@ public partial class App : Application
         {
             if (newSignal)
                 MessageBox.Show("Relaydesk is running in another session.", "Relaydesk Agent");
-            else if (e.Args is not ["--login"])
+            else if (args is not ["--login"])
                 reveal.Set();
             Shutdown();
             return;
@@ -47,7 +52,7 @@ public partial class App : Application
         listener = ThreadPool.RegisterWaitForSingleObject(reveal,
             (_, _) => Dispatcher.InvokeAsync(window.Reveal), null, Timeout.Infinite, false);
         window.Show();
-        window.Initialize(e.Args is ["--login"]);
+        window.Initialize(args is ["--login"]);
     }
 
     protected override void OnExit(ExitEventArgs e)

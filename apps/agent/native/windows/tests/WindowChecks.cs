@@ -35,7 +35,7 @@ internal static class MessageBox
         return Decision;
     }
 
-    internal static void Show(string text, string title) => throw new InvalidOperationException(text);
+    internal static void Show(string text, string title) => LastText = text;
 }
 
 internal sealed class Registry : IDisposable
@@ -90,7 +90,7 @@ internal static class WindowChecks
                     File.Copy(Path.Combine(AppContext.BaseDirectory, name),
                         Path.Combine(folder, suffix == ".exe" ? "relaydesk-worker.exe" : name));
                 }
-                var work = MainWindow.CheckFixture();
+                var work = CheckAll(app);
                 var frame = new DispatcherFrame();
                 work.GetAwaiter().OnCompleted(() => frame.Continue = false);
                 Dispatcher.PushFrame(frame);
@@ -108,6 +108,12 @@ internal static class WindowChecks
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         if (!thread.Join(TimeSpan.FromSeconds(60))) throw new TimeoutException("WPF checks stalled.");
+    }
+
+    private static async Task CheckAll(Application app)
+    {
+        await MainWindow.CheckFixture();
+        if (app is PreviewApp preview) await preview.CheckStartup();
     }
 
     public static int Worker(string[] args)
@@ -197,7 +203,9 @@ public partial class MainWindow
         window.Search.Text = "missing";
         Require(((TextBlock)window.AppList.Children[0]).Text == "No matching apps", "Empty search");
         window.Search.Clear();
-        await window.Access(window.entries.Single());
+        var box = window.AppList.Children.OfType<CheckBox>().Single();
+        box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        while (window.loadingApps) await Task.Delay(10);
         Require(!window.entries.Single().allowed, "Revoke local access");
         Require(await window.Execute("checks") && window.Checks.Items.Count == 1, "Diagnostic rows");
         var running = window.Execute("start");
@@ -235,7 +243,9 @@ public partial class MainWindow
         login.Initialize(true);
         while (login.Status.Text != "Online" && login.worker != null) await Task.Delay(10);
         Require(login.running && login.Login.IsChecked == true, "Resume the saved profile on login");
-        login.Toggle(login, e);
+        login.tray!.ContextMenuStrip!.Items[0].PerformClick();
+        Require(login.revealed && login.WindowState == WindowState.Normal, "Show from tray");
+        login.tray.ContextMenuStrip.Items[1].PerformClick();
         while (login.worker != null) await Task.Delay(10);
         Require(login.Status.Text == "Stopped", "Stop from toggle");
         login.Token.Password = "fixture";
@@ -252,7 +262,7 @@ public partial class MainWindow
         Require(login.running, "Start via form");
         login.Close();
         Require(!login.quitting && login.running, "Closing during a run keeps the worker active");
-        login.QuitApp();
+        login.tray.ContextMenuStrip.Items[2].PerformClick();
         while (login.worker != null) await Task.Delay(10);
         Require(login.quitting && !login.running, "Wait for worker before closing");
     }

@@ -15,14 +15,13 @@ module.exports = async function runLookup(browser) {
   await page.route("**/*", (route, req) => {
     switch (new URL(req.url()).pathname) {
       case "/api/state": return route.fulfill({ json: data });
-      case "/api/runs": return route.fulfill({ json: { rows: [], total: 0 } });
       case "/api/runs/99": return route.fulfill({ status: 404, json: { detail: "Unknown run" } });
       case "/api/runs/42": return route.fulfill({ json: run });
       case "/api/runs/42/events": return route.fulfill({ json: [event] });
       default: return mock(route, req);
     }
   });
-  await page.goto(origin + "/#runs");
+  await page.goto(origin + "/#approvals");
   await page.click('[data-action="lookup"]');
   const lookup = async key => {
     await page.fill('dialog [name="key"]', key);

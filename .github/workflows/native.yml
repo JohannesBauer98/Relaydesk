@@ -33,6 +33,8 @@ jobs:
             $lines = $_.Group.lines.line | Group-Object number
             $used = @($lines | Where-Object { $_.Group.hits -gt 0 }).Count
             Write-Output "Windows coverage $($_.Name) $used/$($lines.Count)"
+            $missed = @($lines | Where-Object { -not ($_.Group.hits -gt 0) } | ForEach-Object Name)
+            if ($missed.Count) { Write-Output "Uncovered Windows lines $($_.Name) $($missed -join ',')" }
           }
       - run: dotnet build apps/agent/native/windows/Relaydesk.csproj -c Release
   linux:
