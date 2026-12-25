@@ -86,7 +86,8 @@ def state(c, privileged):
     links = c.execute("""
         SELECT p.agent_id,p.host_id,p.target,p.auto_start,p.auto_resume,p.idle_action,
           p.idle_minutes,p.startup_timeout,p.status,p.run_id,
-          CASE WHEN NOT h.enabled OR h.last_seen IS NULL OR h.last_seen<=now()-interval '45 seconds'
+          CASE WHEN p.phase='stopping' THEN p.phase
+            WHEN NOT h.enabled OR h.last_seen IS NULL OR h.last_seen<=now()-interval '45 seconds'
             THEN 'offline' ELSE p.phase END AS phase,
           CASE WHEN a.last_seen>now()-interval '30 seconds' THEN a.readiness END AS readiness
         FROM power p JOIN hosts h ON h.id=p.host_id JOIN agents a ON a.id=p.agent_id

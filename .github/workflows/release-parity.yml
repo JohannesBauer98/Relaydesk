@@ -16,6 +16,14 @@ jobs:
       - name: Build and verify candidate archives
         if: github.event_name == 'pull_request'
         run: python scripts/release.py --build "$RUNNER_TEMP/packages"
+      - name: Build the frozen worker from the Linux download
+        if: github.event_name == 'pull_request'
+        run: |
+          unzip -q "$RUNNER_TEMP/packages/Relaydesk-v$(cat VERSION)-linux-source.zip" -d "$RUNNER_TEMP/linux"
+          cd "$RUNNER_TEMP/linux"
+          python -m pip install -r src/agent/requirements-gui.txt
+          python scripts/build_worker.py
+          cmp VERSION dist/relaydesk-worker/_internal/VERSION
       - name: Check published files against the release tag
         if: github.event_name == 'release'
         env:

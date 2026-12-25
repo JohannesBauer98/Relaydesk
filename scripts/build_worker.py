@@ -2,6 +2,7 @@
 
 import os
 import sys
+from pathlib import Path
 
 from PyInstaller.__main__ import run
 
@@ -13,7 +14,7 @@ args = [
     "--name",
     "relaydesk-worker",
     "--add-data",
-    "VERSION:.",
+    f"{Path(__file__).resolve().parents[1] / 'VERSION'}:.",
     "--paths",
     "src",
     "--workpath",

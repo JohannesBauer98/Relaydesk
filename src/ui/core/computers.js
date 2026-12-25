@@ -25,7 +25,7 @@ export function restricted(a, flow) {
 }
 
 export function readyCount(machines, flow) {
-  return machines.filter(a => a && online(a, flow) === "Available").length;
+  return machines.filter(a => a && !blockedReason(a, flow)).length;
 }
 
 export function poolSummary(machines, flow) {
@@ -33,20 +33,25 @@ export function poolSummary(machines, flow) {
   return `${readyCount(machines, flow)}/${machines.length} ready · ${connected} online`;
 }
 
-function online(a, flow) {
+function blockedReason(a, flow) {
   if (!a.enabled) return "Disabled";
   if (a.busy && a.online) return "Busy";
   if (a.online && a.compatible === false) return "Update required";
   const power = powerFor(a);
-  if (a.online && power?.phase !== "stopping") {
-    const blocked = readinessLabel(a.availability);
+  if (power?.phase === "stopping") return "Stopping";
+  if (a.online) {
+    // A connected desktop can take work even if its power broker is offline.
+    const blocked = readinessLabel(a.availability ?? power?.readiness);
     if (blocked) return blocked;
+    if (restricted(a, flow)) return "App restrictions";
+    return "";
   }
   if (powerLabel(power)) return powerLabel(power);
-  if (a.online && restricted(a, flow)) return "App restrictions";
-  if (a.online) return "Available";
   return ["off", "suspended", "transitioning"].includes(power?.status)
     ? powerState(power.status) : "Offline";
+}
+function online(a, flow) {
+  return blockedReason(a, flow) || "Available";
 }
 function computerStatus(a, flow) {
   const label = online(a, flow);

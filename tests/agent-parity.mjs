@@ -27,6 +27,12 @@ for (const power of [[], [{ agent_id: 1, status: "running" }]]) {
 session.state = { power: [{ agent_id: 1, phase: "stopping" }] };
 assert.equal(online({ ...agent, availability: "ready" }), "Stopping");
 
+for (const phase of ["waiting", "failed", "timeout", "offline"]) {
+  session.state = { power: [{ agent_id: 1, phase }] };
+  assert.equal(readyCount([{ ...agent, availability: "ready" }]), 1);
+  assert.equal(readyCount([{ ...agent, availability: "locked" }]), 0);
+  assert.equal(readyCount([{ ...agent, online: false }]), 0);
+}
 session.state = { power: [] };
 const pool = [agent, { ...agent, id: 2, busy: true }, { ...agent, id: 3, availability: "locked" },
   { ...agent, id: 4, compatible: false }, { ...agent, id: 5, online: false }];
