@@ -18,6 +18,7 @@ module.exports = async function responsiveControls(browser) {
     if (pathname === "/api/audit") return route.fulfill({ json: [] });
     return mock(route, req);
   });
+  await page.goto(origin + "/#agents");
   // The entry stylesheet consists entirely of imports. Chrome only reports
   // rule usage for the children, so check that every import resolves as well.
   const imports = await page.evaluate(() => Array.from(document.styleSheets[0].cssRules, rule => ({
@@ -30,7 +31,6 @@ module.exports = async function responsiveControls(browser) {
   assert.deepEqual(imports.map(item => item.path).sort(), expected.sort());
   assert.ok(imports.every(item => item.rules > 0));
   const color = el => getComputedStyle(el).color;
-  await page.goto(origin + "/#agents");
   assert.equal(await page.locator(".desktop-mode.desktop").evaluate(color), "rgb(34, 95, 174)");
   await page.evaluate(() => { location.hash = "workflows/1"; });
   await page.click("#settings-tab");
