@@ -1,6 +1,5 @@
 """Offline inbox adapter contract and failure tests."""
 
-import os
 import ssl
 import unittest
 from datetime import UTC, datetime
@@ -11,17 +10,17 @@ import httpx
 from server.integrations import mail
 
 GRAPH = {
-    "MAIL_PROVIDER": "graph",
-    "MAIL_GRAPH_CLIENT_ID": "12345678-0000-0000-0000-123456789012",
-    "MAIL_GRAPH_TENANT_ID": "12345678-4321-0000-0000-123456789012",
-    "MAIL_GRAPH_CLIENT_SECRET": "sample-secret",
-    "MAIL_GRAPH_MAILBOX": "test@example.com",
+    "PROVIDER": "graph",
+    "GRAPH_CLIENT_ID": "12345678-0000-0000-0000-123456789012",
+    "GRAPH_TENANT_ID": "12345678-4321-0000-0000-123456789012",
+    "GRAPH_CLIENT_SECRET": "sample-secret",
+    "GRAPH_MAILBOX": "test@example.com",
 }
 IMAP = {
-    "MAIL_PROVIDER": "imap",
-    "MAIL_IMAP_HOST": "imap.example.com",
-    "MAIL_IMAP_USERNAME": "demo",
-    "MAIL_IMAP_PASSWORD": "sample-password",
+    "PROVIDER": "imap",
+    "IMAP_HOST": "imap.example.com",
+    "IMAP_USERNAME": "demo",
+    "IMAP_PASSWORD": "sample-password",
 }
 TOKEN = {"access_token": "sample-token", "expires_in": 3600}
 DELTA = "https://graph.microsoft.com/v1.0/users/test%40example.com/mailFolders('ABC')/messages/delta?$deltatoken=opaque%3D"
@@ -37,11 +36,12 @@ MESSAGE = {
 
 class MailAdapters(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.settings = {}
+        self.enterContext(mail.account(self.settings))
         self.enterContext(patch.object(mail, "_access", ("", 0.0, "")))
 
     def graph(self):
-        os.environ.update(GRAPH)
+        self.settings.update(GRAPH)
         client = self.enterContext(
             patch.object(mail.httpx, "Client")
         ).return_value.__enter__.return_value
@@ -49,7 +49,7 @@ class MailAdapters(unittest.TestCase):
         return client
 
     def imap(self):
-        os.environ.update(IMAP)
+        self.settings.update(IMAP)
         mock = self.enterContext(patch.object(mail.imaplib, "IMAP4_SSL"))
         connection = mock.return_value.__enter__.return_value
         connection.select.return_value = ("OK", [b"0"])
@@ -63,18 +63,18 @@ class MailAdapters(unittest.TestCase):
         self.assertIsNone(mail.provider())
         with self.assertRaises(mail.MailError):
             mail.fetch(None)
-        os.environ.update(GRAPH)
+        self.settings.update(GRAPH)
         source = mail.identity()
         self.assertTrue(source)
-        os.environ["MAIL_GRAPH_CLIENT_SECRET"] = "changed"
+        self.settings["GRAPH_CLIENT_SECRET"] = "changed"
         self.assertEqual(source, mail.identity())
-        os.environ["MAIL_GRAPH_MAILBOX"] = "other@example.org"
+        self.settings["GRAPH_MAILBOX"] = "other@example.org"
         self.assertNotEqual(source, mail.identity())
-        os.environ["MAIL_GRAPH_TENANT_ID"] = "../path"
+        self.settings["GRAPH_TENANT_ID"] = "../path"
         self.assertIsNone(mail.provider())
-        os.environ.update(IMAP)
+        self.settings.update(IMAP)
         self.assertEqual(mail.provider(), "imap")
-        os.environ["MAIL_IMAP_PORT"] = "99999"
+        self.settings["IMAP_PORT"] = "99999"
         self.assertIsNone(mail.provider())
 
     def test_graph_baseline_empty_continuation_and_token_cache(self):

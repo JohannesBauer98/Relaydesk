@@ -300,6 +300,53 @@ class ExternalFlows(unittest.TestCase):
             disable(c, "test", "subject")
             self.assertFalse(c.execute("SELECT enabled FROM users WHERE username='sso:fixture'").fetchone()["enabled"])
 
+    def test_mail_settings(self):
+        path = "/api/settings/mail"
+        account = dict(provider="imap", label="Finance", imap_host="localhost",
+                       imap_port="1", imap_username="reader", secret="test-mail-secret")
+        data = dict(revision=0, connection=account)
+        viewer = TestClient(app, headers=HEADERS)
+        self.addCleanup(viewer.close)
+        login = dict(username="mailviewer", password=os.environ["BOOTSTRAP_PASSWORD"])
+        self.admin.post("/api/users", json=dict(**login, role="viewer")).raise_for_status()
+        viewer.post("/api/login", json=login).raise_for_status()
+        self.assertEqual(viewer.put(path, json=data).status_code, 403)
+        self.assertNotIn("mail_revision", viewer.get("/api/state").json())
+        saved = self.admin.put(path, json=data)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        key = saved.json()["id"]
+        self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+        data["revision"] = 1
+        self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+        data["id"] = key
+        del account["secret"]
+        account["imap_host"] = "other.example"
+        self.assertEqual(self.admin.put(path, json=data).status_code, 422)
+        account.update(imap_host="localhost", label="Reports")
+        self.admin.put(path, json=data).raise_for_status()
+        state = self.admin.get("/api/state").json()
+        self.assertEqual(state["mailboxes"][0]["label"], "Reports")
+        self.assertNotIn("test-mail-secret", str(state))
+        self.assertNotIn("test-mail-secret", self.admin.get("/api/audit").text)
+        encrypted = query("SELECT encrypted_accounts FROM mail_settings")[0]["encrypted_accounts"]
+        self.assertNotIn(b"test-mail-secret", encrypted)
+
+        def disconnect(cursor):
+            self.assertEqual(mail._raw("IMAP_PASSWORD"), "test-mail-secret")
+            self.admin.put(path, json=dict(revision=2, id=key, connection=None)).raise_for_status()
+            return [], {"next": 3}
+
+        with pool.connection() as c:
+            c.execute("UPDATE mail_feed SET next_at=now() WHERE mailbox=%s", (key,))
+        with patch.object(mail, "fetch", side_effect=disconnect) as fetch:
+            triggers.poll_mail()
+            fetch.assert_called_once_with(None)
+        self.assertEqual(self.admin.get("/api/state").json()["mailboxes"], [])
+        with pool.connection() as c:
+            row = c.execute("SELECT cursor,lease FROM mail_feed WHERE mailbox=%s", (key,)).fetchone()
+            self.assertEqual(row, {"cursor": None, "lease": None})
+            c.execute("UPDATE mail_settings SET revision=0,encrypted_accounts=NULL")
+
     def test_openai_settings(self):
         from server.integrations.openai.settings import cipher
 
@@ -817,12 +864,9 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(
             self.admin.patch(flow, json={"enabled": True}).status_code, 200
         )
-        config = {
-            "MAIL_PROVIDER": "imap",
-            "MAIL_IMAP_HOST": "imap.example",
-            "MAIL_IMAP_USERNAME": "demo",
-            "MAIL_IMAP_PASSWORD": "secret",
-        }
+        config = dict(provider="imap", label="Demo", imap_host="localhost",
+                      imap_port="1", imap_username="demo", secret="fixture")
+        self.addCleanup(query, "UPDATE mail_settings SET revision=0,encrypted_accounts=NULL RETURNING revision")
         rule = dict(
             enabled=True,
             sender="Allowed@example.com",
@@ -835,7 +879,8 @@ class ExternalFlows(unittest.TestCase):
         def due():
             query("UPDATE mail_feed SET next_at=now() RETURNING mailbox")
 
-        with patch.dict(os.environ, config), patch.object(mail, "fetch") as fetch:
+        self.admin.put("/api/settings/mail", json=dict(revision=0, connection=config)).raise_for_status()
+        with patch.object(mail, "fetch") as fetch:
             fetch.return_value = ([], {"next": 1})
             triggers.poll_mail()
             fetch.assert_called_once_with(None)
@@ -897,11 +942,8 @@ class ExternalFlows(unittest.TestCase):
                 "approved query",
             )
             self.assertIsNone(self.admin.get("/api/state").json()["mail_error"])
-            self.enterContext(patch.dict(os.environ, {}))
-            os.environ["MAIL_ACCOUNTS"] = (
-                '[{"PROVIDER":"imap","IMAP_HOST":"imap.example",'
-                '"IMAP_USERNAME":"second","IMAP_PASSWORD":"private-value"}]'
-            )
+            other = dict(config, label="Second", imap_username="second", secret="private-value")
+            self.admin.put("/api/settings/mail", json=dict(revision=1, connection=other)).raise_for_status()
             fetch.return_value = ([], {"next": 10})
             triggers.poll_mail()
             state = self.admin.get("/api/state").json()

@@ -269,7 +269,7 @@ async function smoke(browser) {
   state.mailboxes = [];
   state.mail_provider = null;
   await click("refresh");
-  await p.waitForSelector("text=Set MAIL_PROVIDER");
+  await p.waitForSelector("text=Connect a mailbox");
   assert.equal(await p.locator('[data-action="email:1"]').count(), 0);
   await p.setViewportSize({ width: 1290, height: 815 });
   await click("launch:1");
@@ -371,7 +371,26 @@ async function smoke(browser) {
     if (page === "settings") {
       assert.equal(await p.locator('[data-action="password"]').count(), 1);
       assert.ok((await p.innerText("main")).includes("Single sign-on"));
-      assert.ok((await p.innerText("main")).includes("MAIL_PROVIDER"));
+      await click("mailbox");
+      await field("graph_mailbox", "finance@example.org");
+      await field("secret", "discard");
+      await p.selectOption("dialog [name=provider]", "imap");
+      assert.equal(await p.inputValue("dialog [name=secret]"), "");
+      await field("label", "Test inbox");
+      await field("imap_host", "mail.example.org");
+      await field("imap_username", "finance");
+      await field("secret", "sample-mail");
+      await submit();
+      await p.waitForSelector('h3:text-is("Test inbox")');
+      await click("mailbox:0");
+      assert.equal(await p.inputValue("dialog [name=secret]"), "");
+      await field("label", "Renamed inbox");
+      await submit();
+      await p.waitForSelector('h3:text-is("Renamed inbox")');
+      await click("mailbox:0");
+      await click("disconnectMail");
+      await submit();
+      await p.waitForSelector('[data-action="mailbox:0"]', { state: "detached" });
       await click("openai");
       await field("api_key", "sample-rejected");
       await submit();
@@ -441,6 +460,7 @@ async function smoke(browser) {
       Number(role === "operator"),
     );
     assert.equal(await p.locator('[data-action="openai"]').count(), 0);
+    assert.equal(await p.locator('[data-action^="mailbox"]').count(), 0);
     assert.match(await p.innerText("main"), /Microsoft Graph/);
   }
   await click("logout");
