@@ -27,7 +27,9 @@ internal static class MessageBox
     internal static MessageBoxResult Decision = MessageBoxResult.No;
     internal static string LastText = "";
     internal static MessageBoxResult Show(Window owner, string text, string title,
-        MessageBoxButton buttons, MessageBoxImage image = MessageBoxImage.None)
+        MessageBoxButton buttons) => Show(owner, text, title, buttons, MessageBoxImage.None);
+    internal static MessageBoxResult Show(Window owner, string text, string title,
+        MessageBoxButton buttons, MessageBoxImage image)
     {
         LastText = text;
         return Decision;

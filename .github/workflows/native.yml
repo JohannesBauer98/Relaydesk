@@ -25,7 +25,11 @@ jobs:
           & "$env:RUNNER_TEMP/tools/coverlet.exe" bin/Debug/net8.0-windows --target dotnet --targetargs "bin/Debug/net8.0-windows/ProtocolTests.dll --screenshot preview.png" --include "[ProtocolTests]*" --include-test-assembly --format cobertura --output coverage.xml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content coverage.xml -Raw
-          $report.coverage.packages.package.classes.class | Group-Object filename | ForEach-Object {
+          $files = $report.coverage.packages.package.classes.class | Group-Object filename
+          foreach ($source in Get-ChildItem ../*.cs) {
+            if ($source.Name -notin $files.Name) { throw "Missing coverage for $($source.Name)" }
+          }
+          $files | ForEach-Object {
             $lines = $_.Group.lines.line | Group-Object number
             $used = @($lines | Where-Object { $_.Group.hits -gt 0 }).Count
             Write-Output "Windows coverage $($_.Name) $used/$($lines.Count)"
