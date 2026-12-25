@@ -306,6 +306,30 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
             </p>
           </details>
           <details>
+            <summary>What’s the difference between a host and a computer?</summary>
+            <p>
+              A <strong>computer</strong> is a physical machine or virtual machine
+              (VM) where the desktop agent runs your jobs. If the computer is
+              already available, that’s all you need.
+            </p>
+            <p>
+              Add a <strong>host</strong> if you want Relaydesk to start a VM
+              or wake a physical computer on demand. For example, a host agent
+              on a Mac mini can start a Windows VM in Parallels.
+            </p>
+            <div class="agent-flow">
+              <span>
+                <strong>Host · Mac mini</strong>
+                Starts the VM
+              </span>
+              <span aria-hidden="true">→</span>
+              <span>
+                <strong>Computer · Windows VM</strong>
+                Runs the job
+              </span>
+            </div>
+          </details>
+          <details>
             <summary>What if a computer is offline?</summary>
             <p>
               Keep the server running for schedules, signed webhooks and email
