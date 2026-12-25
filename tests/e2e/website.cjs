@@ -25,6 +25,13 @@ module.exports = async function website(chrome) {
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
     }
+    if (route === "/") {
+      const primary = page.locator(".actions .btn.primary").first();
+      await primary.hover();
+      await page.waitForFunction(() =>
+        getComputedStyle(document.querySelector(".actions .btn.primary")).backgroundColor === "rgb(81, 48, 194)");
+      assert.equal(await primary.evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
+    }
     styles.push(...await page.coverage.stopCSSCoverage());
   }
   const sheet = styles.find(entry => entry.url === origin + "/style.css");

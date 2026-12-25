@@ -114,7 +114,6 @@ module.exports = async function historyRefresh(browser) {
       queue[2](Response.json([]));
       await newest;
       queue[1](Response.json({ detail: "Outdated" }, { status: 500 }));
-      table.refresh(true);
       queue[0](Response.json([{ id: 99 }]));
       await Promise.all([first, second]);
       return [eventView.error, eventView.rows, document.querySelector("#history").textContent];

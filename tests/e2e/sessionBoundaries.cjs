@@ -105,6 +105,8 @@ module.exports = async function sessionBoundaries(browser) {
   });
   await page.getByText("No directory").waitFor();
   await page.getByText("Continue with single sign-on").waitFor();
+  await page.hover("#sso a");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#sso a")).backgroundColor === "rgb(240, 236, 255)");
   recovery = "available";
   await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:revoked")));
   await page.waitForURL(origin + "/?workspace=2#workflows");

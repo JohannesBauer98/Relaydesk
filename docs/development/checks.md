@@ -74,14 +74,19 @@ The native CI jobs print file-level results. On Linux, run the GTK tests
 under Xvfb and D-Bus with the system Python and coverage.py as shown in
 `.github/workflows/native.yml`. On macOS, use
 `RELAYDESK_COVERAGE=1 apps/agent/native/macos/check.sh` to profile the Swift
-fixtures with LLVM. The test target substitutes the login service and
-does not run the real application event loop.
+fixtures with LLVM. Check the line and region columns separately. The
+fixture intercepts activation, the application event loop and login
+services. It constructs offscreen controls and invokes the actions passed
+to SwiftUI. The tests use a private directory for the launch lock.
 
 On Windows the protocol project also links the WPF window, uses an
 in-memory registry and builds a temporary worker from its own test binary.
 Run the Windows job commands in a clean test output directory. Coverlet
 measures the application files linked into the fixture executable, including
-the screenshot startup path. The production WPF build runs separately.
+the screenshot startup path, elevated launch refusal and single-instance
+signaling. The test assembly supplies a synthetic identity, isolates named
+objects and intercepts window presentation and shutdown requests. The
+production WPF build runs separately.
 The cross-platform .NET target still tests the protocol without WPF.
 
 `make test-ui` reports per-file Chrome usage across mocked console
@@ -89,7 +94,9 @@ scenarios and local website fixtures. The collector saves coverage before
 full reloads and unions nested V8 ranges across scenarios. It measures
 UTF-16 source units, including unloaded first-party files in the console
 denominator. CSS ranges show used rules. Import directives, comments and
-whitespace may be outside all rule ranges. The website stylesheet is
+whitespace may be outside all rule ranges. The responsive controls test
+also checks the import list against the styles directory and verifies that
+each child stylesheet exposes parsed rules. The website stylesheet is
 reported separately. No third-party scripts are counted.
 
 `make check-ui` tests website redirects and the module checker in Node.

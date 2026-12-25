@@ -18,6 +18,9 @@ module.exports = async function hostGuide(browser) {
       configurable: true,
     });
   });
+  await page.getByText("Credentials and host security").click();
+  assert.equal(await page.locator(".host-setup details[open]").evaluate(el =>
+    getComputedStyle(el).paddingBottom), "14px");
   const staleCopy = await page.evaluate(async () => {
     const button = document.querySelector('[aria-label="Copy host.json"]');
     const provider = document.querySelector("dialog [name=example]");
