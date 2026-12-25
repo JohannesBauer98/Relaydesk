@@ -1,5 +1,6 @@
 """Outbound host inventory, admin bindings and demand-driven power operations."""
 
+from server.agents.release import VERSION
 from server.core.audit import audit
 from server.core.database import pool, token
 
@@ -89,6 +90,7 @@ def dispatch(c, row, operation, rid=None):
 
 
 def demand(c, row):
+    series = VERSION.rsplit(".", 1)[0] + ".%"
     # A run lock serializes competing hosts. An awake compatible worker gets first refusal.
     return c.execute(
         """
@@ -98,6 +100,7 @@ def demand(c, row):
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
           AND (r.approval IS NULL OR r.agent_id=p.agent_id)
           AND s.kind='computer'
+          AND (fr.agent_version IS NULL OR fr.agent_version LIKE %s)
           AND (w.app_paths IS NULL OR fr.poll_mode IS DISTINCT FROM 'full')
           AND (fr.poll_mode IS DISTINCT FROM 'managed'
                OR (fr.approved_apps <> '[]' AND (w.app_paths IS NULL
@@ -110,6 +113,8 @@ def demand(c, row):
               AND (r.approval IS NULL OR r.agent_id=a.id)
               AND a.last_seen>now()-interval '30 seconds'
               AND b.phase IS DISTINCT FROM 'stopping'
+              AND (a.agent_version IS NULL OR a.agent_version LIKE %s)
+              AND (a.readiness IS NULL OR a.readiness='ready')
               AND (w.app_paths IS NULL OR a.poll_mode IS DISTINCT FROM 'full')
               AND CASE WHEN a.poll_mode='managed'
                        THEN a.desktop_readiness='ready' AND a.approved_apps <> '[]'
@@ -118,7 +123,7 @@ def demand(c, row):
                             OR a.readiness='ready' END
               AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-        (row["agent_id"],),
+        (row["agent_id"], series, series),
     ).fetchone()
 
 

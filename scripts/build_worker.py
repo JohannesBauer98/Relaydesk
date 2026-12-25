@@ -12,6 +12,8 @@ args = [
     "--console",
     "--name",
     "relaydesk-worker",
+    "--add-data",
+    "VERSION:.",
     "--paths",
     "src",
     "--workpath",

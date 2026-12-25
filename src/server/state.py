@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 from server.runs import approvals
 from server import power, triggers, workspaces
 from server.agents import downloads
+from server.agents.release import VERSION, compatible
 from server.auth import COOKIE, member
 from server.core.audit import audit
 from server.core.database import AGENT, FLOW, RUN, USER, digest, pool
@@ -58,6 +59,12 @@ def state(
             (digest(request.cookies.get(COOKIE, "")),),
         ).rowcount:
             audit(c, u["username"], "access.state", "console", role=u["role"])
+        # Only expose an aggregate availability label outside the admin role.
+        availability = """CASE
+            WHEN poll_mode='managed' AND approved_apps='[]' THEN 'no_apps'
+            WHEN readiness IN ('locked','unavailable','app_missing') THEN readiness
+            WHEN poll_mode='managed' THEN desktop_readiness
+            ELSE readiness END AS availability"""
         app_fields = (
             ",apps_reported_at,approved_apps,desktop_readiness" if privileged else ""
         )
@@ -86,9 +93,13 @@ def state(
             users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
             if org
             else [],
-            agents=c.execute(
-                f"SELECT {AGENT}{app_fields} FROM agents WHERE NOT deleted ORDER BY id"
-            ).fetchall(),
+            server_version=VERSION,
+            agents=[
+                dict(row, compatible=compatible(row["agent_version"]))
+                for row in c.execute(
+                    f"SELECT {AGENT}{app_fields},agent_version,{availability} FROM agents WHERE NOT deleted ORDER BY id"
+                ).fetchall()
+            ],
             workflows=c.execute(
                 f"SELECT {flows} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
             ).fetchall(),

@@ -21,7 +21,7 @@ function openaiForm() {
          <input name="api_key" type="password" placeholder="sk-…" autocomplete="off"
            spellcheck="false" minlength="12" maxlength="512" required ${openai_configured ? "disabled" : ""}>
        </label>
-       ${note("Saving checks model access with OpenAI. Relaydesk encrypts your key on the server and never sends it to workers.")}`,
+       ${note("Saving checks model access with OpenAI. Relaydesk encrypts your key on the server and never sends it to agents.")}`,
     "Save changes",
     async data => {
       const submit = dlg.querySelector("[type=submit]");

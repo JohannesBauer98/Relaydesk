@@ -129,7 +129,7 @@ def serve(command, send, request, source):
     send("Connecting")
     code = saved.run(stop, send)
     if code:
-        send("Registration refused. Check platform and token.")
+        return code  # Polling already reported the specific failure.
     elif not stop.is_set():
         send("Remove ~/.relaydesk-stop to start")
     else:

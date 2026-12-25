@@ -19,6 +19,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | [Required approval](../../docs/approvals.md) | Finish preparation, poll for a new lease | Shared worker | Shared worker | Shared worker |
+| Report version on each poll and stop on incompatibility | Exit 1 with installation guidance | Shared helper | Shared helper | Shared helper |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
@@ -30,6 +31,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | First idle wait after start or recovery | 1–3 s, then 3 s | Shared worker | Shared worker | Shared worker |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
+
+Check **Computers** after starting. The server shows the agent version, desktop readiness and compatibility. Use matching major and minor versions. An unknown version indicates a missing report or an older agent. An incompatible agent stops before taking work. Replace it with a download from the same console and start it again.
 
 ### Use the app profile from the CLI
 

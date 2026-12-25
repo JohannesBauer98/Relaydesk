@@ -56,7 +56,7 @@ final class Model: ObservableObject {
       }
     } catch {
       accessBusy = false
-      accessStatus = "Cannot launch the bundled worker."
+      accessStatus = "Cannot launch the agent helper."
     }
   }
 
@@ -152,7 +152,7 @@ final class Model: ObservableObject {
       }
     } catch {
       worker = nil
-      status = "Cannot launch the bundled worker. Reinstall Relaydesk."
+      status = "Cannot launch the agent helper. Reinstall Relaydesk."
     }
   }
 }

@@ -14,7 +14,7 @@ const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offli
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
 const desktopModes = {
   managed: ["Selected apps", "shield-check"],
-  desktop: ["Worker settings", "panels-top-left"],
+  desktop: ["Local settings", "panels-top-left"],
   full: ["Full desktop access", "monitor"],
 };
 function modeBadge(mode) {

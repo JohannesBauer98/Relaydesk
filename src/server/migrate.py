@@ -73,6 +73,7 @@ def migrate():
             audit(c, "system", "bootstrap", "admin")
         c.execute((MIGRATIONS / "005_workspaces.sql").read_text())
         c.execute((MIGRATIONS / "006_approvals.sql").read_text())
+        c.execute((MIGRATIONS / "007_agent_version.sql").read_text())
         audit(c, "system", "schema.applied", "database")
 
 

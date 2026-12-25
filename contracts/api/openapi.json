@@ -755,6 +755,18 @@
       },
       "Poll": {
         "properties": {
+          "agent_version": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Version"
+          },
           "allowed_apps": {
             "anyOf": [
               {

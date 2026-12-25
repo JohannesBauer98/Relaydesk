@@ -4,6 +4,10 @@ using System.Linq;
 using System.Text.Json;
 using Relaydesk;
 
+var mismatch = Reply.Parse("""{"status":"Incompatible agent version. Install the agent from this console."}""");
+if (!mismatch.status.StartsWith("Incompatible agent version") || mismatch.profile != null)
+    throw new Exception("A version mismatch must retain the helper message.");
+
 var report = Reply.Parse("""{"status":"Local app access","apps":[{"name":"Reader","path":"Reader.exe","allowed":true}]}""");
 if (report.apps?.Single().allowed != true ||
     JsonSerializer.Serialize(new AccessRequest("fixture", "Reader.exe", false)).Contains("token"))

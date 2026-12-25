@@ -472,6 +472,13 @@ class ExternalFlows(unittest.TestCase):
                       require_approval=False, agent_ids=[aid])
         response = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": "Read"})
         self.assertEqual(response.status_code, 202)
+        for mode in ("full", "desktop"):
+            for ready in ("locked", "unavailable", "app_missing"):
+                body = dict(mode=mode, platform="macos", readiness=ready)
+                self.assertIsNone(self.admin.post("/api/agent/claim", headers=auth, json=body).json()["job"])
+            body = dict(mode=mode, platform="macos", readiness="ready", agent_version="999.0.0")
+            self.assertEqual(self.admin.post("/api/agent/claim", headers=auth, json=body).json(),
+                             {"job": None, "incompatible": True})
         self.assertIsNone(claim("locked"))
         self.assertIsNone(claim("unavailable"))
         self.assertIsNone(claim(detected={"paths": []}))
@@ -491,6 +498,7 @@ class ExternalFlows(unittest.TestCase):
         self.assertIsNone(claim(detected={"paths": []}))
         row = next(a for a in self.admin.get("/api/state").json()["agents"] if a["id"] == aid)
         self.assertEqual(row["approved_apps"], [])
+        self.assertEqual(row["availability"], "no_apps")
         self.assertTrue(row["apps_reported_at"])
         self.assertNotIn("desktop_apps", row)
 

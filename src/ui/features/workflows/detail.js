@@ -54,7 +54,7 @@ function settings({ data, editable, creating }, machines, full) {
     ${summary}
     ${editable ? note("The model is configured for all workflows in Settings → OpenAI.") : ""}
     ${editable ? `<label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>` : ""}
-    <hr><h3>Computer pool</h3><p>One available worker claims each job.</p>
+    <hr><h3>Computer pool</h3><p>One available agent claims each job.</p>
     ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}
     ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
 }

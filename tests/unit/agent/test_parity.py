@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from agent import bridge
 from agent.__main__ import main
+from agent.release import VERSION
 from agent.profile import ACCOUNT, SERVICE, Profile
 from agent.runtime.options import ExecutionMode
 from relaydesk_client.errors import Unauthorized
@@ -203,8 +204,26 @@ class InterfaceParity(unittest.TestCase):
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
-        expected = {"platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
+        expected = {"agent_version": VERSION, "platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
         self.post.assert_called_once_with("claim", expected)
+
+    def test_incompatible_agent_stops_cli_and_native_before_work(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
+        )
+        self.post.return_value = {"job": None, "incompatible": True}
+        events = []
+        with (
+            patch("agent.runtime.polling.readiness", return_value="ready"),
+            patch("pathlib.Path.exists", return_value=False),
+            patch("agent.runtime.polling.handle") as handle,
+            patch("agent.bridge.threading.Thread"),
+            redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()),
+        ):
+            self.assertIn("Incompatible agent", self.cli("profile", "start", expected=1))
+            self.assertEqual(bridge.main(["start", "desktop", "fixture"], io.BytesIO(), events.append), 1)
+            self.assertIn("Incompatible agent", events[-1])
+            handle.assert_not_called()
 
     def test_shared_idle_wait_is_staggered_once_and_interruptible(self):
         from agent.runtime.options import WorkerOptions
@@ -303,6 +322,7 @@ class InterfaceParity(unittest.TestCase):
                 self.cli("profile", "start", expected=1)
                 thread.assert_not_called()
             self.assertEqual(self.post.call_args, legacy)
+            self.assertEqual(legacy.args[1]["agent_version"], VERSION)
             self.assertEqual(legacy.args[1]["mode"], "managed")
             self.assertEqual(legacy.args[1]["desktop_readiness"], "locked")
 

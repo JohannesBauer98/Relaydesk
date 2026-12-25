@@ -63,7 +63,7 @@ async function test(browser) {
       plan:{steps:[{name:"Read",instructions:"Read the title."}],result:"Return it."},timeout:60,require_approval:false});
     const run = await post("workflows/" + flow.id + "/run", {input:"Offline test"});
     await page.goto(TEST_URL + "/#runs/" + run.id);
-    await page.waitForSelector("text=Waiting for worker", {timeout:30000});
+    await page.waitForSelector("text=Waiting for agent", {timeout:30000});
     const claim = (readiness) => post("agent/claim", {platform:"linux",readiness}, worker.token);
     assert.equal((await claim("locked")).job, null);
     await page.waitForSelector("text=Desktop locked");

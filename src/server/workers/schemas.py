@@ -12,6 +12,7 @@ Readiness = Literal["ready", "locked", "app_missing", "unavailable"]
 
 
 class Poll(BaseModel):
+    agent_version: str | None = Field(default=None, pattern=r"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$")
     path_filter: bool = Field(default=False, strict=True)
     readiness: Readiness | None = None
     desktop_readiness: Readiness | None = None

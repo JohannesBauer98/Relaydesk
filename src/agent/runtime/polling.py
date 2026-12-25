@@ -3,6 +3,7 @@ import sys
 import time
 from pathlib import Path
 
+from agent.release import VERSION
 from agent.access import allowed, reconcile
 from agent.desktop import AppMissing, Locked, driver_for
 from agent.runtime.options import ExecutionMode, WorkerOptions
@@ -35,7 +36,7 @@ def readiness(opts: WorkerOptions, apps=None):
 
 def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     """Use the same claim, readiness and lease logic for CLI and desktop apps."""
-    poll = {"platform": platform, "mode": "desktop"}
+    poll = {"agent_version": VERSION, "platform": platform, "mode": "desktop"}
     if opts.mode is ExecutionMode.FULL_DESKTOP:
         poll["mode"] = "full"
     apps = dict(opts.local_apps)
@@ -74,6 +75,11 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                 poll["desktop_readiness"] = ready
             response = api.claim({**poll, "readiness": ready})
             failures = 0
+            if response.get("incompatible") is True:
+                message = "Incompatible agent version. Install the agent from this console."
+                notify(message)
+                print(message, file=sys.stderr)
+                return 1
             job = response["job"]
             if job:
                 notify("Running a job")
@@ -97,6 +103,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                 }[ready]
             )
         except Unauthorized as ex:
+            notify("Registration refused. Check platform and token.")
             print(
                 ex,
                 "Check registration, platform, token and enabled status.",

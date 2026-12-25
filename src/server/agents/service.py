@@ -22,7 +22,7 @@ def add_agent(data, u):
 def revoke(c, aid, actor):
     c.execute(
         """UPDATE agents SET apps_reported_at=NULL,approved_apps='[]',
-                 desktop_readiness=NULL,poll_mode=NULL WHERE id=%s""",
+                 desktop_readiness=NULL,readiness=NULL,poll_mode=NULL,agent_version=NULL WHERE id=%s""",
         (aid,),
     )
     interrupt(

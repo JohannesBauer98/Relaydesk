@@ -21,13 +21,13 @@ function report(a, legacy) {
   const full = a.poll_mode === "full";
   const managed = a.poll_mode === "managed";
   const mode = full ? "Full desktop access" : managed ? "Selected apps" :
-    a.poll_mode === "desktop" ? "Worker settings" : "Not reported";
+    a.poll_mode === "desktop" ? "Local settings" : "Not reported";
   const status = a.apps_reported_at ? "Last synced " + fmt(a.apps_reported_at) : "Waiting for agent report";
   const names = paths.map(appName);
   const items = paths.map((path, i) => appRow(path, names.indexOf(names[i]) === names.lastIndexOf(names[i]))).join("");
   const message = full ? "The agent can control the entire desktop. Full-screen screenshots are sent to the server and OpenAI." :
     managed ? "No apps allowed. Runs will wait until the agent reports an allowed app." :
-    a.poll_mode === "desktop" ? "This worker uses local settings and does not report individual apps." :
+    a.poll_mode === "desktop" ? "This agent uses local settings and does not report individual apps." :
     "Start Relaydesk Agent on this computer to report its access.";
   const limit = legacy?.[a.platform];
   const incompatible = legacy && (!limit || full || (managed && !limit.every(path => paths.includes(path))));

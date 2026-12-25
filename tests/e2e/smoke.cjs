@@ -63,6 +63,8 @@ async function smoke(browser) {
   assert.match(await p.innerText("dialog"), /--managed-apps/);
   const pairing = await p.innerText("dialog");
   assert.doesNotMatch(pairing, /--start-url/);
+  for (const step of ["Verify and save", "App access", "Start agent", "Command line"])
+    assert.ok(pairing.includes(step));
   assert.match(pairing, /--desktop\b/);
   assert.match(pairing, /--list-desktop-apps/);
   assert.doesNotMatch(pairing, /--desktop-app /);

@@ -31,7 +31,7 @@ export function accessLabel(machines) {
   if (machines.length !== 1) return machines.length ? "Per computer" : "No computers";
   const [a] = machines;
   if (a.poll_mode === "full") return "Full desktop access";
-  if (a.poll_mode !== "managed") return a.poll_mode === "desktop" ? "Worker settings" : "Not reported";
+  if (a.poll_mode !== "managed") return a.poll_mode === "desktop" ? "Local settings" : "Not reported";
   const apps = a.approved_apps || [];
   return apps.length === 1 ? appName(apps[0]) + " only" : apps.length ? apps.length + " selected apps" : "No apps allowed";
 }

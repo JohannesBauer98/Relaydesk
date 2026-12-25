@@ -10,13 +10,13 @@ import { runTable } from "./features/runs/history.js";
 import { fmt, nameOf, pendingRuns } from "./core/selectors.js";
 import { statusTag } from "./components/status.js";
 import { computerRow, computerTable, hostList, modeBadge } from "./features/computers/inventory.js";
-import { computerStatus } from "./core/computers.js";
+import { agentVersion, computerStatus } from "./core/computers.js";
 import { eventPanel } from "./features/audit/events.js";
 import { mailboxStatus } from "./features/workflows/mail.js";
 
 function onboarding() {
   return `<div class="setup"><div class="over">Getting started</div>
- ${row("monitor", "1. Register a computer", "Pair the worker on an isolated Mac, Windows or Linux machine.", session.state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
+ ${row("monitor", "1. Register a computer", "Pair the agent on an isolated Mac, Windows or Linux machine.", session.state.agents.length ? link("agents", "View computers", "check") : btn("agent", "Add computer", "plus", "primary"), "blue")}
  ${row("workflow", "2. Create a workflow", "Choose a computer pool, then run manually or add a schedule, email rule or webhook.", btn("flow", "New workflow", "plus", session.state.agents.length ? "primary" : ""))}
  </div>`;
 }
@@ -91,19 +91,19 @@ function listPage() {
     }
     case "agents": {
       const bar = head(
-        "Each computer runs one job at a time.",
+        "Each computer runs one job at a time." + (session.state.server_version ? " Server v" + session.state.server_version : ""),
         admin() ? btn("host", "Add host", "server") + btn("agent", "Add computer", "plus", "primary") : "",
       );
       return (
         bar +
-        (admin() ? '<h2 class="group-title">Workers</h2>' : "") +
+        (admin() ? '<h2 class="group-title">Desktop agents</h2>' : "") +
         (session.state.agents.length
           ? computerTable("Computer", session.state.agents.map((a) =>
-              computerRow(a, platforms[a.platform], modeBadge(a.poll_mode), computerStatus(a))))
+              computerRow(a, platforms[a.platform] + " · " + agentVersion(a), modeBadge(a.poll_mode), computerStatus(a))))
           : empty(
               "monitor",
               "No computers registered",
-              "Create a registration to get a worker token.",
+              "Create a registration to get an agent token.",
             )) + hostList()
       );
     }

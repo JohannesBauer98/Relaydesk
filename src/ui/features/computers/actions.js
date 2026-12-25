@@ -53,7 +53,7 @@ export const computersActions = {
       note(
         "Stop managing power for " +
           nameOf("agents", k) +
-          "? The worker stays registered.",
+          "? The agent stays registered.",
       ),
       "Unlink target",
       async () => {
