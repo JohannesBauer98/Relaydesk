@@ -236,6 +236,68 @@ class ExternalFlows(unittest.TestCase):
             self.assertNotIn("sample-secret", response.text)
             return response.json()
 
+    def test_deployment_controls(self):
+        from server.core.controls import controls
+        from server.maintenance import cleanup
+        from server.operations import disable, redact
+        from server.runs.limits import reserve
+
+        self.configure()
+        with patch.object(controls, "sso_only", True):
+            self.assertEqual(self.admin.get("/api/state").status_code, 401)
+            self.assertEqual(self.admin.post("/api/login", json=dict(username="admin", password="example")).status_code, 403)
+
+        def post(path, body, status=200, headers=None):
+            response = self.admin.post("/api/" + path, json=body, headers=headers)
+            self.assertEqual(response.status_code, status, response.text)
+            return response.json()
+
+        machine = post("agents", dict(name="Policy fixture", platform="linux"))
+        flow = post("workflows", dict(
+            name="Policy test", plan={"steps": [{"name": "Read", "instructions": "Read"}]},
+            agent_ids=[machine["id"]], require_approval=False, timeout=60,
+        ))
+        path = f"workflows/{flow['id']}/run"
+        body = {"input": "marker"}
+        with patch.object(controls, "simulation_only", True):
+            post(path, body, 403)
+        with patch.object(controls, "workflows", []):
+            post(path, body, 403)
+        rid = post(path, body, 202)["id"]
+        auth = {"Authorization": "Bearer " + machine["token"]}
+        def claim():
+            return post("agent/claim", {"platform": "linux"}, headers=auth)
+
+        with patch.object(controls, "queue_limit", 1):
+            post(path, body, 429)
+        with patch.object(controls, "exact_version", True):
+            self.assertTrue(claim()["incompatible"])
+        with patch.object(controls, "managed_only", True):
+            self.assertIsNone(claim()["job"])
+        with patch.object(controls, "workflows", []):
+            self.assertIsNone(claim()["job"])
+        with pool.connection() as c:
+            c.execute("UPDATE runs SET created_at=now()-interval '2 hours' WHERE id=%s", (rid,))
+        with patch.object(controls, "queue_seconds", 60):
+            self.assertIsNone(claim()["job"])
+            cleanup()
+        with pool.connection() as c:
+            self.assertEqual(c.execute("SELECT status FROM runs WHERE id=%s", (rid,)).fetchone()["status"], "cancelled")
+            c.execute("UPDATE runs SET finished_at=now()-interval '2 days' WHERE id=%s", (rid,))
+            self.assertGreaterEqual(redact(c, 1, False), 1)
+            redact(c, 1, True)
+            self.assertEqual(c.execute("SELECT input FROM runs WHERE id=%s", (rid,)).fetchone()["input"], "")
+            previous = c.execute("SELECT monthly_budget FROM workspaces WHERE id=1").fetchone()["monthly_budget"]
+            c.execute("UPDATE workspaces SET monthly_budget=1 WHERE id=1")
+            with patch.object(controls, "decision_cents", 100):
+                self.assertTrue(reserve(c, rid, 1))
+                self.assertFalse(reserve(c, rid, 1))
+            c.execute("UPDATE workspaces SET monthly_budget=%s WHERE id=1", (previous,))
+            c.execute("""INSERT INTO users(username,password_hash,role,sso,sso_issuer,sso_subject)
+                       VALUES('sso:fixture','!','viewer',true,'test','subject')""")
+            disable(c, "test", "subject")
+            self.assertFalse(c.execute("SELECT enabled FROM users WHERE username='sso:fixture'").fetchone()["enabled"])
+
     def test_openai_settings(self):
         from server.integrations.openai.settings import cipher
 

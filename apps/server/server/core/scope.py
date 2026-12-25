@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from psycopg_pool import ConnectionPool
 
+from server.core.controls import controls
+
 current = ContextVar("console_scope", default=None)
 
 
@@ -37,7 +39,7 @@ class Scope:
                WHERE u.enabled AND s.digest=%s AND s.expires>now()""",
             (self.session,),
         ).fetchone()
-        if not row:
+        if not row or (controls.sso_only and not row["sso"]):
             raise HTTPException(401, "Sign in required")
         if self.workspace is not None:
             set_workspace(c, self.workspace, row["org_admin"])
