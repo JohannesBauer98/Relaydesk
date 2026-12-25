@@ -2,6 +2,7 @@
 
 ## 0.2.3 — Unreleased
 
+- Resolve competing macOS windows using Accessibility focus and Quartz geometry. Keep pointer checks in place when suggestions cover the target.
 - Wait for a stable new window after a new-window shortcut. Keep existing and foreign windows protected and report the last observed condition on timeout.
 - Allow a brief focus transition before capturing the same managed window again. No additional input or permissions are required.
 
