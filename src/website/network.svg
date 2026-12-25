@@ -1,0 +1,209 @@
+<svg viewBox="0 0 640 490" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="top" x2="1" y2=".6">
+<stop stop-color="#aa99ff"/>
+<stop offset=".48" stop-color="#8261fc"/>
+<stop offset="1" stop-color="#5836dc"/>
+</linearGradient>
+<linearGradient id="edge">
+<stop stop-color="#8460fc"/>
+<stop offset=".49" stop-color="#5831d4"/>
+<stop offset=".52" stop-color="#4220b6"/>
+<stop offset="1" stop-color="#7452ee"/>
+</linearGradient>
+<linearGradient id="white">
+<stop stop-color="#f8f7ff"/>
+<stop offset=".49" stop-color="#e3e1ff"/>
+<stop offset=".54" stop-color="#bbb6f4"/>
+<stop offset="1" stop-color="#eceaff"/>
+</linearGradient>
+<filter id="blur" x="-60%" y="-80%" width="220%" height="300%">
+<feGaussianBlur stdDeviation="13"/>
+</filter>
+</defs>
+<g transform="translate(320 265) scale(1 1)">
+<path d="M66 38 L152 87 Q170 97 188 87 L246 55 Q261 46 278 56 L355 99 M170 92 V158" stroke="#afa0f9" stroke-width="2" fill="none"/>
+<path d="M66 38L153 87Q170 97 188 87L246 55" stroke="#7551fc" stroke-width="3" stroke-dasharray="6 7" fill="none"/>
+<circle cx="218" cy="70" r="6" fill="#7046fa" stroke="white" stroke-width="2"/>
+</g>
+<g transform="translate(320 265) scale(-1 1)">
+<path d="M66 38 L152 87 Q170 97 188 87 L246 55 Q261 46 278 56 L355 99 M170 92 V158" stroke="#afa0f9" stroke-width="2" fill="none"/>
+<path d="M66 38L153 87Q170 97 188 87L246 55" stroke="#7551fc" stroke-width="3" stroke-dasharray="6 7" fill="none"/>
+<circle cx="218" cy="70" r="6" fill="#7046fa" stroke="white" stroke-width="2"/>
+</g>
+<g transform="translate(320 265) scale(1 -1)">
+<path d="M66 38 L152 87 Q170 97 188 87 L246 55 Q261 46 278 56 L355 99 M170 92 V158" stroke="#afa0f9" stroke-width="2" fill="none"/>
+<path d="M66 38L153 87Q170 97 188 87L246 55" stroke="#7551fc" stroke-width="3" stroke-dasharray="6 7" fill="none"/>
+<circle cx="218" cy="70" r="6" fill="#7046fa" stroke="white" stroke-width="2"/>
+</g>
+<g transform="translate(320 265) scale(-1 -1)">
+<path d="M66 38 L152 87 Q170 97 188 87 L246 55 Q261 46 278 56 L355 99 M170 92 V158" stroke="#afa0f9" stroke-width="2" fill="none"/>
+<path d="M66 38L153 87Q170 97 188 87L246 55" stroke="#7551fc" stroke-width="3" stroke-dasharray="6 7" fill="none"/>
+<circle cx="218" cy="70" r="6" fill="#7046fa" stroke="white" stroke-width="2"/>
+</g>
+<g transform="translate(320 265) scale(1.0714285714285714)">
+<ellipse cy="56" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 33) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 31) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 29) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 27) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+<circle cx="71" cy="56.5" r="3.3" fill="#5b43cc"/>
+<circle cx="84" cy="49.22" r="3.3" fill="#876aea"/>
+<circle cx="97" cy="41.94" r="3.3" fill="#947df9"/>
+<path d="M-107 33.5l39 22" stroke="#9185dc" stroke-width="5" stroke-linecap="round"/>
+</g>
+<g transform="translate(320 217) scale(1.0714285714285714)">
+<ellipse cy="56" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 33) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 31) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 29) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 27) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+<circle cx="71" cy="56.5" r="3.3" fill="#5b43cc"/>
+<circle cx="84" cy="49.22" r="3.3" fill="#876aea"/>
+<circle cx="97" cy="41.94" r="3.3" fill="#947df9"/>
+<path d="M-107 33.5l39 22" stroke="#9185dc" stroke-width="5" stroke-linecap="round"/>
+</g>
+<g transform="translate(320 169) scale(1.0714285714285714)">
+<ellipse cy="56" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 33) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 31) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 29) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 27) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#edge)" stroke="url(#edge)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="url(#top)" stroke="url(#top)" stroke-width="2"/>
+<circle cx="71" cy="56.5" r="3.3" fill="#dbd3ff"/>
+<circle cx="84" cy="49.22" r="3.3" fill="#dbd3ff"/>
+<circle cx="97" cy="41.94" r="3.3" fill="#dbd3ff"/>
+<path d="M-107 33.5l39 22" stroke="#cbbeff" stroke-width="5" stroke-linecap="round"/>
+</g>
+<image href="data:image/png;base64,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" style="filter:brightness(0) invert(1)" width="108" height="108" x="-54" y="-54" transform="translate(320 169) scale(1 .65) rotate(-30)"/>
+<g transform="translate(150 111) scale(0.5571428571428572)">
+<ellipse cy="48" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+</g>
+<g transform="translate(150 111) scale(1.25 .91) rotate(-27)" fill="none" stroke="#6745df" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<rect x="-22" y="-16" width="44" height="32" rx="5"/>
+<path d="M-20 -13L0 2L20 -13"/>
+</g>
+<g transform="translate(490 111) scale(0.5571428571428572)">
+<ellipse cy="48" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+</g>
+<g transform="translate(490 111) scale(1.25 .91) rotate(-27)" fill="none" stroke="#6745df" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<circle r="21"/>
+<path d="M0 -12V0L10 6"/>
+</g>
+<g transform="translate(150 376) scale(0.5571428571428572)">
+<ellipse cy="48" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+</g>
+<g transform="translate(150 376) scale(1.25 .91) rotate(-27)" fill="none" stroke="#6745df" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-12 -12L-24 0L-12 12M12 -12L24 0L12 12M5 -19L-5 19"/>
+</g>
+<g transform="translate(490 376) scale(0.5571428571428572)">
+<ellipse cy="48" rx="129" ry="74" fill="#5737c7" opacity=".23" filter="url(#blur)"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 25) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 23) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 21) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 19) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 17) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 15) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 13) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 11) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 9) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 7) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 5) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 3) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 1) scale(1 .56) rotate(45)" fill="url(#white)" stroke="url(#white)" stroke-width="2"/>
+<rect x="-100" y="-100" width="200" height="200" rx="22" transform="translate(0 0) scale(1 .56) rotate(45)" fill="#fff" stroke="#fff" stroke-width="2"/>
+</g>
+<g transform="translate(490 376) scale(1.25 .91) rotate(-27)" fill="none" stroke="#6745df" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<rect x="-23" y="-19" width="46" height="32" rx="4"/>
+<path d="M0 13V20M-10 20H10"/>
+</g>
+<path transform="translate(54 169)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+<path transform="translate(572 317)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+<path transform="translate(321 414)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+<path transform="translate(420 56)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+<path transform="translate(73 321)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+<path transform="translate(543 47)" d="M0 -8Q1 0 8 0Q0 1 0 8Q-1 0 -8 0Q0 -1 0 -8" fill="#987cff"/>
+</svg>

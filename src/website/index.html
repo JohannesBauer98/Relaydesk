@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Relaydesk · Selbst gehostete Desktop-Automatisierung</title>
+    <link rel="icon" href="/logo.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <link
+      rel="alternate"
+      hreflang="de"
+      href="https://relaydesk.johannes-bauer.dev/"
+    />
+    <link
+      rel="alternate"
+      hreflang="en"
+      href="https://relaydesk.johannes-bauer.dev/en/"
+    />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="/"><img src="/logo.png" alt="" />Relaydesk</a>
+      <nav>
+        <a href="#workflow">Workflow</a><a href="#downloads">Downloads</a
+        ><a href="#setup">Installation</a><a href="#faq">FAQ</a>
+      </nav>
+      <div class="row">
+        <div class="switch">
+          <a lang="de" href="/" aria-current="page">DE</a
+          ><a lang="en" href="/en/">EN</a>
+        </div>
+        <a
+          class="btn"
+          aria-label="GitHub"
+          href="https://github.com/JohannesBauer98/Relaydesk"
+          ><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.22c0 4.62-2.81 5.63-5.48 5.93.43.37.82 1.1.82 2.22v3.3c0 .32.22.69.83.58A12 12 0 0 0 12 .5"
+            /></svg
+          >GitHub</a
+        >
+      </div>
+    </header>
+    <main>
+      <div class="hero">
+        <div class="wrap grid">
+          <div>
+            <a
+              class="badge"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0"
+              >v0.2.0 · Public Beta</a
+            >
+            <h1>Desktop-Aufgaben<br /><em>automatisieren.</em></h1>
+            <p class="intro">
+              Lege in deiner eigenen Webkonsole fest, was auf welchen Rechnern
+              passieren soll. Relaydesk startet die Aufgabe nach Zeitplan, per
+              E-Mail oder Webhook.
+            </p>
+            <div class="row actions">
+              <a class="btn primary" href="#downloads"
+                ><svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                >
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg
+                >Downloads</a
+              ><a class="btn" href="#workflow">So funktioniert’s</a>
+            </div>
+            <p class="meta">
+              Open Source &nbsp; · &nbsp; Apache 2.0 &nbsp; · &nbsp; Selbst
+              gehostet
+            </p>
+          </div>
+          <div class="art">
+            <img src="/network.svg" alt="" width="640" height="490" />
+          </div>
+        </div>
+      </div>
+      <section class="wrap block demo" id="workflow">
+        <div>
+          <div class="label">So funktioniert’s</div>
+          <h2>Dein erster Workflow</h2>
+          <h3>Aufgabe beschreiben</h3>
+          <p>
+            Probiere eine reine Leseaufgabe aus. Lass den Agenten die Uhrzeit in
+            Berlin nachschlagen und als Text zurückgeben.
+          </p>
+          <h3>Rechner auswählen</h3>
+          <p>
+            Gib den Browser lokal frei. Starte die Aufgabe von Hand oder plane
+            sie für jeden Werktag am Morgen.
+          </p>
+          <h3>Ergebnis prüfen</h3>
+          <p>
+            Verfolge die Aktionen in der Zeitleiste. Prüfe die Antwort, mögliche
+            Fehler und die geschätzten API-Kosten, sofern verfügbar.
+          </p>
+        </div>
+        <button
+          class="shot"
+          aria-label="Workflow-Editor vergrößern"
+          onclick="document.querySelector('dialog').showModal()"
+        >
+          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </button>
+      </section>
+      <dialog>
+        <button onclick="this.parentNode.close()">Schließen ×</button
+        ><img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+      </dialog>
+      <section id="downloads" class="tint">
+        <div class="wrap block">
+          <div class="label">Relaydesk v0.2.0</div>
+          <h2>Downloads</h2>
+          <p>
+            Installiere einen Server pro Organisation und einen Agenten pro
+            ausführendem Rechner. Alle ZIPs enthalten Quellcode. Die nativen
+            Testversionen baust du auf der jeweiligen Zielplattform selbst.
+          </p>
+          <div class="links">
+            <a
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/SHA256SUMS"
+              >Server-Prüfsumme</a
+            ><a
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/SHA256SUMS-agents"
+              >Agenten-Prüfsummen</a
+            ><a
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/src/native/README.md"
+              >Agenten bauen</a
+            ><a
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0"
+              >Release Notes</a
+            >
+          </div>
+          <div class="download">
+            <div>
+              <h3>Docker Compose</h3>
+              <small>Server · 11,1 MB</small>
+            </div>
+            <p>
+              Komplettes Paket mit Dockerfile, compose.yaml, .env.example und
+              Startskript.
+            </p>
+            <a
+              class="btn primary"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/Relaydesk-v0.2.0-source.zip"
+              >Server ZIP</a
+            >
+          </div>
+          <div class="download">
+            <div>
+              <h3>macOS</h3>
+              <small>Agent · SwiftUI</small>
+            </div>
+            <p>
+              Ab macOS 13 mit Xcode-Kommandozeilentools. Bedienungshilfen und
+              Bildschirmaufnahme freigeben.
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/Relaydesk-v0.2.0-macos-source.zip"
+              >macOS ZIP</a
+            >
+          </div>
+          <div class="download">
+            <div>
+              <h3>Windows</h3>
+              <small>Agent · WPF</small>
+            </div>
+            <p>
+              Mit .NET bauen. In einer interaktiven Sitzung ohne
+              Administratorrechte ausführen.
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/Relaydesk-v0.2.0-windows-source.zip"
+              >Windows ZIP</a
+            >
+          </div>
+          <div class="download">
+            <div>
+              <h3>Linux</h3>
+              <small>Agent · GTK 3</small>
+            </div>
+            <p>
+              Lokales X11, xdotool und entsperrter Schlüsselbund erforderlich.
+              Wayland wird nicht unterstützt.
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/Relaydesk-v0.2.0-linux-source.zip"
+              >Linux ZIP</a
+            >
+          </div>
+          <div class="download">
+            <div>
+              <h3>CLI</h3>
+              <small>Agent · Python</small>
+            </div>
+            <p>
+              Agent per Terminal auf allen drei Plattformen starten. Für
+              Desktop-Aktionen muss die Sitzung entsperrt sein.
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.0/Relaydesk-v0.2.0-cli-source.zip"
+              >CLI ZIP</a
+            >
+          </div>
+        </div>
+      </section>
+      <section class="wrap block" id="setup">
+        <div class="label">Installation</div>
+        <h2>Lokal starten</h2>
+        <p>
+          Nutze eine eigene Testumgebung mit Beispieldaten. Du brauchst macOS
+          oder Linux, Python ab 3.9 und Docker Compose mit Unterstützung für
+          --wait. Entpacke das Server-ZIP inklusive versteckter Dateien. Führe
+          diese Befehle im Ordner mit compose.yaml aus.
+        </p>
+        <pre>
+docker compose version
+python3 scripts/init.py
+test -e .env || (umask 077 &amp;&amp; cp .env.example .env)
+docker compose up --build -d --wait
+docker compose ps -a
+curl -fsS http://127.0.0.1:8787/api/health</pre
+        >
+        <details open>
+          <summary>An der Konsole anmelden</summary>
+          <p>
+            Wenn der Test {"ok":true} liefert, öffne auf dem Host
+            http://127.0.0.1:8787. Melde dich als admin mit dem
+            BOOTSTRAP_PASSWORD aus .relaydesk/app.env an und ändere es unter
+            Settings. Halte die Konfiguration privat. Richte für Fernzugriff
+            HTTPS ein.
+          </p>
+        </details>
+        <details>
+          <summary>Agent verbinden und Testlauf starten</summary>
+          <p>
+            Baue den Agenten nach der beiliegenden Anleitung mit Python 3.12.
+            Registriere das Ziel unter Computers › Add computer. Trage
+            Konsolenadresse und individuellen Token im Agenten ein, wähle
+            Selected apps und dann Verify and save. Gib nur benötigte Apps frei.
+            Hinterlege für Computer Use deinen OpenAI-Schlüssel auf dem Server.
+            Prüfe die Warteschlange vor dem Klick auf „Start agent“ und starte
+            dann einen lesenden Workflow.
+          </p>
+        </details>
+        <div class="links">
+          <a
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/README.md#install-the-server"
+            >Installationsanleitung</a
+          ><a
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/src/agent/README.md"
+            >CLI</a
+          ><a
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/docs/demo.md"
+            >Demo</a
+          ><a
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/docs/operations.md"
+            >Betrieb und Updates</a
+          >
+        </div>
+      </section>
+      <section class="tint" id="faq">
+        <div class="wrap block">
+          <div class="label">FAQ</div>
+          <h2>Vor dem ersten Einsatz</h2>
+          <details open>
+            <summary>Welche Daten gehen an OpenAI?</summary>
+            <p>
+              Bei Computer Use übermittelt dein Server Bildschirmaufnahmen,
+              Anweisungen, Eingaben und letzte Aktionen an OpenAI. Der
+              API-Schlüssel bleibt auf dem Server. PostgreSQL speichert Eingaben
+              und Ergebnisse. Halte vertrauliche Inhalte und Benachrichtigungen
+              aus dem Bild. Für API-Aufrufe können Kosten entstehen.
+            </p>
+            <a
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/docs/openai.md"
+              >Daten und Kosten</a
+            >
+          </details>
+          <details>
+            <summary>Wer legt die Berechtigungen fest?</summary>
+            <p>
+              Nutze Rollen pro Arbeitsbereich, lokale Konten oder OpenID Connect
+              mit Anbietern wie Microsoft Entra ID. Agenten verbinden sich
+              ausgehend und prüfen Rechte lokal. Vollzugriff umfasst auch andere
+              Fenster. Eine Freigabe kann den Start einer separaten Aufgabe
+              sperren. Die Ergebnisprüfung erfolgt nachträglich. Beide machen
+              Klicks nicht rückgängig. Admins können das Audit-Protokoll
+              exportieren.
+            </p>
+          </details>
+          <details>
+            <summary>Was passiert bei ausgeschalteten Rechnern?</summary>
+            <p>
+              Für Zeitpläne, signierte Webhooks und E-Mails über Microsoft 365
+              oder IMAP muss der Server laufen. Aufträge warten in PostgreSQL
+              auf verfügbare Agenten. Ein optionaler Host-Agent kann
+              konfigurierte Rechner wecken oder VMs fortsetzen. Prüfe nach
+              Abbrüchen, welche Änderungen schon erfolgt sind.
+            </p>
+          </details>
+          <details>
+            <summary>Welche Plattformen wurden getestet?</summary>
+            <p>
+              Der Pilot lief mit Docker Desktop auf Apple Silicon. Unter macOS
+              wurde ein Safari-Workflow live getestet. Für Windows und Linux
+              liegen automatisierte Tests vor, die Live-Steuerung durch das
+              Modell ist dort noch ungeprüft. Teste die Public Beta mit einem
+              separaten Konto mit wenigen Rechten.
+            </p>
+            <a
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/docs/validation.md"
+              >Testbericht</a
+            >
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <b>Relaydesk</b
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/LICENSE"
+        >Apache 2.0</a
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/SECURITY.md"
+        >Sicherheitsproblem melden</a
+      ><a href="https://github.com/JohannesBauer98/Relaydesk/issues"
+        >GitHub Issues</a
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.0/src/ui/LUCIDE-LICENSE.txt"
+        >Lucide</a
+      ><a href="/rechtliches/">Impressum &amp; Datenschutz</a>
+    </footer>
+  </body>
+</html>
