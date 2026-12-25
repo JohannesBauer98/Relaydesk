@@ -41,6 +41,25 @@ class Identity(unittest.TestCase):
         self.user = self.client()
         self.user.post("/api/login", json=self.creds).raise_for_status()
 
+    def test_expired_identity_challenges_are_audited_once(self):
+        from server.maintenance import cleanup
+
+        with pool.connection() as c:
+            c.execute("UPDATE sessions SET enroll_until=now() WHERE user_id=%s", (self.uid,))
+            c.execute("UPDATE users SET reset_until=now() WHERE id=%s", (self.uid,))
+        cleanup()
+        cleanup()
+        with pool.connection() as c:
+            rows = c.execute(
+                """SELECT action,details FROM audit WHERE target=%s
+                   AND action IN ('mfa.enrollment_expired','password.reset_expired') ORDER BY action""",
+                (str(self.uid),),
+            ).fetchall()
+        self.assertEqual(rows, [
+            {"action": "mfa.enrollment_expired", "details": {}},
+            {"action": "password.reset_expired", "details": {}},
+        ])
+
     def test_authenticator(self):
         mfa = self.url + "mfa"
         self.assertEqual(

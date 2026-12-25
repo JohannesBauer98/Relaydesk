@@ -296,12 +296,17 @@ public partial class MainWindow : Window
             await child.WaitForExitAsync();
             await drain;
             if (reply == null) throw new InvalidDataException();
-            if (child.ExitCode != 0) return false;
+            if (child.ExitCode != 0)
+            {
+                if (child.ExitCode != 1) RecordFailure(child.ExitCode);
+                return false;
+            }
             if (action is "load" or "verify" or "forget") Apply(reply.profile, reply.revision);
             return true;
         }
         catch (Exception)
         {
+            RecordFailure(255);
             Status.Text = "Agent unavailable. Check the installation and restart Relaydesk.";
             try { child.StandardInput.Close(); } catch (Exception) { }
             return false;
@@ -314,6 +319,19 @@ public partial class MainWindow : Window
             Refresh();
             if (quitting) Close();
         }
+    }
+
+    private static void RecordFailure(int code)
+    {
+        try
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var path = Path.Combine(home, ".relaydesk-helper-failure");
+            var temp = path + Guid.NewGuid().ToString("N");
+            File.WriteAllText(temp, ((uint)code).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(temp, path, true);
+        }
+        catch (Exception) { /* Diagnostics cannot block shutdown. */ }
     }
 
     private void Stop()

@@ -4,10 +4,11 @@ import stat
 import sys
 from pathlib import Path
 
+from relaydesk_client.api import Api
+
 from agent.permissions.user import standard_user
 from agent.runtime import polling
 from agent.runtime.options import ExecutionMode, WorkerOptions
-from relaydesk_client.api import Api
 
 
 def read_token(parser, token_file):
@@ -22,7 +23,7 @@ def read_token(parser, token_file):
     return token
 
 
-def profile_command(args):
+def profile_command(args, on_start):
     """Expose the desktop helper operations without requiring a graphical session."""
     from agent import bridge
 
@@ -47,6 +48,8 @@ def profile_command(args):
         "--deny", metavar="PATH", help="Revoke an app with profile apps"
     )
     opts = parser.parse_args(args)
+    if on_start:
+        on_start("agent", opts.command)
     if opts.command != "apps" and (opts.allow is not None or opts.deny is not None):
         parser.error("--allow and --deny apply only to profile apps.")
     if opts.mode and opts.command != "verify":
@@ -99,9 +102,9 @@ def profile_command(args):
     return bridge.execute(opts.command, display, request=request) or int(failed_checks)
 
 
-def main():
+def main(*, on_start=None):
     if sys.argv[1:2] == ["profile"]:
-        return profile_command(sys.argv[2:])
+        return profile_command(sys.argv[2:], on_start)
     parser = argparse.ArgumentParser(
         description="Poll Relaydesk for one registered machine.",
         epilog="For shared desktop settings and diagnostics, run python -m agent profile --help.",
@@ -153,6 +156,8 @@ def main():
         help="Allow a discovered path for this managed session. Repeat per app.",
     )
     opts = parser.parse_args()
+    if on_start:
+        on_start("agent")
     if opts.allow_app and (
         opts.mode is not ExecutionMode.MANAGED_APPS or opts.list_desktop_apps
     ):

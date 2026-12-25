@@ -1,5 +1,4 @@
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -7,6 +6,7 @@ from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
+from relaydesk_diagnostics import event, start
 
 from server.core.audit import audit
 from server.core.controls import controls
@@ -33,19 +33,31 @@ async def periodic(action, seconds):
             await asyncio.to_thread(action)
             Path("/tmp/relaydesk-" + action.__name__).touch()
         except Exception as exc:
-            logging.warning("%s failed (%s)", action.__name__, type(exc).__name__)
+            event("BACKGROUND_FAILED", "ERROR", phase=action.__name__, exc=exc)
         await asyncio.sleep(seconds)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    pool.open(wait=True)
-    with pool.connection() as c:
-        if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
-            raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
-        c.execute("SELECT id FROM users LIMIT 1")
-        audit(c, "system", "service.started", "control")
-        skill_files.rebuild(c)
+    start("app")
+    try:
+        pool.open(wait=True)
+    except Exception as exc:
+        event("DB_UNAVAILABLE", "FATAL", exc=exc)
+        raise RuntimeError("Database unavailable") from None
+    try:
+        with pool.connection() as c:
+            if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
+                raise RuntimeError(
+                    "SSO-only access requires secure cookies and configured SSO"
+                )
+            c.execute("SELECT id FROM users LIMIT 1")
+            audit(c, "system", "service.started", "control")
+            skill_files.rebuild(c)
+    except Exception as exc:
+        event("STARTUP_FAILED", "FATAL", phase="start", exc=exc)
+        pool.close()
+        raise
     tasks = [
         asyncio.create_task(periodic(fn, interval))
         for fn, interval in (

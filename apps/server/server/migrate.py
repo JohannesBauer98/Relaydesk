@@ -86,8 +86,17 @@ def migrate():
         c.execute((MIGRATIONS / "011_sso_settings.sql").read_text())
         c.execute((MIGRATIONS / "012_identity.sql").read_text())
         c.execute((MIGRATIONS / "013_workflow_versions.sql").read_text())
+        c.execute((MIGRATIONS / "014_access_windows.sql").read_text())
         audit(c, "system", "schema.applied", "database")
 
 
 if __name__ == "__main__":
-    migrate()
+    from relaydesk_diagnostics import event, start
+
+    start("migrate", "migration")
+    try:
+        migrate()
+    except Exception as exc:
+        event("MIGRATION_FAILED", "FATAL", exc=exc)
+        raise SystemExit("Migration failed. Check local diagnostics.") from None
+    event("MIGRATED")

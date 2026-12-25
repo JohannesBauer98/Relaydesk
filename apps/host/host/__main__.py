@@ -12,6 +12,7 @@ from pathlib import Path
 
 from relaydesk_client.api import Api
 from relaydesk_client.errors import ApiError, Unauthorized
+from relaydesk_diagnostics import event, start
 
 from .providers import build
 
@@ -56,9 +57,18 @@ class Target:
             try:
                 self.report["status"] = self.pending.result()
                 ok = True
-            except Exception:
+            except Exception as exc:
                 # Exceptions may contain credentials, paths or private provider output.
-                print("Provider operation failed for", self.report["key"], flush=True)
+                event(
+                    "PROVIDER_TIMEOUT"
+                    if isinstance(exc, TimeoutError)
+                    else "PROVIDER_FAILED",
+                    "ERROR",
+                    phase="power",
+                    provider=self.report["provider"],
+                    exc=exc,
+                )
+                print("Provider operation failed", flush=True)
                 self.report["status"] = "unknown"
                 ok = False
             if self.command:
@@ -68,6 +78,7 @@ class Target:
 
     def perform(self, action):
         self.machine.perform(action)
+        event("PROVIDER_OK", phase="power", provider=self.report["provider"])
         return "transitioning"
 
     def submit(self, executor, command):
@@ -117,6 +128,7 @@ def main():
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--token-file", type=Path, required=True)
     args = parser.parse_args()
+    start("host")
     try:
         if os.name == "posix" and stat.S_IMODE(args.token_file.stat().st_mode) & 0o077:
             parser.error("Use chmod 600 on the token file.")
@@ -126,6 +138,7 @@ def main():
         api = Api(args.url, token)
         targets = load(args.config)
     except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        event("CONFIG_INVALID", "ERROR")
         parser.error(
             "Check the console origin, token file and local target definitions."
         )
@@ -137,6 +150,7 @@ def main():
             except Unauthorized as error:
                 raise SystemExit(str(error)) from None
             except ApiError as error:
+                event("RETRY", "WARN", phase="host")
                 print(error, flush=True)
             time.sleep(5)
 

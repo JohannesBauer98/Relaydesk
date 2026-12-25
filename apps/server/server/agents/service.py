@@ -6,6 +6,11 @@ from server.runs.lifecycle import interrupt
 from .schemas import Agent
 
 
+def record_download(user, target, source):
+    with pool.connection() as c:
+        audit(c, user["username"], "access.agent_download", target, source=source)
+
+
 def add_agent(data, u):
     secret = token()
     with pool.connection() as c:

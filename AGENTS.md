@@ -17,6 +17,12 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 5. For releases verify the documented fresh-install path. Distinguish tested platforms from unverified ports. Never claim enterprise certification.
 6. Include clearly labeled before-and-after screenshots in the description of every pull request that changes the UI so reviewers can verify the changes directly in the PR. Use sample data and keep sensitive information out of screenshots.
 
+## Logging and audit
+
+- For each new operation, review the success, denial, interruption and rollback paths. Record sensitive reads, permission changes and business transitions in PostgreSQL with the verified actor, workspace, target and outcome. Keep mutations and their audit records in the same transaction. Commit export access before streaming data.
+- Keep technical logs independent of audit storage. Use the fixed fields in `packages/relaydesk_diagnostics/` and correlate requests and runs by ID. Report successful transitions only after commit. Avoid logging every successful poll.
+- Never put credentials, session cookies, request bodies, screenshots or raw exception messages in logs or audit details. Test redaction and failure handling with synthetic data. Update [the logging guide](docs/operations/diagnostics.md) and [audit history](docs/operations/operations.md#audit-history) when coverage or retention changes.
+
 ## Agent interface parity
 
 - Keep the CLI (`python -m agent`) and the native Windows, macOS and Linux interfaces supported together. Preserve existing CLI automation, exit codes, token-file and environment authentication, and operation without GUI packages.

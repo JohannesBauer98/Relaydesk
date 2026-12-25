@@ -133,6 +133,7 @@ def overview(c, w):
 
 def members(u):
     with pool.connection() as c:
+        audit(c, u["username"], "access.members", u["workspace_id"])
         return overview(c, u["workspace_id"])
 
 
@@ -425,7 +426,9 @@ def invoke(workspace_id: int, wid: int, data: Run, request: Request):
             code=401,
             detail="Invalid service token",
         )
-        run = enqueue(c, wid, data, f"service:{account['id']}", source="service")
+        request.state.actor = f"service:{account['id']}"
+        request.state.workspace = workspace_id
+        run = enqueue(c, wid, data, request.state.actor, source="service")
         return {"id": run["id"], "status": run["status"]}
 
 

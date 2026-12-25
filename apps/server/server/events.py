@@ -108,7 +108,7 @@ def audit_page(
         (
             "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target,a.request_id,a.details)),lower(%s))>0"
             if full
-            else "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target)),lower(%s))>0",
+            else "strpos(lower(concat_ws(' ',a.id,a.actor,a.action,a.target,a.request_id)),lower(%s))>0",
             q,
         ),
     ]:

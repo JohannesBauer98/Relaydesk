@@ -4,14 +4,16 @@ import json
 import os
 import sys
 import threading
-from uuid import uuid4
-from agent.permissions.guidance import GUIDANCE
-from agent.permissions.user import standard_user
 from contextlib import redirect_stdout
+from uuid import uuid4
+
+from relaydesk_client.errors import ApiError, Unauthorized
+from relaydesk_diagnostics import event, start
 
 from agent import access
+from agent.permissions.guidance import GUIDANCE
+from agent.permissions.user import standard_user
 from agent.profile import PLATFORM, Profile, StopSignal
-from relaydesk_client.errors import ApiError, Unauthorized
 
 COMMANDS = ("load", "verify", "checks", "start", "forget", "apps")
 
@@ -35,8 +37,15 @@ def public(profile):
 def serve(command, send, request, source):
     if command == "checks":
         checks = diagnostics()
+        event(
+            "CHECKS_OK" if all(checks.values()) else "CHECKS_FAILED",
+            "INFO" if all(checks.values()) else "WARN",
+        )
+        status = (
+            "Desktop ready" if all(checks.values()) else "Check desktop permissions"
+        )
         send(
-            "Desktop ready" if all(checks.values()) else "Check desktop permissions",
+            status,
             checks=checks,
             guidance={name: GUIDANCE[name] for name in checks if name in GUIDANCE},
         )
@@ -157,7 +166,10 @@ def execute(command, send, *, request=None, source=None):
         if not standard_user():
             send("Run as a standard user")
             return 1
-        return serve(command, send, request, source)
+        status = serve(command, send, request, source)
+        if status:
+            event("REQUEST_FAILED", "ERROR", phase=command)
+        return status
     except Unauthorized:
         send("Registration refused. Check platform and token.")
     except ApiError:
@@ -168,10 +180,12 @@ def execute(command, send, *, request=None, source=None):
         send("Check the console address and token.")
     except Exception:  # noqa: BLE001 - never expose raw backend errors
         send("Check the system credential store and installation.")
+    event("HELPER_FAILED", "ERROR", phase=command)
     return 1
 
 
 if __name__ == "__main__":
+    start("agent", sys.argv[1] if len(sys.argv) > 1 else None)
     output = sys.stdout.buffer
 
     def emit(status, **fields):

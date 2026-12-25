@@ -152,6 +152,7 @@ class ProviderUpdate(BaseModel, extra="forbid"):
 def provider_settings(u=Depends(organization)):
     with pool.connection() as c:
         row, values = read_settings(c)
+        audit(c, u["username"], "access.sso_settings", "provider", revision=row["revision"])
         return dict(
             revision=row["revision"],
             mode=row["mode"],
@@ -418,6 +419,7 @@ def _sign_in(claims, revision=None):
             and one(c, "SELECT revision FROM sso_settings FOR SHARE")["revision"]
             != revision
         ):
+            audit(c, "anonymous", "sso.failed", "configuration changed")
             return _redirect(False)
         created = c.execute(
             """INSERT INTO users(username,password_hash,role,sso,sso_issuer,sso_subject)
@@ -472,7 +474,7 @@ def callback(request: Request):
     state = params.get("state", "")
     browser = request.cookies.get(FLOW_COOKIE, "")
     if not cfg or not state or not browser:
-        return _redirect(False)
+        return _failure("state")
     # Consume the transaction exactly once, before making external requests.
     with pool.connection() as c:
         flow = c.execute(

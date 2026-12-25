@@ -8,7 +8,7 @@
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[What’s new](#whats-new-in-023) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
+[What’s new](#whats-new-in-023) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations) · [Logs and troubleshooting](docs/operations/diagnostics.md)
 
 ![Workflow editor with three Computer Use actions and a settings panel](docs/assets/images/workflow-editor-after.png)
 
@@ -337,7 +337,10 @@ Drain running jobs before lowering the limit to avoid delays on existing leases.
 | Edit instructions | Open the workflow and select an action. Saving a legacy workflow creates its own copy of the instructions. See [SKILL.md storage](docs/operations/operations.md#skill-files). |
 | Change a pool or step | Pausing cancels queued runs. Let active runs finish, then choose **Workflows → Edit**. Review the retained triggers and app permissions before resuming. |
 | Investigate an interruption | Inspect the target before retrying. Cancellation is cooperative. A lost lease marks the outcome uncertain and does not automatically reissue the job. |
-| Retrieve older events | Use the search field or page numbers in **Runs** to browse the full history. Administrators can filter, page through and export audit history in batches of 200. |
+| Troubleshoot a failed login or startup | Follow [Find and share logs](docs/operations/diagnostics.md). With Docker access, run `docker compose logs --since 30m app migrate` without signing in. Share only a reviewed excerpt from the relevant structured log. |
+| Trace who did what | Search **Audit log** by request ID or run ID in the relevant workspace. Auditors can export event metadata. Administrators can also see details. Each export page holds up to 200 events. |
+
+Technical logs rotate independently of [PostgreSQL audit history](docs/operations/operations.md#audit-history). Disabling the Python log writer leaves auditing enabled. Back up PostgreSQL separately and restrict access to audit exports. A database outage can leave gaps in the audit history.
 
 For diagnostics, backup commands and recovery steps see [Operations](docs/operations/operations.md). For acceptance evidence and remaining platform checks see [Validation](docs/development/validation.md). Developers can run `make check` and `make integration` as described in the [contributor guide](AGENTS.md). Both checks run without live OpenAI credentials.
 

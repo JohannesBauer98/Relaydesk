@@ -46,6 +46,7 @@ class EndToEnd(unittest.TestCase):
                         self.assertIn("apps/console/vendor/LUCIDE-LICENSE.txt", archive.namelist())
                     self.assertIn("packages/relaydesk_client/api.py", archive.namelist())
                     self.assertFalse(any(name.startswith(("apps/server/server/", ".relaydesk/")) for name in archive.namelist()))
+        self.assertEqual(sql("SELECT count(*) FROM audit WHERE action='access.agent_download' AND actor='admin'"), "4")
         self.assertTrue(admin("state")["openai_configured"])
         self.assertEqual(
             sql("SELECT has_table_privilege('rd_app','audit','DELETE')"), "f"
@@ -106,6 +107,9 @@ class EndToEnd(unittest.TestCase):
                              dict(verified=match, compatible=match, server_version=version))
         public("agent/verify", dict(platform="linux", agent_version="invalid"), 422, bearer)
         public("agent/verify", dict(platform="windows", agent_version="999.0.0"), 403, bearer)
+        events = sql(f"""SELECT string_agg(action,',' ORDER BY id) FROM audit
+                         WHERE actor='agent:{extra["id"]}' AND workspace_id=1""")
+        self.assertEqual(events, "request.denied,agent.verified,agent.verified,agent.incompatible,request.denied")
         verified = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
         self.assertIsNone(verified["last_seen"])
         self.assertIsNone(verified["agent_version"])

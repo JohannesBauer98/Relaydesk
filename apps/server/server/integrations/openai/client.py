@@ -1,12 +1,18 @@
 import re
+import time
 
 import httpx
+from relaydesk_diagnostics import event
+
+from server.core.audit import request_id
 
 from .errors import ModelError
 from .pricing import _estimate_cost
 
 
 def _send(api_key, request, metadata):
+    started = time.monotonic()
+    code = "PROVIDER_FAILED"
     try:
         response = httpx.post(
             "https://api.openai.com/v1/responses",
@@ -20,15 +26,28 @@ def _send(api_key, request, metadata):
             metadata["openai_request_id"] = upstream
         response.raise_for_status()
         body = response.json()
+        code = "PROVIDER_OK"
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            code = "RATE_LIMIT"
         raise ModelError(
             f"OpenAI request failed (HTTP {exc.response.status_code})."
         ) from None
     except httpx.TimeoutException:
+        code = "PROVIDER_TIMEOUT"
         metadata["failure"] = "timeout"
         raise ModelError("OpenAI connection or response error.") from None
     except (httpx.HTTPError, ValueError, RecursionError):
         raise ModelError("OpenAI connection or response error.") from None
+    finally:
+        event(
+            code,
+            "INFO" if code == "PROVIDER_OK" else "ERROR",
+            phase="openai",
+            request_id=request_id.get(),
+            status=metadata.get("http_status"),
+            duration_ms=int(1000 * (time.monotonic() - started)),
+        )
     if isinstance(body, dict):
         rid = body.get("id")
         if isinstance(rid, str) and re.fullmatch(r"resp_[a-zA-Z0-9_-]{1,128}", rid):

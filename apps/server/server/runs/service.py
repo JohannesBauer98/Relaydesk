@@ -1,6 +1,7 @@
 import re
 
-from server.core.audit import audit
+from server.core.audit import audit, audit_access
+from server.core.scope import current
 from server.core.database import RUN, one, pool
 from server.runs.queueing import enqueue
 
@@ -46,7 +47,7 @@ def run_history(page, size, q, status, source, since, until, sort, direction, u)
                  LEFT JOIN agents a ON a.id=r.agent_id"""
     if conditions:
         tables += " WHERE " + " AND ".join(conditions)
-    with pool.connection() as c:
+    with pool.connection(history=True) as c:
         # Keep the count and page consistent if a worker updates a run mid-read.
 
         total = c.execute("SELECT count(*) AS n" + tables, args).fetchone()["n"]
@@ -57,7 +58,10 @@ def run_history(page, size, q, status, source, since, until, sort, direction, u)
             + f" ORDER BY {order} {way}, r.id {way} LIMIT %s OFFSET %s",
             [*args, size, (page - 1) * size],
         ).fetchall()
-        return dict(total=total, rows=rows)
+    # Revalidate and audit before releasing the read-only snapshot to the caller.
+    with pool.connection() as c:
+        audit_access(c, u, current.get().session, "run_history")
+    return dict(total=total, rows=rows)
 
 
 def get_run(rid, u):

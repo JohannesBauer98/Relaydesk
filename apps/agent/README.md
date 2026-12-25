@@ -4,6 +4,8 @@ Run the worker on the registered Mac, Windows PC or VM, separately from the Dock
 
 For graphical setup, see the [native desktop agent test builds](native/README.md) for macOS, Windows and Linux X11.
 
+See [local logs and troubleshooting](../../docs/operations/diagnostics.md) for log locations and sharing instructions.
+
 ## Interface parity
 
 The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop modes. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
@@ -14,6 +16,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Verify registration and version before saving | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
+| Automatic local logs | JSONL | JSONL | JSONL | JSONL |
 | Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
 | Resolve a desktop check | Failed check guidance on stderr | Open Settings for control and capture | How to | How to |
 | Standard user required | All starts | Required | Required | Required |

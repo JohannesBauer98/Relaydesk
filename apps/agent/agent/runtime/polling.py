@@ -3,12 +3,14 @@ import sys
 import time
 from pathlib import Path
 
-from agent.release import VERSION
+from relaydesk_client.errors import ApiError, Unauthorized
+from relaydesk_diagnostics import event, interrupted
+
 from agent.access import allowed, reconcile
 from agent.desktop import AppMissing, Locked, driver_for
+from agent.release import VERSION
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.worker import handle
-from relaydesk_client.errors import ApiError, Unauthorized
 
 
 def readiness(opts: WorkerOptions, apps=None):
@@ -58,6 +60,11 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
+    if interrupted():
+        event("INTERRUPTED", "WARN", phase="poll")
+    previous = None
+    connected = False
+    event("STARTED", phase="poll", mode=poll["mode"])
     stagger = True
     failures = 0
     while not opts.stop_file.exists():
@@ -73,10 +80,26 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             ready = readiness(opts, apps)
             if opts.mode is ExecutionMode.MANAGED_APPS:
                 poll["desktop_readiness"] = ready
+            if ready != previous:
+                event(
+                    {
+                        "ready": "READY",
+                        "locked": "LOCKED",
+                        "app_missing": "APP_MISSING",
+                    }.get(ready, "PERMISSION_MISSING"),
+                    "INFO" if ready == "ready" else "WARN",
+                )
+            previous = ready
             response = api.claim({**poll, "readiness": ready})
+            if failures or not connected:
+                event("CONNECTED")
+            connected = True
             failures = 0
             if response.get("incompatible") is True:
-                message = "Incompatible agent version. Install the agent from this console."
+                event("VERSION_MISMATCH", "ERROR")
+                message = (
+                    "Incompatible agent version. Install the agent from this console."
+                )
                 notify(message)
                 print(message, file=sys.stderr)
                 return 1
@@ -112,6 +135,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
             return 1
         except ApiError as ex:
             failures = min(failures + 1, 5)
+            event("RETRY", "WARN", attempt=failures, phase="poll")
             notify("Console unavailable · Retrying")
             print(ex, file=sys.stderr)
             if opts.once:

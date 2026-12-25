@@ -1,4 +1,5 @@
 from relaydesk_client.errors import StepStopped, Stop
+from relaydesk_diagnostics import event
 
 from .lease import Lease
 from .options import ExecutionMode, WorkerOptions
@@ -25,6 +26,7 @@ def execute(options: WorkerOptions, apps, paths, lease):
 
 
 def handle(api, options, job, apps):
+    event("RUN_STARTED", run=job["id"])
     result = message = ""
     stop = options.stop_file
     if options.mode is ExecutionMode.MANAGED_APPS and options.revision:
@@ -41,16 +43,21 @@ def handle(api, options, job, apps):
             if not isinstance(result, str) or not result.strip():
                 raise Stop("No result returned.")
         except StepStopped as exc:
+            event("STEP_FAILED", "ERROR", run=job["id"])
             # Relaydesk records a failed model decision before returning HTTP 502.
             print(f"Run {job['id']}: {exc}", flush=True)
             return 1
         except Stop as exc:
             message = str(exc)
-        except ImportError:
+        except ImportError as exc:
+            event("CONFIG_INVALID", "ERROR", exc=exc, run=job["id"])
             message = "Worker dependency missing. Check the mode-specific installation."
         except Exception as exc:  # noqa: BLE001 - sanitize third-party errors
+            event("INTERNAL_ERROR", "ERROR", exc=exc, run=job["id"])
             # Desktop exceptions can contain private URLs, headers and application text.
             message = f"Local execution failed ({type(exc).__name__}). Check setup and permissions."
+    if message:
+        event("RUN_FAILED", "ERROR", run=job["id"])
     api.finish(
         {
             **lease.auth,
@@ -58,5 +65,7 @@ def handle(api, options, job, apps):
             "error": message[:1000],
         },
     )
+    if not message:
+        event("RUN_FINISHED", run=job["id"])
     print(f"Run {job['id']}: {message or 'result submitted'}", flush=True)
     return 1 if message else 0

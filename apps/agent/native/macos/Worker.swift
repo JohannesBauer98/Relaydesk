@@ -56,6 +56,12 @@ final class Worker {
 
   init(_ action: Action) { self.action = action }
 
+  private func recordFailure(_ code: Int32) {
+    let path = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".relaydesk-helper-failure")
+    try? String(code).write(to: path, atomically: true, encoding: .utf8)
+  }
+
   func stop() {
     try? input.fileHandleForWriting.close()
   }
@@ -73,7 +79,10 @@ final class Worker {
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
-    try process.run()
+    do { try process.run() } catch {
+      recordFailure(255)
+      throw error
+    }
     DispatchQueue.global(qos: .userInitiated).async { [self] in
       var valid = true
       if let data {
@@ -102,6 +111,9 @@ final class Worker {
         }
       }
       process.waitUntilExit()
+      if process.terminationStatus > 1 || !valid || !buffer.isEmpty {
+        recordFailure(process.terminationStatus)
+      }
       let success = valid && buffer.isEmpty && process.terminationStatus == 0
       DispatchQueue.main.async { finished(success) }
     }

@@ -4,6 +4,7 @@
 !apps/server/server/**
 **/__pycache__/**
 !LICENSE
+!docs/operations/diagnostics.md
 !VERSION
 !agent/__main__.py
 !scripts/build/build_worker.py
@@ -25,3 +26,4 @@
 !apps/agent/native/windows/README.md
 !apps/agent/native/windows/tests/*.cs
 !apps/agent/native/windows/tests/ProtocolTests.csproj
+!packages/relaydesk_diagnostics/**/*.py

@@ -4,7 +4,8 @@ import ast
 from graphlib import TopologicalSorter
 from pathlib import Path
 
-ROOTS = {"server", "agent", "host", "relaydesk_client"}
+SHARED = {"relaydesk_client", "relaydesk_diagnostics"}
+ROOTS = {"server", "agent", "host"} | SHARED
 graph = {}
 
 
@@ -23,7 +24,7 @@ def dependencies(node, package):
 
 
 for root in sorted(ROOTS):
-    source = Path("packages") if root == "relaydesk_client" else Path("apps") / root
+    source = Path("packages") if root in SHARED else Path("apps") / root
     if not (source / root / "__init__.py").is_file():
         raise SystemExit(f"Missing package: {root}")
     for path in (source / root).rglob("*.py"):
@@ -40,7 +41,7 @@ for root in sorted(ROOTS):
                 target = name.split(".")[0]
                 if target not in ROOTS:
                     continue
-                if target != root and not (
+                if target not in {root, "relaydesk_diagnostics"} and not (
                     root in {"agent", "host"} and target == "relaydesk_client"
                 ):
                     raise SystemExit(f"{path}:{node.lineno} cannot import {name}")

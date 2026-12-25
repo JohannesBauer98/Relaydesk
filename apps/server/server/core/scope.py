@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from fastapi import HTTPException
 from psycopg_pool import ConnectionPool
 
+from server.core.audit import committed_run_events
 from server.core.controls import controls
 
 current = ContextVar("console_scope", default=None)
@@ -24,7 +25,7 @@ class Scope:
     session: str
     workspace: int | None
     exclusive: bool = False
-    history: bool = False
+    actor: str | None = None
     user: dict | None = None
 
     def apply(self, c):
@@ -42,6 +43,7 @@ class Scope:
         ).fetchone()
         if not row or (controls.sso_only and not row["sso"]):
             raise HTTPException(401, "Sign in required")
+        self.actor = row["username"]
         if self.workspace is not None:
             set_workspace(c, self.workspace, row["org_admin"])
             access = c.execute(
@@ -72,10 +74,10 @@ class Scope:
 
 class ScopedPool(ConnectionPool):
     @contextmanager
-    def connection(self, *args, **kwargs):
-        with super().connection(*args, **kwargs) as c:
+    def connection(self, *args, history=False, **kwargs):
+        with committed_run_events(), super().connection(*args, **kwargs) as c:
             scope = current.get()
-            if scope and scope.history:
+            if history:
                 c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             # Match migrate.py's exclusive lock before touching any schema objects.
             c.execute("SELECT pg_advisory_xact_lock_shared(481231)")

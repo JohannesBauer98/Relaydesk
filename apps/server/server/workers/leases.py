@@ -3,6 +3,7 @@
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
+from server.agents.release import compatible
 from server.agents.validation import validate_paths
 from server.core.audit import audit
 from server.core.database import digest, one
@@ -14,7 +15,7 @@ def authenticate(c, request, poll=None):
         raise HTTPException(401, "Agent credentials required")
     agent = one(
         c,
-        """SELECT id,platform,connected,approved_apps,poll_mode,
+        """SELECT id,workspace_id,platform,connected,approved_apps,poll_mode,
                   readiness,desktop_readiness,agent_version,path_filter,
                   last_seen > now()-interval '9 seconds' AS recent,
                   apps_reported_at > now()-interval '9 seconds' AS reported
@@ -24,6 +25,7 @@ def authenticate(c, request, poll=None):
         detail="Unknown or disabled agent",
     )
     request.state.actor = f"agent:{agent['id']}"
+    request.state.workspace = agent["workspace_id"]
     if not agent["connected"]:
         audit(c, request.state.actor, "agent.connected", agent["id"])
     if poll:
@@ -37,6 +39,8 @@ def authenticate(c, request, poll=None):
             validate_paths({poll.platform: paths}, {poll.platform})
         elif poll.allowed_apps is not None:
             raise HTTPException(422, "App access requires managed mode.")
+        fields = ("path_filter", "agent_version", "readiness", "desktop_readiness")
+        changes = {key: getattr(poll, key) for key in fields if agent[key] != getattr(poll, key)}
         if agent["approved_apps"] != paths or agent["poll_mode"] != poll.mode:
             audit(
                 c,
@@ -48,14 +52,13 @@ def authenticate(c, request, poll=None):
                 previous_mode=agent["poll_mode"],
                 mode=poll.mode,
             )
-        elif (
-            agent["connected"] and agent["recent"] and agent["reported"]
-            and agent["path_filter"] == poll.path_filter
-            and agent["agent_version"] == poll.agent_version
-            and agent["readiness"] == poll.readiness
-            and agent["desktop_readiness"] == poll.desktop_readiness
-        ):
+        elif not changes and agent["connected"] and agent["recent"] and agent["reported"]:
             return agent
+        if changes:
+            audit(
+                c, request.state.actor, "agent.status_changed", agent["id"],
+                compatible=compatible(poll.agent_version), **changes,
+            )
         agent["approved_apps"] = paths
         c.execute(
             """UPDATE agents SET last_seen=now(),connected=true,path_filter=%s,agent_version=%s,readiness=%s,poll_mode=%s,

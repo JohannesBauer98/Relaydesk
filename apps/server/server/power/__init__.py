@@ -248,7 +248,7 @@ def poll(data: Poll, request: Request):
     with pool.connection() as c:
         host = one(
             c,
-            """SELECT id,max_running,max_starts,last_seen<now()-interval '45 seconds' AS stale
+            """SELECT id,workspace_id,max_running,max_starts,last_seen IS NULL OR last_seen<now()-interval '45 seconds' AS stale
             FROM hosts WHERE digest=%s AND enabled FOR UPDATE""",
             digest(auth[7:]),
             code=401,
@@ -256,7 +256,9 @@ def poll(data: Poll, request: Request):
         )
         hid = host["id"]
         request.state.actor = f"host:{hid}"
+        request.state.workspace = host["workspace_id"]
         if host["stale"]:
+            audit(c, request.state.actor, "host.connected", hid)
             c.execute("UPDATE power SET owned_since=NULL WHERE host_id=%s", (hid,))
         c.execute(
             "UPDATE hosts SET last_seen=now(),targets=%s WHERE id=%s",

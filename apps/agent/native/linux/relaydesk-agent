@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import tempfile
 from pathlib import Path
 
 import gi
@@ -396,6 +397,15 @@ class Window(Gtk.ApplicationWindow):
         mode = self.mode.get_active_id()
         threading.Thread(target=self.worker, args=(action, payload, mode, self.revision), daemon=True).start()
 
+    @staticmethod
+    def record_failure(code):
+        try:
+            with tempfile.NamedTemporaryFile(dir=Path.home(), delete=False) as marker:
+                marker.write(str(abs(code)).encode("ascii"))
+            os.replace(marker.name, Path.home() / ".relaydesk-helper-failure")
+        except OSError:
+            pass
+
     def worker(self, action, payload, mode, revision):
         success = False
         result = {}
@@ -415,7 +425,10 @@ class Window(Gtk.ApplicationWindow):
                     if action == "start":
                         GLib.idle_add(self.progress, result["status"])
                 success = child.wait() == 0
+                if child.returncode not in (0, 1) or not result:
+                    self.record_failure(child.returncode)
         except (OSError, ValueError, KeyError):
+            self.record_failure(255)
             result = {}
         if action == "apps":
             GLib.idle_add(self.received_apps, revision, success, result)

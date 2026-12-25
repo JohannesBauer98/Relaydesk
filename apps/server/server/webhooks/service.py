@@ -44,16 +44,19 @@ def inbound(wid, request):
         raise HTTPException(401, "Invalid or expired signature")
     body = request.state.raw
     with pool.connection() as c:
-        salt = one(
+        workflow = one(
             c,
-            "SELECT salt FROM workflows WHERE id=%s AND salt IS NOT NULL FOR SHARE",
+            "SELECT salt,workspace_id FROM workflows WHERE id=%s AND salt IS NOT NULL FOR SHARE",
             wid,
-        )["salt"]
+        )
+        salt = workflow["salt"]
         message = f"{stamp}.{key}.".encode() + body
         if not hmac.compare_digest(
             sig, hmac.digest(signing_secret(salt).encode(), message, "sha256").hex()
         ):
             raise HTTPException(401, "Invalid signature")
+        request.state.actor = f"hook:{wid}"
+        request.state.workspace = workflow["workspace_id"]
         try:
             data = Run.model_validate_json(body)
         except ValidationError:

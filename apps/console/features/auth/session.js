@@ -1,3 +1,4 @@
+import { record } from "../../core/diagnostics.js";
 import { api } from "../../core/api.js";
 import { esc, icon, password, primary, username } from "../../components/markup.js";
 import { resetEvents } from "../audit/events.js";
@@ -34,6 +35,7 @@ function signIn(hint = "") {
   session.loading = false;
   closeModal();
   if (new URLSearchParams(location.search).has("sso_error")) {
+    record("SSO_FAILED");
     hint =
       "Single sign-on failed. Please try again or ask an administrator to check your access.";
     history.replaceState(null, "", location.pathname + location.hash);

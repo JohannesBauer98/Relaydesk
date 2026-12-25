@@ -27,12 +27,16 @@ def cleanup():
         reconcile(c, "system")
         expire(c)
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
-        c.execute(
-            "UPDATE sessions SET enrollment=NULL,enroll_until=NULL WHERE enroll_until<=now()"
-        )
-        c.execute(
-            "UPDATE users SET reset_digest=NULL,reset_until=NULL WHERE reset_until<=now()"
-        )
+        for row in c.execute(
+            """UPDATE sessions SET enrollment=NULL,enroll_until=NULL WHERE enroll_until<=now()
+               RETURNING user_id"""
+        ):
+            audit(c, "system", "mfa.enrollment_expired", row["user_id"])
+        for row in c.execute(
+            """UPDATE users SET reset_digest=NULL,reset_until=NULL WHERE reset_until<=now()
+               RETURNING id"""
+        ):
+            audit(c, "system", "password.reset_expired", row["id"])
         for row in c.execute(
             """DELETE FROM sessions WHERE expires<=now() OR
             (%s>0 AND last_active<=now()-%s*interval '1 minute') RETURNING user_id""",

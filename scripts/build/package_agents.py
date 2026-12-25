@@ -6,12 +6,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 COMMON = [
     "LICENSE",
+    "docs/operations/diagnostics.md",
     "VERSION",
     "agent/__main__.py",
     "apps/agent/agent/**/*.py",
     "apps/agent/requirements/*.txt",
     "apps/agent/README.md",
     "packages/relaydesk_client/**/*.py",
+    "packages/relaydesk_diagnostics/**/*.py",
 ]
 DESKTOP = [
     "scripts/build/build_worker.py",
