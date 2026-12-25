@@ -36,4 +36,6 @@ def delete_agent(aid: int, u=Depends(admin)):
     responses={200: {"content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}}}},
 )
 def download_agent(target: downloads.Target, source: bool = False, u=Depends(admin)):
-    return downloads.download(target, source)
+    response = downloads.download(target, source)
+    service.record_download(u, target, source)
+    return response

@@ -46,14 +46,21 @@ def verify(data: Verify, request: Request):
     with pool.connection() as c:
         agent = one(
             c,
-            "SELECT platform FROM agents WHERE digest=%s AND enabled",
+            "SELECT id,workspace_id,platform FROM agents WHERE digest=%s AND enabled",
             digest(auth[7:]),
             code=401,
             detail="Unknown or disabled agent",
         )
+        request.state.actor = f"agent:{agent['id']}"
+        request.state.workspace = agent["workspace_id"]
         if agent["platform"] != data.platform:
             raise HTTPException(403, "Agent registration mismatch")
-    match = compatible(data.agent_version)
+        match = compatible(data.agent_version)
+        audit(
+            c, request.state.actor, "agent.incompatible" if match is False else "agent.verified",
+            agent["id"], outcome="failed" if match is False else "succeeded",
+            agent_version=data.agent_version, compatible=match,
+        )
     if match is None:
         return {"verified": True}
     return {"verified": match, "compatible": match, "server_version": VERSION}

@@ -91,6 +91,23 @@ contain run IDs, request IDs, timestamps and version information. Server files
 can span workspaces. Avoid sending unrelated records, full browser consoles,
 cookies, network captures or screenshots. Nothing is uploaded automatically.
 
+## Match an error to the audit history
+
+Technical logs help diagnose failures. PostgreSQL stores the separate
+[Audit log](operations.md#audit-history) for accountability. Turning off or
+rotating technical logs does not remove audit records. A user with audit
+permission can search the relevant workspace for the full `X-Request-ID`
+from an API response or the `request_id` from a technical event. For background
+work, use the run ID and UTC time. Organization administrators can find
+unscoped events such as failed sign-ins in the original workspace.
+
+A failed audit insert aborts the associated database transaction. This cannot
+undo an external action already taken. Failure reporting uses a separate
+transaction. During a database outage it can leave an `AUDIT_FAILED` record
+in the technical logs if the writer is available. There is no automatic
+backfill. Check database health, available disk space and permissions before
+retrying. Never send an audit export as a routine support attachment.
+
 ## Retention and configuration
 
 New Python events use a bounded queue. During activity the writer prunes files
@@ -103,7 +120,8 @@ request timings for 15 minutes. Remove the setting to avoid reactivation at
 restart. Use `off` to disable the Python event writer. Browser developer
 tools, native markers, Docker logs and the audit history are independent.
 
-Rebuild and recreate Compose services to install the logging changes.
-No database migration is required. To roll back, restore the previous images
+Back up PostgreSQL and rebuild and recreate Compose services. The migration
+service adds a session column for audit read windows. For rollback leave that
+column in place and restore the previous images
 and Compose configuration. Retain the diagnostics volume until its contents
 are no longer needed. Keep the database and skills volumes intact.

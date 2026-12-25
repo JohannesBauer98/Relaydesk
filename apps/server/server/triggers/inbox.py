@@ -4,6 +4,7 @@ import logging
 
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
+from relaydesk_diagnostics import event
 
 from server.core.audit import audit
 from server.core.database import digest, pool, token
@@ -138,6 +139,7 @@ def poll_inbox(identity, revision):
                 audit(c, "system", "mail.recovered", identity)
     except Exception as exc:
         # Never log message contents, provider payloads or credentials.
+        event("BACKGROUND_FAILED", "WARN", phase="poll_mail", exc=exc)
         logger.warning("Inbox poll failed (%s)", type(exc).__name__)
         safe = isinstance(exc, mail.MailError)
         reason = (

@@ -89,7 +89,7 @@ def log_failure(request, status):
             **{
                 k: v
                 for k, v in request.path_params.items()
-                if k in {"wid", "rid", "aid", "sid", "uid"}
+                if k in {"wid", "rid", "aid", "sid", "uid", "hid", "pid"}
                 and str(v).isdigit()
                 and len(str(v)) <= 19
             },
@@ -124,11 +124,14 @@ async def trace(request: Request, call_next):
         status = response.status_code
         failed = status >= 400
         level = "INFO" if phase != "api" else "DEBUG"
-        if failed:
+        denied = status in (401, 403) or (
+            phase == "sso" and status == 303 and response.headers.get("location") == "/?sso_error=1"
+        )
+        if failed or denied:
             level = "ERROR" if status >= 500 else "WARN"
         event(
             "AUTH_DENIED"
-            if status in (401, 403)
+            if denied
             else "REQUEST_FAILED"
             if failed
             else "REQUEST_OK",

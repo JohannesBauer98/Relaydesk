@@ -11,6 +11,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from server import triggers
+from server.core.audit import audit
 from server.core.database import pool
 from server.integrations import mail, sso
 from server.integrations.openai.errors import ModelError
@@ -167,6 +168,54 @@ class ExternalFlows(unittest.TestCase):
         updated = self.admin.get(url).json()
         self.assertNotEqual(snapshot["revision"], updated["revision"])
         self.assertEqual(updated["runs"][0]["last_event"], "run.step")
+
+    def test_sso_failure_redirect(self):
+        with patch("server.core.middleware.event") as log:
+            response = self.admin.get("/api/sso/callback?code=private-marker", follow_redirects=False)
+        self.assertEqual(response.status_code, 303)
+        rid = response.headers["X-Request-ID"]
+        self.assertEqual(log.call_args.args, ("AUTH_DENIED", "WARN"))
+        self.assertEqual(log.call_args.kwargs["request_id"], rid)
+        self.assertNotIn("private-marker", str(log.call_args_list))
+        rows = query(f"SELECT * FROM audit WHERE request_id='{rid}'")
+        self.assertEqual([r["action"] for r in rows], ["sso.failed"])
+        self.assertNotIn("private-marker", str(rows))
+
+    def test_run_logs_follow_commit(self):
+        with patch("server.core.audit.event") as log:
+            with self.assertRaises(RuntimeError), pool.connection() as c:
+                audit(c, "system", "run.started", 1)
+                raise RuntimeError("abort")
+            log.assert_not_called()
+            with pool.connection() as c:
+                audit(c, "system", "run.started", 1)
+                log.assert_not_called()
+            self.assertEqual(log.call_args.args[0], "STARTED")
+
+    def test_writer_failure_preserves_audit(self):
+        with (
+            patch("relaydesk_diagnostics._source", "app"),
+            patch("relaydesk_diagnostics._pending") as queue,
+            patch("relaydesk_diagnostics._lost", 0),
+        ):
+            queue.put_nowait.side_effect = OSError("writer unavailable")
+            with pool.connection() as c:
+                audit(c, "writer-test", "run.started", 1)
+            queue.put_nowait.assert_called_once()
+        self.assertEqual(len(query("SELECT id FROM audit WHERE actor='writer-test'")), 1)
+
+    def test_audit_failure_rolls_back_registration(self):
+        def invalid_actor(c, actor, action, target):
+            audit(c, None, action, target)
+
+        with patch("server.agents.service.audit", invalid_actor), patch("server.core.audit.event") as log:
+            response = self.admin.post("/api/agents", json=dict(name="Rollback", platform="linux"))
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(log.call_args.args[0], "AUDIT_FAILED")
+        self.assertFalse(query("SELECT id FROM agents WHERE name='Rollback'"))
+        rid = response.headers["X-Request-ID"]
+        self.assertEqual(query(f"SELECT action FROM audit WHERE request_id='{rid}'"),
+                         [{"action": "request.failed"}])
 
     def test_run_history(self):
         guest = TestClient(app)
@@ -1220,7 +1269,20 @@ class ExternalFlows(unittest.TestCase):
         browser.post(
             "/api/login", json=dict(username="maya", password=password)
         ).raise_for_status()
-        self.assertEqual(browser.get(hr + "/state").status_code, 403)
+        denied = browser.get(hr + "/state")
+        self.assertEqual(denied.status_code, 403)
+        rid = denied.headers["X-Request-ID"]
+        self.assertEqual(query(f"SELECT actor FROM audit WHERE request_id='{rid}'"), [{"actor": "maya"}])
+        for path in (finance, hr):
+            for view in ("state", "runs"):
+                first = self.admin.get(path + "/" + view)
+                second = self.admin.get(path + "/" + view)
+                first.raise_for_status()
+                second.raise_for_status()
+                ids = [r.headers["X-Request-ID"] for r in (first, second)]
+                rows = query(f"SELECT request_id,workspace_id,action FROM audit WHERE request_id IN ('{ids[0]}','{ids[1]}')")
+                self.assertEqual(rows, [dict(request_id=ids[0], workspace_id=int(path.split("/")[-1]),
+                                             action="access.state" if view == "state" else "access.run_history")])
         self.assertEqual(browser.get(finance + "/state").status_code, 403)
 
         def grant(role, rev):
@@ -1325,6 +1387,10 @@ class ExternalFlows(unittest.TestCase):
         grant("auditor", 2).raise_for_status()
         export = browser.get(finance + "/audit?export=csv")
         export.raise_for_status()
+        rid = export.headers["X-Request-ID"]
+        matches = browser.get(finance + "/audit", params={"q": rid}).json()
+        self.assertEqual([r["action"] for r in matches], ["access.export"])
+        self.assertEqual(matches[0]["details"], {})
         self.assertNotIn("finance-only-marker", export.text)
         self.assertNotIn("hr-only-marker", export.text)
         self.assertNotIn("input", browser.get(detail).json())

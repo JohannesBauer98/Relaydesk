@@ -80,11 +80,15 @@ async def principal(request: Request, workspace=None):
                 "/versions/",
             )
         ),
-        history=route.endswith("/runs"),
     )
     marker = current.set(scope)
     try:
-        user = await asyncio.to_thread(authenticate)
+        try:
+            user = await asyncio.to_thread(authenticate)
+        except HTTPException:
+            if scope.actor:
+                request.state.actor = scope.actor
+            raise
         request.state.actor = user["username"]
         request.state.workspace = workspace
         yield user

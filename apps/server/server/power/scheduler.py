@@ -40,6 +40,8 @@ def reconcile(c, row, target, receipts):
     if not row["enabled"]:
         phase, command, owned, rid = None, None, None, None
     elif not valid:
+        if phase != "failed":
+            event(c, row, "target_unavailable", "failed")
         phase, command, owned, rid = "failed", None, None, None
     elif phase in ("starting", "waiting", "stopping"):
         if receipt is False:

@@ -232,6 +232,7 @@ def sync_directory(data: DirectoryEvent, request: Request):
         request.headers.get("authorization", "").encode(), ("Bearer " + key).encode()
     ):
         raise HTTPException(401, "Directory authorization required")
+    request.state.actor = "directory"
     with pool.connection() as c:
         c.execute("SELECT pg_advisory_xact_lock(481233)")
         cfg = sso.settings(c)

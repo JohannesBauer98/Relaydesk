@@ -4,7 +4,7 @@ from server import power, triggers
 from server.agents import downloads
 from server.agents.release import VERSION, compatible
 from server.auth import COOKIE, member
-from server.core.audit import audit
+from server.core.audit import audit_access
 from server.core.controls import controls
 from server.core.database import AGENT, FLOW, RUN, USER, digest, pool
 from server.integrations import sso
@@ -66,13 +66,7 @@ def state(
                     ), false)
                 ORDER BY a.id
             ) END AS restricted_agent_ids"""
-        # Console refreshes every five seconds. Record one access per session window.
-        if c.execute(
-            """UPDATE sessions SET state_read=now() WHERE digest=%s
-               AND (state_read IS NULL OR state_read < now()-interval '15 minutes')""",
-            (digest(request.cookies.get(COOKIE, "")),),
-        ).rowcount:
-            audit(c, u["username"], "access.state", "console", role=u["role"])
+        audit_access(c, u, digest(request.cookies[COOKIE]), "state")
         # Only expose an aggregate availability label outside the admin role.
         availability = """CASE
             WHEN poll_mode='managed' AND approved_apps='[]' THEN 'no_apps'
