@@ -43,7 +43,9 @@ module.exports = async function workflowBoundaries(browser) {
     const editor = { data: definition, version: 3, history: { rows: [left, right], count: 2 } };
     return [historyPanel({}), historyPanel(editor),
       comparison({ ...editor, comparison: { left, right } }),
-      comparison({ ...editor, comparison: { left, right: left } })];
+      comparison({ ...editor, comparison: { left, right: left } }),
+      historyPanel({ ...editor, version: 1, history: { rows: [right], count: 1 } }),
+      comparison({ ...editor, comparison: { left, right: { version: 1, definition: { ...definition, name: "B" } } } })];
   });
   assert.match(history[0], /Loading version history/);
   assert.match(history[1], /Created workflow/);
@@ -53,6 +55,10 @@ module.exports = async function workflowBoundaries(browser) {
   assert.match(history[2], /&lt;b&gt;/);
   assert.match(history[3], /No differences/);
   assert.doesNotMatch(history[3], /data-version-action="restore"/);
+
+  assert.match(history[4], />1 version</);
+  assert.doesNotMatch(history[4], /Show older versions/);
+  assert.match(history[5], />1 change</);
 
   const access = await page.evaluate(async () => {
     const { session } = await import("/core/state.js");
@@ -93,6 +99,46 @@ module.exports = async function workflowBoundaries(browser) {
   assert.match(access.summary, /older workflow/);
   assert.equal(access.waiting, "Waiting for agent");
   assert.match(access.version, /Unverified/);
+
+  const degraded = await page.evaluate(async () => {
+    const { session } = await import("/core/state.js");
+    const { mailSummary, mailboxStatus } = await import("/features/workflows/mail.js");
+    const { triggerPanel } = await import("/features/workflows/triggers.js");
+    const { appName } = await import("/features/workflows/applications.js");
+    const { accessLabel } = await import("/features/workflows/creation.js");
+    const { runDetail } = await import("/features/runs/detail.js");
+    const { resetEvents } = await import("/features/audit/events.js");
+    const { approvalError } = await import("/features/workflows/approval.js");
+    const rule = { reviewers: ["absent"], escalators: [], recipients: [], minutes: 1,
+      action: "Example", instructions: "Review", on_timeout: "stop" };
+    delete session.state.approval_directory;
+    session.state.mailboxes = [{ id: "missing", label: "Pending" }];
+    const flow = { id: 8, name: "Sample", enabled: true, email: { mailbox: "removed", sender: "demo@example.org" },
+      schedule: { cron: "0 * * * *", timezone: "Invalid/Zone", next_at: "2026-03-01T10:00:00Z" } };
+    const pending = mailSummary(), status = mailboxStatus(), fallback = triggerPanel(flow);
+    session.me.role = "viewer";
+    const paused = triggerPanel({ ...flow, enabled: false });
+    const run = { id: 1, input: "input", status: "awaiting_approval", result: "Hidden until done",
+      approval: { rule, stage: 1, requester: 9 } };
+    const waiting = runDetail(run);
+    const complete = runDetail({ ...run, status: "succeeded" });
+    resetEvents();
+    return { pending, status, fallback, paused, waiting, complete, problem: approvalError(rule),
+      path: appName("/folder/"), label: accessLabel([{ poll_mode: "managed", approved_apps: ["a", "b"] }]) };
+  });
+  assert.match(degraded.pending, /Waiting for a successful inbox check/);
+  assert.match(degraded.status, /Connecting…/);
+  assert.match(degraded.fallback, /browser time/);
+  assert.match(degraded.fallback, /Mailbox unavailable/);
+  assert.match(degraded.fallback, /Select a configured mailbox/);
+  assert.doesNotMatch(degraded.fallback, /data-action="email:8"/);
+  assert.match(degraded.paused, /Paused/);
+  assert.match(degraded.waiting, /No reported allowlist/);
+  assert.doesNotMatch(degraded.waiting, /Hidden until done|Approve action|Audit log/);
+  assert.match(degraded.complete, /Hidden until done/);
+  assert.equal(degraded.problem, "Remove unavailable reviewers.");
+  assert.equal(degraded.path, "/folder/");
+  assert.equal(degraded.label, "2 selected apps");
 
   const costs = await page.evaluate(async () => {
     const { formatCost, runCost } = await import("/features/audit/cost.js");

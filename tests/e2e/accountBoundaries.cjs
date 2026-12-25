@@ -66,6 +66,28 @@ module.exports = async function accountBoundaries(browser) {
   assert.ok(await page.isDisabled("dialog [type=submit]"));
   await close();
 
+  // Replacing a key invalidates both successful and failed in-flight lookups.
+  const ignored = await page.evaluate(async () => {
+    const { openaiForm } = await import("/features/settings/openai.js");
+    const { closeModal } = await import("/components/modal.js");
+    const fetch = window.fetch;
+    const results = [];
+    try {
+      for (const response of [Response.json({ models: ["stale"] }), new Response("", { status: 500 })]) {
+        let resume;
+        window.fetch = () => new Promise(resolve => { resume = resolve; });
+        openaiForm();
+        document.querySelector("#replace-key").click();
+        resume(response);
+        await new Promise(resolve => requestAnimationFrame(() => resolve()));
+        results.push([document.querySelector("dialog select").textContent,
+          document.querySelector("dialog [role=alert]").textContent]);
+        closeModal();
+      }
+    } finally { window.fetch = fetch; }
+    return results;
+  });
+  assert.deepEqual(ignored, Array(2).fill(["Load models with your API key", ""]));
   await open("mailbox", 999);
   assert.equal(await page.locator("dialog[open]").count(), 0);
   data.me.role = "viewer";
