@@ -72,3 +72,29 @@ class AgentPackages(unittest.TestCase):
                 with self.assertRaises(HTTPException) as error:
                     downloads.download("windows", source=False)
                 self.assertEqual(error.exception.status_code, 404)
+
+    def test_signed_build(self):
+        import hashlib
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        key = Ed25519PrivateKey.generate()
+        public = key.public_key().public_bytes_raw().hex()
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(downloads, "PACKAGES", Path(temp)),
+            patch.object(downloads.controls, "signing_key", public),
+        ):
+            path = Path(temp) / "linux.zip"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("worker", b"fixture")
+                archive.writestr("relaydesk.json", json.dumps(dict(version=VERSION, target="linux")))
+            self.assertEqual(downloads.available(), [])
+            data = path.read_bytes()
+            message = f"Relaydesk:{VERSION}:linux:{hashlib.sha256(data).hexdigest()}".encode()
+            path.with_suffix(".zip.sig").write_bytes(key.sign(message))
+            self.assertEqual(downloads.available(), ["linux"])
+            with downloads.verified_copy(path, "linux") as snapshot:
+                path.write_bytes(data + b"extra")
+                self.assertEqual(snapshot.read(), data)
+            with self.assertRaises(HTTPException):
+                downloads.download("linux", False)

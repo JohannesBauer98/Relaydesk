@@ -6,8 +6,11 @@ from fastapi import HTTPException
 from pydantic import BaseModel, StringConstraints
 
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import RUN, one
 from server.integrations.openai import settings as openai_settings
+
+from .limits import admit
 
 
 class Run(BaseModel):
@@ -19,7 +22,7 @@ class Run(BaseModel):
 def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     flow = one(
         c,
-        """SELECT enabled,kind,w.workspace_id FROM workflows w JOIN skills s ON w.skill_id=s.id
+        """SELECT enabled,kind,w.workspace_id,w.approval FROM workflows w JOIN skills s ON w.skill_id=s.id
                   WHERE w.id=%s FOR SHARE OF w,s""",
         wid,
     )
@@ -27,6 +30,9 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         raise HTTPException(409, "Workflow disabled")
     if flow["kind"] != "computer":
         raise HTTPException(409, "Retired skill")
+    if controls.simulation_only and (flow["approval"] or {}).get("mode") != "simulate":
+        raise HTTPException(403, "Deployment requires simulated approval")
+    admit(c, wid, flow["workspace_id"], request_id)
     settings = openai_settings.summary(c, False)
     if not settings["openai_configured"]:
         raise HTTPException(409, "Configure OpenAI in Settings")

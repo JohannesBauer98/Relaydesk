@@ -31,3 +31,20 @@ if [ "${RELAYDESK_TEST_UI:-}" = 1 ]; then
   NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/power.cjs
   NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/approvalCompose.cjs
 fi
+
+# Restore only into the isolated, disposable database container.
+compose exec -T app python -m server.operations metrics | grep '^relaydesk_'
+(
+  export COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES=/dev/null
+  export BACKUP_DIR="$(mktemp -d)"
+  trap 'rm -rf "$BACKUP_DIR"' EXIT
+  bash scripts/backup.sh
+  set -- "$BACKUP_DIR"/*/database.dump
+  test -s "$1"
+  compose exec -T db createdb -U relaydesk recovery
+  compose exec -T db pg_restore -U relaydesk --exit-on-error --no-owner --no-acl -d recovery < "$1"
+  for table in runs audit users; do
+    test "$(compose exec -T db psql -U relaydesk -d recovery -Atc "select count(*) from $table")" -gt 0
+  done
+  compose exec -T db dropdb -U relaydesk recovery
+)

@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from server.agents.release import VERSION, compatible
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import digest, one, pool
 from server.runs import approvals, lifecycle
 from server.runs.lifecycle import ACTIVE, active
@@ -75,6 +76,8 @@ def claim(data: Poll, request: Request):
             "SELECT phase FROM power WHERE agent_id=%s FOR UPDATE", (aid,)
         ).fetchone()
         managed = data.mode == "managed"
+        if controls.managed_only and not managed:
+            return {"job": None}
         managed_ready = (
             managed
             and data.desktop_readiness == "ready"
@@ -86,6 +89,8 @@ def claim(data: Poll, request: Request):
             "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
         ).fetchone():
             return {"job": None}
+        if controls.parallel:
+            c.execute("SELECT pg_advisory_xact_lock(481232)")
         job = c.execute(
             """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id,
                    w.app_paths -> %s::text AS app_paths,
@@ -93,6 +98,11 @@ def claim(data: Poll, request: Request):
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
+              AND (%s::int[] IS NULL OR w.id=ANY(%s::int[]))
+              AND (NOT %s OR w.approval->>'mode'='simulate')
+              AND (%s=0 OR r.approval IS NOT NULL OR r.created_at>clock_timestamp()-%s*interval '1 second')
+              AND (%s=0 OR (SELECT count(*) FROM runs busy WHERE busy.workspace_id=r.workspace_id
+                            AND busy.status='running')<%s)
               AND s.kind='computer' AND (r.approval IS NULL OR r.agent_id=p.agent_id)
               AND (r.source<>'service' OR EXISTS(
                 SELECT FROM service_accounts svc JOIN workspace_access a ON a.workspace_id=svc.workspace_id AND a.user_id=svc.owner_id
@@ -108,6 +118,9 @@ def claim(data: Poll, request: Request):
             (
                 data.platform,
                 aid,
+                controls.workflows, controls.workflows, controls.simulation_only,
+                controls.queue_seconds, controls.queue_seconds,
+                controls.parallel, controls.parallel,
                 managed_ready
                 or (not managed and (not policy or data.readiness == "ready")),
                 data.platform,

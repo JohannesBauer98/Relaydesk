@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from server.auth import admin
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import digest, one, pool, token
 
 from .scheduler import expire as expire
@@ -277,4 +278,4 @@ def poll(data: Poll, request: Request):
                 inventory.get(row["target"]),
                 receipts,
             )
-        return {"commands": schedule(c, host, inventory)}
+        return {"commands": schedule(c, host, inventory) if controls.power_enabled else []}

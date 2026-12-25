@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import USER, digest, hasher, one, pool, token
 from server.core.scope import Scope, current
 
@@ -127,8 +128,8 @@ auditor = require("audit")
 def issue_session(c, response: Response, user_id: int):
     sid = token()
     c.execute(
-        "INSERT INTO sessions(digest,user_id,expires) VALUES(%s,%s,now()+interval '8 hours')",
-        (digest(sid), user_id),
+        "INSERT INTO sessions(digest,user_id,expires) VALUES(%s,%s,now()+%s*interval '1 minute')",
+        (digest(sid), user_id, controls.session_minutes),
     )
     response.set_cookie(
         COOKIE,
@@ -136,12 +137,14 @@ def issue_session(c, response: Response, user_id: int):
         secure=SECURE,
         httponly=True,
         samesite="strict",
-        max_age=28800,
+        max_age=controls.session_minutes * 60,
     )
 
 
 @router.post("/login")
 def login(data: Login, response: Response):
+    if controls.sso_only:
+        raise HTTPException(403, "Single sign-on required")
     name = data.username.lower()
     with pool.connection() as c:
         attempts = one(
