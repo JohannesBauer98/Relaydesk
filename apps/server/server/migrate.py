@@ -8,6 +8,7 @@ from psycopg import sql
 
 from server.core.audit import audit
 from server.core.database import hasher
+from server.core.storage import cipher
 from server.integrations.openai.settings import initialize
 
 
@@ -76,6 +77,12 @@ def migrate():
         c.execute((MIGRATIONS / "008_workflow_limits.sql").read_text())
         c.execute((MIGRATIONS / "009_workspace_openai.sql").read_text())
         initialize(c)
+        c.execute((MIGRATIONS / "010_mail_settings.sql").read_text())
+        encrypted = c.execute(
+            "SELECT encrypted_accounts FROM mail_settings"
+        ).fetchone()[0]
+        if encrypted:
+            cipher().decrypt(encrypted)
         audit(c, "system", "schema.applied", "database")
 
 

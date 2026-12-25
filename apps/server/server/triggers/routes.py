@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from server.auth import admin
 from server.core.audit import audit
 from server.core.database import FLOW, one, pool
-from server.integrations import mail
+from server.integrations import mail, mail_settings
 from server.workflows.repository import locked_workflow
 
 from .schedules import next_slot
@@ -93,10 +93,10 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
             audit(c, u["username"], "email.removed", wid, before=before, after=None)
             return {"enabled": False}
         try:
-            accounts = mail.accounts()
+            _, default, accounts = mail_settings.load(c, lock=True)
         except mail.MailError as exc:
             raise HTTPException(409, str(exc)) from None
-        mailbox = data.mailbox or mail.identity()
+        mailbox = data.mailbox or default
         if mailbox not in accounts:
             raise HTTPException(409, "Select a configured mailbox")
         if not c.execute(

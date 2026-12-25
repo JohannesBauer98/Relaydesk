@@ -22,6 +22,7 @@ const state = {
     provider: "graph",
     checked_at: "2026-02-01T10:00:00Z",
   })),
+  mail_revision: 0,
   mail_provider: "graph",
   mail_error: null,
   mail_checked_at: "2026-02-01T10:00:00Z",
@@ -84,6 +85,22 @@ async function api(route, req) {
     if (state.openai_configured) assert.deepEqual(body, {});
     else assert.equal(body.api_key, "sample-secret-1234");
     return ok({ models: ["dynamic-model", "gpt-6-luna"] });
+  }
+  if (url === "settings/mail") {
+    assert.equal(me.role, "admin");
+    assert.equal(req.method(), "PUT");
+    assert.equal(body.revision, state.mail_revision++);
+    if (body.connection) {
+      const { secret, label, provider, ...connection } = body.connection;
+      assert.equal(provider, "imap");
+      assert.equal(connection.imap_port, "993");
+      assert.equal(secret, body.id ? undefined : "sample-mail");
+      state.mailboxes = [{ id: "sample", label, provider, connection: { label, ...connection } }];
+    } else {
+      assert.equal(body.id, "sample");
+      state.mailboxes = [];
+    }
+    return ok({});
   }
   if (url === "settings/openai") {
     assert.equal(me.role, "admin");

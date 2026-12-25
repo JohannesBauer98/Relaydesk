@@ -5,7 +5,7 @@ import os
 import re
 
 import httpx
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field, SecretStr
@@ -13,13 +13,10 @@ from pydantic import BaseModel, Field, SecretStr
 from server.auth import admin
 from server.core.audit import audit
 from server.core.database import one, pool
+from server.core.storage import cipher
 
 router = APIRouter()
 MODEL_ID = re.compile(r"[a-zA-Z0-9_:-][a-zA-Z0-9._:-]{0,199}")
-
-
-def cipher():
-    return Fernet(os.environ["OPENAI_STORAGE_KEY"])
 
 
 def fingerprint(key):

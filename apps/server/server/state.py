@@ -129,7 +129,7 @@ def state(
             sso_enabled=sso.enabled(),
             **power.state(c, privileged),
             **(
-                triggers.mail_status(c)
+                triggers.mail_status(c, org)
                 if privileged and u["workspace_id"] == 1
                 else {
                     "mailboxes": [],
