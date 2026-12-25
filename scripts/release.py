@@ -32,11 +32,13 @@ def website(write=False):
         elif html != updated:
             raise ValueError(f"{path} is stale. Run make sync-release")
         if route in ("", "en"):
+            label = "Latest release" if route == "en" else "Aktuelle Version"
             links = re.findall(r'href="([^"]+/releases/download/[^"]+)"', updated)
             expected = [BASE + name for name in [SERVER, *AGENTS, *GROUPS]]
             if (
                 sorted(links) != sorted(expected)
-                or f">{TAG} · Public Beta" not in updated
+                or f">{TAG} · {label}</a" not in updated
+                or "public beta" in updated.lower()
             ):
                 raise ValueError(f"Incorrect version or download links in {path}")
             for label in (

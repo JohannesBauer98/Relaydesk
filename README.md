@@ -4,7 +4,7 @@
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Latest tag](https://img.shields.io/github/v/tag/JohannesBauer98/Relaydesk?label=latest%20tag)](https://github.com/JohannesBauer98/Relaydesk/tags)
 
-**Public beta** · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [One-minute demo](docs/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
+[Latest release](https://github.com/JohannesBauer98/Relaydesk/releases/latest) · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [One-minute demo](docs/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
@@ -120,7 +120,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the [v0.2.1 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1), use the explicit beta tag because GitHub Latest can refer to an older stable release. Run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
+To install the [v0.2.1 release](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1), run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 

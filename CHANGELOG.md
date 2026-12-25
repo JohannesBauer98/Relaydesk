@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.1](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1) — Public Beta · 2026-12-25
+## [0.2.1](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1) — 2026-12-25
 
 - Check compatibility before saving a registration. Review server and agent versions in Settings and see ready and online counts separately across workflow views.
 - Show desktop readiness and agent compatibility in Computers. Explicitly blocked desktops wait for recovery, including those without power management.
