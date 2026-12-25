@@ -10,7 +10,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
-| Verify registration and save | `profile verify` | Verify and save | Verify and save | Verify and save |
+| Verify registration and version before saving | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
 | Check desktop readiness | `profile checks` | Recheck | Recheck | Recheck |
@@ -32,7 +32,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | First idle wait after start or recovery | 1–3 s, then 3 s | Shared worker | Shared worker | Shared worker |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
-Check **Computers** after starting. The server shows the agent version, desktop readiness and compatibility. Use matching major and minor versions. An unknown version indicates a missing report or an older agent. An incompatible agent stops before taking work. Replace it with a download from the same console and start it again.
+Verification checks the version before replacing credentials or clearing app permissions. A mismatch leaves the existing profile intact. A legacy server can verify credentials without confirming compatibility. Check **Settings → System overview** and **Computers** after starting. The server shows the agent version, desktop readiness and compatibility. Use matching major and minor versions. An unknown version indicates a missing report or an older agent. An incompatible agent stops before taking work. Replace it with a download from the same console and start it again.
 
 ### Use the app profile from the CLI
 
@@ -115,7 +115,7 @@ With a verified managed profile, run `python -m agent profile apps` to list supp
 
 The private OS profile identifies a local grant set in `~/.relaydesk/access.sqlite3`. Protect the user account and home directory. The database holds paths and profile revisions, never credentials. Changing the saved origin, token or mode, or forgetting the profile, clears its grants. Restart after installing or removing software. Discovery drops missing approvals on refresh and startup.
 
-Only allowed paths are reported on the next poll. Admins can inspect **Computers → Workers → Edit → App access**. The report can be stale during work or while offline. No legacy console grants carry over. Reapprove locally after upgrading. See [migration and rollback](../../docs/contract.md#managed-workers).
+Only allowed paths are reported on the next poll. Admins can inspect **Computers → Desktop agents → Edit → App access**. The report can be stale during work or while offline. No legacy console grants carry over. Reapprove locally after upgrading. See [migration and rollback](../../docs/contract.md#managed-workers).
 
 ### Workflow app permissions
 
@@ -135,7 +135,7 @@ The check limits Relaydesk's launcher, capture and input. An approved applicatio
 
 ### Automatic discovery
 
-Start the worker with `--desktop` for direct Computer Use. The model sees the entire desktop and uses native controls. The optional discovery preview has no effect on direct desktop access. The console shows the command under **Computers → Workers → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
+Start the worker with `--desktop` for direct Computer Use. The model sees the entire desktop and uses native controls. The optional discovery preview has no effect on direct desktop access. The console shows the command under **Computers → Desktop agents → Edit → More actions → View details**. Preview the detected names and paths locally without credentials, network requests or app launches using the first command for your platform.
 
 macOS and Linux X11
 

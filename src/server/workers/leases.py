@@ -15,7 +15,7 @@ def authenticate(c, request, poll=None):
     agent = one(
         c,
         """SELECT id,platform,connected,approved_apps,poll_mode,
-                  readiness,desktop_readiness,agent_version,
+                  readiness,desktop_readiness,agent_version,path_filter,
                   last_seen > now()-interval '9 seconds' AS recent,
                   apps_reported_at > now()-interval '9 seconds' AS reported
            FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
@@ -50,6 +50,7 @@ def authenticate(c, request, poll=None):
             )
         elif (
             agent["connected"] and agent["recent"] and agent["reported"]
+            and agent["path_filter"] == poll.path_filter
             and agent["agent_version"] == poll.agent_version
             and agent["readiness"] == poll.readiness
             and agent["desktop_readiness"] == poll.desktop_readiness
@@ -57,9 +58,10 @@ def authenticate(c, request, poll=None):
             return agent
         agent["approved_apps"] = paths
         c.execute(
-            """UPDATE agents SET last_seen=now(),connected=true,agent_version=%s,readiness=%s,poll_mode=%s,
+            """UPDATE agents SET last_seen=now(),connected=true,path_filter=%s,agent_version=%s,readiness=%s,poll_mode=%s,
                approved_apps=%s,desktop_readiness=%s,apps_reported_at=now() WHERE id=%s""",
             (
+                poll.path_filter,
                 poll.agent_version,
                 poll.readiness,
                 poll.mode,

@@ -27,6 +27,10 @@ case "$1" in
     ;;
   verify)
     read -r line
+    if [[ "$line" == *'"token":"mismatch"'* ]]; then
+      echo '{"status":"Incompatible agent version. Install the agent from this console."}'
+      exit 1
+    fi
     [[ "$line" == *'"token":"sample"'* ]]
     echo '{"status":"Verified","revision":"fixture","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}'
     ;;

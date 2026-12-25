@@ -20,7 +20,7 @@
 
 ## What's new in 0.2.1
 
-Computers shows agent versions and explains blocked desktops. The connection guide covers desktop apps and CLI setup. Review [upgrade and rollback](docs/operations.md#upgrade-to-v021) before deploying, especially if you offer prebuilt downloads.
+**Settings → System overview** shows server and desktop agent versions, compatibility and update guidance. Administrators can open **Downloads** there without registering a new computer. **Verify and save** checks compatibility before changing a profile. Workflow pools distinguish connected computers from those ready to take the job. Busy computers, blocked desktops and incompatible app restrictions do not count as ready. Jobs can still queue. The connection guide covers desktop apps and CLI setup. Review [upgrade and rollback](docs/operations.md#upgrade-to-v021) before deploying, especially if you offer prebuilt downloads.
 
 ## What's new in 0.2.0
 
@@ -120,7 +120,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the [v0.2.1 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1) once published, run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
+To install the [v0.2.1 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1) once published, use the explicit beta tag because GitHub Latest can refer to an older stable release. Run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
@@ -181,7 +181,7 @@ Use a dedicated, unlocked desktop session. Open a non-sensitive sample document 
 - **CLI** — [Pair the worker](src/agent/README.md#pair-an-agent) and start it with [`--managed-apps --allow-app "PATH"`](src/agent/README.md#managed-desktop-apps).
 - **Graphical agent** — Follow the [native setup](src/native/README.md#connect-a-computer). Open **App access**, select **Selected apps**, choose **Verify and save**, allow the viewer in **App access**, then **Start agent**.
 
-In **Computers → Workers**, wait for `Docs 01` to report **Selected apps**. [Verify the reported viewer](#local-desktop-access) and confirm the worker is available before submitting the task.
+In **Computers → Desktop agents**, wait for `Docs 01` to report **Selected apps**. [Verify the reported viewer](#local-desktop-access) and confirm the worker is available before submitting the task.
 
 **This run sends screenshots to OpenAI and can incur charges.** Choose **Run**, enter `Read the title` and compare the result with your sample document before approving or rejecting it under **Approvals**.
 Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or choose **Stop agent** in the app.
@@ -207,7 +207,7 @@ Under **Host agents**, **Desktop mode** summarizes linked workers and **Power co
 
 ## Local desktop access
 
-In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Workers → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
+In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Desktop agents → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
 
 **Upgrade:** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](src/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
 

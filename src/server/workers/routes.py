@@ -7,7 +7,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 
-from server.agents.release import compatible
+from server.agents.release import VERSION, compatible
 from server.core.audit import audit
 from server.core.database import digest, one, pool
 from server.runs import approvals, lifecycle
@@ -52,7 +52,10 @@ def verify(data: Verify, request: Request):
         )
         if agent["platform"] != data.platform:
             raise HTTPException(403, "Agent registration mismatch")
-    return {"verified": True}
+    match = compatible(data.agent_version)
+    if match is None:
+        return {"verified": True}
+    return {"verified": match, "compatible": match, "server_version": VERSION}
 
 
 @router.post("/claim")

@@ -14,7 +14,26 @@ export function agentVersion(a) {
     a.compatible === true ? " · Compatible" : " · Unverified");
 }
 
-function online(a) {
+// Use the server summary for saved assignments, including read-only users.
+// In an admin draft, newly added computers also need a local policy check.
+export function restricted(a, flow) {
+  if (!flow?.app_paths) return flow?.restricted_agent_ids?.includes(a.id) ?? false;
+  const paths = flow.app_paths[a.platform];
+  if (!paths) return true;
+  if (a.poll_mode === "desktop") return !a.path_filter;
+  return a.poll_mode !== "managed" || !paths.every(path => a.approved_apps?.includes(path));
+}
+
+export function readyCount(machines, flow) {
+  return machines.filter(a => a && online(a, flow) === "Available").length;
+}
+
+export function poolSummary(machines, flow) {
+  const connected = machines.filter(a => a?.enabled && a.online).length;
+  return `${readyCount(machines, flow)}/${machines.length} ready · ${connected} online`;
+}
+
+function online(a, flow) {
   if (!a.enabled) return "Disabled";
   if (a.busy && a.online) return "Busy";
   if (a.online && a.compatible === false) return "Update required";
@@ -24,12 +43,13 @@ function online(a) {
     if (blocked) return blocked;
   }
   if (powerLabel(power)) return powerLabel(power);
+  if (a.online && restricted(a, flow)) return "App restrictions";
   if (a.online) return "Available";
   return ["off", "suspended", "transitioning"].includes(power?.status)
     ? powerState(power.status) : "Offline";
 }
-function computerStatus(a) {
-  const label = online(a);
+function computerStatus(a, flow) {
+  const label = online(a, flow);
   return tag(label, label === "Busy" ? "blue" : label === "Available" ? "green" : "");
 }
 const powerState = (status) => ({

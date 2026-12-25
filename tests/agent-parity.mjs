@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { session } from "../src/ui/core/state.js";
-import { agentVersion, online } from "../src/ui/core/computers.js";
+import { agentVersion, online, readyCount, poolSummary } from "../src/ui/core/computers.js";
 import { pairing } from "../src/ui/features/computers/pairing.js";
 
 const version = readFileSync("VERSION", "utf8").trim();
@@ -26,6 +26,21 @@ for (const power of [[], [{ agent_id: 1, status: "running" }]]) {
 }
 session.state = { power: [{ agent_id: 1, phase: "stopping" }] };
 assert.equal(online({ ...agent, availability: "ready" }), "Stopping");
+
+session.state = { power: [] };
+const pool = [agent, { ...agent, id: 2, busy: true }, { ...agent, id: 3, availability: "locked" },
+  { ...agent, id: 4, compatible: false }, { ...agent, id: 5, online: false }];
+assert.equal(poolSummary(pool), "1/5 ready · 4 online");
+assert.equal(readyCount(pool, { restricted_agent_ids: [1] }), 0);
+const legacy = { app_paths: { linux: ["/bin/editor"] } };
+for (const [mode, path_filter, approved_apps, expected] of [
+  ["desktop", false, [], 0], ["desktop", true, [], 1], ["full", true, [], 0],
+  ["managed", false, [], 0], ["managed", false, ["/bin/editor"], 1],
+]) {
+  const current = { ...agent, platform: "linux", poll_mode: mode, path_filter, approved_apps };
+  assert.equal(readyCount([current], legacy), expected);
+  assert.equal(readyCount([{ ...current, platform: "windows" }], legacy), 0);
+}
 
 for (const platform of ["windows", "macos", "linux"]) {
   const guide = pairing({ ...agent, platform });

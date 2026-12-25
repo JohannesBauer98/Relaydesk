@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import re
 import subprocess
 from pathlib import Path
@@ -43,6 +44,7 @@ def website(write=False):
                 "Verify and save",
                 "Start agent",
                 "--managed-apps",
+                "Settings › System overview",
             ):
                 if label not in updated:
                     raise ValueError(f"Missing setup guidance in {path}: {label}")
@@ -92,14 +94,46 @@ def assets(folder, create):
                 raise ValueError(f"Incorrect {manifest}")
 
 
+def check_container(container):
+    """Read only the release marker and bundled downloads, never operator data."""
+
+    def read(name):
+        return subprocess.check_output(
+            ["docker", "exec", container, "cat", "/app/" + name]
+        )
+
+    try:
+        version = read("VERSION").decode().strip()
+    except subprocess.CalledProcessError:
+        raise SystemExit(
+            "Cannot read the server version. Check the container name and rebuild older images."
+        )
+    if version != VERSION:
+        raise SystemExit(f"Container reports {version}, expected {VERSION}")
+    with TemporaryDirectory() as temp:
+        reference = Path(temp)
+        build(reference)
+        for target in AGENTS.values():
+            name = f"{target}-source.zip"
+            try:
+                compare(io.BytesIO(read("downloads/" + name)), reference / name)
+            except ValueError as error:
+                raise SystemExit(
+                    f"Container download {name} differs from the checkout: {error}"
+                ) from error
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--container", metavar="APP_CONTAINER")
     mode.add_argument("--write", action="store_true")
     mode.add_argument("--build", type=Path)
     mode.add_argument("--verify", type=Path)
     args = parser.parse_args()
     website(args.write)
+    if args.container:
+        check_container(args.container)
     if args.build or args.verify:
         if subprocess.check_output(
             ["git", "status", "--porcelain", "--untracked-files=no"]

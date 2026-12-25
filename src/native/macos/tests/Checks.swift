@@ -65,6 +65,10 @@ struct Tests {
     waitFor { fixture.worker == nil }
     assert(fixture.checks == ["Screen Recording": false] && !fixture.canStart)
     fixture.profile = model.profile
+    fixture.token = "mismatch"
+    fixture.launch(.verify)
+    waitFor { fixture.worker == nil }
+    assert(!fixture.canStart && fixture.saved == nil && fixture.status.hasPrefix("Incompatible agent version"))
     fixture.token = "sample"
     fixture.launch(.verify)
     waitFor { fixture.worker == nil }

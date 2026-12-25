@@ -5,6 +5,7 @@ import { reviewHelp } from "../../core/navigation.js";
 import { modal } from "../../components/modal.js";
 import { done } from "../../commands.js";
 import { appSummary, appName } from "./applications.js";
+import { poolSummary } from "../../core/computers.js";
 import { poolOptions } from "./editor.js";
 import { emailForm, scheduleForm, showHook } from "./forms.js";
 
@@ -38,7 +39,7 @@ export function accessLabel(machines) {
 
 export function creationSettings(data, machines) {
   return `<h2>Workflow settings</h2>
-    <fieldset><legend>Computer pool</legend><p>One computer runs each job using its local access settings.</p>
+    <fieldset><legend>Computer pool</legend><p>${poolSummary(machines, data)}</p>
     <div id="pool">${poolOptions(data) || "Register an enabled computer first."}</div></fieldset>
     <fieldset id="app-policy"><legend>${icon("shield-check")} Desktop permissions</legend>
       ${appSummary(data, machines)}</fieldset>

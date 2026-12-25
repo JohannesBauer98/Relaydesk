@@ -1,6 +1,7 @@
 import { esc, icon, note, tag } from "../../components/markup.js";
 import { platforms } from "../../core/navigation.js";
 import { fmt } from "../../core/selectors.js";
+import { restricted } from "../../core/computers.js";
 import { admin } from "../../core/permissions.js";
 
 export function appName(path) {
@@ -16,7 +17,7 @@ export function appRow(path, compact = false) {
   </div>`;
 }
 
-function report(a, legacy) {
+function report(a, flow) {
   const paths = a.approved_apps || [];
   const full = a.poll_mode === "full";
   const managed = a.poll_mode === "managed";
@@ -29,8 +30,7 @@ function report(a, legacy) {
     managed ? "No apps allowed. Runs will wait until the agent reports an allowed app." :
     a.poll_mode === "desktop" ? "This agent uses local settings and does not report individual apps." :
     "Start Relaydesk Agent on this computer to report its access.";
-  const limit = legacy?.[a.platform];
-  const incompatible = legacy && (!limit || full || (managed && !limit.every(path => paths.includes(path))));
+  const incompatible = restricted(a, flow);
   return `<section class="app-list access-report" data-os="${a.platform}">
     <div class="between"><strong>${esc(a.name)}</strong><small>${platforms[a.platform]}</small></div>
     <div class="access-mode ${full ? "full" : ""}">${icon(full ? "monitor" : "blocks")}${mode}${managed ? " (" + paths.length + ")" : ""}</div>
@@ -45,7 +45,7 @@ export function appSummary(f, machines) {
   const legacy = f?.app_paths;
   return `<div class="between access-title"><strong>Agent access</strong>${tag("Read only", "", "lock-keyhole")}</div>
     <p>Change access in <b>Relaydesk Agent → App access</b> on each computer.</p>
-    ${machines.map(a => report(a, legacy)).join("") || note("Select a computer to see its access.")}
+    ${machines.map(a => report(a, f)).join("") || note("Select a computer to see its access.")}
     ${legacy ? note("This older workflow is also limited to the following apps. These limits are preserved when you save.") +
       Object.entries(legacy).map(([os, paths]) => `<section class="app-list"><div class="between"><strong>${platforms[os]}</strong></div>${paths.map(path => appRow(path)).join("")}</section>`).join("") : ""}`;
 }

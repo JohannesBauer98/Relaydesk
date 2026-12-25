@@ -131,10 +131,11 @@ else:
                 wait_until(lambda: not window.action)
                 self.assertEqual(window.status.get_text(), "Stopped")
                 message = "Incompatible agent version. Install the agent from this console."
-                window.action = "start"
-                window.finished(False, {"status": message})
-                self.assertEqual(window.status.get_text(), message)
-                self.assertTrue(window.go.get_sensitive())
+                for action in ("verify", "start"):
+                    window.action = action
+                    window.finished(False, {"status": message})
+                    self.assertEqual(window.status.get_text(), message)
+                    self.assertTrue(window.go.get_sensitive())
                 window.forget.clicked()
                 wait_until(lambda: not window.action)
                 self.assertFalse(window.go.get_sensitive())

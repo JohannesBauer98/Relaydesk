@@ -158,8 +158,10 @@ Allow idle actions only on dedicated machines. The broker must acknowledge a Rel
 
 ## Upgrade to v0.2.1
 
-Back up the database and configuration. Drain active work and stop agents. Rebuild the stack with `docker compose up --build -d --wait`. Migration 007 adds a nullable agent version column and is safe to repeat. Rebuild each desktop app with its helper or reinstall the CLI from the same release. Existing credentials and local grants remain valid. Check Computers for the reported version, access and availability before resuming submissions.
+Back up the database and configuration. Drain active work and stop agents. Rebuild the stack with `docker compose up --build -d --wait`. Migration 007 adds a nullable agent version column and a path_filter flag for legacy app restrictions and is safe to repeat. Rebuild each desktop app with its helper or reinstall the CLI from the same release. Existing credentials and local grants remain valid. Check Computers for the reported version, access and availability before resuming submissions.
+
+From the matching source checkout, run `python3 scripts/release.py --container "$(docker compose ps -q app)"` to compare the live server version and all four bundled source downloads against local files. This read-only check does not inspect private profiles or prebuilt packages. A missing version marker can indicate a pre-0.2.1 image.
 
 For prebuilt packages, put `relaydesk.json` at the ZIP root with the exact server version and target as described in the [download instructions](../README.md). Replace archives atomically in the trusted read-only mount. Missing or invalid metadata hides the prebuilt option. Check signing and provenance separately.
 
-To roll back to v0.2.0, drain work again, restore the previous images, agent builds and packages, and restart the stack. The older server ignores the additional column. Clear stale version reports with `UPDATE agents SET agent_version=NULL;` as the schema owner before upgrading again after a rollback. A v0.2.0 server does not enforce version matching or explicit negative readiness on unlinked standalone agents.
+To roll back to v0.2.0, drain work again, restore the previous images, agent builds and packages, and restart the stack. The older server ignores both additional columns. Clear stale version reports with `UPDATE agents SET agent_version=NULL, path_filter=false;` as the schema owner before upgrading again after a rollback. A v0.2.0 server does not enforce version matching or explicit negative readiness on unlinked standalone agents.

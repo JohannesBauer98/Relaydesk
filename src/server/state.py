@@ -52,6 +52,18 @@ def state(
             ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id) AS agent_ids,
             (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run"""
         )
+        # Only return IDs for blocked assignments. Members need no app paths.
+        flows += """, CASE WHEN workflows.app_paths IS NULL THEN ARRAY[]::integer[]
+            ELSE ARRAY(
+                SELECT a.id FROM pool p JOIN agents a ON a.id=p.agent_id
+                WHERE p.workflow_id=workflows.id AND NOT coalesce(
+                    workflows.app_paths ? a.platform AND (
+                        (a.poll_mode='desktop' AND a.path_filter) OR
+                        (a.poll_mode='managed' AND
+                         (workflows.app_paths -> a.platform) <@ a.approved_apps)
+                    ), false)
+                ORDER BY a.id
+            ) END AS restricted_agent_ids"""
         # Console refreshes every five seconds. Record one access per session window.
         if c.execute(
             """UPDATE sessions SET state_read=now() WHERE digest=%s
@@ -64,9 +76,12 @@ def state(
             WHEN poll_mode='managed' AND approved_apps='[]' THEN 'no_apps'
             WHEN readiness IN ('locked','unavailable','app_missing') THEN readiness
             WHEN poll_mode='managed' THEN desktop_readiness
+            WHEN readiness IS NULL AND EXISTS (
+                SELECT FROM power WHERE power.agent_id=agents.id
+            ) THEN 'unavailable'
             ELSE readiness END AS availability"""
         app_fields = (
-            ",apps_reported_at,approved_apps,desktop_readiness" if privileged else ""
+            ",apps_reported_at,approved_apps,desktop_readiness,path_filter" if privileged else ""
         )
         history = {}
         if since is not None:

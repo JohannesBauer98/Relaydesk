@@ -5,6 +5,9 @@ import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+VERSION = (Path(__file__).resolve().parents[3] / "VERSION").read_text().strip()
 
 
 class Console(BaseHTTPRequestHandler):
@@ -12,8 +15,9 @@ class Console(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.headers["Authorization"] == "Bearer fixture-token"
         assert data["platform"] == "linux"
+        assert data["agent_version"] == VERSION
         if self.path == "/api/agent/verify":
-            response = {"verified": True}
+            response = {"verified": True, "compatible": True, "server_version": VERSION}
         else:
             assert self.path == "/api/agent/claim" and data["mode"] == "managed"
             assert data["allowed_apps"] == {"paths": []}

@@ -18,7 +18,7 @@ function agentSettings(a) {
   const p = powerFor(a);
   return `<div class="agent-access"><strong>Desktop mode</strong>
     <small>Agent ${esc(agentVersion(a))} · Server ${esc(session.state.server_version || "unknown")}</small>
-    ${a.compatible === false ? note("Stop this agent and install a matching package from Add computer. Keep this registration.") : ""}
+    ${a.compatible === false ? note("Stop this agent and install a matching package from Settings → Downloads. Keep this registration.") : ""}
     <div class="between">${modeBadge(a.poll_mode)}${tag("Read only", "", "lock-keyhole")}</div>
     <small>Change access in Relaydesk Agent → App access on this computer.</small></div>
     <div class="agent-settings">${a.poll_mode === "managed" ? setting("desktopApps:" + a.id, "blocks", "App access",

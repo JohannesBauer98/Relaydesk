@@ -11,8 +11,14 @@ class Api(Transport):
         require(isinstance(reply, dict))
         return reply
 
-    def verify(self, platform):
-        require(self.post("verify", {"platform": platform}).get("verified") is True)
+    def verify(self, platform, agent_version):
+        reply = self.post("verify", {"platform": platform, "agent_version": agent_version})
+        if "compatible" not in reply:
+            require(reply.get("verified") is True)
+            return None  # Older console only checked platform and credentials.
+        match = reply["compatible"]
+        require(type(match) is bool and reply.get("verified") is match)
+        return match
 
     def claim(self, payload):
         return responses.claim(self.post("claim", payload))

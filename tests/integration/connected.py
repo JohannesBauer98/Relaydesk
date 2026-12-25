@@ -325,11 +325,21 @@ class ExternalFlows(unittest.TestCase):
                 "/api/agent/claim", headers=auth, json=dict(platform="linux", **body)
             ).json()["job"]
 
+        def restricted():
+            flows = self.admin.get("/api/state").json()["workflows"]
+            return machines[0]["id"] in next(
+                f["restricted_agent_ids"] for f in flows if f["id"] == flow["id"]
+            )
+
         self.assertIsNone(claim(mode="full", path_filter=True))
+        self.assertTrue(restricted())
         self.assertIsNone(claim(mode="managed", desktop_readiness="ready",
                                 allowed_apps={"paths": ["/usr/bin/other"]}))
+        self.assertTrue(restricted())
         self.assertIsNone(claim(mode="desktop"))
+        self.assertTrue(restricted())
         job = claim(mode="desktop", path_filter=True)
+        self.assertFalse(restricted())
         self.assertEqual(job["app_paths"], paths["linux"])
         self.assertEqual(self.admin.put(url, json=config).status_code, 409)
         self.assertEqual(

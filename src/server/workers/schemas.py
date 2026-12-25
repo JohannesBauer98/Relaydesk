@@ -11,8 +11,11 @@ from server.integrations.openai import policy
 Readiness = Literal["ready", "locked", "app_missing", "unavailable"]
 
 
-class Poll(BaseModel):
+class VersionedAgent(BaseModel):
     agent_version: str | None = Field(default=None, pattern=r"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$")
+
+
+class Poll(VersionedAgent):
     path_filter: bool = Field(default=False, strict=True)
     readiness: Readiness | None = None
     desktop_readiness: Readiness | None = None
@@ -43,7 +46,7 @@ class Step(Lease):
     feedback: str = Field(max_length=1000)
 
 
-class Verify(BaseModel):
+class Verify(VersionedAgent):
     platform: Platform
 
 

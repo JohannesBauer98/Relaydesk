@@ -4,7 +4,7 @@ import { find } from "../../core/selectors.js";
 import { triggerPanel, triggerSummary } from "./triggers.js";
 import { btn, esc, icon, link, note, row, textBlock, tile } from "../../components/markup.js";
 import { platforms, reviewHelp } from "../../core/navigation.js";
-import { computerStatus } from "../../core/computers.js";
+import { computerStatus, poolSummary, readyCount } from "../../core/computers.js";
 import { appSummary } from "./applications.js";
 import { session, view } from "../../core/state.js";
 import { details, joined, titlebar } from "../../components/list.js";
@@ -40,6 +40,7 @@ function settings({ data, editable, creating }, machines, full) {
   if (creating && full) return creationSettings(data, machines);
   const summary = details([
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
+    ["Availability", poolSummary(machines, data)],
     ...(creating ? [] : [["Model", session.state.model]]),
     ...(full ? [["On failure", "Stop and report"]] : []),
     creating ? ["App access", accessLabel(machines), "access-label", "lock-keyhole"]
@@ -55,7 +56,7 @@ function settings({ data, editable, creating }, machines, full) {
     ${editable ? note("The model is configured for all workflows in Settings → OpenAI.") : ""}
     ${editable ? `<label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>` : ""}
     <hr><h3>Computer pool</h3><p>One available agent claims each job.</p>
-    ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a))).join("")}
+    ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a, data))).join("")}
     ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
 }
 
@@ -94,6 +95,8 @@ export function workflow(f) {
   const editor = draftFor(f);
   const { editable, data, mode, dirty, saving } = editor;
   if (editor.creating) f = data;
+  // Refresh availability without treating a poll as an edit to the draft.
+  if (!editor.creating) data.restricted_agent_ids = f.restricted_agent_ids;
   const machines = data.agent_ids.map(k => find("agents", k)).filter(Boolean);
   const full = mode === "settings";
   const gate = data.approval;
@@ -105,6 +108,7 @@ export function workflow(f) {
     : !machines.length ? "No computers remain. Assign a computer before resuming."
     : !editor.creating && !f.enabled ? "This workflow is paused."
     : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
+    : !readyCount(machines, data) ? "No computer is ready for this workflow. Jobs will wait in the queue."
     : !session.state.openai_configured ? "The server needs an OpenAI API key." : "";
   const controls = editable ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";

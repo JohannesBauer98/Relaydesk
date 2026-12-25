@@ -1,3 +1,4 @@
+import { systemOverview } from "./features/settings/system.js";
 import { approvalInbox } from "./features/runs/approval.js";
 import { btn, icon, link, row, tag } from "./components/markup.js";
 import { session, view } from "./core/state.js";
@@ -140,7 +141,7 @@ function listPage() {
       );
     case "settings":
       return (
-        head("Account and deployment status.") +
+        head("Account and deployment status.") + systemOverview() +
         list(
           row(
             "user-round",

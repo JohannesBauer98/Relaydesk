@@ -15,6 +15,7 @@ cleanup() {
 python3 scripts/init.py
 trap cleanup EXIT
 compose up --build --wait -d
+python3 scripts/release.py --container "$(compose ps -q app)"
 export TEST_URL="http://$(compose port app 8787)"
 export TEST_PROJECT="$project"
 python3 -m unittest -v tests.integration.lifecycle.EndToEnd

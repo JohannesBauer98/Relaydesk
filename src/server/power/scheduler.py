@@ -101,7 +101,9 @@ def demand(c, row):
           AND (r.approval IS NULL OR r.agent_id=p.agent_id)
           AND s.kind='computer'
           AND (fr.agent_version IS NULL OR fr.agent_version LIKE %s)
-          AND (w.app_paths IS NULL OR fr.poll_mode IS DISTINCT FROM 'full')
+          AND (w.app_paths IS NULL OR
+               (w.app_paths ? fr.platform AND (fr.poll_mode IS NULL OR fr.poll_mode='managed'
+                OR (fr.poll_mode='desktop' AND fr.path_filter))))
           AND (fr.poll_mode IS DISTINCT FROM 'managed'
                OR (fr.approved_apps <> '[]' AND (w.app_paths IS NULL
                    OR (w.app_paths -> fr.platform) <@ fr.approved_apps)))
@@ -115,7 +117,9 @@ def demand(c, row):
               AND b.phase IS DISTINCT FROM 'stopping'
               AND (a.agent_version IS NULL OR a.agent_version LIKE %s)
               AND (a.readiness IS NULL OR a.readiness='ready')
-              AND (w.app_paths IS NULL OR a.poll_mode IS DISTINCT FROM 'full')
+              AND (w.app_paths IS NULL OR
+                   (w.app_paths ? a.platform AND (a.poll_mode='managed'
+                    OR (a.poll_mode='desktop' AND a.path_filter))))
               AND CASE WHEN a.poll_mode='managed'
                        THEN a.desktop_readiness='ready' AND a.approved_apps <> '[]'
                             AND (w.app_paths IS NULL OR (w.app_paths -> a.platform) <@ a.approved_apps)
