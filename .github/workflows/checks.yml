@@ -15,5 +15,5 @@ jobs:
         with:
           node-version: '22'
       - run: make setup
-      - run: .venv-dev/bin/python -m pip install -r src/agent/requirements-desktop.txt
+      - run: .venv-dev/bin/python -m pip install -r apps/agent/requirements/desktop.txt
       - run: make lint typecheck test-architecture check test-ui
