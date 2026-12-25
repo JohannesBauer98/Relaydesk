@@ -22,6 +22,47 @@ from relaydesk_client.errors import (
 )
 
 
+class WorkflowLimits(unittest.TestCase):
+    def setUp(self):
+        self.target = Mock()
+        self.target.capture.return_value = (b"screen", 20, 20)
+        self.lease = Mock(auth={}, remaining_steps=30, loop_detection=3)
+        self.click = {"type": "click", "x": 1, "y": 2, "button": "left"}
+        self.action = {"result": None, "actions": [self.click]}
+        self.lease.api.step.return_value = self.action
+
+    def test_multi_step_loop_stops_before_next_request(self):
+        self.target.capture.side_effect = [(s, 20, 20) for s in [b"a", b"b"] * 4]
+        key = {"result": None, "actions": [{"type": "keypress", "keys": ["Enter"]}]}
+        self.lease.api.step.side_effect = [self.action, key] * 3
+        with self.assertRaisesRegex(Stop, "Loop detected after 3 consecutive cycles"):
+            computer(self.target, self.lease)
+        self.assertEqual(self.lease.api.step.call_count, 6)
+        self.assertEqual(self.target.act.call_count, 6)
+
+    def test_progress_and_different_clicks_break_repetition(self):
+        self.target.capture.side_effect = [(s, 20, 20) for s in [b"a"] * 3 + [b"b"] * 4]
+        changed = {"result": None, "actions": [dict(self.click, x=2)]}
+        self.lease.api.step.side_effect = [self.action] * 4 + [changed, self.action, {"result": "ok"}]
+        self.assertEqual(computer(self.target, self.lease), "ok")
+
+    def test_disabled_detection_allows_result_above_old_cap(self):
+        self.lease.loop_detection = 0
+        self.lease.remaining_steps = 31
+        self.lease.api.step.side_effect = [self.action] * 30 + [{"result": "ok"}]
+        self.assertEqual(computer(self.target, self.lease), "ok")
+
+    def test_budget_and_invalid_claim(self):
+        self.lease.remaining_steps = 2
+        with self.assertRaisesRegex(Stop, "step limit reached"):
+            computer(self.target, self.lease)
+        for size in (0, 201, True):
+            self.lease.remaining_steps = size
+            with self.assertRaisesRegex(Stop, "Invalid workflow"):
+                computer(self.target, self.lease)
+        self.assertEqual(self.lease.api.step.call_count, 2)
+
+
 class GuardTests(unittest.TestCase):
     def test_no_remote_plaintext_or_embedded_user(self):
         for url in (
@@ -89,7 +130,7 @@ class GuardTests(unittest.TestCase):
     def test_application_result_waits_for_cleanup(self):
         target = Mock(multi_app=True, shortcut_modifier="cmd", can_close=True)
         target.capture.return_value = (b"png", 20, 20)
-        lease = Mock(auth={})
+        lease = Mock(auth={}, remaining_steps=30, loop_detection=3)
         lease.api.step.return_value = {"result": "sample", "close_window": True}
         self.assertEqual(computer(target, lease), "sample")
         target.shortcut.assert_called_once_with("w")
@@ -145,7 +186,7 @@ class GuardTests(unittest.TestCase):
 class DirectDesktopTests(unittest.TestCase):
     def setUp(self):
         self.driver = Mock()
-        self.lease = Mock(auth={})
+        self.lease = Mock(auth={}, remaining_steps=30, loop_detection=3)
         self.target = FullDesktop(self.driver, self.lease)
         self.target.focus = (7, 2)
         self.target.bounds = (1200, 900)
@@ -298,7 +339,7 @@ class DriverTests(unittest.TestCase):
         driver.click.assert_called_once_with(200, 300, False, False)
 
     def test_computer_mocked_step(self):
-        lease = Mock()
+        lease = Mock(remaining_steps=30, loop_detection=3)
         lease.auth = {"id": 1, "lease": "secret"}
         action = {"type": "type", "text": "sample"}
         lease.api.step.side_effect = [
@@ -348,7 +389,7 @@ class DriverTests(unittest.TestCase):
     def test_whole_batch_checked_before_acting(self):
         target = Mock()
         target.capture.return_value = (b"png", 20, 20)
-        lease = Mock()
+        lease = Mock(remaining_steps=30, loop_detection=3)
         lease.auth = {}
         lease.api.step.return_value = {
             "actions": [{"type": "type", "text": "abc"}, {"type": "shell"}],

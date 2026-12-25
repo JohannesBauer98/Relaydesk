@@ -66,7 +66,7 @@ class ExternalFlows(unittest.TestCase):
             for i in range(2)
         ]
         flow = post("workflows", dict(
-            name="Two tasks", plan={"steps": [{"name": "Read", "instructions": "Prepare only"}]},
+            name="Two tasks", max_steps=32, loop_detection=4, plan={"steps": [{"name": "Read", "instructions": "Prepare only"}]},
             agent_ids=[first["id"], other["id"]], require_approval=False, timeout=60,
             approval=dict(action="Submit", instructions="Submit only", mode="desktop",
                           reviewers=["user:1"], minutes=14, on_timeout="stop"),
@@ -89,7 +89,8 @@ class ExternalFlows(unittest.TestCase):
                 rid = post(f"workflows/{flow['id']}/run", {"input": "sample"}, client=operator)["id"]
                 path = f"runs/{rid}"
                 prep = claim(first)
-                count = {"last step": 29, "exhausted": 30}.get(case, 1)
+                self.assertEqual((prep["remaining_steps"], prep["loop_detection"]), (32, 4))
+                count = {"last step": 31, "exhausted": 32}.get(case, 1)
                 for _ in range(count):
                     post("agent/step", step(prep), first)
                 self.assertEqual(model_step.call_args.kwargs["instructions"], "Prepare only")
@@ -107,6 +108,7 @@ class ExternalFlows(unittest.TestCase):
                 post(path + "/approval", decision)
                 self.assertIsNone(claim(other))
                 action = claim(first)
+                self.assertEqual(action["remaining_steps"], 32 - count)
                 self.assertNotEqual(action["lease"], prep["lease"])
                 running = self.admin.get("/api/" + path).json()
                 self.assertEqual(running["result"], "")
@@ -134,7 +136,7 @@ class ExternalFlows(unittest.TestCase):
                     self.assertEqual(stopped["result"], "")
                     self.assertEqual(query(
                         f"SELECT details->>'step' AS step FROM audit WHERE run_id={rid} AND action='action.completed'"
-                    ), [{"step": "30"}])
+                    ), [{"step": "32"}])
                 else:
                     post("agent/step", step(action), first)
                     finish(action, "Executed")
@@ -366,6 +368,14 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(self.admin.post("/api/workflows", json=dict(config, app_paths=paths)).status_code, 422)
         flow = create("workflows", **config)
         self.assertIsNone(flow["app_paths"])
+        self.assertEqual((flow["max_steps"], flow["loop_detection"]), (30, 3))
+        url = f"/api/workflows/{flow['id']}"
+        for invalid in (dict(max_steps=0), dict(max_steps=201), dict(loop_detection=-1),
+                        dict(loop_detection=True), dict(loop_detection=1.5)):
+            self.assertEqual(self.admin.put(url, json=dict(config, **invalid)).status_code, 422)
+        self.admin.put(url, json=dict(config, max_steps=5, loop_detection=0)).raise_for_status()
+        legacy = self.admin.put(url, json=config).json()
+        self.assertEqual((legacy["max_steps"], legacy["loop_detection"]), (5, 0))
         # Simulate a workflow stored before central access editing was removed.
         from psycopg.types.json import Jsonb
         with pool.connection() as c:

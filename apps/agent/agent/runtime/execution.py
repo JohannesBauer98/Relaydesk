@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import json
 from contextlib import contextmanager
 
 from agent.permissions.actions import validate
@@ -22,12 +24,31 @@ def reported(lease, **fields):
     lease.report("completed", **fields)
 
 
+def repeated_cycle(history, screen, threshold):
+    """Match complete cycles ending back at their starting screen."""
+    if not threshold:
+        return False
+    for length in range(1, len(history) // threshold + 1):
+        if history[-length][0] != screen:
+            continue
+        cycle = history[-length:]
+        if history[-length * threshold:] == cycle * threshold:
+            return True
+    return False
+
+
 def computer(target, lease):
     direct = getattr(target, "full_desktop", False) is True
     multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
     focus_changes = 0
-    for number in range(1, 31):
+    budget, threshold = lease.remaining_steps, lease.loop_detection
+    if type(budget) is not int or not 1 <= budget <= 200:
+        raise Stop("Invalid workflow step limit.")
+    if type(threshold) is not int or not 0 <= threshold <= 200:
+        raise Stop("Invalid workflow loop threshold.")
+    history = []
+    for number in range(1, budget + 1):
         lease.check()
         try:
             image, width, height = target.capture()
@@ -35,12 +56,20 @@ def computer(target, lease):
             if not multi_app or focus_changes >= 2:
                 raise
             focus_changes += 1
+            history.clear()
             target.clear_focus()
             image, width, height = target.capture()
             feedback = "Focus changed. Reselect an approved app from the launcher."
         if not image or len(image) > 6 * 1024 * 1024 or max(width, height) > 4096:
             raise Stop("Image out of bounds. Use a smaller window.")
         lease.check()
+        if threshold:
+            screen = hashlib.sha256(image).digest()
+            if repeated_cycle(history, screen, threshold):
+                cycles = "cycle" if threshold == 1 else "cycles"
+                raise Stop(
+                    f"Loop detected after {threshold} consecutive {cycles} without visible progress."
+                )
         modifier = (
             getattr(target, "shortcut_modifier", None) if multi_app or direct else None
         )
@@ -88,11 +117,17 @@ def computer(target, lease):
             if not (direct or multi_app) or focus_changes >= 2:
                 raise
             focus_changes += 1
+            history.clear()
             if multi_app:
                 target.clear_focus()
             feedback = "Focus changed. The previous action was skipped. Reassess the current screen."
             continue
+        if threshold:
+            # Keep only local fingerprints of completed actions and their input screen.
+            batch = json.dumps(actions, sort_keys=True).encode()
+            history.append((screen, hashlib.sha256(batch).digest()))
         feedback = "Completed: " + ", ".join(a["type"] for a in actions)
         if any(a["type"] not in ("wait", "screenshot") for a in actions):
             lease.halt.wait(0.35)
-    raise Stop("Local step limit reached.")
+    lease.check()
+    raise Stop("Workflow step limit reached.")

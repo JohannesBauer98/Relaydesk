@@ -55,14 +55,22 @@ def save_workflow(data, u, wid=None):
         ):
             raise HTTPException(409, "Explicitly retain or remove the approval step")
         sid = save_plan(c, data, old, u["username"])
-        values = (data.name, sid, data.require_approval, data.timeout)
+        # Legacy PUT clients omit both limits. Preserve the current policy.
+        limits = {}
+        if wid is not None:
+            limits = one(c, "SELECT max_steps,loop_detection FROM workflows WHERE id=%s", wid)
+        for key in ("max_steps", "loop_detection"):
+            if key in data.model_fields_set or wid is None:
+                limits[key] = getattr(data, key)
+        values = (data.name, sid, data.require_approval, data.timeout,
+                  limits["max_steps"], limits["loop_detection"])
         legacy = None
         if wid is None:
             action = "workflow.created"
             wid = one(
                 c,
-                """INSERT INTO workflows(name,skill_id,require_approval,timeout)
-                   VALUES(%s,%s,%s,%s) RETURNING id""",
+                """INSERT INTO workflows(name,skill_id,require_approval,timeout,max_steps,loop_detection)
+                   VALUES(%s,%s,%s,%s,%s,%s) RETURNING id""",
                 *values,
             )["id"]
         else:
@@ -77,7 +85,7 @@ def save_workflow(data, u, wid=None):
                 )
             c.execute(
                 """UPDATE workflows SET name=%s,skill_id=%s,require_approval=%s,
-                   timeout=%s WHERE id=%s""",
+                   timeout=%s,max_steps=%s,loop_detection=%s WHERE id=%s""",
                 (*values, wid),
             )
             c.execute("DELETE FROM pool WHERE workflow_id=%s", (wid,))
@@ -99,6 +107,7 @@ def save_workflow(data, u, wid=None):
             agent_ids=ids,
             app_paths=legacy,
             timeout=data.timeout,
+            **limits,
             require_approval=data.require_approval,
             protected_mode=data.approval.mode if data.approval else None,
         )

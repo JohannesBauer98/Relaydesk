@@ -49,7 +49,7 @@ def state(
         flows = (
             FLOW
             if privileged
-            else """id,name,enabled,skill_id,require_approval,timeout,
+            else """id,name,enabled,skill_id,require_approval,timeout,max_steps,loop_detection,
             ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id) AS agent_ids,
             (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run"""
         )

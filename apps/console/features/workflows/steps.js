@@ -6,16 +6,15 @@ import { admin } from "../../core/permissions.js";
 import { api } from "../../core/api.js";
 import { closeModal, form, toast } from "../../components/modal.js";
 import { esc } from "../../components/markup.js";
-import { flowForm } from "./editor.js";
 
 function snapshot(f) {
-  const { name, agent_ids, app_paths, timeout, require_approval } = f;
+  const { name, agent_ids, app_paths, timeout, max_steps = 30, loop_detection = 3, require_approval } = f;
   const skill = find("skills", f.skill_id);
   const plan = skill?.plan ?? {
     steps: [{ name: skill?.name ?? "Computer Use", instructions: skill?.instructions ?? "" }],
     result: "",
   };
-  return structuredClone({ name, agent_ids, app_paths, timeout, require_approval, plan, approval: f.approval ?? null });
+  return structuredClone({ name, agent_ids, app_paths, timeout, max_steps, loop_detection, require_approval, plan, approval: f.approval ?? null });
 }
 
 // A draft belongs to this route and session. Polls must never replace local edits.
@@ -170,7 +169,10 @@ export function bindWorkflow(render) {
         data.require_approval = field.checked;
         change(view.step);
         return;
-      case "duration": data.timeout = Number(field.value); break;
+      case "settings-name": data.name = field.value; break;
+      case "duration": data.timeout = field.valueAsNumber; break;
+      case "max-steps": data.max_steps = field.valueAsNumber; break;
+      case "loop-detection": data.loop_detection = field.valueAsNumber; break;
       default: return;
     }
     update();
@@ -182,7 +184,6 @@ export function bindWorkflow(render) {
     update();
     render();
   };
-  bind("#edit-settings", () => flowForm({ ...data, id }, apply));
   const toolbar = document.querySelector(".toolbar");
   const nameInput = toolbar.querySelector("#workflow-name");
   if (creating) {
@@ -198,8 +199,9 @@ export function bindWorkflow(render) {
   save.onclick = async () => {
     if (editor.saving) return;
     if (editor.stale) return toast("Workflow changed elsewhere. Discard this draft to reload.");
-    if (creating && !data.name.trim()) {
-      nameInput.focus();
+    if (!data.name.trim()) {
+      if (!creating) show(view.step, "settings");
+      (nameInput || document.querySelector("#settings-name")).focus();
       return toast("Enter a workflow name.");
     }
     const invalid = steps.findIndex(s => !s.name.trim() || !s.instructions.trim());
@@ -207,13 +209,21 @@ export function bindWorkflow(render) {
       show(invalid + 1);
       return toast("Enter a name and instructions for this step.");
     }
-    if (creating && (!data.agent_ids.length || data.agent_ids.some(id => !find("agents", id)?.enabled))) {
+    if (!data.agent_ids.length || data.agent_ids.some(id => !find("agents", id)?.enabled)) {
       show(view.step, "settings");
       return toast("Select at least one enabled computer and review the pool.");
     }
     if (!Number.isInteger(data.timeout) || data.timeout < 30 || data.timeout > 1800) {
       show(view.step, "settings");
       return toast("Timeout must be between 30 and 1800 seconds.");
+    }
+    if (!Number.isInteger(data.max_steps) || data.max_steps < 1 || data.max_steps > 200) {
+      show(view.step, "settings");
+      return toast("Max steps per run must be a whole number from 1 to 200.");
+    }
+    if (!Number.isInteger(data.loop_detection) || data.loop_detection < 0 || data.loop_detection > 200) {
+      show(view.step, "settings");
+      return toast("Loop detection must be a whole number from 0 to 200.");
     }
     const problem = approvalError(data.approval);
     if (problem) {
@@ -229,8 +239,8 @@ export function bindWorkflow(render) {
     toolbar.inert = true;
     save.disabled = true;
     try {
-      const { name, agent_ids, timeout, require_approval } = data;
-      const payload = { name, agent_ids, timeout, require_approval, plan, approval: data.approval ?? null };
+      const { name, agent_ids, timeout, max_steps, loop_detection, require_approval } = data;
+      const payload = { name, agent_ids, timeout, max_steps, loop_detection, require_approval, plan, approval: data.approval ?? null };
       if (creating) return await createWorkflow(editor, payload);
       await api("/workflows/" + id, payload, "PUT");
       if (view.editor === editor) {

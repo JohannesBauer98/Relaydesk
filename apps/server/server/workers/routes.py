@@ -93,6 +93,7 @@ def claim(data: Poll, request: Request):
             c.execute("SELECT pg_advisory_xact_lock(481232)")
         job = c.execute(
             """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id,
+                   w.max_steps-r.steps AS remaining_steps,w.loop_detection,
                    w.app_paths -> %s::text AS app_paths,
                    w.approval IS NOT NULL AS gated, r.approval IS NOT NULL AS resuming
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id

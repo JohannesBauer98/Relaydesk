@@ -31,7 +31,6 @@ module.exports = async function readiness(browser) {
   await refresh();
   await page.getByText(/No computer is ready for this workflow/).waitFor();
   await page.click("#settings-tab");
-  await page.click("#edit-settings");
   await page.locator("#pool").getByText(/Busy/).waitFor();
   machine.busy = false;
   await refresh();

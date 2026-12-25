@@ -57,7 +57,7 @@ The migration adds identity fields and an index to users, plus sso_logins, sched
 
 PostgreSQL row locks with SKIP LOCKED arbitrate concurrent claims. A partial unique index allows only one running job per agent. A worker polls every three seconds while idle and sends a heartbeat every eight seconds during execution. Renewals expire after 30 seconds. A separate deadline caps execution. The worker stops when it detects loss of permission, focus, lease or deadline. Cancellation is cooperative. A click already in flight cannot be recalled.
 
-Runs move from queued to running, then to succeeded or pending review, failed, cancelled or uncertain. The oldest 100 pending results appear in Approvals. A reviewer can approve or reject a pending result. Completion review does not require an independent reviewer. [Required approval](../features/approvals.md) pauses a run in `awaiting_approval` after preparation and requires an independent decision before a separate task can start. Both phases share 30 model decisions. A further request after exhausting that budget leaves the outcome uncertain. Inspect the target before retrying.
+Runs move from queued to running, then to succeeded or pending review, failed, cancelled or uncertain. The oldest 100 pending results appear in Approvals. A reviewer can approve or reject a pending result. Completion review does not require an independent reviewer. [Required approval](../features/approvals.md) pauses a run in `awaiting_approval` after preparation and requires an independent decision before a separate task can start. Both phases share the workflow step budget (30 model decisions by default). A further request after exhausting that budget leaves the outcome uncertain. Inspect the target before retrying.
 
 A crashed worker or ambiguous write requires reconciliation with the business system. A signed event key prevents duplicate delivery of one webhook within a workflow. It cannot provide exactly-once effects in an external UI. Use stable business references and independently verify the target before resubmission. Never run multiple native workers on a shared interactive desktop.
 
@@ -177,3 +177,10 @@ Rebuild desktop apps and helpers or reinstall the CLI from v0.2.2. Check local p
 From v0.2.2, drain active runs, stop agents and back up PostgreSQL and configuration. Use the same Compose project and volumes. Run `docker compose up --build -d --wait` and check that the migration exits successfully. No database or protocol changes are required.
 
 Rebuild the native apps with their matching helpers or reinstall the CLI. Recheck macOS Accessibility and Screen Recording after replacing a local build. Verify the agent versions and availability in Settings → System overview, then run `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"` from the release checkout to compare the bundled downloads. To roll back, drain work and restore the v0.2.2 images, configuration and agents together.
+
+
+## Workflow run limits
+
+In **Workflow settings**, set the timeout, maximum model decisions per run (1–200, default 30) and consecutive repeated cycles (0–200, default 3). Zero disables loop detection. Higher limits can increase provider costs. A low threshold may interrupt intentional repeats. Animated screens may evade exact matching.
+
+Drain active jobs before upgrading. Run the normal migration job, then update the server, console and all workers. Migration 008 adds two constrained columns with defaults to existing workflows and can be reapplied. Older workers still stop at 30 decisions and ignore loop detection. New workers with an older server use 30 decisions and no detector. To roll back, drain jobs, restore the previous application and workers together and leave the additive columns in place to preserve configuration.
