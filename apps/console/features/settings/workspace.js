@@ -12,7 +12,7 @@ export function workspaceSettings() {
   const editable = admin() && session.state.access;
   const rename = editable ? btn("renameWorkspace", "Rename", "pencil") : "";
   const content = editable && view.rename
-    ? `<form class="row" id="workspace-rename">${tile("workflow")}<div>
+    ? `<form class="row" id="workspace-rename" data-revision="${editable.workspace.revision}">${tile("workflow")}<div>
         <label>Workspace name<input id="workspace-name" maxlength="64" required aria-describedby="workspace-hint"></label>
         <small id="workspace-hint">All members will see the new name.</small>
         <p role="alert" class="error"></p>
