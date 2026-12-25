@@ -49,7 +49,17 @@ module.exports = async function workflowSteps(browser) {
   assert.equal(await p.locator("#edit-settings").count(), 0);
   assert.equal(await p.inputValue("#max-steps"), "30");
   assert.equal(await p.inputValue("#loop-detection"), "3");
+  await p.fill("#duration", "29");
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Timeout must be between')");
   await p.fill("#duration", "150");
+  await p.uncheck("#pool [name=agent]");
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Select at least one enabled computer')");
+  await p.check("#pool [name=agent]");
+  await p.check('[name="require_approval"]');
+  await p.uncheck('[name="require_approval"]');
+  assert.equal(reject, true, "Invalid drafts must not submit changes");
   await p.fill("#max-steps", "201");
   await p.click("#save-workflow");
   await p.waitForSelector("#toast:text('Max steps per run')");

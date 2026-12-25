@@ -21,6 +21,21 @@ internal static class Environment
     public static string GetFolderPath(SpecialFolder _) => Home;
 }
 
+// Intercept modal prompts so the offscreen fixture never opens a system dialog.
+internal static class MessageBox
+{
+    internal static MessageBoxResult Decision = MessageBoxResult.No;
+    internal static string LastText = "";
+    internal static MessageBoxResult Show(Window owner, string text, string title,
+        MessageBoxButton buttons, MessageBoxImage image = MessageBoxImage.None)
+    {
+        LastText = text;
+        return Decision;
+    }
+
+    internal static void Show(string text, string title) => throw new InvalidOperationException(text);
+}
+
 internal sealed class Registry : IDisposable
 {
     public static readonly Registry CurrentUser = new();
@@ -192,7 +207,23 @@ public partial class MainWindow
         var marker = Path.Combine(Environment.Home, ".relaydesk-helper-failure");
         Require(!await window.Execute("invalid") && File.ReadAllText(marker) == "255", "Malformed output");
         Require(!await window.Execute("error") && File.ReadAllText(marker) == "3", "Helper exit status");
-        Require(await window.Execute("forget") && !window.Go.IsEnabled && window.entries.Length == 0, "Forget");
+        window.Explain(new Button { DataContext = new DesktopCheck("Screen", false, "Use a test session") }, e);
+        Require(MessageBox.LastText == "Use a test session", "Explain permission guidance");
+        window.revision = "invalid";
+        await window.Access();
+        Require(window.entries.Length == 0 && window.AccessStatus.Text.StartsWith("Cannot update"),
+            "Discard access list after missing helper reply");
+        window.revision = "rev";
+        var stale = window.Access();
+        window.revision = "changed";
+        await stale;
+        Require(window.entries.Length == 0 && !window.loadingApps, "Ignore stale helper response");
+        window.Remove(window, e);
+        Require(window.saved != null && window.worker == null, "Cancel forget keeps settings");
+        MessageBox.Decision = MessageBoxResult.Yes;
+        window.Remove(window, e);
+        while (window.worker != null) await Task.Delay(10);
+        Require(window.saved == null && !window.Go.IsEnabled && window.entries.Length == 0, "Confirmed forget");
         window.Quit(window, e);
 
         Registry.CurrentUser.Denied = false;
@@ -217,6 +248,8 @@ public partial class MainWindow
         Require(login.Status.Text == "Ready", "Check via form");
         login.Toggle(login, e);
         Require(login.running, "Start via form");
+        login.Close();
+        Require(!login.quitting && login.running, "Closing during a run keeps the worker active");
         login.QuitApp();
         while (login.worker != null) await Task.Delay(10);
         Require(login.quitting && !login.running, "Wait for worker before closing");
