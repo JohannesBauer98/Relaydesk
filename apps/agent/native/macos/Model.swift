@@ -92,16 +92,29 @@ final class Model: ObservableObject {
     worker?.stop()
   }
 
-  func launch(_ action: Action, startAfterCheck: Bool = false) {
-    guard worker == nil && action != .apps else { return }
+  // App access has a separate request payload and may run alongside the agent.
+  // Only these commands can own the foreground worker.
+  enum Launch {
+    case load, verify, start, forget, checks
+
+    var command: (action: Action, status: String) {
+      switch self {
+      case .load: return (.load, "Reading Keychain…")
+      case .verify: return (.verify, "Verifying connection…")
+      case .start: return (.start, "Starting agent…")
+      case .forget: return (.forget, "Removing saved settings…")
+      case .checks: return (.checks, "Checking desktop permissions…")
+      }
+    }
+  }
+
+  func launch(_ action: Launch, startAfterCheck: Bool = false) {
+    guard worker == nil else { return }
     if action == .checks { checks = [:] }
-    let next = Worker(action)
+    let command = action.command
+    let next = Worker(command.action)
     worker = next
-    status = [
-      .load: "Reading Keychain…", .verify: "Verifying connection…",
-      .start: "Starting agent…", .forget: "Removing saved settings…",
-      .checks: "Checking desktop permissions…",
-    ][action]!
+    status = command.status
     let request = action == .verify ? Request(profile, token: token) : nil
     var received: Update?
     do {
@@ -124,7 +137,6 @@ final class Model: ObservableObject {
           return
         }
         switch action {
-        case .apps: break
         case .load, .verify:
           apps = []
           accessStatus = ""

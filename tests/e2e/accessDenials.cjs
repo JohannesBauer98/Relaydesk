@@ -30,8 +30,7 @@ module.exports = async function accessDenials(browser) {
   let allow = false;
   await page.route("**/*", async (route, req) => {
     const url = new URL(req.url());
-    // Collect the old document after navigation starts, before Chrome discards it.
-    if (url.pathname === "/" && url.search === "?workspace=3") await page.checkpointCoverage?.();
+    if (url.pathname === "/" && url.search === "?workspace=3") return route.fulfill({ status: 204 });
     if (url.pathname.endsWith("/state")) return route.fulfill({ json: data });
     if (req.method() !== "GET") {
       writes.push([req.method(), url.pathname + url.search, req.postDataJSON()]);
@@ -112,8 +111,11 @@ module.exports = async function accessDenials(browser) {
   await page.click('[data-action="spaces"]');
   await page.click('[data-action="newSpace"]');
   await page.fill('dialog input[name=name]', "Team C");
+  // Verify the destination even if the new document is unavailable.
+  const navigation = page.waitForResponse(r => r.url().includes("?workspace=3") && r.status() === 204);
   await page.click('dialog [type=submit]');
-  await page.waitForURL(origin + "/?workspace=3#workflows");
+  await navigation;
+  assert.equal(await page.inputValue("dialog [name=name]"), "Team C");
   assert.deepEqual(writes, [["POST", "/api/workspaces", { name: "Team C" }]]);
   assert.deepEqual(errors, []);
   await page.close();

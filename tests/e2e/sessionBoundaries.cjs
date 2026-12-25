@@ -14,7 +14,7 @@ module.exports = async function sessionBoundaries(browser) {
   let recovery = "empty";
   await page.route("**/*", async (route, req) => {
     const { pathname } = new URL(req.url());
-    if (pathname === "/" && recovery === "available") await page.checkpointCoverage?.();
+    if (pathname === "/" && recovery === "interrupted") return route.fulfill({ status: 204 });
     if (pathname === "/api/state") {
       if (revoked) return route.fulfill({ status: 403, json: {} });
       return online ? route.fulfill({ json: data }) : route.fulfill({ status: 503, body: "unavailable" });
@@ -107,6 +107,14 @@ module.exports = async function sessionBoundaries(browser) {
   await page.getByText("Continue with single sign-on").waitFor();
   await page.hover("#sso a");
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#sso a")).backgroundColor === "rgb(240, 236, 255)");
+  // A 204 leaves the previous document in place. Access must stay revoked
+  // even when the browser cannot load the replacement workspace.
+  recovery = "interrupted";
+  const interrupted = page.waitForResponse(r => r.url().includes("?workspace=2") && r.status() === 204);
+  await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:revoked")));
+  await interrupted;
+  assert.equal(await page.locator(".workspace").count(), 0);
+  await page.checkpointCoverage?.();
   recovery = "available";
   await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:revoked")));
   await page.waitForURL(origin + "/?workspace=2#workflows");

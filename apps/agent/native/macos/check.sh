@@ -11,6 +11,20 @@ set -eu
 [[ $# == 1 || ( "$1" == start && "$3" == fixture && ( "$2" == managed || "$2" == desktop ) ) ]]
 if [[ -f "$0.mode" ]]; then
   case "$(cat "$0.mode")" in
+    no-apps) echo '{"status":"Ready","apps":[]}'; exit 0 ;;
+    pending)
+      if [[ "$1" == apps ]]; then
+        rm "$0.mode"
+        for ((i=0; i<200; i++)); do
+          if [[ -f "$0.mode" && "$(cat "$0.mode")" == release ]]; then
+            echo '{"status":"Ready","apps":[{"name":"Stale","path":"/stale","allowed":true}]}'
+            exit 0
+          fi
+          sleep .05
+        done
+        exit 1
+      fi
+      ;;
     invalid) echo 'invalid'; exit 0 ;;
     overflow) head -c 100000 /dev/zero; exit 0 ;;
     empty) exit 0 ;;

@@ -229,7 +229,12 @@ struct Tests {
     assert(PrivacyPane(check: "Unlocked session") == nil)
     assert(PrivacyPane(check: "https://example.com") == nil)
     let fixture = Model()
+    fixture.access()
+    assert(!fixture.accessBusy && fixture.worker == nil)
     fixture.launch(.load)
+    let loading = fixture.worker
+    fixture.launch(.forget)
+    assert(loading != nil && fixture.worker === loading)
     waitFor { fixture.worker == nil }
     assert(fixture.checks == ["Screen Recording": false] && !fixture.canStart)
     fixture.profile = model.profile
@@ -307,10 +312,21 @@ struct Tests {
     assert(fixture.running && fixture.checks == ["Screen Recording": false])
     fixture.stop()
     waitFor { fixture.worker == nil }
+    try scenario("no-apps")
+    fixture.access()
+    waitFor { !fixture.accessBusy }
+    assert(fixture.apps.isEmpty && fixture.accessStatus == "No supported apps found.")
+    // A reply from the old registration must not repopulate the list after forget.
+    try scenario("pending")
+    fixture.access()
+    waitFor { !FileManager.default.fileExists(atPath: modeFile.path) }
     try scenario("forget")
     fixture.launch(.forget)
     waitFor { fixture.worker == nil }
     assert(fixture.saved == nil && !fixture.login && service.status == .notRegistered)
+    try scenario("release")
+    waitFor { !fixture.accessBusy }
+    assert(fixture.apps.isEmpty && fixture.accessStatus.isEmpty)
     fixture.profile = model.profile
     fixture.saved = fixture.profile
     fixture.apps = [LocalApp(name: "App", path: "/app", allowed: true)]
@@ -335,6 +351,15 @@ struct Tests {
     fixture.token = oversized
     fixture.launch(.verify)
     assert(fixture.worker == nil && fixture.status.hasPrefix("Cannot launch"))
+
+    let interrupted = Worker(.checks, failureDirectory: root)
+    interrupted.stop()
+    var acceptedWrite: Bool?
+    try interrupted.run(request: ["check": true], mode: .managed, revision: "",
+      update: { _ in }, finished: { acceptedWrite = $0 })
+    waitFor { acceptedWrite != nil }
+    assert(acceptedWrite == false && FileManager.default.fileExists(atPath: marker.path))
+    try FileManager.default.removeItem(at: marker)
 
     for mode in ["invalid", "overflow"] {
       try scenario(mode)
@@ -388,9 +413,16 @@ struct Tests {
     control.selectedSegment = 2
     control.sendAction(control.action, to: control.target)
     assert(selected == "Permissions")
+    control.selectedSegment = -1
+    control.sendAction(control.action, to: control.target)
+    assert(selected == "Permissions")
 
     // Exercise every tab offscreen without changing login items or opening System Settings.
     let preview = Model(defaults: defaults)
+    let dark = NSHostingView(rootView: SettingsPanel(model: preview).environment(\.colorScheme, .dark))
+    dark.setFrameSize(dark.fittingSize)
+    dark.layoutSubtreeIfNeeded()
+    assert(dark.bounds.width == 550 && dark.bounds.height > 0)
     preview.apps = sample
     preview.checks = ["Screen Recording": false, "Accessibility": true]
     for mode in [DesktopMode.managed, .desktop] {
