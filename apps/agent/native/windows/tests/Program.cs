@@ -84,3 +84,8 @@ if (diagnostics[0].Status != "⚠ Check" || diagnostics[1].Status != "✓ Ready"
     throw new Exception("The displayed status must follow each check's result.");
 if (mismatch.Rows.Any())
     throw new Exception("A status-only reply must have no permission rows.");
+
+#if WINDOWS
+if (args is ["--screenshot", var previewPath])
+    File.WriteAllText(previewPath + ".passed", "Protocol and WPF checks completed");
+#endif

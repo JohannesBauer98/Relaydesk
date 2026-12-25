@@ -65,6 +65,7 @@ module.exports = async function hostGuide(browser) {
       key, provider: key, status: "off",
       actions: key === "wol" ? ["wake"] : ["start", "resume", "suspend", "shutdown"],
     }));
+    targets.push({ key: "paused", provider: "libvirt", status: "suspended", actions: ["resume"] });
     session.state.hosts = [1, 2].map(id => ({ id, name: "Host " + id, targets, enabled: true }));
     session.state.power = [{ agent_id: 12, host_id: 2, target: "aws" }];
     powerForm(machine);
@@ -83,6 +84,9 @@ module.exports = async function hostGuide(browser) {
     await page.selectOption("[name=idle_action]", "suspend");
     assert.ok(await page.locator("[name=idle_minutes]").isEnabled());
   }
+  await target.selectOption("paused");
+  assert.equal(await page.locator("[name=auto_start]").count(), 0);
+  assert.ok(await page.locator("[name=auto_resume]").isChecked());
   await target.selectOption("wol");
   assert.equal(await page.locator("[name=idle_action]").count(), 0);
   assert.match(await page.innerText("#power-options"), /Wake-on-LAN/);

@@ -101,7 +101,19 @@ internal static class WindowChecks
                 if (app is PreviewApp check) check.Finish();
                 else app.Shutdown();
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                Directory.Delete(folder, true);
+                // Windows may briefly keep a mapped helper DLL locked after exit.
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        Directory.Delete(folder, true);
+                        break;
+                    }
+                    catch (Exception ex) when (attempt < 50 && ex is IOException or UnauthorizedAccessException)
+                    {
+                        Thread.Sleep(100);
+                    }
+                }
                 Directory.Delete(Environment.Home, true);
             }
         });

@@ -65,11 +65,12 @@ module.exports = async function versionRaces(browser) {
       report.closed = !document.querySelector("dialog").open;
       editor.comparison = pair;
       const summaries = [];
-      for (const change of [{}, { timeout: 120 }, { plan: { steps: [] } }]) {
+      const changes = [{}, { timeout: 120 }, { timeout: 120, name: "Other" }, { plan: { steps: [] } }];
+      for (const change of changes) {
         pair.right.definition = { ...definition, ...change };
         await click("restore");
         summaries.push(document.querySelectorAll(".version-facts dd")[1].textContent);
-        if (summaries.length < 3) closeModal();
+        if (summaries.length < changes.length) closeModal();
       }
       report.summaries = summaries;
       view.editor = null;
@@ -88,7 +89,7 @@ module.exports = async function versionRaces(browser) {
   assert.match(result.saving, /id="edit-text" disabled/);
   assert.match(result.snapshot, /Empty/);
   assert.match(result.staleText, /Workflow changed/);
-  assert.deepEqual(result.summaries, ["No restorable differences", "1 setting", "1 step"]);
+  assert.deepEqual(result.summaries, ["No restorable differences", "1 setting", "2 settings", "1 step"]);
   assert.match(result.error, /Workflow changed/);
   assert.equal(result.restored, false);
   assert.doesNotMatch(result.allChanged, /Unchanged settings/);
