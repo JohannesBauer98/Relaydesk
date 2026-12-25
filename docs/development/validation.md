@@ -30,7 +30,7 @@ The inbox tests include a temporary TLS IMAP server on loopback, Graph HTTP fixt
 ## Power management
 
 - `make check` exercises host configuration restrictions, receipt retention, adapter commands and failure handling, plus worker readiness checks using local doubles.
-- `make integration` uses real PostgreSQL, HTTP, migrations, permissions and queue leases. It covers capacity limits, concurrent polls, warm workers, token separation and rotation, timeout, cancellation, ownership, idle suspend and the provider examples in [the operator guide](../integrations/providers.md). CLI tools, sockets and remote provider endpoints are simulated in the matrix.
+- `make integration` uses real PostgreSQL, HTTP, migrations, permissions and queue leases. It covers capacity limits, concurrent polls, warm workers, token separation and rotation, timeout, cancellation, ownership, idle suspend and the provider examples shown in the console’s host setup guide (loaded with Node.js 22+). CLI tools, sockets and remote provider endpoints are simulated in the matrix.
 - The [optional Chrome integration](ui-tests.md#host-agent-with-the-isolated-server) includes a real broker process and a loopback packet. Browser smoke tests separately exercise the management dialogs and role restrictions.
 
 Real hypervisor versions, physical wake behavior, cloud permissions and billing, unattended desktop recovery, operating system locks and fleet throughput require separate qualification. Test one disposable machine per provider under supervision. Verify initial state, start, worker readiness, one successful job, idle behavior, a locked guest, lost connectivity and the resulting audit events. Inspect provider state and costs after every test.

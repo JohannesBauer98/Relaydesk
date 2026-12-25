@@ -50,7 +50,7 @@ This release updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain
 | Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
 | Email | Select a Microsoft 365 or IMAP inbox per workflow. Match a sender and optional subject text, then pass a fixed value or the subject to the workflow. |
-| [Power management](docs/integrations/providers.md) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
+| [Power management](#optional-power-management) | Pair an outbound host agent, link approved targets to workers and start or resume machines when jobs queue. Optional idle actions apply only to dedicated machines started by Relaydesk. |
 | Computers | Register physical machines or VMs. Check the last reported desktop mode, availability, last contact and occupancy. Disable a device or rotate its token. |
 | OpenAI computer use | Use instructions and screenshots to control the desktop directly or work within approved apps. Supported actions include clicking, typing, scrolling, navigation keys and waiting. |
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
@@ -227,7 +227,7 @@ In the workflow editor, select a computer pool and review **Desktop permissions*
 
 ## Optional power management
 
-Under **Computers → Add host**, choose a provider example and issue a host token. Follow the [provider guide](docs/integrations/providers.md) to configure a separate always-on broker. Under **Edit → Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
+Under **Computers → Add host**, choose a provider example and issue a host token. Follow the setup steps in the dialog to configure a separate always-on broker. Reopen the guide under **Host agents → Edit → More actions → Setup guide**. Under **Edit → Power management** on a registered worker, select a reported machine and choose how it should start. Keep idle actions disabled until you have tested a complete cycle in a dedicated environment. Starting a VM can cost money. A broker cannot wake itself.
 
 ![Power management dialog linking Reports VM to a Parallels Desktop host with automatic resume enabled](docs/assets/images/power-after.png)
 

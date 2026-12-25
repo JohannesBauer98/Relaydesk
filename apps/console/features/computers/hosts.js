@@ -1,8 +1,9 @@
-import { btn, esc, nameInput, note, row, select, tag, textBlock } from "../../components/markup.js";
-import { hostTag, linkedComputers, modeBadge, powerProvider, providers } from "./inventory.js";
-import { secret } from "../../components/secret.js";
+import { btn, esc, nameInput, note, row, select, tag } from "../../components/markup.js";
+import { hostTag, linkedComputers, modeBadge, powerProvider } from "./inventory.js";
+import { hostSetup } from "./host-setup.js";
+import { providers } from "./providers.js";
 import { form, modal } from "../../components/modal.js";
-import { $, dlg } from "../../components/dom.js";
+import { dlg } from "../../components/dom.js";
 import { fmt } from "../../core/selectors.js";
 import { powerState } from "../../core/computers.js";
 import { setting } from "../../components/setting.js";
@@ -13,36 +14,6 @@ import { session } from "../../core/state.js";
 
 const numericField = (name, title, min, max, value) =>
   `<label>${esc(title)}<input name="${name}" type="number" min="${min}" max="${max}" value="${esc(value)}" required></label>`;
-const hostExample = (provider) => {
-  const uuid = "00000000-0000-4000-8000-000000000001";
-  const config = {
-    parallels: { uuid }, hyperv: { uuid }, libvirt: { uuid },
-    redfish: {host: "bmc.example.com", system: "System.Embedded.1", credentials_env: "BMC_LOGIN"},
-    ipmi: {host: "ipmi.example.com", username: "relaydesk", password_env: "BMC_PASSWORD"},
-    wol: { mac: "02:00:00:00:00:01", broadcast: "192.168.1.255" },
-    azure: { subscription: uuid, group: "workers", name: "office" },
-    aws: { region: "eu-central-1", instance: "i-0123456789abcdef0" },
-    tart: { name: "office" },
-    proxmox: { host: "pve.example.org", node: "node1", vmid: "101", token_env: "PVE_TOKEN" },
-    vsphere: { host: "vcenter.example.org", vm: "vm-123", credentials_env: "VCENTER_AUTH" },
-  }[provider];
-  return JSON.stringify({ targets: { office: { provider, ...config } } }, null, 2);
-};
-function hostSetup(token, provider = "parallels") {
-  const body =
-    '<hr><h3>Set up the host</h3><p>On an always-on computer, save the token in host.token with access restricted to the host agent (chmod 600 host.token on macOS and Linux). Keep provider credentials on the host.</p>' +
-    select("example", "Provider example", Object.entries(providers), provider) +
-    '<p>Replace the sample values in host.json. Add a unique key per target. See docs/integrations/providers.md for prerequisites.</p>' +
-    '<pre id="host-example"></pre>' +
-    '<p>Run from the project directory. Use an HTTPS server URL for remote hosts.</p>' +
-    textBlock(`python3 -m host --url ${location.origin} --token-file host.token --config host.json`) +
-    '<p>Once connected, open Edit → Power management on a computer to assign its target.</p>';
-  if (token) secret("Connect host agent", "Host token", token, body);
-  else modal("Host setup", body);
-  const example = dlg.querySelector("[name=example]");
-  example.onchange = () => $("#host-example").textContent = hostExample(example.value);
-  example.onchange();
-}
 function hostForm(h, readOnly = false) {
   const fields = (h ? row("server", h.name, "Last seen " + fmt(h.last_seen), hostTag(h)) :
     nameInput("Host name", "Mac mini 01") + select("example", "First provider", Object.entries(providers))) +
@@ -93,4 +64,4 @@ function changeHost(h, rotate) {
     });
 }
 
-export { changeHost, hostForm, hostSetup, numericField };
+export { changeHost, hostForm, numericField };

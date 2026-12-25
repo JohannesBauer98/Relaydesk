@@ -26,9 +26,11 @@ async function test(browser) {
   await page.selectOption("[name=example]", "wol");
   await submit();
   const token = await page.inputValue(".secret");
+  await page.click("dialog .host-next");
   const config = JSON.parse(await page.innerText("#host-example"));
   config.targets.office.broadcast = "127.0.0.1";
-  await page.click("dialog .primary");
+  await page.click("dialog .host-next");
+  await page.getByRole("button", {name: "Done", exact: true}).click();
   const post = async (endpoint, data, bearer) => {
     const response = await page.request.post(TEST_URL + "/api/" + endpoint, {
       data, headers: bearer ? {Authorization: "Bearer " + bearer} : {"X-Relaydesk": "1"},

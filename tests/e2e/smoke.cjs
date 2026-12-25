@@ -97,15 +97,61 @@ async function smoke(browser) {
   await field("max_running", "3");
   await p.selectOption("[name=example]", "aws");
   await submit();
+  assert.equal(await p.inputValue(".secret"), "host-token");
+  await p.click(".host-next");
   await p.waitForSelector("#host-example");
   assert.match(await p.innerText("#host-example"), /eu-central-1/);
-  for (const code of ["parallels", "hyperv", "wol", "proxmox", "vsphere", "tart", "libvirt", "azure", "redfish", "ipmi"]) {
+  await p.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {writeText: async text => { window.copiedExample = text; }},
+    });
+  });
+  await p.getByRole("button", {name: "Copy host.json"}).click();
+  assert.equal(await p.evaluate(() => window.copiedExample), await p.textContent("#host-example"));
+  await p.evaluate(() => {
+    delete window.copiedExample;
+    delete navigator.clipboard;
+  });
+  const checks = {
+    parallels: "prlctl list -a", hyperv: "Get-VM", wol: "broadcast", proxmox: "VM.PowerMgmt",
+    vsphere: "vCenter", tart: "tart get", libvirt: "virsh dominfo", azure: "az login",
+    redfish: "/redfish/v1/Systems", ipmi: "cipher suite 17", aws: "DescribeInstances",
+  };
+  assert.equal(await p.locator("[name=example] option").count(), Object.keys(checks).length);
+  for (const [code, requirement] of Object.entries(checks)) {
     await p.selectOption("[name=example]", code);
     const example = JSON.parse(await p.innerText("#host-example"));
-    assert.equal(example.targets.office.provider, code);
-    assert.ok(Object.keys(example.targets.office).length > 1);
+    const [target] = Object.values(example.targets);
+    assert.equal(target.provider, code);
+    assert.ok(Object.keys(target).length > 1);
+    assert.ok((await p.innerText("#host-requirements")).includes(requirement));
+    assert.match(await p.innerText("#host-operations"), code === "wol" ? /wake/ : /start/);
   }
-  await expectSecret("host-token");
+  await p.click(".host-next");
+  assert.match(await p.innerText("#host-command"), /--token-file host.token --config host.json/);
+  await p.evaluate(() => Object.defineProperty(navigator, "clipboard", {configurable: true, value: undefined}));
+  await p.getByRole("button", {name: "Copy Terminal command"}).click();
+  assert.equal(await p.evaluate(() => window.getSelection().toString()), await p.textContent("#host-command"));
+  await p.evaluate(() => { delete navigator.clipboard; });
+  assert.match(await p.innerText("dialog"), /cloud-linux/);
+  await p.click(".host-back");
+  assert.equal(await p.inputValue("[name=example]"), "aws");
+  await p.click('[data-step="0"]');
+  assert.equal(await p.inputValue(".secret"), "host-token");
+  await p.click('[data-step="2"]');
+  await p.click(".host-next");
+  assert.equal(await p.locator(".secret").count(), 0);
+  await click("editHost:1");
+  await p.click(".more-actions summary");
+  await click("hostSetup");
+  await p.waitForSelector("#host-example");
+  assert.equal(await p.locator(".secret").count(), 0);
+  await p.setViewportSize({width:320, height:740});
+  await p.selectOption("[name=example]", "azure");
+  assert.ok(await p.locator("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await p.keyboard.press("Escape");
+  await p.setViewportSize({width:1290, height:815});
   assert.deepEqual(await p.locator(".host-table .flow-head span").allTextContents(),
     ["Host", "Desktop mode", "Power control", "Last seen", "Status", "Actions"]);
   assert.match(await p.innerText(".provider-cell"), /Wake-on-LAN/);
@@ -128,7 +174,9 @@ async function smoke(browser) {
   await p.click(".more-actions summary");
   await click("rotateHost:1");
   await submit();
-  await expectSecret("replacement");
+  assert.equal(await p.inputValue(".secret"), "replacement");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector(".secret", {state:"detached"});
   for (const enabled of [false, true]) {
     await click("editHost:1");
     await p.click(".more-actions summary");
