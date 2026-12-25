@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from itertools import count
 from pathlib import Path
 from uuid import uuid4
 
@@ -30,6 +31,9 @@ ENUMS = {
     "phase": set(
         "support login sso api claim verify finish heartbeat step action host poll start checks load apps forget desktop managed database cleanup expire dispatch_schedules poll_mail migration run openai power".split()
     ),
+    "provider": set(
+        "redfish ipmi parallels hyperv proxmox vsphere azure aws wol tart libvirt".split()
+    ),
     "health": {"healthy", "unhealthy", "starting", "none"},
     "state": {
         "created",
@@ -40,6 +44,7 @@ ENUMS = {
         "exited",
         "dead",
     },
+    "mode": {"desktop", "full", "managed"},
     "module": set(
         "middleware main audit database scope migrate client transport polling execution worker lease bridge profile commands lifecycle inference routes service queueing actions model".split()
     ),
@@ -66,9 +71,9 @@ SESSION = uuid4().hex
 _source = None
 _pending = queue.Queue(512)
 _lost = 0
-_seq = 0
+_seq = count(1)
 _debug_until = 0.0
-_dir = None
+_version = None
 
 
 def utc(t=None):
@@ -124,6 +129,9 @@ def directory(source):
 
 
 def prune(folder, now):
+    for marker in folder.glob("*.active"):
+        if marker.stat().st_mtime < now - WEEK:
+            marker.unlink(missing_ok=True)
     total = 0
     files = sorted(
         folder.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True
@@ -133,6 +141,20 @@ def prune(folder, now):
         total += stat.st_size
         if stat.st_mtime < now - WEEK or total > LIMIT:
             f.unlink(missing_ok=True)
+
+
+def interrupted():
+    """Only a hint. A second worker may still be active on this account."""
+    if _source != "agent":
+        return False
+    try:
+        folder = directory("agent")
+        return any(
+            marker.stem != SESSION and marker.stat().st_mtime >= time.time() - WEEK
+            for marker in folder.glob("*.active")
+        )
+    except OSError:
+        return False
 
 
 def write(folder, row):
@@ -145,7 +167,14 @@ def write(folder, row):
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if folder.is_symlink() or folder.parent.is_symlink():
         raise OSError
-    path = folder / (SESSION + ".jsonl")
+    if row["source"] == "agent":
+        marker = folder / (SESSION + ".active")
+        if row.get("phase") == "poll" and row["code"] == "STARTED":
+            marker.touch(mode=0o600, exist_ok=False)
+        elif row["code"] == "STOP":
+            marker.unlink(missing_ok=True)
+    # Day boundaries keep old events from living in a continually appended file.
+    path = folder / (row["utc"][:10] + "-" + SESSION + ".jsonl")
     if path.exists() and (
         path.stat().st_size + len(line) > 1024 * 1024
         or path.stat().st_mtime < time.time() - WEEK
@@ -185,12 +214,13 @@ def _writer(folder):
 
 
 def start(source, phase=None):
-    global _source, _dir, _debug_until
+    global _source, _version, _debug_until
     if _source or os.getenv("RELAYDESK_DIAGNOSTICS") == "off":
         return
     try:
-        _dir = directory(source)
-        thread = threading.Thread(target=_writer, args=(_dir,), daemon=True)
+        thread = threading.Thread(
+            target=_writer, args=(directory(source),), daemon=True
+        )
         thread.start()
         _source = source
         if os.getenv("RELAYDESK_DIAGNOSTICS") == "debug":
@@ -198,7 +228,8 @@ def start(source, phase=None):
         atexit.register(stop, thread)
         from .export import version
 
-        event("START", phase=phase, version=version())
+        _version = version()
+        event("START", phase=phase)
     except Exception:
         _source = None
 
@@ -213,7 +244,7 @@ def stop(thread):
 
 
 def event(code, level="INFO", exc=None, **fields):
-    global _lost, _seq
+    global _lost
     if not _source or (level == "DEBUG" and time.monotonic() >= _debug_until):
         return
     try:
@@ -233,13 +264,13 @@ def event(code, level="INFO", exc=None, **fields):
                         fields["module"] = module.split(".")[-1]
                         fields["line"] = trace.tb_lineno
                     trace = trace.tb_next
-        _seq += 1
         row = dict(
             fields,
             schema=1,
             utc=utc(),
             session=SESSION,
-            seq=_seq,
+            seq=next(_seq),
+            version=_version,
             source=_source,
             level=level,
             code=code,

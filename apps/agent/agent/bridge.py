@@ -8,7 +8,7 @@ from contextlib import redirect_stdout
 from uuid import uuid4
 
 from relaydesk_client.errors import ApiError, Unauthorized
-from relaydesk_diagnostics import event, start
+from relaydesk_diagnostics import event, interrupted, start
 
 from agent import access
 from agent.permissions.guidance import GUIDANCE
@@ -41,8 +41,13 @@ def serve(command, send, request, source):
             "CHECKS_OK" if all(checks.values()) else "CHECKS_FAILED",
             "INFO" if all(checks.values()) else "WARN",
         )
+        status = (
+            "Desktop ready" if all(checks.values()) else "Check desktop permissions"
+        )
+        if interrupted():
+            status += " · Previous session may still be active. Review Diagnostics."
         send(
-            "Desktop ready" if all(checks.values()) else "Check desktop permissions",
+            status,
             checks=checks,
             guidance={name: GUIDANCE[name] for name in checks if name in GUIDANCE},
         )
@@ -159,8 +164,10 @@ def main(args, source, send):
         try:
             name, files = local("agent")
             data = pack(files)
+            # Keep the native dialog readable even with a long recurrence list.
+            preview = files["summary.txt"].split("Occurrences by", 1)[0]
             send(
-                files["summary.txt"] + f"{len(data)} bytes",
+                preview + f"{len(data)} bytes",
                 archive=b64encode(data).decode("ascii"),
                 filename=name,
             )

@@ -2,7 +2,9 @@
 
 The server, host and desktop agent are independent Python entry points.
 Only the two outbound processes may import relaydesk_client. Keep that
-package independent of all three processes and GUI packages.
+package independent of all three processes and GUI packages. All processes
+may import the standard-library-only relaydesk_diagnostics package. It must
+remain independent of application code, credentials and network clients.
 
 Server main wires routers and periodic jobs. Control routes parse inputs
 and enforce dependencies, then delegate to services. Services preserve

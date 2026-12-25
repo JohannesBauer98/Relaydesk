@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from relaydesk_client.errors import ApiError, Unauthorized
-from relaydesk_diagnostics import event
+from relaydesk_diagnostics import event, interrupted
 
 from agent.access import allowed, reconcile
 from agent.desktop import AppMissing, Locked, driver_for
@@ -60,8 +60,14 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
         f"Polling for {platform}/{poll['mode']}. Stop via Ctrl+C or create {opts.stop_file}.",
         flush=True,
     )
+    if interrupted():
+        message = "Another session may still be active or interrupted. Review Diagnostics before retrying work."
+        notify(message)
+        print(message, file=sys.stderr)
+        event("INTERRUPTED", "WARN", phase="poll")
     previous = None
-    event("STARTED", phase=poll["mode"])
+    connected = False
+    event("STARTED", phase="poll", mode=poll["mode"])
     stagger = True
     failures = 0
     while not opts.stop_file.exists():
@@ -86,10 +92,11 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                     }.get(ready, "PERMISSION_MISSING"),
                     "INFO" if ready == "ready" else "WARN",
                 )
-            response = api.claim({**poll, "readiness": ready})
-            if failures or previous is None:
-                event("CONNECTED")
             previous = ready
+            response = api.claim({**poll, "readiness": ready})
+            if failures or not connected:
+                event("CONNECTED")
+            connected = True
             failures = 0
             if response.get("incompatible") is True:
                 event("VERSION_MISMATCH", "ERROR")

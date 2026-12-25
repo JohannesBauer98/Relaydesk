@@ -128,3 +128,61 @@ class Diagnostics(unittest.TestCase):
         ):
             diag._writer(self.root)
             self.assertEqual(diag._lost, 1)
+
+    def test_interrupted_poll_advisory_and_clean_shutdown(self):
+        folder = diag.directory("agent")
+        with patch.object(diag, "_source", "agent"):
+            diag.write(folder, dict(self.row, code="STARTED", phase="poll"))
+            self.assertFalse(diag.interrupted())
+            with patch.object(diag, "SESSION", "other"):
+                self.assertTrue(diag.interrupted())
+            diag.write(folder, dict(self.row, code="STOP"))
+            self.assertFalse(list(folder.glob("*.active")))
+
+    def test_keep_version_and_group_repeated_failures(self):
+        line = json.dumps(dict(self.row, version="0.1.0", mode="full"))
+        _, files = bundle([line, line], {"agent"}, self.now)
+        self.assertEqual(json.loads(files["timeline.jsonl"])["count"], 2)
+        env = json.loads(files["environment.json"])
+        self.assertEqual(env["observed_versions"], ["0.1.0"])
+        self.assertEqual(env["modes"], ["full"])
+
+    def test_cli_export_without_gui_or_profile(self):
+        import subprocess
+        import sys
+
+        for package in ("agent", "host"):
+            target = self.root / package
+            target.mkdir()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-E",
+                    "-S",
+                    "-m",
+                    package,
+                    "diagnostics",
+                    "export",
+                    "--output",
+                    str(target),
+                ],
+                env={
+                    **os.environ,
+                    "HOME": str(self.root),
+                    "USERPROFILE": str(self.root),
+                },
+                capture_output=True,
+                timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            (archive,) = target.glob("*.zip")
+            with ZipFile(archive) as report:
+                self.assertEqual(
+                    set(report.namelist()),
+                    {
+                        "summary.txt",
+                        "manifest.json",
+                        "timeline.jsonl",
+                        "environment.json",
+                    },
+                )

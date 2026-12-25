@@ -1,6 +1,7 @@
 """Review and save a local support bundle without starting any worker."""
 
 import argparse
+import heapq
 import io
 import json
 import os
@@ -82,13 +83,13 @@ def pack(files):
 def bundle(lines, sources, now=None, environment=None):
     now = now or time.time()
     counts = Counter()
-    import heapq
 
     recent = []
     errors = deque(maxlen=500)
     sessions = {}
+    oldest, latest = utc(now - WEEK), utc(now + 60)
     for index, row in enumerate(parse(lines, sources, counts)):
-        if row["utc"] < utc(now - WEEK) or row["utc"] > utc(now + 60):
+        if row["utc"] < oldest or row["utc"] > latest:
             counts["outside_retention"] += 1
             continue
         if row["code"] == "DROPPED":
@@ -130,6 +131,7 @@ def bundle(lines, sources, now=None, environment=None):
         if "run" in r:
             r["run"] = aliases.setdefault(r["run"], f"run-{len(aliases) + 1}")
         key = (
+            r.get("version"),
             r["source"],
             r["code"],
             r.get("phase"),
@@ -141,7 +143,7 @@ def bundle(lines, sources, now=None, environment=None):
             groups[key] += 1
         if (
             timeline
-            and r["code"] in ("RETRY", "NETWORK_ERROR", "NETWORK_TIMEOUT", "REQUEST_OK")
+            and r["code"] in ("RETRY", "NETWORK_ERROR", "NETWORK_TIMEOUT")
             and all(
                 timeline[-1].get(k) == r.get(k)
                 for k in ("source", "phase", "code", "session", "run", "status")
@@ -166,6 +168,10 @@ def bundle(lines, sources, now=None, environment=None):
     )
     env = environment or dict(os=platform.system(), architecture=platform.machine())
     env["version"] = version()
+    env["observed_versions"] = sorted(
+        {r["version"] for r in selected if "version" in r}
+    )
+    env["modes"] = sorted({r["mode"] for r in selected if "mode" in r})
     problem = next(
         (r for r in timeline if r["level"] in ("WARN", "ERROR", "FATAL")), None
     )
@@ -188,7 +194,14 @@ def bundle(lines, sources, now=None, environment=None):
     }.get(first, "Review the first failure and associated request IDs.")
     if any(
         r["code"]
-        in ("LEASE_LOST", "STOP_REQUESTED", "DEADLINE", "RUN_FAILED", "UNCERTAIN")
+        in (
+            "INTERRUPTED",
+            "LEASE_LOST",
+            "STOP_REQUESTED",
+            "DEADLINE",
+            "RUN_FAILED",
+            "UNCERTAIN",
+        )
         for r in timeline
     ):
         advice = "Side effects may be incomplete. Inspect the target before retrying."
@@ -201,8 +214,8 @@ def bundle(lines, sources, now=None, environment=None):
         f"First warning or error: {first}",
         f"Last successful phase before it: {ok['code'] if ok else 'unknown'}",
         advice,
-        "A missing stop marker may mean a session is still running.",
-        "Occurrences by source, code, phase, exception and line:",
+        f"Sessions without a stop marker: {manifest['sessions_without_stop']} (may still be running)",
+        "Occurrences by version, source, code, phase, exception and location:",
     ]
     summary.extend(
         f"{count} × {' / '.join(str(v) for v in key if v is not None)}"

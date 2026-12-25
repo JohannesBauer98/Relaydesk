@@ -123,19 +123,16 @@ async def trace(request: Request, call_next):
             response.headers["Cache-Control"] = "no-store"
         status = response.status_code
         failed = status >= 400
+        level = "INFO" if phase != "api" else "DEBUG"
+        if failed:
+            level = "ERROR" if status >= 500 else "WARN"
         event(
             "AUTH_DENIED"
             if status in (401, 403)
             else "REQUEST_FAILED"
             if failed
             else "REQUEST_OK",
-            "ERROR"
-            if status >= 500
-            else "WARN"
-            if failed
-            else "INFO"
-            if phase != "api"
-            else "DEBUG",
+            level,
             phase=phase,
             request_id=rid,
             status=status,

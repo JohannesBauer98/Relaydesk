@@ -58,9 +58,17 @@ class Target:
             try:
                 self.report["status"] = self.pending.result()
                 ok = True
-            except Exception:
+            except Exception as exc:
                 # Exceptions may contain credentials, paths or private provider output.
-                event("PROVIDER_FAILED", "ERROR", phase="power")
+                event(
+                    "PROVIDER_TIMEOUT"
+                    if isinstance(exc, TimeoutError)
+                    else "PROVIDER_FAILED",
+                    "ERROR",
+                    phase="power",
+                    provider=self.report["provider"],
+                    exc=exc,
+                )
                 print("Provider operation failed", flush=True)
                 self.report["status"] = "unknown"
                 ok = False
@@ -71,7 +79,7 @@ class Target:
 
     def perform(self, action):
         self.machine.perform(action)
-        event("PROVIDER_OK", phase="power")
+        event("PROVIDER_OK", phase="power", provider=self.report["provider"])
         return "transitioning"
 
     def submit(self, executor, command):
@@ -120,12 +128,12 @@ def main():
         from relaydesk_diagnostics.export import cli
 
         return cli("host", sys.argv[2:])
-    start("host")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--token-file", type=Path, required=True)
     args = parser.parse_args()
+    start("host")
     try:
         if os.name == "posix" and stat.S_IMODE(args.token_file.stat().st_mode) & 0o077:
             parser.error("Use chmod 600 on the token file.")

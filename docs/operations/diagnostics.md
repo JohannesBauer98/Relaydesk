@@ -73,3 +73,10 @@ Docker service metadata and browser-local capture are independent.
 To roll back, restore the previous build and Compose file, recreate the services
 and remove only the detached diagnostics volume after the retention period.
 Never remove the database or skills volumes as part of this rollback.
+
+Each polling process creates a session marker in its private directory.
+After a hard stop, the next permission check or polling start warns about
+an unfinished session. Another process may still be running. Do not start
+a second worker with the same registration. Inspect the machine first.
+The environment records versions observed in the selected window separately
+from the version of the exporter.

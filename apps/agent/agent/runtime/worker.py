@@ -49,9 +49,11 @@ def handle(api, options, job, apps):
             return 1
         except Stop as exc:
             message = str(exc)
-        except ImportError:
+        except ImportError as exc:
+            event("CONFIG_INVALID", "ERROR", exc=exc, run=job["id"])
             message = "Worker dependency missing. Check the mode-specific installation."
         except Exception as exc:  # noqa: BLE001 - sanitize third-party errors
+            event("INTERNAL_ERROR", "ERROR", exc=exc, run=job["id"])
             # Desktop exceptions can contain private URLs, headers and application text.
             message = f"Local execution failed ({type(exc).__name__}). Check setup and permissions."
     if message:
