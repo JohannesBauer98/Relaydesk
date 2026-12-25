@@ -5,7 +5,7 @@ import { session, view } from "./core/state.js";
 import { empty, joined, list, onOff, titlebar } from "./components/list.js";
 import { pages, platforms, roleHelp } from "./core/navigation.js";
 import { membersPage } from "./features/workspaces/access.js";
-import { admin, permitted, orgAdmin } from "./core/permissions.js";
+import { admin, permitted } from "./core/permissions.js";
 import { workflowList } from "./features/workflows/list.js";
 import { runTable } from "./features/runs/history.js";
 import { fmt, nameOf, pendingRuns } from "./core/selectors.js";
@@ -163,9 +163,9 @@ function listPage() {
             row(
               "cpu",
               "OpenAI",
-              `Model · ${session.state.model}`,
+              `Workspace model · ${session.state.model}`,
               onOff(session.state.openai_configured, "Key configured", "Key missing") +
-                (orgAdmin() ? btn("openai", "Edit settings", "settings-2") : ""),
+                (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
             row("shield-check", "Permissions", roleHelp),
         )

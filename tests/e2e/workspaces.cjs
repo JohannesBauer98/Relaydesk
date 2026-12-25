@@ -12,10 +12,17 @@ module.exports = async function workspaces(browser) {
   ];
   const errors = [];
   let suspended = false;
+  let configured = false;
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", async (route, req) => {
     const { pathname } = new URL(req.url());
     if (!pathname.startsWith("/api/")) return mock(route, req);
+    if (pathname === "/api/workspaces/1/settings/openai") {
+      assert.equal(req.method(), "PUT");
+      assert.equal(req.postDataJSON().api_key, "workspace-example");
+      configured = true;
+      return route.fulfill({ json: {} });
+    }
     if (pathname === "/api/workspaces/1/members/7/suspend") {
       assert.deepEqual(req.postDataJSON(), { reason: "Transfer", revision: 3 });
       suspended = true;
@@ -28,6 +35,7 @@ module.exports = async function workspaces(browser) {
       json: {
         ...state,
         users: [],
+        openai_configured: !viewer && configured,
         workspaces,
         me: {
           id: 9,
@@ -67,6 +75,11 @@ module.exports = async function workspaces(browser) {
     await page.fill('dialog input[name="name"]', "Transfer");
     await page.click('dialog button[type="submit"]');
     await page.waitForSelector('[data-action="restore:7"]');
+    await page.click('nav [href="#settings"]');
+    await page.click('[data-action="openai"]');
+    await page.fill('dialog input[name="api_key"]', "workspace-example");
+    await page.click('dialog button[type="submit"]');
+    await page.waitForSelector("text=Key configured");
     await page.click('[data-action="spaces"]');
     await page.click('[data-action="switchSpace:2"]');
     await page.waitForURL(origin + "/?workspace=2#workflows");
@@ -80,6 +93,9 @@ module.exports = async function workspaces(browser) {
       0,
     );
     assert.doesNotMatch(await page.innerText("body"), /maya|Transfer/);
+    await page.click('nav [href="#settings"]');
+    await page.waitForSelector("text=Key missing");
+    assert.equal(await page.locator('[data-action="openai"]').count(), 0);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

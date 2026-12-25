@@ -3,7 +3,7 @@ import { session } from "./state.js";
 export function endpoint(path) {
   const ws = new URLSearchParams(location.search).get("workspace") || session.me?.workspace_id;
   const local = ws && /^\d{1,9}$/.test(ws) &&
-    !/^\/(login|logout|me|password|workspaces|users|settings|sso)(\/|$)/.test(path);
+    !/^\/(login|logout|me|password|workspaces|users|sso)(\/|$)/.test(path);
   return "/api" + (local ? "/workspaces/" + ws : "") + path;
 }
 
