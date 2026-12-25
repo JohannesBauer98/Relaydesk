@@ -4,6 +4,8 @@ import json
 import unittest
 from pathlib import Path
 
+from fastapi.routing import iter_route_contexts
+
 from server.main import app
 
 ROOT = Path("/app/contracts")
@@ -30,7 +32,11 @@ def snapshots():
 
 
 def app_model(action):
-    route = next(r for r in app.routes if r.path == f"/api/agent/{action}")
+    route = next(
+        r
+        for r in iter_route_contexts(app.routes)
+        if r.path == f"/api/agent/{action}" and "POST" in r.methods
+    )
     return route.body_field.field_info.annotation
 
 
