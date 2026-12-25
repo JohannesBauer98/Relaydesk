@@ -1,67 +1,15 @@
 import { session } from "../../core/state.js";
-import { find } from "../../core/selectors.js";
-import { form } from "../../components/modal.js";
-import { check, esc, icon, nameInput, note } from "../../components/markup.js";
-import { appSummary } from "./applications.js";
-import { platforms, reviewHelp } from "../../core/navigation.js";
-import { $, dlg } from "../../components/dom.js";
+import { esc } from "../../components/markup.js";
+import { platforms } from "../../core/navigation.js";
 import { joined } from "../../components/list.js";
-import { online, poolSummary } from "../../core/computers.js";
+import { online } from "../../core/computers.js";
 
-function flowForm(f, apply) {
-  const body =
-    '<div class="flow-layout"><div>' +
-    nameInput("Workflow name", "Research public documentation") +
-    `<fieldset><legend>Computer pool</legend><p id="targetHelp"></p><div id="pool"></div></fieldset>
- <label>Timeout in seconds<input name="timeout" type="number" min="30" max="1800" value="${f.timeout ?? 180}" required></label>` +
-    check(
-      "require_approval",
-      "Request admin approval of the result",
-      f.require_approval,
-    ) +
-    note(reviewHelp + " Existing triggers stay connected.") + `</div>
-    <fieldset id="app-policy">
-      <legend>${icon("shield-check")} Desktop permissions</legend>
-      <div id="app-groups"></div>
-    </fieldset></div>`;
-  form(
-    "Workflow settings",
-    body,
-    "Apply settings",
-    async (d, fields) => {
-      const agent_ids = fields.getAll("agent").map(Number);
-      if (!agent_ids.length) throw new Error("Select at least one computer.");
-      if (selected().length !== agent_ids.length)
-        throw new Error("The computer pool changed. Review the selected computers.");
-      const settings = {
-        name: d.name, agent_ids,
-        require_approval: !!d.require_approval,
-        timeout: Number(d.timeout),
-      };
-      apply(settings);
-    },
-  );
-  dlg.querySelector("[name=name]").value = f.name;
-  $("#pool").innerHTML = poolOptions(f);
-  const selected = () => Array.from(dlg.querySelectorAll("[name=agent]:checked"),
-    el => find("agents", Number(el.value))).filter(a => a?.enabled);
-  const groups = $("#app-groups");
-  const refresh = () => {
-    const machines = selected();
-    $("#targetHelp").textContent = poolSummary(machines, f);
-    for (const field of dlg.querySelectorAll("[name=agent]")) {
-      const agent = find("agents", Number(field.value));
-      field.closest("label").querySelector("small").textContent = agent ? poolLabel(agent, f) : "Removed";
-    }
-    const reports = appSummary(f, machines);
-    if (reports === groups.lastReport) return;
-    groups.lastReport = reports;
-    groups.innerHTML = reports;
-    lucide.createIcons();
-  };
-  $("#pool").onchange = refresh;
-  groups.addEventListener("agent-report", refresh);
-  refresh();
+export function runLimits(data) {
+  return `<h3 class="run-limits">Run limits</h3>
+    <label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${esc(data.timeout)}" required></label>
+    <label>Max steps per run<input id="max-steps" type="number" min="1" max="200" value="${esc(data.max_steps)}" required></label>
+    <label>Loop detection<input id="loop-detection" type="number" min="0" max="200" value="${esc(data.loop_detection)}" aria-describedby="loop-help" required></label>
+    <small id="loop-help">Stop after this many consecutive cycles of the same actions and screens. Set to 0 to disable.</small>`;
 }
 
 const poolLabel = (a, f) => joined([platforms[a.platform], online(a, f)]);
@@ -73,5 +21,3 @@ export function poolOptions(f) {
     `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${f.agent_ids.includes(a.id) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(poolLabel(a, f))}</small></span></label>`
   ).join("");
 }
-
-export { flowForm };

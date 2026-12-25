@@ -14,7 +14,7 @@ class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.driver = Mock()
         self.driver.handles.return_value = {7}
-        self.lease = Mock()
+        self.lease = Mock(remaining_steps=30, loop_detection=3)
         self.target = Workspace({"Test": "org.example.Test"}, self.driver, self.lease)
         self.driver.current.return_value = Window(42, 7, 100, 100, 500, 300)
         self.target.buttons = {"Test": (5, 0, 400)}

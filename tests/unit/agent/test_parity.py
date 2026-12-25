@@ -343,6 +343,31 @@ class InterfaceParity(unittest.TestCase):
             self.assertEqual(legacy.args[1]["mode"], "managed")
             self.assertEqual(legacy.args[1]["desktop_readiness"], "locked")
 
+    def test_shared_worker_reports_loop_before_next_decision(self):
+        from agent.runtime.execution import computer
+        from agent.runtime.options import WorkerOptions
+        from agent.runtime.polling import poll_jobs
+
+        options = WorkerOptions(ExecutionMode.FULL_DESKTOP, Path("stop"), once=True)
+        for platform in ("macos", "linux", "windows"):
+            api = Mock()
+            api.claim.return_value = {"job": dict(
+                id=1, lease="fixture", kind="computer", timeout=60,
+                remaining_steps=5, loop_detection=2,
+            )}
+            api.step.return_value = {"result": None, "actions": [{"type": "screenshot"}]}
+            target = Mock(full_desktop=True)
+            target.capture.return_value = (b"fixture", 20, 20)
+            with (
+                patch("agent.runtime.polling.readiness", return_value="ready"),
+                patch("agent.desktop.full_desktop", side_effect=lambda lease: computer(target, lease)),
+                patch("pathlib.Path.exists", return_value=False),
+                patch("builtins.print"),
+            ):
+                self.assertEqual(poll_jobs(api, options, platform), 1)
+            self.assertEqual(api.step.call_count, 2)
+            self.assertIn("Loop detected after 2", api.finish.call_args.args[0]["error"])
+
     def test_profile_commands_are_explicit(self):
         self.assertEqual(set(bridge.COMMANDS), {"checks", "load", "verify", "start", "forget", "apps"})
         with patch.object(Profile, "run") as run:

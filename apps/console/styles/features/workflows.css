@@ -137,22 +137,6 @@ button.delete-confirm {
 .trigger .tag {
   margin-left: auto;
 }
-dialog:has(> form .flow-layout #app-policy:not([hidden])) {
-  width: min(950px, 94%);
-}
-.flow-layout {
-  display: grid;
-  gap: 26px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.flow-layout > div {
-  min-width: 0;
-}
-@media (min-width: 880px) {
-  .flow-layout:has(#app-policy:not([hidden])) {
-    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
-  }
-}
 #app-policy {
   background: #f8f8fd;
   border-color: #e2def3;
@@ -243,6 +227,9 @@ dialog:has(> form .flow-layout #app-policy:not([hidden])) {
 }
 #remove {
   color: #b82038;
+}
+.editor .run-limits {
+  margin-top: 20px;
 }
 .editor .panel textarea {
   line-height: 1.65;

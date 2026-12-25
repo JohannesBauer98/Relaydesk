@@ -244,13 +244,11 @@ async function smoke(browser) {
   await click("filter:0");
   await click("editFlow:1");
   await p.click("#settings-tab");
-  await p.click("#edit-settings");
   assert.ok(await p.isChecked("[name=require_approval]"));
-  await field("name", "Updated workflow");
-  await submit();
-  await p.waitForSelector("h1:text-is('Updated workflow')");
+  await p.fill("#settings-name", "Updated workflow");
   await p.click("#save-workflow");
   await p.waitForSelector("#toast:text('Workflow saved')");
+  await p.waitForSelector("h1:text-is('Updated workflow')");
   await p.locator(".node").first().click();
   assert.equal(state.workflows[0].email.mailbox, "support");
   assert.ok(state.workflows[0].schedule && state.workflows[0].webhook);

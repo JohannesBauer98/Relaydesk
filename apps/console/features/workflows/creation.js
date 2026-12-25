@@ -1,12 +1,12 @@
 import { session, view } from "../../core/state.js";
 import { api } from "../../core/api.js";
-import { check, esc, icon, note } from "../../components/markup.js";
+import { check, esc, icon, link, note } from "../../components/markup.js";
 import { reviewHelp } from "../../core/navigation.js";
 import { modal } from "../../components/modal.js";
 import { done } from "../../commands.js";
 import { appSummary, appName } from "./applications.js";
 import { poolSummary } from "../../core/computers.js";
-import { poolOptions } from "./editor.js";
+import { poolOptions, runLimits } from "./editor.js";
 import { emailForm, scheduleForm, showHook } from "./forms.js";
 
 export function newDraft() {
@@ -14,7 +14,7 @@ export function newDraft() {
   return {
     creating: true, editable: true, mode: "step", dirty: false,
     data: {
-      name: "", timeout: 180, require_approval: false,
+      name: "", timeout: 180, max_steps: 30, loop_detection: 3, require_approval: false,
       agent_ids: agents.length === 1 ? [agents[0].id] : [],
       plan: { steps: [{ name: "", instructions: "" }], result: "" },
     },
@@ -37,13 +37,14 @@ export function accessLabel(machines) {
   return apps.length === 1 ? appName(apps[0]) + " only" : apps.length ? apps.length + " selected apps" : "No apps allowed";
 }
 
-export function creationSettings(data, machines) {
-  return `<h2>Workflow settings</h2>
-    <fieldset><legend>Computer pool</legend><p>${poolSummary(machines, data)}</p>
+export function editableSettings(data, machines, creating) {
+  return `${runLimits(data)}
+    <hr>
+    <fieldset><legend>Computer pool</legend><p id="targetHelp">${poolSummary(machines, data)}</p>
     <div id="pool">${poolOptions(data) || "Register an enabled computer first."}</div></fieldset>
     <fieldset id="app-policy"><legend>${icon("shield-check")} Desktop permissions</legend>
       ${appSummary(data, machines)}</fieldset>
-    <label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>
+    ${creating ? "" : link("agents", "Manage computers", "arrow-right")}
     ${check("require_approval", "Request admin approval of the result", data.require_approval)}
     ${note(reviewHelp)}`;
 }

@@ -81,6 +81,6 @@ A successful sign-in replaces cached group evidence. Evidence expires at the ear
 
 ## Upgrade and rollback for console configuration
 
-Back up PostgreSQL and the protected configuration, including runtime.env. Run the normal Compose upgrade. Repeatable migration 008 creates a single settings row and retains the current environment as the initial source. The console encrypts provider data with the existing server storage key. Restore the matching key with the database.
+Back up PostgreSQL and the protected configuration, including runtime.env. Run the normal Compose upgrade. Repeatable migration 009 creates a single settings row and retains the current environment as the initial source. The console encrypts provider data with the existing server storage key. Restore the matching key with the database.
 
 Before rollback, configure the previous environment explicitly, including clearing SSO_ISSUER if local-only sign-in is intended. Switch to deployment settings to clear SSO sessions and pending logins. Reinstall the previous app and console together. The old server ignores the additional table. If retained, its contents take effect on a future upgrade.
