@@ -1,3 +1,4 @@
+import { bindRename } from "./features/settings/workspace.js";
 import { refreshRunPool } from "./features/workflows/launch.js";
 import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
@@ -43,6 +44,7 @@ function render() {
   if (!session.state) return;
   if (location.hash !== view.lastRoute) {
     view.editor = null;
+    view.rename = null;
     view.step = 1;
     resetEvents();
   }
@@ -89,8 +91,9 @@ function render() {
   const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
   bindWorkflow(render);
+  bindRename(render);
   if (creating && entering) $("#workflow-name").focus();
-  else if (focus?.closest(".editor, .creation") && focus.id && !dlg.open) {
+  else if (focus?.closest(".editor, .creation, #workspace-rename") && focus.id && !dlg.open) {
     const field = document.getElementById(focus.id);
     field?.focus({ preventScroll: true });
     if (field && focus.selectionStart != null)

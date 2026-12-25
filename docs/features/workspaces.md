@@ -5,12 +5,16 @@ A deployment has one organization, a shared identity directory and one OpenAI co
 ## Set up a team
 
 1. As an organization admin, open the workspace selector and choose **New workspace**. The creator gets an audited, permanent admin membership. Create one workspace per team.
-2. Use **Users** to create installation accounts. Leave **Also grant this role in Default** unchecked for department-only users. An account with the Admin role can manage organization accounts, create workspaces and change the shared provider key. Assign workspace administrators in **Members**, independently of organization administration.
+2. Use **Users** to create installation accounts. Leave **Also grant this role in the initial workspace** unchecked for department-only users. An account with the Admin role can manage organization accounts, create workspaces and change the shared provider key. Assign workspace administrators in **Members**, independently of organization administration.
 3. In **Members**, add an existing username or map an Entra group. Grant a second trusted person permanent admin access before removing your own role. Each workspace must retain a permanent, enabled and unsuspended direct admin.
 4. Register dedicated computers and hosts from that workspace. Keep separate OS profiles, credentials and desktop sessions. Never register the same physical session to two teams. Local agent permissions continue to apply. A server-side registration cannot verify physical isolation.
 5. Under **Members → Resources**, save reusable computer selections. Applying a pool in Workflow settings copies its current selection. Confirm the selected computers before saving. Deleting a preset leaves existing workflows unchanged. Standalone computer skills can be copied by an admin of both workspaces. Review the content first. The destination receives an independent copy. Workflow-owned plans remain private.
-6. Open **Resource access** on a saved workflow to check its computers, skill and service identities before enabling a trigger. Installation mailboxes remain restricted to Default. Webhooks and schedules inherit their workflow's workspace.
+6. Open **Resource access** on a saved workflow to check its computers, skill and service identities before enabling a trigger. Installation mailboxes remain restricted to the initial workspace (ID 1). Webhooks and schedules inherit their workflow's workspace.
 7. Set a cost center and optional monthly USD budget under **Resources**. Compare the budget with recorded input and output token estimates for the UTC month. Missing estimates are excluded. This is a reporting threshold and does not cap billing or reserve inference capacity.
+
+## Rename a workspace
+
+As a workspace admin, select the workspace, open **Settings → Workspace → Rename**, enter a unique name and choose **Save changes**. All members see the new name. The workspace ID, links, access and workflows stay the same. The initial workspace keeps ID 1 even if renamed. To undo a rename, save the previous name again if it is still available. No database migration is required.
 
 ## Access reviews
 
