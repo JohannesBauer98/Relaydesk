@@ -33,7 +33,7 @@ module.exports = async function versions(browser) {
   const f = {...versions[7].definition, id:1,enabled:true,skill_id:1,version:8};
   Object.assign(state,{openai_configured:true,agents:[{id:1,name:"Finance Mac",platform:"macos",enabled:true,online:true}],
     skills:[{id:1,kind:"computer",plan:f.plan}],workflows:[f]});
-  let busy = false;
+  let busy = false, conflict = false;
   signIn();
   try {
     await page.route("**/*", (route,req)=>{
@@ -55,7 +55,11 @@ module.exports = async function versions(browser) {
         state.skills[0].plan = f.plan;
         return ok(f);
       }
-      if (url.endsWith("versions")) return ok({current:f.version,versions:versions.slice().reverse()});
+      if (url.endsWith("versions")) {
+        const before = Number(new URL(req.url()).searchParams.get("before")) || Infinity;
+        const rows = versions.filter(v => v.version < before).reverse().slice(0, 5);
+        return ok({current:conflict ? f.version + 1 : f.version, versions:rows});
+      }
       return ok({...versions[Number(url.split("/").pop())-1],busy});
     });
     const action = key => page.click('[data-version-action="'+key+'"]');
@@ -68,6 +72,11 @@ module.exports = async function versions(browser) {
     await action("view");
     await page.waitForSelector("dialog[open]");
     await page.keyboard.press("Escape");
+    conflict = true;
+    await action("older");
+    await page.getByText("Workflow changed. Refresh and retry.").waitFor();
+    assert.equal(await page.locator(".version-entry").count(), 5);
+    conflict = false;
     await action("older");
     await page.waitForSelector(".version-entry:nth-child(8)");
     await action("compare:7");
@@ -80,6 +89,11 @@ module.exports = async function versions(browser) {
     await page.waitForSelector('[data-version-action="restore"]');
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    await action("back");
+    await page.waitForSelector(".version-entry:nth-child(8)");
+    await action("compare:6");
+    await page.selectOption('[data-side="Right"]',"7");
+    await page.getByRole("button", {name:/Restore v7/}).waitFor();
     await page.setViewportSize({width:1440,height:980});
     busy=true;
     await action("restore");
@@ -87,6 +101,9 @@ module.exports = async function versions(browser) {
     assert.equal(await page.locator("dialog[open]").count(),0);
     busy=false;
     await action("restore");
+    await page.fill('dialog textarea[name="reason"]', "   ");
+    await page.click("dialog button[type=submit]");
+    await page.getByText("Enter a reason.").waitFor();
     await page.click('dialog form [data-action="close"]');
     await action("restore");
     await page.fill('dialog textarea[name="reason"]',"Credit notes inflated the invoice totals.");

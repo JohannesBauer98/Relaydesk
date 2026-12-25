@@ -57,12 +57,20 @@ struct SettingsTabs: NSViewRepresentable {
 
 struct SettingsPanel: View {
   @ObservedObject var model: Model
-  @State private var settingsError = false
-  @State var tab = "General"
-  @State private var search = ""
-  @State private var confirmForget = false
+  @State private var settingsError: Bool
+  @State private(set) var tab: String
+  @State private var search: String
+  @State private var confirmForget: Bool
   @Environment(\.colorScheme) private var scheme
   private static let purple = Color(red: 102 / 255, green: 70 / 255, blue: 206 / 255)
+
+  init(model: Model, tab: String = "General") {
+    self.model = model
+    _tab = State(initialValue: tab)
+    _search = State(initialValue: "")
+    _settingsError = State(initialValue: false)
+    _confirmForget = State(initialValue: false)
+  }
 
   static func appGroups(_ apps: [LocalApp], search: String) -> [(allowed: Bool, apps: [LocalApp])] {
     let matches = apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
