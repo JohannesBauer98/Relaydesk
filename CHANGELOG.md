@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.2 — Test build
+## [0.2.2](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.2) — 2026-12-25
 
 - Update FastAPI to 0.162.5, Uvicorn to 0.54.0, HTTPX to 0.29.0 and Psycopg to 3.3.10.
 - Preserve the full audit route template for failed requests on shared and workspace routes. Check agent request schemas through FastAPI route contexts.

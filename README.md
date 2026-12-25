@@ -20,7 +20,7 @@
 
 ## What's new in 0.2.2
 
-This test build updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain the full route template in the audit log, including workspace prefixes. The agent protocol and database schema are unchanged from 0.2.1.
+This release updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain the full route template in the audit log, including workspace prefixes. The agent protocol and database schema are unchanged from 0.2.1. See [upgrade and rollback](docs/operations.md#upgrade-to-v022).
 
 ## What's new in 0.2.1
 
@@ -124,7 +124,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-For this test build, use the extracted v0.2.2 source ZIP. Use a separate Compose project and an unused local port when testing alongside another installation.
+For [v0.2.2](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.2), extract the server source ZIP or run `git switch --detach v0.2.2` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 

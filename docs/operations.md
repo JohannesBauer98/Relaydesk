@@ -165,3 +165,9 @@ From the matching source checkout, run `python3 scripts/release.py --container "
 For prebuilt packages, put `relaydesk.json` at the ZIP root with the exact server version and target as described in the [download instructions](../README.md). Replace archives atomically in the trusted read-only mount. Missing or invalid metadata hides the prebuilt option. Check signing and provenance separately.
 
 To roll back to v0.2.0, drain work again, restore the previous images, agent builds and packages, and restart the stack. The older server ignores both additional columns. Clear stale version reports with `UPDATE agents SET agent_version=NULL, path_filter=false;` as the schema owner before upgrading again after a rollback. A v0.2.0 server does not enforce version matching or explicit negative readiness on unlinked standalone agents.
+
+## Upgrade to v0.2.2
+
+From v0.2.1, back up PostgreSQL and configuration, drain work and stop agents. Use the same Compose project and configuration with the new release. Run `docker compose up --build -d --wait` and check `docker compose ps -a`. The migration service should exit successfully. No database schema or agent protocol changes are required for this patch.
+
+Rebuild desktop apps and helpers or reinstall the CLI from v0.2.2. Check local permissions, then confirm versions in Settings → System overview. From the release checkout, verify all four downloads with `python3 scripts/release.py --container "$(docker compose ps -q app)"`. To roll back, drain work and restore the v0.2.1 images, configuration and agents together.
