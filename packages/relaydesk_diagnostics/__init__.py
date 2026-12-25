@@ -16,7 +16,7 @@ from uuid import uuid4
 SOURCES = {"agent", "host", "app", "migrate", "db", "native"}
 CODES = set(
     """
-START STOP INTERRUPTED HELPER_FAILED CONFIG_INVALID PERMISSION_MISSING READY LOCKED
+START STOP STARTUP_FAILED RUN_EVENT INTERRUPTED HELPER_FAILED CONFIG_INVALID PERMISSION_MISSING READY LOCKED
 APP_MISSING VERSION_MISMATCH CONNECTED RETRY AUTH_DENIED REQUEST_OK REQUEST_FAILED
 NETWORK_TIMEOUT NETWORK_ERROR LEASE_LOST STOP_REQUESTED DEADLINE STEP_FAILED RUN_STARTED
 RUN_FAILED RUN_FINISHED PROVIDER_FAILED PROVIDER_OK PROVIDER_TIMEOUT RATE_LIMIT
@@ -27,6 +27,13 @@ PENDING SKIPPED UNCERTAIN REQUESTED SUCCEEDED FAILED STARTED
 )
 ENUMS = {
     "source": SOURCES,
+    "run_event": set(
+        """queued started pending approved rejected cancelled failed succeeded uncertain
+        step duplicate reserved model_failed redacted approval_requested approval_expired
+        approval_rejected approval_escalated approval_approved approval_consumed
+        power_target_unavailable power_failed power_stopped power_timeout power_accepted
+        power_released power_requested""".split()
+    ),
     "code": CODES,
     "level": {"INFO", "WARN", "ERROR", "FATAL", "DEBUG"},
     "phase": set(

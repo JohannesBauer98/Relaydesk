@@ -41,7 +41,7 @@ def audit(c, actor, action, target, *, outcome=None, **details):
         raise
     pending = _run_events.get()
     if pending is not None and action.startswith("run."):
-        pending.append((outcome, request_id.get(), target))
+        pending.append((action, outcome, request_id.get(), target))
 
 
 _run_events = ContextVar("run_events", default=None)
@@ -57,11 +57,13 @@ def committed_run_events():
     finally:
         _run_events.reset(marker)
     # Reached only after a successful exit from the pool transaction.
-    for outcome, rid, target in pending:
+    for action, outcome, rid, target in pending:
+        intermediate = outcome == "succeeded" and action != "run.succeeded"
         event(
-            outcome.upper(),
+            "RUN_EVENT" if intermediate else outcome.upper(),
             "WARN" if outcome in ("failed", "uncertain") else "INFO",
             phase="run",
+            run_event=action.removeprefix("run."),
             request_id=rid,
             run=target,
         )

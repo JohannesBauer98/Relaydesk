@@ -192,6 +192,22 @@ class ExternalFlows(unittest.TestCase):
                 log.assert_not_called()
             self.assertEqual(log.call_args.args[0], "STARTED")
 
+            with pool.connection() as c:
+                audit(c, "system", "run.step", 1)
+                audit(c, "system", "run.succeeded", 1)
+            step, finish = log.call_args_list[-2:]
+            self.assertEqual(step.args[0], "RUN_EVENT")
+            self.assertEqual(step.kwargs["run_event"], "step")
+            self.assertEqual(finish.args[0], "SUCCEEDED")
+
+    def test_interrupted_export_keeps_access_record(self):
+        from server.operations import export_snapshot
+
+        with patch("server.operations.print", side_effect=BrokenPipeError), self.assertRaises(BrokenPipeError):
+            export_snapshot()
+        self.assertEqual(query("SELECT outcome FROM audit WHERE action='audit.export' ORDER BY id DESC LIMIT 1"),
+                         [{"outcome": "requested"}])
+
     def test_writer_failure_preserves_audit(self):
         with (
             patch("relaydesk_diagnostics._source", "app"),

@@ -45,14 +45,19 @@ async def lifespan(app):
     except Exception as exc:
         event("DB_UNAVAILABLE", "FATAL", exc=exc)
         raise RuntimeError("Database unavailable") from None
-    with pool.connection() as c:
-        if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
-            raise RuntimeError(
-                "SSO-only access requires secure cookies and configured SSO"
-            )
-        c.execute("SELECT id FROM users LIMIT 1")
-        audit(c, "system", "service.started", "control")
-        skill_files.rebuild(c)
+    try:
+        with pool.connection() as c:
+            if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
+                raise RuntimeError(
+                    "SSO-only access requires secure cookies and configured SSO"
+                )
+            c.execute("SELECT id FROM users LIMIT 1")
+            audit(c, "system", "service.started", "control")
+            skill_files.rebuild(c)
+    except Exception as exc:
+        event("STARTUP_FAILED", "FATAL", phase="start", exc=exc)
+        pool.close()
+        raise
     tasks = [
         asyncio.create_task(periodic(fn, interval))
         for fn, interval in (

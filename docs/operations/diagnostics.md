@@ -85,6 +85,11 @@ A missing STOP can indicate a running process or an abrupt termination.
 DROPPED indicates incomplete logging. Verify the target before retrying a
 run that reports LEASE_LOST.
 
+If the server stops during initialization, check for `DB_UNAVAILABLE` or
+`STARTUP_FAILED`. For a run, read the `run_event` field alongside the code.
+For example, `RUN_EVENT` with `step` records an intermediate step. Only
+`SUCCEEDED` with `succeeded` confirms the server committed that final status.
+
 Structured events use predefined fields and omit passwords, tokens, message
 bodies, screenshots and exception text. Treat them as confidential. They can
 contain run IDs, request IDs, timestamps and version information. Server files

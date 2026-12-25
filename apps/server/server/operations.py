@@ -100,6 +100,17 @@ def redact(c, days, apply):
     return len(rows)
 
 
+def export_snapshot():
+    # Commit access before the first byte leaves the process. A broken pipe
+    # rolls back the cursor transaction but must not erase the access record.
+    with pool.connection() as c:
+        audit(c, "system", "audit.export", "snapshot", outcome="requested")
+    with pool.connection() as c, c.cursor(name="export") as cursor:
+        cursor.execute("SELECT row_to_json(a)::text AS line FROM audit a ORDER BY id")
+        for row in cursor:
+            print(row["line"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -112,23 +123,17 @@ def main():
     retention.add_argument("days", type=int)
     retention.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    with pool, pool.connection() as c:
-        if args.command == "disable":
-            disable(c, args.issuer, args.subject)
-        elif args.command == "redact":
-            print(redact(c, args.days, args.apply))
-        elif args.command == "metrics":
-            for key, value in metrics(c).items():
-                print(f"relaydesk_{key} {value}")
-        else:
-            # A full consistent snapshot avoids gaps from out-of-order commits.
-            audit(c, "system", "audit.export", "snapshot")
-            with c.cursor(name="export") as cursor:
-                cursor.execute(
-                    "SELECT row_to_json(a)::text AS line FROM audit a ORDER BY id"
-                )
-                for row in cursor:
-                    print(row["line"])
+    with pool:
+        if args.command == "export":
+            return export_snapshot()
+        with pool.connection() as c:
+            if args.command == "disable":
+                disable(c, args.issuer, args.subject)
+            elif args.command == "redact":
+                print(redact(c, args.days, args.apply))
+            elif args.command == "metrics":
+                for key, value in metrics(c).items():
+                    print(f"relaydesk_{key} {value}")
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ class Diagnostics(unittest.TestCase):
             request_id=secret,
             kind=secret,
             phase=secret,
+            run_event=secret,
             line=secret,
             path=secret,
         )
