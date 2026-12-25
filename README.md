@@ -1,4 +1,4 @@
-# Relaydesk 0.2.1
+# Relaydesk 0.2.2
 
 [![Checks](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml)
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
@@ -8,7 +8,7 @@
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[What’s new](#whats-new-in-020) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
+[What’s new](#whats-new-in-022) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations)
 
 ![Workflow editor with three Computer Use actions and a settings panel](docs/images/workflow-editor-after.png)
 
@@ -17,6 +17,10 @@
 > **Pilot scope**
 >
 > One installation serves one organization. [Workspaces](docs/workspaces.md) isolate teams. Only members with content access can read run inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+
+## What's new in 0.2.2
+
+This test build updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain the full route template in the audit log, including workspace prefixes. The agent protocol and database schema are unchanged from 0.2.1.
 
 ## What's new in 0.2.1
 
@@ -120,7 +124,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the [v0.2.1 release](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1), run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
+For this test build, use the extracted v0.2.2 source ZIP. Use a separate Compose project and an unused local port when testing alongside another installation.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
@@ -151,7 +155,7 @@ In **Computers → Add computer**, choose Windows, macOS, Linux (X11) or CLI. **
 
 The Docker build creates **Source · ZIP** downloads from the same checkout. Extract the whole archive and follow its README. Desktop source packages require a local build using the [native build instructions](src/native/README.md). The [CLI](src/agent/README.md) runs from the extracted directory with Python.
 
-To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Each prebuilt ZIP must contain a root `relaydesk.json` with the exact version and target, for example `{"version":"0.2.1","target":"windows"}`. The console falls back to source for missing or incompatible metadata. This check does not authenticate the publisher. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
+To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Each prebuilt ZIP must contain a root `relaydesk.json` with the exact version and target, for example `{"version":"0.2.2","target":"windows"}`. The console falls back to source for missing or incompatible metadata. This check does not authenticate the publisher. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
 
 ## Create your first workflow
 
