@@ -83,7 +83,7 @@ module.exports = async function accountBoundaries(browser) {
   assert.equal(await page.locator("dialog form").count(), 0);
   await close();
   await open("openai");
-  await page.waitForFunction(() => document.querySelector("dialog select")?.textContent.includes("No models"));
+  await page.locator("dialog select").filter({ hasText: "No models available for this key" }).waitFor();
   assert.ok(await page.isDisabled("dialog [type=submit]"));
   await page.click("#load-models");
   await page.getByText(/is unavailable. Select another model/).waitFor();

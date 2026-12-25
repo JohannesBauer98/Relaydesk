@@ -106,7 +106,7 @@ module.exports = async function sessionBoundaries(browser) {
   await page.getByText("No directory").waitFor();
   await page.getByText("Continue with single sign-on").waitFor();
   await page.hover("#sso a");
-  await page.waitForFunction(() => getComputedStyle(document.querySelector("#sso a")).backgroundColor === "rgb(240, 236, 255)");
+  assert.equal(await page.locator("#sso a").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(240, 236, 255)");
   // A 204 leaves the previous document in place. Access must stay revoked
   // even when the browser cannot load the replacement workspace.
   recovery = "interrupted";
