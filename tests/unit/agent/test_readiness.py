@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from agent.__main__ import main
 from agent.release import VERSION
-from agent.desktop import AppMissing, Locked, Window
+from agent.desktop import AppMissing, FullDesktop, Locked, Window
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.polling import readiness
 from relaydesk_client.errors import Stop
@@ -166,6 +166,61 @@ class ReadinessTests(unittest.TestCase):
             app.bundleURL.assert_not_called()
             quartz.CGEventPost.assert_not_called()
 
+            # An existing sibling can appear before the new window on macOS.
+            target = FullDesktop(driver, Mock())
+            target.focus = (41, 17)
+            driver.handles = Mock(return_value={17, 18})
+            driver.windows.side_effect = [
+                [{"kCGWindowOwnerPID": 41, "kCGWindowLayer": 0, "kCGWindowNumber": handle}]
+                for handle in (17, 18, 19, 19)
+            ]
+            driver.shortcut = Mock()
+            target.shortcut("n")
+            self.assertEqual(target.owned, {(41, 19)})
+            driver.shortcut.assert_called_once_with("n")
+            quartz.CGEventPost.assert_not_called()
+
+    def test_mac_suggestion_panel_is_not_the_keyboard_window(self):
+        kit, quartz, ax = Mock(), Mock(), Mock()
+        with patch.dict(sys.modules, {
+            "Quartz": quartz, "ApplicationServices": ax, "AppKit": kit, "PIL": Mock()
+        }):
+            from agent.platforms.macos.driver import Mac
+
+            driver = Mac("org.example.Test")
+            app = Mock()
+            app.processIdentifier.return_value = 41
+            app.bundleIdentifier.return_value = driver.bundle
+            driver.foreground_app = Mock(return_value=app)
+
+            def surface(handle, height):
+                return {
+                    "kCGWindowOwnerPID": 41, "kCGWindowLayer": 0,
+                    "kCGWindowNumber": handle,
+                    "kCGWindowBounds": dict(X=10, Y=20, Width=800, Height=height),
+                }
+
+            panel, main = surface(18, 150), surface(17, 600)
+            driver.windows = Mock(return_value=[panel, main])
+            ax.AXUIElementCopyAttributeValue.return_value = (0, Mock())
+            ax.AXValueGetValue.side_effect = lambda value, kind, out: (
+                True, Mock(x=10, y=20, width=800, height=600)
+            )
+            self.assertEqual(driver.current(), Window(41, 17, 10, 20, 800, 600))
+            self.assertEqual(driver.foreground(), (41, 17))
+            with self.assertRaisesRegex(Stop, "obscured"):
+                driver.check_point(20, 30, driver.current())
+            driver.windows.return_value = [surface(19, 600), main]
+            with self.assertRaises(AppMissing):
+                driver.current()
+            driver.windows.return_value = [panel, surface(20, 300)]
+            with self.assertRaises(AppMissing):
+                driver.foreground()
+            ax.AXUIElementCopyAttributeValue.return_value = (1, None)
+            with self.assertRaises(AppMissing):
+                driver.current()
+            quartz.CGEventPost.assert_not_called()
+
     def test_windows_secure_desktop_and_disconnected_session(self):
         with (
             patch.dict(sys.modules, {"PIL": Mock()}),
@@ -211,6 +266,21 @@ class ReadinessTests(unittest.TestCase):
             win.get_pid.side_effect = identify
             self.assertEqual(driver.foreground(), (41, 17))
             win.image_name.assert_not_called()
+            # A non-activating popup must not redirect keyboard input. A
+            # different foreground HWND must be reported, even for the same PID.
+            driver.verify = Mock(return_value=41)
+            win.visible.return_value = True
+            win.minimized.return_value = False
+            win.ancestor.return_value = 18
+            current = driver.current()
+            self.assertEqual(current.handle, 17)
+            with self.assertRaisesRegex(Stop, "obscured"):
+                driver.check_point(1, 1, current)
+            win.foreground.return_value = 18
+            self.assertEqual(driver.current().handle, 18)
+            win.minimized.return_value = True
+            with self.assertRaises(AppMissing):
+                driver.current()
 
     def test_x11_session_and_cleanup(self):
         with (
@@ -233,4 +303,17 @@ class ReadinessTests(unittest.TestCase):
             root.get_full_property.return_value.value = [17]
             with patch("agent.platforms.linux.driver.xdo", return_value="41"):
                 self.assertEqual(active.foreground(), (41, 17))
+            active.exe = "/fixture"
+            active.identity = Mock(return_value=41)
+            window = active.display.create_resource_object.return_value
+            child = Mock()
+            child.query_tree.return_value.parent = window
+            focus = active.display.get_input_focus.return_value
+            focus.focus = child
+            with patch("agent.platforms.linux.driver.xdo", return_value="17"):
+                self.assertEqual(active.current().handle, 17)
+                # A popup outside the active window tree cannot receive input.
+                child.query_tree.return_value.parent = root
+                with self.assertRaisesRegex(Stop, "Unexpected keyboard focus"):
+                    active.current()
             active.display.close()

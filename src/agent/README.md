@@ -24,6 +24,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
 | Application shortcuts | Direct or launcher | Command | Control | Control |
+| Managed window focus | Platform driver | Accessibility focus matched to Quartz geometry when multiple windows compete | Foreground HWND | X11 active window and keyboard focus ancestry |
+| New window verification | Two matching observations within four seconds | Shared worker | Shared worker | Shared worker |
 | Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
 | Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
 | Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Selected apps | Selected apps | Selected apps |
@@ -33,6 +35,14 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
 
 Verification checks the version before replacing credentials or clearing app permissions. A mismatch leaves the existing profile intact. A legacy server can verify credentials without confirming compatibility. Check **Settings → System overview** and **Computers** after starting. The server shows the agent version, desktop readiness and compatibility. Use matching major and minor versions. An unknown version indicates a missing report or an older agent. An incompatible agent stops before taking work. Replace it with a download from the same console and start it again.
+
+### Verifying a new window
+
+The worker sends Command-N on macOS or Control-N on Windows and Linux X11 once. It observes the foreground without sending input for up to four seconds. Two consecutive samples must identify the same new window of the original process. The selected-app mode also rechecks the approved app and window. Existing windows, including windows in the same process, cannot acquire ownership through this shortcut. The closer still requires ownership and verifies that the window disappeared.
+
+If the transition times out, the error describes the last observed condition without window titles or URLs. A temporary focus change before capture can settle for half a second, but only the original window can be captured. Cancellation, locking and permission failures still stop input. Keep the desktop dedicated to the run. Apps that reuse an existing window or open a separate process cannot satisfy this shortcut.
+
+On macOS, several surfaces from one application can share Quartz layer zero. When there is more than one candidate, the driver requires a unique match to the position and size of the Accessibility focused window. Ambiguous or missing matches block selection. Pointer checks still reject obscured targets. On Windows a non-activating popup leaves the foreground HWND unchanged. On X11 the keyboard focus must stay within the active window tree. A genuine change of active window requires reassessment on all platforms.
 
 ### Use the app profile from the CLI
 

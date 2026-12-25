@@ -6,9 +6,9 @@ import sys
 from pathlib import Path
 
 from agent.runtime.execution import computer
-from relaydesk_client.errors import Stop
+from relaydesk_client.errors import FocusChanged, Stop
 
-from .desktop import InteractiveDesktop, Locked, driver_for
+from .desktop import AppMissing, InteractiveDesktop, Locked, driver_for
 from .discovery import installed
 
 BAR = 56
@@ -88,12 +88,24 @@ class Workspace(InteractiveDesktop):
         rows = (min(len(apps), PAGE) + self.columns - 1) // self.columns
         self.bar_height = BAR * (rows + int(self.pages > 1))
 
+    def settle_for_capture(self):
+        # Wait only before observing. Never retry input, or adopt another
+        # window when the original has disappeared.
+        for attempt in range(6):
+            try:
+                self.check(refresh=True)
+                return
+            except FocusChanged:
+                if attempt == 5:
+                    raise
+                self.lease.halt.wait(0.1)
+
     def capture(self):
         from PIL import Image, ImageDraw, ImageFont
 
         self.lease.check()
         if self.window:
-            self.check(refresh=True)
+            self.settle_for_capture()
             if self.restricted:
                 screen = self.driver.capture(self.window.handle)
                 self.bounds = (self.window.width, self.window.height)
@@ -193,7 +205,7 @@ class Workspace(InteractiveDesktop):
     def accept_window(self, current):
         win = self.driver.current()
         if (win.pid, win.handle) != current:
-            raise Stop("Could not verify approved window.")
+            raise AppMissing("Could not verify approved window.")
         self.window = win
 
     def act(self, action):

@@ -94,13 +94,51 @@ class Mac:
             raise AppMissing("No foreground application.")
         return app
 
+    @staticmethod
+    def focused_bounds(pid):
+        # A suggestion panel can be above the keyboard window at layer zero.
+        # Read geometry only. Do not fetch titles, field contents or URLs.
+        def attribute(element, name):
+            error, value = AX.AXUIElementCopyAttributeValue(element, name, None)
+            if error or value is None:
+                raise AppMissing("Cannot confirm macOS window focus.")
+            return value
+
+        app = AX.AXUIElementCreateApplication(pid)
+        focused = attribute(app, AX.kAXFocusedWindowAttribute)
+        position = attribute(focused, AX.kAXPositionAttribute)
+        size = attribute(focused, AX.kAXSizeAttribute)
+        ok_pos, point = AX.AXValueGetValue(position, AX.kAXValueCGPointType, None)
+        ok_size, extent = AX.AXValueGetValue(size, AX.kAXValueCGSizeType, None)
+        if not ok_pos or not ok_size:
+            raise AppMissing("Cannot confirm macOS window geometry.")
+        return point.x, point.y, extent.width, extent.height
+
+    def focused_info(self, pid):
+        windows = [
+            info
+            for info in self.windows()
+            if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0
+        ]
+        if len(windows) < 2:
+            return windows[0] if windows else None
+        bounds = self.focused_bounds(pid)
+        matches = [
+            info
+            for info in windows
+            if tuple(
+                info["kCGWindowBounds"][key] for key in ("X", "Y", "Width", "Height")
+            )
+            == bounds
+        ]
+        if len(matches) != 1:
+            raise AppMissing("Cannot uniquely identify the focused macOS window.")
+        return matches[0]
+
     def foreground(self):
-        app = self.foreground_app()
-        pid = app.processIdentifier()
-        for info in self.windows():
-            if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0:
-                return pid, info["kCGWindowNumber"]
-        return pid, None
+        pid = self.foreground_app().processIdentifier()
+        info = self.focused_info(pid)
+        return pid, info["kCGWindowNumber"] if info else None
 
     def current(self):
         app = self.foreground_app()
@@ -111,15 +149,15 @@ class Mac:
         elif app.bundleIdentifier() != self.bundle:
             raise AppMissing("The approved macOS app must remain in front.")
         pid = app.processIdentifier()
-        for info in self.windows():
-            if info["kCGWindowOwnerPID"] == pid and info["kCGWindowLayer"] == 0:
-                rect = info["kCGWindowBounds"]
-                return Window(
-                    pid,
-                    info["kCGWindowNumber"],
-                    *(int(rect[k]) for k in ("X", "Y", "Width", "Height")),
-                )
-        raise AppMissing("No approved window visible.")
+        info = self.focused_info(pid)
+        if not info:
+            raise AppMissing("No approved window visible.")
+        rect = info["kCGWindowBounds"]
+        return Window(
+            pid,
+            info["kCGWindowNumber"],
+            *(int(rect[k]) for k in ("X", "Y", "Width", "Height")),
+        )
 
     def check_point(self, x, y, win):
         for info in self.windows():
