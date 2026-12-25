@@ -38,12 +38,28 @@ internal sealed class Registry : IDisposable
     public void Dispose() { }
 }
 
+// Save the real startup event while offscreen checks run. Only the screenshot
+// path can enter App.OnStartup. Normal startup would touch the desktop.
+internal sealed class PreviewApp : App
+{
+    private StartupEventArgs? launch;
+    protected override void OnStartup(StartupEventArgs e) => launch = e;
+
+    internal void Finish()
+    {
+        if (launch?.Args is not ["--screenshot", var path]) throw new InvalidOperationException();
+        base.OnStartup(launch);
+        if (!File.Exists(path)) throw new IOException("Missing preview");
+    }
+}
+
 internal static class WindowChecks
 {
-    public static void Run()
+    public static void Run(bool preview)
     {
         var thread = new Thread(() => {
-            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            Application app = preview ? new PreviewApp() : new Application();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var dispatcher = Dispatcher.CurrentDispatcher;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             var folder = Path.Combine(AppContext.BaseDirectory, "worker");
@@ -65,7 +81,9 @@ internal static class WindowChecks
             }
             finally
             {
-                app.Shutdown();
+                if (app is PreviewApp check) check.Finish();
+                else app.Shutdown();
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
                 Directory.Delete(folder, true);
                 Directory.Delete(Environment.Home, true);
             }
@@ -79,6 +97,9 @@ internal static class WindowChecks
     {
         switch (args[0])
         {
+            case "load":
+                Console.WriteLine("""{"status":"Loaded","revision":"rev","profile":{"url":"https://example.test","mode":"managed"}}""");
+                break;
             case "verify":
                 using (var request = JsonDocument.Parse(Console.ReadLine()!))
                     if (request.RootElement.GetProperty("token").GetString() != "fixture")
@@ -173,6 +194,32 @@ public partial class MainWindow
         Require(!await window.Execute("error") && File.ReadAllText(marker) == "3", "Helper exit status");
         Require(await window.Execute("forget") && !window.Go.IsEnabled && window.entries.Length == 0, "Forget");
         window.Quit(window, e);
+
+        Registry.CurrentUser.Denied = false;
+        Registry.CurrentUser.Icons = 0;
+        Registry.CurrentUser.Login = Command;
+        var login = new MainWindow();
+        login.Initialize(true);
+        while (login.Status.Text != "Online" && login.worker != null) await Task.Delay(10);
+        Require(login.running && login.Login.IsChecked == true, "Resume the saved profile on login");
+        login.Toggle(login, e);
+        while (login.worker != null) await Task.Delay(10);
+        Require(login.Status.Text == "Stopped", "Stop from toggle");
+        login.Token.Password = "fixture";
+        login.Verify(login, e);
+        while (login.worker != null) await Task.Delay(10);
+        Require(login.Status.Text == "Saved", "Verify via form");
+        login.ReloadAccess(login, e);
+        while (login.loadingApps) await Task.Delay(10);
+        Require(login.entries.Single().allowed, "Refresh access via form");
+        login.Check(login, e);
+        while (login.worker != null) await Task.Delay(10);
+        Require(login.Status.Text == "Ready", "Check via form");
+        login.Toggle(login, e);
+        Require(login.running, "Start via form");
+        login.QuitApp();
+        while (login.worker != null) await Task.Delay(10);
+        Require(login.quitting && !login.running, "Wait for worker before closing");
     }
 }
 #endif

@@ -15,8 +15,9 @@ module.exports = async function website(chrome) {
     }
     return route.fulfill({ status: 204 });
   });
-  await page.coverage.startCSSCoverage({ resetOnNavigation: false });
+  const styles = [];
   for (const route of routes) {
+    await page.coverage.startCSSCoverage();
     await page.goto(origin + route);
     assert.equal(await page.locator("html").getAttribute("lang"), route.startsWith("/en/") ? "en" : "de");
     for (const width of [1280, 900, 390]) {
@@ -24,8 +25,8 @@ module.exports = async function website(chrome) {
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
     }
+    styles.push(...await page.coverage.stopCSSCoverage());
   }
-  const styles = await page.coverage.stopCSSCoverage();
   const sheet = styles.find(entry => entry.url === origin + "/style.css");
   assert.ok(sheet);
   const hits = new Uint8Array(sheet.text.length);

@@ -5,12 +5,12 @@ using System.Text.Json;
 using Relaydesk;
 
 #if WINDOWS
-if (args.Length != 0)
+if (args.Length != 0 && args is not ["--screenshot", _])
 {
     System.Environment.ExitCode = WindowChecks.Worker(args);
     return;
 }
-WindowChecks.Run();
+WindowChecks.Run(args.Length != 0);
 #endif
 
 var mismatch = Reply.Parse("""{"status":"Incompatible agent version. Install the agent from this console."}""");

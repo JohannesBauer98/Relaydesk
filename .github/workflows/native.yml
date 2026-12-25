@@ -22,7 +22,7 @@ jobs:
         run: |
           dotnet build ProtocolTests.csproj
           dotnet tool install --tool-path "$env:RUNNER_TEMP/tools" coverlet.console --version 6.0.4
-          & "$env:RUNNER_TEMP/tools/coverlet.exe" bin/Debug/net8.0-windows --target dotnet --targetargs "bin/Debug/net8.0-windows/ProtocolTests.dll" --include "[ProtocolTests]*" --include-test-assembly --format cobertura --output coverage.xml
+          & "$env:RUNNER_TEMP/tools/coverlet.exe" bin/Debug/net8.0-windows --target dotnet --targetargs "bin/Debug/net8.0-windows/ProtocolTests.dll --screenshot preview.png" --include "[ProtocolTests]*" --include-test-assembly --format cobertura --output coverage.xml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           [xml]$report = Get-Content coverage.xml -Raw
           $report.coverage.packages.package.classes.class | Group-Object filename | ForEach-Object {

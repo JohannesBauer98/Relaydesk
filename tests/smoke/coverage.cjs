@@ -71,6 +71,16 @@ function measure(chrome) {
           total += hits.length;
           const covered = hits.reduce((sum, hit) => sum + hit, 0);
           used += covered;
+          if (covered < hits.length) {
+            const source = fs.readFileSync(path.join(root, name), "utf8");
+            const missed = [];
+            let offset = 0;
+            source.split("\n").forEach((line, index) => {
+              if (line.split("").some((ch, i) => ch.trim() && !hits[offset + i])) missed.push(index + 1);
+              offset += line.length + 1;
+            });
+            console.log(`Uncovered ranges ${name} lines ${missed.join(",")}`);
+          }
           console.log(`Coverage file apps/console/${name} ${covered}/${hits.length}`);
         }
         console.log(`Console coverage ${ext} (${count} files) ${used}/${total} UTF-16 units (${(100 * used / total).toFixed(2)}%)`);
