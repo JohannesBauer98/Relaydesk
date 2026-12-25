@@ -1,6 +1,9 @@
 import json
+import time
 from http.client import HTTPException
 from urllib import error, parse, request
+
+from relaydesk_diagnostics import event
 
 from relaydesk_client.errors import ApiError, StepStopped, Unauthorized, model_failure
 
@@ -33,6 +36,20 @@ class Transport:
         self.token = token
 
     def post(self, endpoint, payload):
+        started = time.monotonic()
+
+        def record(code, level, response=None, status=None):
+            headers = getattr(response, "headers", None)
+            event(
+                code,
+                level,
+                phase=endpoint,
+                status=status,
+                request_id=headers.get("X-Request-ID") if headers else None,
+                run=payload.get("id"),
+                duration_ms=int(1000 * (time.monotonic() - started)),
+            )
+
         req = request.Request(
             self.base + endpoint,
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -51,9 +68,22 @@ class Transport:
                 size = r.headers.get("Content-Length")
                 if isinstance(size, str) and int(size) != len(body):
                     raise ApiError("Incomplete console response.")
-                return json.loads(body)
+                result = json.loads(body)
+                record(
+                    "REQUEST_OK",
+                    "DEBUG" if endpoint in ("host", "claim", "heartbeat") else "INFO",
+                    r,
+                    200,
+                )
+                return result
         except error.HTTPError as ex:
             code = ex.code
+            record(
+                "AUTH_DENIED" if code in (401, 403) else "REQUEST_FAILED",
+                "ERROR",
+                ex,
+                code,
+            )
             message = model_failure(ex) if endpoint == "step" and code == 502 else None
             ex.close()
             if message:
@@ -64,5 +94,14 @@ class Transport:
                 ) from None
             kind = Unauthorized if code in (401, 403, 422) else ApiError
             raise kind(f"Console refused {endpoint} (HTTP {code}).") from None
-        except (OSError, HTTPException, ValueError, RecursionError):
+        except ApiError:
+            record("REQUEST_FAILED", "ERROR")
+            raise
+        except (OSError, HTTPException, ValueError, RecursionError) as exc:
+            record(
+                "NETWORK_TIMEOUT"
+                if isinstance(getattr(exc, "reason", exc), TimeoutError)
+                else "NETWORK_ERROR",
+                "WARN",
+            )
             raise ApiError("Console unavailable or invalid response.") from None

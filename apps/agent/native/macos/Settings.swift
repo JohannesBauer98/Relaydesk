@@ -204,6 +204,8 @@ struct SettingsPanel: View {
             HStack {
               Text("Desktop permissions").font(.headline)
               Spacer()
+              Button("Diagnostics…") { model.exportDiagnostics() }
+                .disabled(model.exporting)
               Button("Recheck") { model.launch(.checks) }
                 .disabled(model.worker != nil)
             }

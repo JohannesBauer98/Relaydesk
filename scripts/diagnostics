@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Collect sanitized Compose diagnostics locally, even when the API is down."""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages"))
+from relaydesk_diagnostics import utc
+from relaydesk_diagnostics.export import bundle, pack, save
+
+SERVICES = ("app", "migrate", "db")
+
+
+def docker(*args):
+    try:
+        result = subprocess.run(
+            ["docker", *args],
+            cwd=ROOT,
+            timeout=15,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        return result.stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def records():
+    template = "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}} {{.State.OOMKilled}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}"
+    buffered = docker(
+        "compose", "exec", "-T", "app", "python", "-m", "server.diagnostics"
+    )
+    yield from buffered
+    for service in SERVICES:
+        for cid in docker("compose", "ps", "-aq", service):
+            for line in docker("inspect", "--format", template, cid.decode("ascii")):
+                state, code, restarts, oom, health = line.decode("ascii").split()
+                failed = health == "unhealthy" or int(code) != 0 or oom == "true"
+                yield json.dumps(
+                    dict(
+                        schema=1,
+                        source=service,
+                        code="CONTAINER_STATUS",
+                        utc=utc(),
+                        level="ERROR" if failed else "INFO",
+                        state=state,
+                        exit_code=int(code),
+                        restarts=int(restarts),
+                        oom=int(oom == "true"),
+                        health=health,
+                    )
+                )
+            if service != "db" and not any(
+                b'"source": "' + service.encode() + b'"' in line for line in buffered
+            ):
+                # Never export Docker text, database logs, labels, env or health output.
+                yield from docker(
+                    "logs", "--since", "168h", "--tail", "8000", cid.decode("ascii")
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--output", type=Path, default=Path.cwd())
+    args = parser.parse_args()
+    name, files = bundle(records(), SERVICES, environment={"deployment": "compose"})
+    if not json.loads(files["manifest.json"])["sources"]:
+        parser.error(
+            "No service metadata available. Check Docker and the Compose project."
+        )
+    data = pack(files)
+    print(files["summary.txt"], len(data), "bytes")
+    if args.preview:
+        for key, text in files.items():
+            if key != "summary.txt":
+                print(key, text)
+        return
+    print(save(name, data, args.output))
+
+
+if __name__ == "__main__":
+    main()

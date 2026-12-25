@@ -37,6 +37,8 @@ struct AccessRequest: Encodable {
 struct Update: Decodable {
   let apps: [LocalApp]?
   let allowed: [String]?
+  let archive: String?
+  let filename: String?
   let status: String
   let profile: Profile?
   let revision: String?
@@ -44,7 +46,7 @@ struct Update: Decodable {
 }
 
 enum Action: String {
-  case load, verify, start, forget, checks, apps
+  case load, verify, start, forget, checks, apps, diagnostics
 }
 
 // The helper receives secrets only through its private stdin. No shell, flags
@@ -55,6 +57,12 @@ final class Worker {
   private let process = Process()
 
   init(_ action: Action) { self.action = action }
+
+  private func recordFailure(_ code: Int32) {
+    let path = FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent(".relaydesk-helper-failure")
+    try? String(code).write(to: path, atomically: true, encoding: .utf8)
+  }
 
   func stop() {
     try? input.fileHandleForWriting.close()
@@ -73,7 +81,10 @@ final class Worker {
     process.standardInput = input
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
-    try process.run()
+    do { try process.run() } catch {
+      recordFailure(255)
+      throw error
+    }
     DispatchQueue.global(qos: .userInitiated).async { [self] in
       var valid = true
       if let data {
@@ -95,13 +106,16 @@ final class Worker {
           }
           DispatchQueue.main.async { update(event) }
         }
-        if buffer.count > (action == .apps ? 1048576 : 65536) {
+        if buffer.count > (action == .diagnostics ? 8000000 : action == .apps ? 1048576 : 65536) {
           valid = false
           stop()
           buffer.removeAll()
         }
       }
       process.waitUntilExit()
+      if process.terminationStatus > 1 || !valid || !buffer.isEmpty {
+        recordFailure(process.terminationStatus)
+      }
       let success = valid && buffer.isEmpty && process.terminationStatus == 0
       DispatchQueue.main.async { finished(success) }
     }

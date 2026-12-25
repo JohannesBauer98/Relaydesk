@@ -2,6 +2,7 @@ import threading
 import time
 
 from relaydesk_client.errors import Stop
+from relaydesk_diagnostics import event
 
 
 class Lease:
@@ -22,10 +23,13 @@ class Lease:
 
     def check(self):
         if self.halt.is_set():
+            event("LEASE_LOST", "ERROR", run=self.auth["id"])
             raise Stop("Run cancelled or lease lost. Verify any partial changes.")
         if self.stop_file.exists():
+            event("STOP_REQUESTED", "WARN", run=self.auth["id"])
             raise Stop("Local stop requested. Verify any partial changes.")
         if time.monotonic() >= self.deadline:
+            event("DEADLINE", "ERROR", run=self.auth["id"])
             raise Stop("Local deadline reached. Verify any partial changes.")
 
     def monitor(self):

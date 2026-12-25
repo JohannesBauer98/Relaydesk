@@ -1,3 +1,4 @@
+import { record } from "../../core/diagnostics.js";
 import { api } from "../../core/api.js";
 import { esc, icon, password, primary, username } from "../../components/markup.js";
 import { resetEvents } from "../audit/events.js";
@@ -34,13 +35,14 @@ function signIn(hint = "") {
   session.loading = false;
   closeModal();
   if (new URLSearchParams(location.search).has("sso_error")) {
+    record("SSO_FAILED");
     hint =
       "Single sign-on failed. Please try again or ask an administrator to check your access.";
     history.replaceState(null, "", location.pathname + location.hash);
   }
   document.title = "Sign in · Relaydesk";
   $("#app").innerHTML =
-    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button><button class="bare" type="button" data-action="diagnostics">Diagnostics</button></form></main>`;
   void showSSO($("#sso"));
   lucide.createIcons();
   $("input").focus();

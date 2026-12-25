@@ -6,12 +6,14 @@ import json
 import os
 import re
 import stat
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from relaydesk_client.api import Api
 from relaydesk_client.errors import ApiError, Unauthorized
+from relaydesk_diagnostics import event, start
 
 from .providers import build
 
@@ -58,7 +60,8 @@ class Target:
                 ok = True
             except Exception:
                 # Exceptions may contain credentials, paths or private provider output.
-                print("Provider operation failed for", self.report["key"], flush=True)
+                event("PROVIDER_FAILED", "ERROR", phase="power")
+                print("Provider operation failed", flush=True)
                 self.report["status"] = "unknown"
                 ok = False
             if self.command:
@@ -68,6 +71,7 @@ class Target:
 
     def perform(self, action):
         self.machine.perform(action)
+        event("PROVIDER_OK", phase="power")
         return "transitioning"
 
     def submit(self, executor, command):
@@ -112,6 +116,11 @@ def poll(api, targets, executor, receipts):
 
 
 def main():
+    if sys.argv[1:2] == ["diagnostics"]:
+        from relaydesk_diagnostics.export import cli
+
+        return cli("host", sys.argv[2:])
+    start("host")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True)
     parser.add_argument("--config", type=Path, required=True)
@@ -126,6 +135,7 @@ def main():
         api = Api(args.url, token)
         targets = load(args.config)
     except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        event("CONFIG_INVALID", "ERROR")
         parser.error(
             "Check the console origin, token file and local target definitions."
         )
@@ -137,6 +147,7 @@ def main():
             except Unauthorized as error:
                 raise SystemExit(str(error)) from None
             except ApiError as error:
+                event("RETRY", "WARN", phase="host")
                 print(error, flush=True)
             time.sleep(5)
 

@@ -88,3 +88,12 @@ Before rollout, verify installation on clean accounts, denial and regrant, login
 Each frontend launches its bundled helper directly. The commands are `load`, `verify`, `checks`, `apps`, `start` and `forget`. The independent `apps` helper accepts one JSON line with the displayed managed profile’s `revision` and optionally an exact `path` and boolean `allow`. Listing returns local `apps` entries with `name`, `path` and `allowed`. A successful edit returns the updated `allowed` path list. Reload after edits in another client. No network request is made by this helper.
 
 Verification reads one UTF-8 JSON line containing `url`, `token` and `mode` (`managed` or `desktop`) from stdin. The helper returns a public revision alongside the profile on load and verify. Native clients use `start MODE REVISION` from that reply. The worker refuses a missing or stale revision before polling. Changing the console, token or mode creates a new random revision. No token is passed in arguments. Upgrade shells and helper together. For a profile saved before revisions, use **Verify and save** once before native startup, including login startup. Reopen the app to load an external change before verifying. On downgrade, forget the newer profile and re-pair. The helper returns JSON lines with fixed status text, optional public profile (URL and mode) or diagnostic booleans. A `checks` reply can include `guidance`, a map from check names to plain text instructions. Older clients ignore it. Without guidance, clients still display status. macOS opens only locally defined settings URLs. The private profile lives in Keychain, Windows Credential Manager or Secret Service. No plaintext fallback is provided. Closing the start pipe signals a stop even if the UI disappears. The normal emergency stop file still applies.
+
+### Local diagnostics protocol
+
+**Permissions → Diagnostics** runs a separate helper with the single argument
+`diagnostics` and closed stdin. Success returns one JSON line with a summary
+in `status`, a suggested basename in `filename` and the ZIP encoded as base64
+in `archive`. This operation never reads the profile or modifies polling.
+Cancellation discards the in-memory archive. Upgrade helper and UI together.
+See the [offline CLI fallback](../README.md#support-diagnostics).

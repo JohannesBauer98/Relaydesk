@@ -12,6 +12,7 @@ COMMON = [
     "apps/agent/requirements/*.txt",
     "apps/agent/README.md",
     "packages/relaydesk_client/**/*.py",
+    "packages/relaydesk_diagnostics/**/*.py",
 ]
 DESKTOP = [
     "scripts/build/build_worker.py",

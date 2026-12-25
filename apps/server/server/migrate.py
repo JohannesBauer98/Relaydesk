@@ -90,4 +90,12 @@ def migrate():
 
 
 if __name__ == "__main__":
-    migrate()
+    from relaydesk_diagnostics import event, start
+
+    start("migrate", "migration")
+    try:
+        migrate()
+    except Exception as exc:
+        event("MIGRATION_FAILED", "FATAL", exc=exc)
+        raise SystemExit("Migration failed. Check local diagnostics.") from None
+    event("MIGRATED")

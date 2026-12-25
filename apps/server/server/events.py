@@ -139,3 +139,39 @@ def audit_page(
         media_type="text/csv" if export == "csv" else "application/json",
         headers={"Content-Disposition": f'attachment; filename="audit.{export}"'},
     )
+
+
+@router.get("/runs/{rid}/diagnostics")
+def diagnostics(rid: int, u=Depends(auditor)):
+    """Project only fixed run outcomes. The scoped transaction rechecks access."""
+    from relaydesk_diagnostics import clean, utc
+
+    with pool.connection() as c:
+        one(c, "SELECT id FROM runs WHERE id=%s", rid)
+        rows = c.execute(
+            """SELECT outcome, created_at, request_id FROM audit
+            WHERE run_id=%s AND starts_with(action,'run.')
+            ORDER BY id DESC LIMIT 201""",
+            (rid,),
+        ).fetchall()
+        audit(c, u["username"], "access.diagnostics", rid, records=min(len(rows), 200))
+    result = []
+    for row in reversed(rows[:200]):
+        code = (row["outcome"] or "").upper()
+        try:
+            result.append(
+                clean(
+                    dict(
+                        schema=1,
+                        source="app",
+                        utc=utc(row["created_at"].timestamp()),
+                        code=code,
+                        phase="run",
+                        level="WARN" if code in ("FAILED", "UNCERTAIN") else "INFO",
+                        request_id=row["request_id"],
+                    )
+                )
+            )
+        except ValueError:
+            continue
+    return {"events": result, "omitted": len(rows) - len(result)}

@@ -36,7 +36,7 @@ function shell(content, creating) {
     )
     .join("");
   return `<div class="workspace"><aside>${logo()}${switcher()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
- <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
+ <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("diagnostics", "Diagnostics", "circle-help", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
  <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
  ${content}</main></div>`;
 }
@@ -173,7 +173,7 @@ export function showOffline(e) {
   if ($("#offline")) $("#offline").hidden = false;
   else {
     $("#app").innerHTML =
-      `<main class="welcome"><section class="login">${logo()}<h1>Connection failed</h1><p>${esc(e.message)}</p><hr>${btn("refresh", "Try again", "refresh-cw", "primary")}</section></main>`;
+      `<main class="welcome"><section class="login">${logo()}<h1>Connection failed</h1><p>${esc(e.message)}</p><hr>${btn("refresh", "Try again", "refresh-cw", "primary")}${btn("diagnostics", "Diagnostics")}</section></main>`;
     lucide.createIcons();
   }
 }

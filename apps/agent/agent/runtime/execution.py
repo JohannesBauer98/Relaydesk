@@ -3,11 +3,13 @@ import hashlib
 import json
 from contextlib import contextmanager
 
-from agent.permissions.actions import validate
 from relaydesk_client.errors import (
     FocusChanged,
     Stop,
 )
+from relaydesk_diagnostics import event
+
+from agent.permissions.actions import validate
 
 
 @contextmanager
@@ -32,7 +34,7 @@ def repeated_cycle(history, screen, threshold):
         if history[-length][0] != screen:
             continue
         cycle = history[-length:]
-        if history[-length * threshold:] == cycle * threshold:
+        if history[-length * threshold :] == cycle * threshold:
             return True
     return False
 
@@ -49,6 +51,7 @@ def computer(target, lease):
         raise Stop("Invalid workflow loop threshold.")
     history = []
     for number in range(1, budget + 1):
+        event("STARTED", phase="step", step=number, run=lease.auth.get("id"))
         lease.check()
         try:
             image, width, height = target.capture()

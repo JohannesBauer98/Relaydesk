@@ -1,6 +1,7 @@
 from contextvars import ContextVar
 
 from psycopg.types.json import Jsonb
+from relaydesk_diagnostics import event
 
 request_id = ContextVar("request_id", default=None)
 
@@ -26,6 +27,14 @@ def audit(c, actor, action, target, *, outcome=None, **details):
                 "requested",
             }
             else "succeeded"
+        )
+    if action.startswith("run."):
+        event(
+            outcome.upper(),
+            "WARN" if outcome in ("failed", "uncertain") else "INFO",
+            phase="run",
+            request_id=request_id.get(),
+            run=target,
         )
     c.execute(
         "INSERT INTO audit(actor,action,target,details,request_id,outcome,created_at) VALUES (%s,%s,%s,%s,%s,%s,clock_timestamp())",

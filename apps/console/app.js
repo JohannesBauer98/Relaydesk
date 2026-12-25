@@ -9,6 +9,10 @@ import { fetchOutside, sync } from "./sync.js";
 import { api } from "./core/api.js";
 import { signIn } from "./features/auth/session.js";
 
+import { record } from "./core/diagnostics.js";
+window.addEventListener("error", () => record("SCRIPT_ERROR"));
+window.addEventListener("unhandledrejection", () => record("PROMISE_ERROR"));
+
 window.addEventListener("relaydesk:unauthorized", () => {
   signIn(session.me ? "Session expired. Please sign in again." : "");
 });

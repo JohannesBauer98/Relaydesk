@@ -1,9 +1,13 @@
 import asyncio
+import time
 from uuid import uuid4
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from fastapi.routing import iter_route_contexts
+from psycopg import OperationalError
+from psycopg_pool import PoolTimeout
+from relaydesk_diagnostics import event
 
 from server.core.audit import audit, request_id
 from server.core.database import pool
@@ -95,16 +99,54 @@ def log_failure(request, status):
 async def trace(request: Request, call_next):
     if not request.url.path.startswith("/api/"):
         return await call_next(request)
-    marker = request_id.set(uuid4().hex)
+    rid = uuid4().hex
+    marker = request_id.set(rid)
+    started = time.monotonic()
+    phase = (
+        "login"
+        if request.url.path == "/api/login"
+        else "sso"
+        if request.url.path.startswith("/api/sso/")
+        else "api"
+    )
     try:
         try:
             response = await call_next(request)
-        except Exception:
-            await asyncio.to_thread(log_failure, request, 500)
-            raise
-        if response.status_code >= 400:
-            await asyncio.to_thread(log_failure, request, response.status_code)
-        response.headers["X-Request-ID"] = request_id.get()
+        except Exception as exc:
+            code = (
+                "DB_UNAVAILABLE"
+                if isinstance(exc, (OperationalError, PoolTimeout))
+                else "INTERNAL_ERROR"
+            )
+            event(code, "ERROR", request_id=rid, phase=phase, exc=exc)
+            response = error(500, "Request failed. Open Diagnostics for support.")
+            response.headers["Cache-Control"] = "no-store"
+        status = response.status_code
+        failed = status >= 400
+        event(
+            "AUTH_DENIED"
+            if status in (401, 403)
+            else "REQUEST_FAILED"
+            if failed
+            else "REQUEST_OK",
+            "ERROR"
+            if status >= 500
+            else "WARN"
+            if failed
+            else "INFO"
+            if phase != "api"
+            else "DEBUG",
+            phase=phase,
+            request_id=rid,
+            status=status,
+            duration_ms=int(1000 * (time.monotonic() - started)),
+        )
+        if failed:
+            try:
+                await asyncio.to_thread(log_failure, request, status)
+            except Exception as exc:
+                event("AUDIT_FAILED", "ERROR", request_id=rid, exc=exc)
+        response.headers["X-Request-ID"] = rid
         return response
     finally:
         request_id.reset(marker)

@@ -150,3 +150,15 @@ The following browser writes are admin-only. IDs are integers. The host token is
 - Any explicit negative readiness blocks a new lease, including standalone agents without a host policy. The legacy omission of readiness is still accepted for unlinked standalone agents. Managed mode still requires ready desktop status and at least one grant.
 - GET `/state` adds `server_version` and per-computer `agent_version`, nullable boolean `compatible` and aggregate `availability` (ready, locked, unavailable, app_missing, no_apps or null). Signed-in users see the summary. Only admins see the underlying managed report and paths. Revocation clears the report. Verification alone does not populate it.
 - Optional prebuilt ZIPs require an exact version and target in a root `relaydesk.json` (up to 4096 bytes) and a payload. A mismatched or missing package returns 404 on a direct request. Bundled source archives include `source: true` and remain explicitly available with `?source=true`.
+
+## Support diagnostics
+
+GET /api/runs/{rid}/diagnostics and the corresponding workspace-scoped route
+require audit permission. The scoped transaction checks run visibility and
+audits access.diagnostics. Responses contain events (up to 200 run outcomes
+in chronological order with schema 1, source, UTC timestamp, phase, level,
+code and optional validated request_id) and omitted (a lower bound on
+omissions). No raw audit details are returned. The browser still offers a
+local-only export if the projection is unavailable. X-Request-ID is the
+server-generated HTTP correlation value, separate from run idempotency keys.
+See [support diagnostics](operations/diagnostics.md) for retention and rollback.

@@ -22,6 +22,7 @@ agent = "apps/agent/agent"
 host = "apps/host/host"
 server = "apps/server/server"
 relaydesk_client = "packages/relaydesk_client"
+relaydesk_diagnostics = "packages/relaydesk_diagnostics"
 console = "apps/console"
 
 [tool.setuptools.dynamic]
@@ -30,7 +31,7 @@ version = {file = "VERSION"}
 [tool.setuptools.packages.find]
 where = ["apps/agent", "apps/server", "apps/host", "packages", "apps"]
 namespaces = false
-include = ["agent", "agent.*", "host", "host.*", "server", "server.*", "relaydesk_client", "console"]
+include = ["agent", "agent.*", "host", "host.*", "server", "server.*", "relaydesk_client", "relaydesk_diagnostics", "console"]
 exclude = ["*.__pycache__"]
 
 [tool.setuptools.package-data]

@@ -1,5 +1,11 @@
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
 services:
   db:
+    logging: *log
     image: postgres:17-alpine
     restart: unless-stopped
     env_file: ${RELAYDESK_CONFIG:-.relaydesk}/database.env
@@ -11,9 +17,12 @@ services:
       timeout: 3s
       retries: 30
   migrate:
+    logging: *log
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
+    volumes:
+      - diagnostics:/app/diagnostics
     command: ["python", "-m", "server.migrate"]
     depends_on:
       db:
@@ -25,9 +34,11 @@ services:
       - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
     environment:
+      RELAYDESK_DIAGNOSTICS: "${RELAYDESK_DIAGNOSTICS:-on}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
   app:
+    logging: *log
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
@@ -36,6 +47,7 @@ services:
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
       - ${RELAYDESK_CONFIG:-.relaydesk}/app.env
     environment:
+      RELAYDESK_DIAGNOSTICS: "${RELAYDESK_DIAGNOSTICS:-on}"
       RELAYDESK_DB_POOL_SIZE: "${RELAYDESK_DB_POOL_SIZE:-16}"
       RELAYDESK_INFERENCE_LIMIT: "${RELAYDESK_INFERENCE_LIMIT:-8}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
@@ -54,6 +66,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - skills:/app/skills
+      - diagnostics:/app/diagnostics
     ports:
       - "127.0.0.1:${RELAYDESK_PORT:-8787}:8787"
     read_only: true
@@ -67,4 +80,5 @@ services:
       retries: 15
 volumes:
   data:
+  diagnostics:
   skills:

@@ -4,10 +4,11 @@ import stat
 import sys
 from pathlib import Path
 
+from relaydesk_client.api import Api
+
 from agent.permissions.user import standard_user
 from agent.runtime import polling
 from agent.runtime.options import ExecutionMode, WorkerOptions
-from relaydesk_client.api import Api
 
 
 def read_token(parser, token_file):
@@ -100,6 +101,10 @@ def profile_command(args):
 
 
 def main():
+    if sys.argv[1:2] == ["diagnostics"]:
+        from relaydesk_diagnostics.export import cli
+
+        return cli("agent", sys.argv[2:])
     if sys.argv[1:2] == ["profile"]:
         return profile_command(sys.argv[2:])
     parser = argparse.ArgumentParser(

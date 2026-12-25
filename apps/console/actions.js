@@ -20,8 +20,11 @@ import { computersActions } from "./features/computers/actions.js";
 import { workflowsActions } from "./features/workflows/actions.js";
 import { runsActions } from "./features/runs/actions.js";
 
+import { diagnostics } from "./features/diagnostics.js";
+
 const actions = {
   ...securityActions,
+  diagnostics,
   ...workspaceActions,
   renameWorkspace: () => startRename(render),
   cancelRename: () => cancelRename(render),

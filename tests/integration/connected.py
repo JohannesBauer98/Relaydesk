@@ -1305,6 +1305,14 @@ class ExternalFlows(unittest.TestCase):
             self.assertNotIn("hr-only-marker", response.text)
             self.assertNotIn("finance-only-marker", response.text)
         self.assertNotIn("input", browser.get(detail).json())
+        self.assertEqual(self.admin.get(finance + f"/runs/{runs[0]['id']}/diagnostics").status_code, 404)
+        self.assertEqual(browser.get(detail + "/diagnostics").status_code, 403)
+        report = self.admin.get(detail + "/diagnostics")
+        self.assertEqual(report.status_code, 200)
+        self.assertTrue(report.json()["events"])
+        self.assertNotIn("finance-only-marker", report.text)
+        self.assertNotIn("actor", report.text)
+        self.assertEqual(TestClient(app).get(detail + "/diagnostics").status_code, 401)
         self.assertEqual(browser.post(action, json={"input": "test"}).status_code, 403)
         self.assertEqual(
             browser.get(finance + f"/runs/{runs[0]['id']}/events").status_code, 404

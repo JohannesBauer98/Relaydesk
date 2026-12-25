@@ -18,6 +18,7 @@ compose up --build --wait -d
 python3 scripts/release/sync.py --container "$(compose ps -q app)"
 export TEST_URL="http://$(compose port app 8787)"
 export TEST_PROJECT="$project"
+COMPOSE_PROJECT_NAME="$project" COMPOSE_ENV_FILES=/dev/null scripts/diagnostics --preview | grep 'CONTAINER_STATUS' >/dev/null
 python3 -m unittest -v tests.integration.lifecycle.EndToEnd
 compose restart app
 compose up --wait -d
