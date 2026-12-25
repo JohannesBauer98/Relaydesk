@@ -16,7 +16,7 @@ from server.maintenance import cleanup
 from . import auth, events, identity, power, state, triggers
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
-from .integrations import sso
+from .integrations import mail_settings, sso
 from .integrations.openai import settings as openai_settings
 from .runs import routes as runs
 from .skills import export as skill_files
@@ -95,6 +95,7 @@ for router in (
     webhooks.router,
     runs.router,
     openai_settings.router,
+    mail_settings.router,
     events.router,
     power.router,
     workers.router,

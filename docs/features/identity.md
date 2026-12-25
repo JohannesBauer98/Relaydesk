@@ -42,6 +42,6 @@ Deactivation revokes sessions and cached group claims, reconciles service accoun
 
 ## Upgrade and rollback
 
-Back up PostgreSQL, configuration and the original OPENAI_STORAGE_KEY together under separate access controls. This key also protects authenticator seeds. Drain work and apply migrations 010 and 011 before serving traffic. Existing sessions start their idle clock at migration. Revoke them if required. Verify recovery, event delivery and access reviews on an isolated copy. Logical restores may cause grants to require fresh review.
+Back up PostgreSQL, configuration and the original OPENAI_STORAGE_KEY together under separate access controls. This key also protects authenticator seeds. Drain work and apply migrations 011 and 012 before serving traffic. Existing sessions start their idle clock at migration. Revoke them if required. Verify recovery, event delivery and access reviews on an isolated copy. Logical restores may cause grants to require fresh review.
 
 For rollback isolate the service, restore the matching pre-upgrade database, key, configuration and image, invalidate all sessions and reconcile subsequent disables and credential changes. Earlier releases ignore local MFA and directory blocks. Keep access closed until equivalent protections are verified.

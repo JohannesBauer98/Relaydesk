@@ -1,16 +1,11 @@
 """One-time authenticators. Callers hold the user row lock until commit."""
 
-import os
 import secrets
 
 import pyotp
-from cryptography.fernet import Fernet
 
 from server.core.database import digest
-
-
-def storage():
-    return Fernet(os.environ["OPENAI_STORAGE_KEY"])
+from server.core.storage import cipher
 
 
 def counter(encrypted, code):
@@ -18,7 +13,7 @@ def counter(encrypted, code):
         return None
     try:
         return pyotp.TOTP(
-            storage().decrypt(encrypted).decode()
+            cipher().decrypt(encrypted).decode()
         ).verify_and_get_timecode(code, valid_window=1)
     except pyotp.exceptions.OTPVerificationError:
         return None

@@ -2,8 +2,6 @@
 
 import hashlib
 import imaplib
-import json
-import os
 import re
 import ssl
 import threading
@@ -48,73 +46,47 @@ def account(settings):
 
 def _raw(key):
     settings = _account.get()
-    return os.getenv("MAIL_" + key, "") if settings is None else settings.get(key, "")
+    return settings.get(key, "") if settings else ""
 
 
-def _env(key):
+def _value(key):
     return _raw(key).strip()
 
 
-def accounts():
-    """Map stable mailbox hashes to isolated, server-only configurations."""
-    result = {}
-    if identity():
-        result[identity()] = None
-    try:
-        extra = json.loads(os.getenv("MAIL_ACCOUNTS") or "[]")
-        if not isinstance(extra, list):
-            raise ValueError
-        for settings in extra:
-            if not isinstance(settings, dict) or not all(
-                isinstance(value, str) for value in settings.values()
-            ):
-                raise ValueError
-            with account(settings):
-                key = identity()
-                if not key or key in result:
-                    raise ValueError
-                result[key] = settings
-    except ValueError:
-        raise MailError(
-            "Check MAIL_ACCOUNTS for invalid or duplicate mailboxes."
-        ) from None
-    return result
-
-
 def provider() -> str | None:
-    name = _env("PROVIDER").lower()
+    name = _value("PROVIDER").lower()
     if name == "graph":
         try:
             for field in ("GRAPH_CLIENT_ID", "GRAPH_TENANT_ID"):
-                if str(UUID(_env(field))) != _env(field).lower():
+                if str(UUID(_value(field))) != _value(field).lower():
                     return None
         except ValueError:
             return None
-        if _env("GRAPH_CLIENT_SECRET") and _env("GRAPH_MAILBOX") not in ("", ".", ".."):
+        if _value("GRAPH_CLIENT_SECRET") and _value("GRAPH_MAILBOX") not in ("", ".", ".."):
             return name
     if name == "imap":
-        port = _env("IMAP_PORT") or "993"
+        port = _value("IMAP_PORT") or "993"
         if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
             return None
-        if all(_env("IMAP_" + field) for field in ("HOST", "USERNAME", "PASSWORD")):
+        if all(_value("IMAP_" + field) for field in ("HOST", "USERNAME", "PASSWORD")):
             return name
     return None
 
 
 def label():
-    return _env("LABEL") or f"{provider().upper()} inbox {identity()[:8]}"
+    return _value("LABEL") or f"{provider().upper()} inbox {identity()[:8]}"
 
 
 def identity() -> str:
     name = provider()
     if name == "graph":
-        source = (name, _env("GRAPH_TENANT_ID").lower(), _env("GRAPH_MAILBOX").lower())
+        source = (name, _value("GRAPH_TENANT_ID").lower(), _value("GRAPH_MAILBOX").lower())
     elif name == "imap":
         source = (
             name,
-            _env("IMAP_HOST").lower(),
-            _env("IMAP_PORT") or "993",
-            _env("IMAP_USERNAME"),
+            _value("IMAP_HOST").lower(),
+            _value("IMAP_PORT") or "993",
+            _value("IMAP_USERNAME"),
         )
     else:
         return ""
@@ -144,7 +116,7 @@ def _http_ok(response):
 def _token(client):
     global _access
     tenant, app, secret = (
-        _env("GRAPH_" + key) for key in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET")
+        _value("GRAPH_" + key) for key in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET")
     )
     fingerprint = hashlib.sha256(f"{tenant}:{app}:{secret}".encode()).hexdigest()
     with _token_lock:
@@ -222,7 +194,7 @@ def _graph(cursor):
     if cursor:
         url = _checked_link(cursor["link"])
     else:
-        mailbox = quote(_env("GRAPH_MAILBOX"), safe="")
+        mailbox = quote(_value("GRAPH_MAILBOX"), safe="")
         endpoint = f"{GRAPH}/v1.0/users/{mailbox}/mailFolders/inbox/messages/delta"
         url = httpx.URL(
             endpoint,
@@ -271,12 +243,12 @@ def _imap_value(connection, name):
 
 def _imap(cursor):
     with imaplib.IMAP4_SSL(
-        _env("IMAP_HOST"),
-        int(_env("IMAP_PORT") or "993"),
+        _value("IMAP_HOST"),
+        int(_value("IMAP_PORT") or "993"),
         ssl_context=ssl.create_default_context(),
         timeout=TIMEOUT,
     ) as connection:
-        connection.login(_env("IMAP_USERNAME"), _raw("IMAP_PASSWORD"))
+        connection.login(_value("IMAP_USERNAME"), _raw("IMAP_PASSWORD"))
         status, _ = connection.select("INBOX", readonly=True)
         if status != "OK":
             raise MailError("Cannot open IMAP inbox in read-only mode.")

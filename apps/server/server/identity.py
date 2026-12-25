@@ -12,8 +12,9 @@ from server.auth import Password, check, identity, organization
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, hasher, one, pool, token
-from server.core.factors import consume, counter, storage
+from server.core.factors import consume, counter
 from server.core.scope import current
+from server.core.storage import cipher
 from server.integrations import sso
 from server.workspaces.service import protect_admins, reconcile
 
@@ -142,7 +143,7 @@ def factor(data: Factor, u=Depends(identity)):
                 c.execute(
                     """UPDATE sessions SET enrollment=%s,enroll_until=now()+interval '10 minutes'
                            WHERE digest=%s""",
-                    (storage().encrypt(seed.encode()), sid),
+                    (cipher().encrypt(seed.encode()), sid),
                 )
                 audit(c, u["username"], "mfa.started", uid)
                 return {"seed": seed}

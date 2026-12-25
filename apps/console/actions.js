@@ -10,6 +10,7 @@ import { find } from "./core/selectors.js";
 import { workspaceActions } from "./features/workspaces/access.js";
 import { admin, orgAdmin } from "./core/permissions.js";
 import { ssoForm } from "./features/settings/sso.js";
+import { mailboxForm } from "./features/settings/mail.js";
 import { openaiForm } from "./features/settings/openai.js";
 import { listFilters } from "./components/search.js";
 import { view } from "./core/state.js";
@@ -52,6 +53,7 @@ const actions = {
   sso() {
     if (orgAdmin()) return ssoForm();
   },
+  mailbox: mailboxForm,
   openai() {
     if (admin()) return openaiForm();
     return;

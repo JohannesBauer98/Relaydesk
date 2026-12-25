@@ -22,7 +22,7 @@ from server.auth import SECURE, issue_session, organization
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, one, pool, token
-from server.integrations.openai.settings import cipher
+from server.core.storage import cipher
 
 router = APIRouter(prefix="/sso")
 FLOW_COOKIE = "__Host-rd_oidc" if SECURE else "rd_oidc"

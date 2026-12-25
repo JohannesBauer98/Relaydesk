@@ -561,6 +561,59 @@
         "title": "Grant",
         "type": "object"
       },
+      "Graph": {
+        "additionalProperties": false,
+        "properties": {
+          "graph_client_id": {
+            "maxLength": 36,
+            "title": "Graph Client Id",
+            "type": "string"
+          },
+          "graph_mailbox": {
+            "maxLength": 320,
+            "title": "Graph Mailbox",
+            "type": "string"
+          },
+          "graph_tenant_id": {
+            "maxLength": 36,
+            "title": "Graph Tenant Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "title": "Label",
+            "type": "string"
+          },
+          "provider": {
+            "const": "graph",
+            "title": "Provider",
+            "type": "string"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 4096,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "required": [
+          "label",
+          "provider",
+          "graph_tenant_id",
+          "graph_client_id",
+          "graph_mailbox"
+        ],
+        "title": "Graph",
+        "type": "object"
+      },
       "Group": {
         "additionalProperties": false,
         "properties": {
@@ -627,6 +680,60 @@
           "name"
         ],
         "title": "Host",
+        "type": "object"
+      },
+      "Imap": {
+        "additionalProperties": false,
+        "properties": {
+          "imap_host": {
+            "maxLength": 253,
+            "pattern": "^[a-zA-Z0-9._:-]+$",
+            "title": "Imap Host",
+            "type": "string"
+          },
+          "imap_port": {
+            "default": "993",
+            "pattern": "^[0-9]{1,5}$",
+            "title": "Imap Port",
+            "type": "string"
+          },
+          "imap_username": {
+            "maxLength": 320,
+            "title": "Imap Username",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "title": "Label",
+            "type": "string"
+          },
+          "provider": {
+            "const": "imap",
+            "title": "Provider",
+            "type": "string"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 4096,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "required": [
+          "label",
+          "provider",
+          "imap_host",
+          "imap_username"
+        ],
+        "title": "Imap",
         "type": "object"
       },
       "Lease": {
@@ -696,6 +803,47 @@
           "password"
         ],
         "title": "Login",
+        "type": "object"
+      },
+      "MailChange": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Imap"
+              },
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "connection"
+        ],
+        "title": "MailChange",
         "type": "object"
       },
       "Named": {
@@ -3355,6 +3503,42 @@
           }
         },
         "summary": "Review"
+      }
+    },
+    "/api/settings/mail": {
+      "put": {
+        "operationId": "update_mail_api_settings_mail_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Mail"
       }
     },
     "/api/settings/openai": {
