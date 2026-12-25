@@ -202,16 +202,20 @@ class Power(TestCase):
         """Start from the console inventory and stop at each real adapter's I/O boundary."""
         import json
         import subprocess
-        from pathlib import Path
 
         from host.providers import PROVIDERS
 
+        script = """
+            import { providers, hostExample } from "./apps/console/features/computers/providers.js";
+            console.log(JSON.stringify(Object.keys(providers).map(hostExample)));
+        """
         examples = json.loads(
-            Path("docs/integrations/providers.md").read_text().split("```json")[1].split("```")[0]
-        )["targets"]
-        self.assertEqual({cfg["provider"] for cfg in examples.values()}, set(PROVIDERS))
+            subprocess.check_output(["node", "--input-type=module", "-e", script])
+        )
+        configs = [next(iter(example["targets"].values())) for example in examples]
+        self.assertCountEqual([cfg["provider"] for cfg in configs], PROVIDERS)
         api = Api(URL, self.host["token"])
-        for config in examples.values():
+        for config in configs:
             provider = config["provider"]
             sql(f"UPDATE agents SET last_seen=NULL WHERE id={self.aid}")
             with (

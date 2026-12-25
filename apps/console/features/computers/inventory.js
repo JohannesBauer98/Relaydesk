@@ -3,12 +3,8 @@ import { admin } from "../../core/permissions.js";
 import { find, fmt } from "../../core/selectors.js";
 import { session } from "../../core/state.js";
 import { empty } from "../../components/list.js";
+import { providers } from "./providers.js";
 
-const providers = {
-  parallels: "Parallels Desktop", hyperv: "Hyper-V", proxmox: "Proxmox VE",
-  vsphere: "VMware vSphere", azure: "Microsoft Azure", aws: "AWS EC2",
-  wol: "Wake-on-LAN", redfish: "Redfish", ipmi: "IPMI", tart: "Tart", libvirt: "libvirt",
-};
 const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
@@ -54,4 +50,4 @@ function hostList() {
       "Add a host to start virtual machines or wake physical computers on demand."));
 }
 
-export { computerRow, computerTable, desktopModes, hostList, hostStatus, hostTag, linkedComputers, modeBadge, powerProvider, providers };
+export { computerRow, computerTable, desktopModes, hostList, hostStatus, hostTag, linkedComputers, modeBadge, powerProvider };

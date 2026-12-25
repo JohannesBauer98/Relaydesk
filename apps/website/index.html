@@ -312,6 +312,32 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
             </p>
           </details>
           <details>
+            <summary>Was ist der Unterschied zwischen Host und Computer?</summary>
+            <p>
+              Ein <strong>Computer</strong> ist ein physischer Rechner oder eine
+              virtuelle Maschine (VM), auf der der Desktop-Agent deine Aufträge
+              ausführt. Ist dein Computer schon einsatzbereit, reicht der
+              Desktop-Agent aus.
+            </p>
+            <p>
+              Einen <strong>Host</strong> brauchst du, wenn Relaydesk bei Bedarf
+              eine VM starten oder einen physischen Rechner aufwecken soll.
+              Zum Beispiel kann der Host-Agent auf einem Mac mini eine
+              Windows-VM in Parallels starten.
+            </p>
+            <div class="agent-flow">
+              <span>
+                <strong>Host · Mac mini</strong>
+                Startet die VM
+              </span>
+              <span aria-hidden="true">→</span>
+              <span>
+                <strong>Computer · Windows-VM</strong>
+                Führt den Auftrag aus
+              </span>
+            </div>
+          </details>
+          <details>
             <summary>Was passiert bei ausgeschalteten Rechnern?</summary>
             <p>
               Für Zeitpläne, signierte Webhooks und E-Mails über Microsoft 365

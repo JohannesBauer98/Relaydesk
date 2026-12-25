@@ -284,6 +284,25 @@ details p {
   margin-top: 12px;
   max-width: 85ch;
 }
+.agent-flow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  color: var(--v);
+}
+.agent-flow span:not([aria-hidden]) {
+  padding: 10px 24px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+  color: #17162e;
+}
+.agent-flow strong {
+  display: block;
+  color: var(--v);
+}
 pre {
   background: #1b1933;
   color: white;
@@ -335,6 +354,13 @@ dialog::backdrop {
   }
 }
 @media (max-width: 800px) {
+  .agent-flow {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .agent-flow [aria-hidden] {
+    transform: rotate(90deg);
+  }
   nav {
     display: none;
   }

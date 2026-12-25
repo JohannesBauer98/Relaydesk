@@ -355,14 +355,38 @@ class ExternalFlows(unittest.TestCase):
         encrypted = query("SELECT encrypted_key FROM openai_settings WHERE workspace_id=1")[0]["encrypted_key"]
         self.assertNotIn(b"sample-secret", encrypted)
         self.assertEqual(cipher().decrypt(encrypted), b"sample-secret-1234")
-        data = dict(model="gpt-6-luna", revision=saved["openai_revision"])
+        self.assertNotIn("openai_models", saved)
+        data = dict(model="new-model", revision=saved["openai_revision"])
         path = "/api/settings/openai"
         with patch("server.integrations.openai.settings.httpx.get") as get:
+            lookup = path + "/models"
+            get.return_value.status_code = 200
+            get.return_value.json.side_effect = [
+                {"data": [{"id": "z"}, {"id": "../bad"}], "has_more": True, "last_id": "z"},
+                {"data": [{"id": "new-model"}, {"id": "z"}]},
+            ]
+            self.assertEqual(self.admin.post(lookup, json={}).json(), {"models": ["new-model", "z"]})
+            self.assertEqual(get.call_args.args[0], "https://api.openai.com/v1/models")
+            self.assertEqual(get.call_args.kwargs["params"], {"after": "z"})
+            self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer sample-secret-1234")
+            get.return_value.json.side_effect = None
+            get.return_value.json.return_value = {"data": []}
+            preview = self.admin.post(lookup, json={"api_key": "sample-secret-5678"})
+            self.assertEqual(preview.json(), {"models": []})
+            self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer sample-secret-5678")
+            get.return_value.json.return_value = {}
+            self.assertEqual(self.admin.post(lookup, json={}).status_code, 502)
+            get.reset_mock()
+            self.assertEqual(self.admin.put(path, json=dict(data, model="..")).status_code, 422)
+            get.assert_not_called()
+            get.return_value.status_code = 403
+            self.assertEqual(self.admin.post(lookup, json={}).status_code, 422)
             get.return_value.status_code = 401
             rejected = self.admin.put(path, json=dict(data, api_key="sample-secret-5678"))
             self.assertEqual(rejected.status_code, 422)
             self.assertNotIn("sample-secret", rejected.text)
             get.side_effect = httpx.ReadTimeout("sample-secret")
+            self.assertEqual(self.admin.post(lookup, json={}).status_code, 502)
             self.assertEqual(self.admin.put(path, json=data).status_code, 502)
             get.side_effect = None
             get.return_value.status_code = 200
@@ -1137,6 +1161,7 @@ class ExternalFlows(unittest.TestCase):
         body = dict(model="gpt-6-luna", revision=1, api_key="sample-secret-hr01")
         self.assertNotIn("openai_key_suffix", browser.get(finance + "/state").json())
         self.assertEqual(browser.put(settings, json=body).status_code, 403)
+        self.assertEqual(browser.post(settings + "/models", json={}).status_code, 403)
         machines, flows, runs = [], [], []
         for url, value in ((hr, "hr-only-marker"), (finance, "finance-only-marker")):
             agent = submit(url + "/agents", name="Desktop", platform="linux")
@@ -1167,6 +1192,12 @@ class ExternalFlows(unittest.TestCase):
                 self.assertEqual(other["openai_key_suffix"], "hr01")
                 self.assertEqual(other["openai_revision"], 2)
                 self.assertEqual(other["model"], "gpt-6.2-sol")
+            with patch("server.integrations.openai.settings.httpx.get") as get:
+                get.return_value.json.return_value = {"data": [{"id": "workspace-model"}]}
+                response = self.admin.post(url + "/settings/openai/models", json={})
+                self.assertEqual(response.json(), {"models": ["workspace-model"]})
+                expected = body["api_key"] if url == hr else "sample-secret-fin1"
+                self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], f"Bearer {expected}")
             run = submit(url + f"/workflows/{flow['id']}/run", input=value)
             runs.append(run)
         rid = runs[1]["id"]

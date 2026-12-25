@@ -308,6 +308,24 @@ dialog .between + h3 {
   display: none !important;
 }
 
+#openai-key-summary {
+  margin-top: 18px;
+}
+#openai-model-picker {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+#openai-model-picker label {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+#load-models {
+  flex: none;
+  margin-bottom: 6px;
+}
+
 #workspace-rename {
   align-items: flex-start;
 }

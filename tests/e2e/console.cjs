@@ -13,7 +13,6 @@ const state = {
   audit: [],
   skills: [],
   model: "gpt-6.2-sol",
-  openai_models: ["gpt-6.2-sol", "gpt-6-luna"],
   openai_revision: 1,
   openai_configured: false,
   sso_enabled: true,
@@ -78,6 +77,14 @@ async function api(route, req) {
         ? [trace]
         : [trace, { ...trace, id: 13, action: "run.step", details: {} }],
     );
+  }
+  if (url === "settings/openai/models") {
+    assert.equal(req.method(), "POST");
+    if (body.api_key === "sample-rejected")
+      return route.fulfill({ status: 422, json: { detail: "Check the API key" } });
+    if (state.openai_configured) assert.deepEqual(body, {});
+    else assert.equal(body.api_key, "sample-secret-1234");
+    return ok({ models: ["dynamic-model", "gpt-6-luna"] });
   }
   if (url === "settings/mail") {
     assert.equal(me.role, "admin");

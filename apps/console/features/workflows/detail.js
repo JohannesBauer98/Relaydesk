@@ -41,7 +41,7 @@ function settings({ data, editable, creating }, machines, full) {
   const summary = details([
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
     ["Availability", poolSummary(machines, data)],
-    ...(creating ? [] : [["Model", session.state.model]]),
+    ...(creating ? [] : [["Model", session.state.model || "Not set"]]),
     ...(full ? [["On failure", "Stop and report"]] : []),
     creating ? ["App access", accessLabel(machines), "access-label", "lock-keyhole"]
       : ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
