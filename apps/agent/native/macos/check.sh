@@ -14,6 +14,13 @@ if [[ -f "$0.mode" ]]; then
     invalid) echo 'invalid'; exit 0 ;;
     overflow) head -c 100000 /dev/zero; exit 0 ;;
     empty) exit 0 ;;
+    saved)
+      if [[ "$1" == load ]]; then
+        echo '{"status":"Ready","revision":"fixture","profile":{"url":"https://example.test","mode":"managed"}}'
+        exit 0
+      fi
+      ;;
+    minimal) echo '{"status":"Ready","profile":{"url":"https://example.test","mode":"managed"}}'; exit 0 ;;
     denied) echo '{"status":"Access denied"}'; exit 1 ;;
     forget) echo '{"status":"Removed"}'; exit 0 ;;
   esac
@@ -57,5 +64,5 @@ case "$1" in
 esac
 FIXTURE
 chmod +x "$temp/worker/relaydesk-worker"
-xcrun swiftc -target "$(uname -m)-apple-macosx13.0" "$here"/{Desktop,Model,Worker,Settings,tests/Checks}.swift -o "$temp/tests"
+xcrun swiftc -D RELAYDESK_CHECKS -target "$(uname -m)-apple-macosx13.0" "$here"/{App,Desktop,Model,Worker,Settings,tests/Checks}.swift -o "$temp/tests"
 "$temp/tests" "$@"

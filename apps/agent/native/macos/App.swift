@@ -1,7 +1,12 @@
 import SwiftUI
 
 final class Delegate: NSObject, NSApplicationDelegate {
-  private let model = Model()
+  private let model: Model
+
+  init(model: Model = Model()) {
+    self.model = model
+    super.init()
+  }
   private var window: NSWindow!
   private var item: NSStatusItem!
   private var lock: Int32 = -1
@@ -18,6 +23,19 @@ final class Delegate: NSObject, NSApplicationDelegate {
       return
     }
     signal(SIGPIPE, SIG_IGN)
+    window = makeWindow()
+    item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    item.button?.image = makeIcon()
+    item.menu = makeStatusMenu()
+    NSApp.mainMenu = makeMainMenu()
+    model.visibilityChanged = { [weak self] in self?.applyVisibility() }
+    applyVisibility()
+    model.login = Login.enabled
+    show()
+    model.launch(.load)
+  }
+
+  func makeWindow() -> NSWindow {
     let panel = SettingsPanel(model: model)
     let available = (NSScreen.main?.visibleFrame.height ?? 900) - 48
     let controller = NSHostingController(rootView:
@@ -26,17 +44,23 @@ final class Delegate: NSObject, NSApplicationDelegate {
         ScrollView { panel }.frame(width: 550, height: available)
       }.frame(maxHeight: available).fixedSize()
     )
-    window = NSWindow(contentViewController: controller)
+    let window = NSWindow(contentViewController: controller)
     window.styleMask = [.titled, .closable, .miniaturizable]
     window.title = "Relaydesk Agent"
     window.isReleasedWhenClosed = false
     window.center()
-    item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    return window
+  }
+
+  func makeIcon() -> NSImage? {
     let icon = Brand.logo?.copy() as? NSImage
     icon?.size = NSSize(width: 18, height: 18)
     icon?.isTemplate = true
     icon?.accessibilityDescription = "Relaydesk"
-    item.button?.image = icon
+    return icon
+  }
+
+  func makeStatusMenu() -> NSMenu {
     let menu = NSMenu()
     menu.addItem(withTitle: "Show Relaydesk", action: #selector(show), keyEquivalent: "").target =
       self
@@ -44,7 +68,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     menu.addItem(.separator())
     menu.addItem(
       withTitle: "Quit Relaydesk", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
-    item.menu = menu
+    return menu
+  }
+
+  func makeMainMenu() -> NSMenu {
     // AppKit dispatches standard editing shortcuts through the main menu.
     let bar = NSMenu()
     let appMenu = NSMenu()
@@ -61,12 +88,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       edit.addItem(withTitle: title, action: action, keyEquivalent: key)
     }
     bar.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
-    NSApp.mainMenu = bar
-    model.visibilityChanged = { [weak self] in self?.applyVisibility() }
-    applyVisibility()
-    model.login = Login.enabled
-    show()
-    model.launch(.load)
+    return bar
   }
 
   private func applyVisibility() {
@@ -95,7 +117,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
 }
 
+#if !RELAYDESK_CHECKS
 @main
+#endif
 struct RelaydeskApp {
   @MainActor static func main() {
     let app = NSApplication.shared

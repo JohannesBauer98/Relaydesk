@@ -16,6 +16,13 @@ final class SMAppService {
   }
 }
 
+final class FixtureApplication: NSApplication {
+  var approvedQuit = false
+  override func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
+    approvedQuit = shouldTerminate
+  }
+}
+
 @main
 struct Tests {
   static func waitFor(_ condition: () -> Bool) {
@@ -27,6 +34,7 @@ struct Tests {
   }
 
   @MainActor static func main() throws {
+    let application = FixtureApplication.shared as! FixtureApplication
     assert(Brand.logo?.isValid == true)
     let suite = "relaydesk.tests." + UUID().uuidString
     let defaults = UserDefaults(suiteName: suite)!
@@ -100,6 +108,25 @@ struct Tests {
     fixture.stop()
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Stopped" && fixture.canStart)
+    let delegate = Delegate(model: fixture)
+    let window = delegate.makeWindow()
+    assert(!window.isVisible && !window.isReleasedWhenClosed && window.title == "Relaydesk Agent")
+    assert(delegate.makeIcon()?.isTemplate == true)
+    let menu = delegate.makeStatusMenu()
+    assert(menu.items[0].action == #selector(Delegate.show))
+    assert(menu.items[1].action == #selector(Delegate.stop))
+    let edit = delegate.makeMainMenu().items[1].submenu!
+    assert(edit.items.map(\.keyEquivalent) == ["x", "c", "v", "a"])
+    assert(delegate.applicationShouldTerminate(application) == .terminateNow)
+    fixture.launch(.start)
+    waitFor { fixture.status == "Connected" }
+    let response = delegate.applicationShouldTerminate(application)
+    assert(response == .terminateLater && fixture.stopping)
+    waitFor { application.approvedQuit }
+    assert(fixture.worker == nil)
+    fixture.deferredQuit = false
+    delegate.stop()
+    assert(!fixture.stopping)
     fixture.profile.mode = .desktop
     fixture.saved = fixture.profile
     fixture.launch(.start)
@@ -129,6 +156,12 @@ struct Tests {
     func scenario(_ mode: String) throws {
       try mode.write(to: modeFile, atomically: true, encoding: .utf8)
     }
+    try scenario("saved")
+    fixture.launch(.load)
+    waitFor { fixture.status == "Connected" }
+    assert(fixture.running && fixture.checks == ["Screen Recording": false])
+    fixture.stop()
+    waitFor { fixture.worker == nil }
     try scenario("forget")
     fixture.launch(.forget)
     waitFor { fixture.worker == nil }
@@ -144,6 +177,13 @@ struct Tests {
     fixture.launch(.checks)
     waitFor { fixture.worker == nil }
     assert(fixture.status.hasPrefix("Agent unavailable"))
+    fixture.access()
+    waitFor { !fixture.accessBusy }
+    assert(fixture.accessStatus.hasPrefix("Cannot read app access"))
+    try scenario("minimal")
+    fixture.launch(.load)
+    waitFor { fixture.worker == nil }
+    assert(fixture.checks.isEmpty && fixture.canStart)
     let oversized = String(repeating: "a", count: 17000)
     fixture.access(LocalApp(name: "Large", path: oversized, allowed: false))
     assert(!fixture.accessBusy && fixture.accessStatus.hasPrefix("Cannot launch"))
@@ -220,6 +260,8 @@ struct Tests {
       }
     }
 
+    let initial = SettingsPanel(model: preview)
+    assert(initial.tab == "General")
     preview.saved = Profile()
     preview.worker = Worker(.start)
     let running = NSHostingView(rootView: SettingsPanel(model: preview, tab: "App access"))
