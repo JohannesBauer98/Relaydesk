@@ -18,6 +18,16 @@ module.exports = async function hostGuide(browser) {
       configurable: true,
     });
   });
+  const staleCopy = await page.evaluate(async () => {
+    const button = document.querySelector('[aria-label="Copy host.json"]');
+    const provider = document.querySelector("dialog [name=example]");
+    const copy = button.onclick();
+    provider.selectedIndex = (provider.selectedIndex + 1) % provider.options.length;
+    provider.dispatchEvent(new Event("change"));
+    await copy;
+    return document.getSelection().toString();
+  });
+  assert.equal(staleCopy, "");
   const provider = page.locator("dialog [name=example]");
   const ids = await provider.locator("option").evaluateAll(options => options.map(o => o.value));
   assert.ok(ids.includes("wol") && ids.includes("aws") && ids.includes("azure"));

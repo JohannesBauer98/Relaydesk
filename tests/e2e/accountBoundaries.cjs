@@ -36,6 +36,33 @@ module.exports = async function accountBoundaries(browser) {
   const open = (name, id) => page.evaluate(async ([name, id]) =>
     (await import("/actions.js")).action(name, id), [name, id]);
   const close = () => page.keyboard.press("Escape");
+  const summaries = await page.evaluate(async () => {
+    const { session, view } = await import("/core/state.js");
+    const { listPage } = await import("/pages.js");
+    const old = session.state;
+    const user = session.me;
+    const page = view.page;
+    const render = name => { view.page = name; return listPage(); };
+    try {
+      session.state = { ...old, server_version: "1.0", model: null,
+        users: [{ id: 1, username: "A", emergency: true }, { id: 2, username: "B", directory_blocked: true }],
+        workflows: [{ id: 1, name: "Weekly", agent_ids: [], email: { mailbox: "removed" },
+          webhook: true, schedule: {}, last_run: "2026-03-01T10:00:00Z", skill_id: 2 }],
+        skills: [{ id: 2, plan: { steps: [{ name: "Read" }, { name: "Reply" }] } }],
+        pending: [{ id: 1, status: "pending" }] };
+      const accounts = render("users"), settings = render("settings"), agents = render("agents");
+      session.me = { username: "other", role: "viewer" };
+      return { accounts, settings, agents, workflows: render("workflows"), approvals: render("approvals") };
+    } finally { session.state = old; session.me = user; view.page = page; }
+  });
+  assert.match(summaries.accounts, /Emergency admin/);
+  assert.match(summaries.accounts, /Directory suspended/);
+  assert.match(summaries.agents, /Server v1.0/);
+  assert.match(summaries.settings, /Workspace model · Not set/);
+  assert.match(summaries.workflows, /Mailbox unavailable/);
+  assert.match(summaries.workflows, /2 actions/);
+  assert.match(summaries.approvals, /Unassigned/);
+  assert.match(summaries.approvals, /Details/);
   await open("sessions");
   await page.getByText("This session").waitFor();
   await page.getByText(/Only the absolute session lifetime/).waitFor();

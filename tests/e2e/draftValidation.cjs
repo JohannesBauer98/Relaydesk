@@ -7,7 +7,7 @@ module.exports = async function draftValidation(browser) {
   const flow = { id: 1, skill_id: 1, name: "Report", agent_ids: [1], version: 1,
     timeout: 60, enabled: true };
   const data = { ...state, me: { username: "test", role: "admin" }, model: "",
-    workflows: [flow], approval_directory: [], openai_configured: true,
+    workflows: [flow], approval_directory: [{ key: "user:2", name: "Reviewer" }], openai_configured: true,
     agents: [{ id: 1, platform: "linux", name: "Lab", enabled: true, online: true }],
     skills: [{ id: 1, kind: "computer", plan: { steps: [step, { name: "Send", instructions: "Send it" }] } }] };
   const writes = [];
@@ -34,8 +34,19 @@ module.exports = async function draftValidation(browser) {
   const nodes = page.locator(".canvas > .node");
   await nodes.nth(1).click();
   assert.equal(await page.inputValue("#instructions"), step.instructions);
+  await nodes.nth(1).evaluate(node => {
+    const dataTransfer = new DataTransfer();
+    for (const type of ["dragstart", "dragover", "dragleave", "drop"])
+      node.dispatchEvent(new DragEvent(type, { dataTransfer, cancelable: true }));
+  });
+  assert.equal(await page.locator(".node.drop").count(), 0);
+  assert.equal(await page.locator("#discard").isVisible(), false);
   await page.fill("#step-name", "");
   assert.equal(await nodes.nth(1).locator("strong").innerText(), "Untitled step");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.click('nav a[href="#agents"]');
+  await page.waitForURL(origin + "/#workflows/1");
+  assert.equal(await page.inputValue("#step-name"), "");
   await page.click("#discard");
   await nodes.last().click();
   await page.fill("#result", "a".repeat(4000));
@@ -47,6 +58,12 @@ module.exports = async function draftValidation(browser) {
   assert.equal(await page.evaluate(() => document.activeElement.id), "settings-name");
   await page.click("#discard");
   await page.click("#add-gate");
+  await page.click(".gate-panel details summary");
+  const reviewer = page.locator('[data-principal="reviewers"]');
+  await reviewer.check();
+  await reviewer.uncheck();
+  await page.locator(".gate-panel details summary").getByText("Select people or groups").waitFor();
+  await page.dispatchEvent(".gate-panel", "input");
   await page.selectOption("#gate-reject", "no");
   await saveError("Enter the proposed action");
   await page.click('[data-path="completion"]');

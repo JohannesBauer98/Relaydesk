@@ -11,6 +11,7 @@ module.exports = async function sessionBoundaries(browser) {
   let online = false;
   let activity = 0;
   let revoked = false;
+  let recovery = "empty";
   await page.route("**/*", (route, req) => {
     const { pathname } = new URL(req.url());
     if (pathname === "/api/state") {
@@ -21,7 +22,15 @@ module.exports = async function sessionBoundaries(browser) {
       activity++;
       return route.fulfill({ status: activity === 1 ? 500 : 204 });
     }
-    if (pathname === "/api/workspaces") return route.fulfill({ json: [] });
+    if (pathname === "/api/workspaces") {
+      if (recovery === "error") return route.fulfill({ status: 503, json: { detail: "No directory" } });
+      return route.fulfill({ json: recovery === "empty" ? [] : [{ id: 2 }] });
+    }
+    if (pathname === "/api/logout") return route.fulfill({ status: 503, json: { detail: "Logout unavailable" } });
+    if (pathname === "/api/workspaces/2/state")
+      return route.fulfill({ json: { ...data, me: { username: "other", role: "viewer", workspace_id: 2 } } });
+    if (pathname === "/api/sso/config" && recovery === "error")
+      return route.fulfill({ json: { enabled: true } });
     if (pathname === "/api/sso/config") return route.fulfill({ status: 500, json: {} });
     return mock(route, req);
   });
@@ -41,11 +50,15 @@ module.exports = async function sessionBoundaries(browser) {
   await page.keyboard.press("Shift");
   assert.equal(activity, 2);
 
+  await page.click('[data-action="logout"]');
+  await page.getByText("Logout unavailable").waitFor();
+  assert.ok(await page.locator("nav").first().isVisible());
   const result = await page.evaluate(async () => {
     const { api } = await import("/core/api.js");
     const { session, view } = await import("/core/state.js");
     const { record } = await import("/core/diagnostics.js");
     record("private-fixture");
+    record("REQUEST_FAILED", 409, "a".repeat(32), 0.6);
     window.dispatchEvent(new ErrorEvent("error", { message: "private-fixture" }));
     window.dispatchEvent(new Event("unhandledrejection"));
     const responses = [];
@@ -75,6 +88,7 @@ module.exports = async function sessionBoundaries(browser) {
   assert.deepEqual(result.responses, ["private-fixture", "disconnected", "Unreadable response from the console.",
     "title required", "Session changed.", "Session changed."]);
   assert.match(logs.join(" "), /NETWORK_TIMEOUT/);
+  assert.match(logs.join(" "), /"request_id":"a{32}"/);
   assert.doesNotMatch(logs.join(" "), /private-fixture/);
   online = false;
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -83,5 +97,17 @@ module.exports = async function sessionBoundaries(browser) {
   await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:refresh")));
   await page.getByText(/No active workspace/).waitFor();
   await page.getByText(/Could not check single sign-on/).waitFor();
+  recovery = "error";
+  await page.evaluate(async () => {
+    (await import("/router.js")).render();
+    window.dispatchEvent(new Event("relaydesk:revoked"));
+  });
+  await page.getByText("No directory").waitFor();
+  await page.getByText("Continue with single sign-on").waitFor();
+  recovery = "available";
+  await page.checkpointCoverage?.();
+  await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:revoked")));
+  await page.waitForURL(origin + "/?workspace=2#workflows");
+  await page.locator("aside").getByText("other").waitFor();
   await page.close();
 };

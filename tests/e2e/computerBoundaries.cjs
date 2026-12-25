@@ -14,6 +14,7 @@ module.exports = async function computerBoundaries(browser) {
     const { session } = await import("/core/state.js");
     const { computerStatus, online } = await import("/core/computers.js");
     const { agentDetail, desktopApps, refreshAppAccess } = await import("/features/computers/applications.js");
+    const { hostForm } = await import("/features/computers/hosts.js");
     const { hostList, powerProvider } = await import("/features/computers/inventory.js");
     const { powerForm, preparingRun } = await import("/features/computers/power.js");
     const { agentForm } = await import("/features/computers/settings.js");
@@ -40,6 +41,10 @@ module.exports = async function computerBoundaries(browser) {
     r.disabled = systemOverview();
     agentForm(a);
     r.edit = dialog();
+    document.querySelector("dialog .more-actions summary").click();
+    r.open = document.querySelector("dialog .more-actions").open;
+    document.querySelector("dialog [name=name]").click();
+    r.closed = !document.querySelector("dialog .more-actions").open;
     a.poll_mode = null;
     refreshAppAccess();
     desktopApps(a);
@@ -48,6 +53,13 @@ module.exports = async function computerBoundaries(browser) {
     r.unknown = dialog();
     session.state.hosts = [{ id: 1, name: "Unused", targets: [], enabled: true }];
     r.host = hostList();
+    hostForm(session.state.hosts[0], true);
+    r.noTargets = dialog();
+    hostForm(session.state.hosts[0]);
+    document.querySelector("dialog [name=max_starts]").value = "2";
+    document.querySelector("dialog form").requestSubmit();
+    await new Promise(resolve => requestAnimationFrame(() => resolve()));
+    r.limits = dialog();
     r.provider = powerProvider("custom");
     delete session.state.hosts;
     delete session.state.power;
@@ -57,6 +69,11 @@ module.exports = async function computerBoundaries(browser) {
     session.state.power = [{ agent_id: a.id, host_id: 1, target: "old", run_id: 42, status: "running" }];
     powerForm(a);
     r.disconnected = dialog();
+    session.state.hosts = [{ id: 1, name: "Online", enabled: true,
+      targets: [{ key: "old", provider: "aws", actions: ["start"] }] }];
+    session.state.power[0].auto_start = true;
+    powerForm(a);
+    r.auto = document.querySelector("dialog [name=auto_start]").checked;
     r.waiting = preparingRun({ id: 42, status: "queued" });
     a.enabled = a.online = true;
     a.compatible = true;
@@ -80,10 +97,14 @@ module.exports = async function computerBoundaries(browser) {
   assert.match(report.edit, /matching package/);
   assert.match(report.edit, /1 allowed app/);
   assert.match(report.edit, /Enable/);
+  assert.ok(report.open && report.closed);
   assert.match(report.missing, /No managed app report/);
   assert.match(report.unknown, /Not reported/);
   assert.match(report.host, /No linked computers/);
   assert.match(report.host, /No targets/);
+  assert.match(report.noTargets, /Waiting for the host/);
+  assert.match(report.limits, /Concurrent starts cannot exceed running machines/);
+  assert.equal(report.auto, true);
   assert.equal(report.provider, "custom");
   assert.match(report.empty, /No hosts connected/);
   assert.match(report.unassigned, /No approved targets/);
