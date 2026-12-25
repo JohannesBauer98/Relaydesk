@@ -241,6 +241,8 @@ Search by workflow, step name, trigger or mailbox and filter by active or paused
 
 The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
 
+Workspace admins can open **Version history** to compare saved definitions and restore an earlier one as a new, paused version. See [Workflow versions and rollback](docs/features/workflow-versions.md) for what stays unchanged and how to resume safely.
+
 Manual submission is available on every active workflow. Each successful trigger can start a new billable Computer Use run. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → workflow name → Triggers**. All four routes use the same steps, computer pool, timeout and review policy.
 
 **To test delivery without executing actions**, stop the worker and enable `Test routing`. Configure a trigger and confirm that a queued run appears with the expected source and input. Remove the trigger and pause the workflow to cancel queued jobs before reconnecting the worker.
@@ -301,7 +303,9 @@ See [deployment controls and recovery](docs/operations/controls.md) for optional
 | Workspace admin | Manage OpenAI settings, members, resources, triggers, reviews and workspace audit |
 | Organization admin | Manage accounts and create workspaces. Workspace access requires membership. |
 
-Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/integrations/sso.md). The default required app role is `Relaydesk.User`. New SSO identities require a direct grant or mapped group. See [workspace setup, migration and rollback](docs/features/workspaces.md). Mail access uses separate credentials.
+See [Identity operations](docs/features/identity.md) for local MFA, password recovery, session revocation, directory events, emergency monitoring and access reviews. Sessions now expire after 30 minutes of inactivity by default.
+
+Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and open **Settings → Configure SSO → Local accounts and SSO** as an organization administrator. Local login remains available by default. Follow the [SSO guide](docs/integrations/sso.md). The default required app role is `Relaydesk.User`. New SSO identities require a direct grant or mapped group. See [workspace setup, migration and rollback](docs/features/workspaces.md). Mail access uses separate credentials.
 
 ### Before connecting business applications
 

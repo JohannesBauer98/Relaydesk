@@ -1,4 +1,5 @@
 from server.core.audit import audit
+from server.workflows.versions import record
 from server.core.database import AGENT, digest, one, pool, token
 from server.runs.lifecycle import interrupt
 
@@ -114,6 +115,7 @@ def delete_agent(aid, u):
         c.execute("DELETE FROM pool WHERE agent_id=%s", (aid,))
         for flow in flows:
             wid = flow["id"]
+            record(c, wid, actor, "Removed a computer from the pool")
             if not c.execute(
                 "SELECT 1 FROM pool WHERE workflow_id=%s", (wid,)
             ).fetchone():

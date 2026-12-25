@@ -513,6 +513,7 @@ async function smoke(browser) {
       Number(role === "operator"),
     );
     assert.equal(await p.locator('[data-action="openai"]').count(), 0);
+    assert.equal(await p.locator('[data-action="sso"]').count(), 0);
     assert.equal(await p.locator('[data-action^="mailbox"]').count(), 0);
     assert.match(await p.innerText("main"), /Microsoft Graph/);
   }

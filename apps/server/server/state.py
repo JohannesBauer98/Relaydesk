@@ -5,6 +5,7 @@ from server.agents import downloads
 from server.agents.release import VERSION, compatible
 from server.auth import COOKIE, member
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import AGENT, FLOW, RUN, USER, digest, pool
 from server.integrations import sso
 from server.integrations.openai import settings as openai_settings
@@ -43,7 +44,7 @@ def state(
         fields = (
             RUN
             if content
-            else "id,workflow_id,agent_id,source,status,created_at,started_at,finished_at"
+            else "id,workflow_id,workflow_version,agent_id,source,status,created_at,started_at,finished_at"
         )
         skills = "*" if privileged else "id,name,kind,xmin::text AS version"
         flows = (
@@ -106,7 +107,10 @@ def state(
             workspaces=workspaces.directory(c, u),
             access=workspaces.overview(c, u["workspace_id"]) if privileged else None,
             agent_packages=downloads.available() if privileged else [],
-            users=c.execute(f"SELECT {USER} FROM users ORDER BY id").fetchall()
+            idle_minutes=controls.idle_minutes,
+            users=c.execute(f"""SELECT {USER},totp IS NOT NULL AS mfa,directory_blocked,
+                username=ANY(%s::text[]) AND NOT sso AS emergency FROM users ORDER BY id""",
+                (controls.emergency_admins,)).fetchall()
             if org
             else [],
             server_version=VERSION,
@@ -126,7 +130,7 @@ def state(
             if privileged and include_audit
             else [],
             **openai_settings.summary(c, u["workspace_id"], privileged),
-            sso_enabled=sso.enabled(),
+            sso_enabled=sso.enabled(c),
             **power.state(c, privileged),
             **(
                 triggers.mail_status(c, org)

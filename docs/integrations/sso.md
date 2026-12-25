@@ -14,6 +14,20 @@ Consult Microsoft's [authorization code flow](https://learn.microsoft.com/en-us/
 
 ## 2. Configure Relaydesk
 
+### Configure an optional provider in the console
+
+Sign in as an organization administrator and open **Settings → Configure SSO**. Keep an enabled local organization administrator for recovery. For remote deployments first configure HTTPS and secure cookies. Choose one sign-in option.
+
+- **Local accounts and SSO** uses the console settings immediately. Enter a recognizable provider name, issuer URL, client ID and secret value. For Microsoft Entra use `https://login.microsoftonline.com/<tenant-guid>/v2.0`. Verify the prefilled redirect URI against your registration. Leave the required claim and value at `roles` and `Relaydesk.User` for the setup above. Save checks discovery. Verify actual credentials and assignment in step 3.
+- **Local accounts only** disables SSO even if an issuer is configured in the environment.
+- **Use deployment settings** follows the environment described below. This is the initial mode on installation and upgrade.
+
+Changing away from console settings removes the stored provider and secret. Every successful save ends SSO sessions, clears pending sign-ins, removes cached group evidence and reconciles work that has lost access. Local sessions remain available. Drain group-dependent work first. Leave the secret blank on later edits to keep the saved value for the same issuer and client. Supply a new value for rotation. The deployment policy `sso_only=true` locks web editing. Use the protected deployment configuration for changes to that policy.
+
+Tenant-specific Entra issuers work directly. For another trusted OIDC issuer, the operator must first list its exact URL in the space-separated `SSO_TRUSTED_ISSUERS` in `.relaydesk/app.env` and recreate the app. An existing `SSO_ISSUER` is already trusted. This list controls which providers can be saved. Disable an existing provider in the console before removing its trust.
+
+### Deployment configuration
+
 Set these variables in the server's ignored `.env` file or your deployment's secret injection system. Replace the placeholders. Use the tenant GUID in lower case. Relaydesk rejects the Entra aliases `common`, `organizations` and `consumers`.
 
 ```dotenv
@@ -48,9 +62,9 @@ docker compose up --build -d --wait
 
 Accounts are keyed by issuer and OIDC subject. A display label may include a normalized profile name and an identifier suffix. Relaydesk never links SSO accounts to local users by name or email. Changing the issuer or application can yield a new subject and a separate account. Reapprove access deliberately when migrating identities. SSO users cannot set local passwords.
 
-Sessions expire after eight hours. Relaydesk sign-out ends the local session only. The identity provider may still have its own session. Provider assignments are checked on each SSO login. Removing a provider assignment does not terminate existing sessions. Disable the account in **Users** to revoke Relaydesk sessions immediately. Local accounts continue to work independently of the provider. Protect those accounts separately.
+Sessions expire after eight hours by default. Relaydesk sign-out ends the local session only. The identity provider may still have its own session. Provider assignments are checked on each SSO login. Removing a provider assignment does not terminate existing sessions. Disable the account in **Users** to revoke Relaydesk sessions immediately. Local accounts continue to work independently of the provider. Protect those accounts separately.
 
-Rotate secrets by installing a new value and recreating the app before retiring the old value. To turn off SSO, clear `SSO_ISSUER` and recreate the app. Existing SSO sessions still need to be revoked if immediate lockout is required. This migration adds SSO columns to users, a unique identity index and an expiring login table. Existing accounts default to local. Keep a database backup when upgrading.
+In deployment mode, rotate secrets by installing a new value and recreating the app before retiring the old value. To turn off SSO, clear `SSO_ISSUER` and recreate the app. Existing SSO sessions still need to be revoked if immediate lockout is required. This migration adds SSO columns to users, a unique identity index and an expiring login table. Existing accounts default to local. Keep a database backup when upgrading.
 
 ## Other OpenID Connect issuers
 
@@ -63,3 +77,10 @@ Choose a required claim and exact, case-sensitive value returned in the ID token
 Configure group object IDs in the ID token for the trusted tenant. Keep the application assignment check enabled. Map a group under **Members → Entra groups** with its immutable object ID, display label and workspace role. Relaydesk matches issuer, tenant and object ID. A label never authorizes access.
 
 A successful sign-in replaces cached group evidence. Evidence expires at the earlier of token expiry and 15 minutes after sign-in. Sign in again to renew. Missing groups and group overage do not grant rights. Limit emitted groups to those assigned to the app if needed. Relaydesk does not call Microsoft Graph to expand group membership. Separate direct grants remain effective. Use workspace suspension for immediate revocation before changing directory groups. See [workspace operations](../features/workspaces.md).
+
+
+## Upgrade and rollback for console configuration
+
+Back up PostgreSQL and the protected configuration, including runtime.env. Run the normal Compose upgrade. Repeatable migration 011 creates a single settings row and retains the current environment as the initial source. The console encrypts provider data with the existing server storage key. Restore the matching key with the database.
+
+Before rollback, configure the previous environment explicitly, including clearing SSO_ISSUER if local-only sign-in is intended. Switch to deployment settings to clear SSO sessions and pending logins. Reinstall the previous app and console together. The old server ignores the additional table. If retained, its contents take effect on a future upgrade.

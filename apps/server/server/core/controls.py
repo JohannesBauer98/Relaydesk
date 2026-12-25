@@ -9,6 +9,9 @@ class Controls(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     sso_only: bool = False
     session_minutes: int = Field(default=480, ge=1, le=480)
+    idle_minutes: int = Field(default=30, ge=0, le=480)
+    review_days: int = Field(default=90, ge=1, le=365)
+    emergency_admins: list[str] = Field(default_factory=list)
     power_enabled: bool = True
     exact_version: bool = False
     managed_only: bool = False

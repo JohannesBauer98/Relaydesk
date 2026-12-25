@@ -10,6 +10,7 @@ import { reviewHelp } from "../../core/navigation.js";
 import { eventPanel } from "../audit/events.js";
 
 function runDetail(r) {
+  const workflowLabel = nameOf("workflows", r.workflow_id) + (r.workflow_version ? " · v" + r.workflow_version : "");
   const active = ["queued", "running", "awaiting_approval"].includes(r.status);
   const result = r.approval
     ? r.approval.receipt || (["pending", "succeeded", "failed", "approved", "rejected"].includes(r.status) ? r.result : "")
@@ -21,12 +22,12 @@ function runDetail(r) {
         ? btn("reject:" + view.id, "Reject", "x") +
           btn("approve:" + view.id, "Approve", "check", "primary")
         : "";
-  if (!("input" in r)) return titlebar("Run #" + r.id, nameOf("workflows", r.workflow_id), statusTag(r.status)) +
+  if (!("input" in r)) return titlebar("Run #" + r.id, workflowLabel, statusTag(r.status)) +
     note("Inputs and results require content access.") + eventPanel(r);
   return (
     titlebar(
       "Run #" + view.id,
-      nameOf("workflows", r.workflow_id),
+      workflowLabel,
       statusTag(r.status) +
         actions +
         (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : ""),

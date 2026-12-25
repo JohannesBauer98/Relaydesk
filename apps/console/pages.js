@@ -6,7 +6,7 @@ import { session, view } from "./core/state.js";
 import { empty, joined, list, onOff, titlebar } from "./components/list.js";
 import { pages, platforms, roleHelp } from "./core/navigation.js";
 import { membersPage } from "./features/workspaces/access.js";
-import { admin, permitted } from "./core/permissions.js";
+import { admin, orgAdmin, permitted } from "./core/permissions.js";
 import { workflowList } from "./features/workflows/list.js";
 import { runTable } from "./features/runs/history.js";
 import { fmt, nameOf, pendingRuns } from "./core/selectors.js";
@@ -114,6 +114,8 @@ function listPage() {
       return (
         head(
           "Manage organization accounts and access to the initial workspace. Use Members for workspace roles.",
+          btn("reviews", "Access reviews", "shield-check") +
+          btn("allSessions", "Sessions", "monitor") +
           btn("user", "Add user", "user-plus", "primary"),
         ) +
         list(
@@ -122,11 +124,13 @@ function listPage() {
               row(
                 "user-round",
                 u.username,
-                joined([u.role, u.sso ? "SSO" : "Local account"]),
+                joined([u.role, u.sso ? "SSO" : "Local account", u.mfa && "MFA enabled",
+                  u.emergency && "Emergency admin", u.directory_blocked && "Directory suspended"].filter(Boolean)),
                 onOff(u.enabled) +
                   (u.id === session.me.id
                     ? tag("You", "blue")
-                    : btn("edit:" + u.id, "Edit")),
+                    : (u.enabled && !u.sso ? btn("resetUser:" + u.id, "Reset password") : "") +
+                      btn("edit:" + u.id, "Edit")),
               ),
             )
             .join(""),
@@ -153,12 +157,20 @@ function listPage() {
               : btn("password", "Change password", "key-round"),
           ) +
             row(
+              "monitor", "Active sessions", "View sign-ins and revoke access on other devices.",
+              btn("sessions", "View sessions", "monitor"),
+            ) +
+            (session.me.sso ? "" : row("shield-check", "Two-factor authentication",
+              "Protect local sign-in with an authenticator app and recovery codes.",
+              btn("mfa", "Manage MFA", "shield-check"))) +
+            row(
               "shield-check",
               "Single sign-on",
               session.state.sso_enabled
-                ? "Your organization’s identity provider handles sign-in. Local accounts can still sign in with a password."
-                : "Use Microsoft Entra ID or another OpenID Connect provider. See docs/integrations/sso.md.",
-              onOff(session.state.sso_enabled, "Enabled", "Not configured"),
+                ? "Sign in through your organization’s identity provider."
+                : "Offer Microsoft Entra ID or OpenID Connect alongside local accounts.",
+              onOff(session.state.sso_enabled, "Enabled", "Not configured") +
+                (orgAdmin() ? btn("sso", "Configure SSO", "settings-2") : ""),
             ) +
             mailboxStatus() +
             row(

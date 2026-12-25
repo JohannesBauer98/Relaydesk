@@ -2,21 +2,27 @@
 
 import base64
 import hashlib
+import json
 import os
 import re
 import secrets
 from dataclasses import dataclass, field
+from typing import Literal
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 import httpx
 import jwt
-from fastapi import APIRouter, HTTPException, Request
+from cryptography.fernet import InvalidToken
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field, SecretStr
 
-from server.auth import SECURE, issue_session
+from server.auth import SECURE, issue_session, organization
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import digest, one, pool, token
+from server.core.storage import cipher
 
 router = APIRouter(prefix="/sso")
 FLOW_COOKIE = "__Host-rd_oidc" if SECURE else "rd_oidc"
@@ -60,8 +66,8 @@ def _url(value, callback=False):
     return parsed
 
 
-def settings() -> Settings | None:
-    issuer = os.getenv("SSO_ISSUER", "").strip()
+def parse(values) -> Settings | None:
+    issuer = values.get("SSO_ISSUER", "").strip()
     if not issuer:
         return None
     try:
@@ -73,13 +79,13 @@ def settings() -> Settings | None:
                 return None
         cfg = Settings(
             issuer,
-            os.getenv("SSO_CLIENT_ID", "").strip(),
-            os.getenv("SSO_CLIENT_SECRET", ""),
-            os.getenv("SSO_REDIRECT_URI", "").strip(),
+            values.get("SSO_CLIENT_ID", "").strip(),
+            values.get("SSO_CLIENT_SECRET", ""),
+            values.get("SSO_REDIRECT_URI", "").strip(),
             tenant,
-            os.getenv("SSO_REQUIRED_CLAIM", "roles").strip(),
-            os.getenv("SSO_REQUIRED_VALUE", "Relaydesk.User").strip(),
-            os.getenv("SSO_ALLOW_ALL", "").lower() == "true",
+            values.get("SSO_REQUIRED_CLAIM", "roles").strip(),
+            values.get("SSO_REQUIRED_VALUE", "Relaydesk.User").strip(),
+            values.get("SSO_ALLOW_ALL", "").lower() == "true",
         )
         _url(cfg.redirect, callback=True)
     except (ValueError, IndexError):
@@ -93,16 +99,164 @@ def settings() -> Settings | None:
     return cfg
 
 
-def enabled() -> bool:
-    return settings() is not None
+def read_settings(c):
+    row = one(c, "SELECT mode,revision,encrypted FROM sso_settings")
+    values = {}
+    if row["mode"] == "environment":
+        values = os.environ
+    elif row["mode"] == "custom":
+        try:
+            values = json.loads(cipher().decrypt(row["encrypted"]))
+        except InvalidToken:
+            raise HTTPException(503, "Restore the original storage key.") from None
+    return row, values
+
+
+def settings(c=None) -> Settings | None:
+    return parse(read_settings(c)[1] if c is not None else os.environ)
+
+
+def enabled(c=None) -> bool:
+    return settings(c) is not None
+
+
+def current_provider():
+    with pool.connection() as c:
+        row, values = read_settings(c)
+        return (
+            parse(values),
+            row["revision"],
+            values.get("SSO_LABEL") or "Microsoft Entra ID",
+        )
 
 
 @router.get("/config")
 def config():
-    return {
-        "enabled": enabled(),
-        "label": os.getenv("SSO_LABEL") or "Microsoft Entra ID",
-    }
+    cfg, _, label = current_provider()
+    return {"enabled": cfg is not None, "label": label, "required": controls.sso_only}
+
+
+class ProviderUpdate(BaseModel, extra="forbid"):
+    mode: Literal["environment", "disabled", "custom"]
+    revision: int = Field(ge=0)
+    label: str = Field(default="Microsoft Entra ID", max_length=80)
+    issuer: str = Field(default="", max_length=512)
+    client_id: str = Field(default="", max_length=256)
+    secret: SecretStr | None = Field(default=None, max_length=4096)
+    redirect: str = Field(default="", max_length=512)
+    claim: str = Field(default="roles", max_length=128)
+    required: str = Field(default="Relaydesk.User", max_length=256)
+
+
+@router.get("/settings")
+def provider_settings(u=Depends(organization)):
+    with pool.connection() as c:
+        row, values = read_settings(c)
+        return dict(
+            revision=row["revision"],
+            mode=row["mode"],
+            locked=controls.sso_only,
+            label=values.get("SSO_LABEL") or "Microsoft Entra ID",
+            issuer=values.get("SSO_ISSUER", ""),
+            client_id=values.get("SSO_CLIENT_ID", ""),
+            redirect=values.get("SSO_REDIRECT_URI", ""),
+            claim=values.get("SSO_REQUIRED_CLAIM", "roles"),
+            required=values.get("SSO_REQUIRED_VALUE", "Relaydesk.User"),
+        )
+
+
+def prepare_provider(data, row, previous):
+    issuer = data.issuer.strip()
+    client = data.client_id.strip()
+    secret = data.secret.get_secret_value() if data.secret else ""
+    if (
+        not secret
+        and row["mode"] == "custom"
+        and (issuer == previous["SSO_ISSUER"] and client == previous["SSO_CLIENT_ID"])
+    ):
+        secret = previous["SSO_CLIENT_SECRET"]
+    if not secret.strip():
+        raise HTTPException(422, "Enter a client secret for this issuer and client.")
+    values = dict(
+        SSO_ISSUER=issuer,
+        SSO_CLIENT_ID=client,
+        SSO_CLIENT_SECRET=secret,
+        SSO_REDIRECT_URI=data.redirect.strip(),
+        SSO_LABEL=data.label.strip(),
+        SSO_REQUIRED_CLAIM=data.claim.strip(),
+        SSO_REQUIRED_VALUE=data.required.strip(),
+    )
+    cfg = parse(values)
+    if not cfg or not values["SSO_LABEL"]:
+        raise HTTPException(
+            422, "Check the issuer, callback URL, secure cookies and assignment."
+        )
+    # Only tenant-specific Entra endpoints and explicitly trusted OIDC issuers.
+    trusted = os.getenv("SSO_TRUSTED_ISSUERS", "").split()
+    if (
+        issuer not in trusted
+        and issuer != os.getenv("SSO_ISSUER", "").strip()
+        and (
+            not cfg.tenant
+            or issuer != f"https://login.microsoftonline.com/{cfg.tenant}/v2.0"
+        )
+    ):
+        raise HTTPException(
+            422,
+            "Ask the deployment operator to trust this issuer in SSO_TRUSTED_ISSUERS.",
+        )
+    try:
+        _discover(cfg)
+    except PROVIDER_ERRORS:
+        raise HTTPException(
+            422, "Provider discovery failed. Check the issuer URL."
+        ) from None
+    return cipher().encrypt(json.dumps(values).encode())
+
+
+@router.put("/settings")
+def save_provider(data: ProviderUpdate, u=Depends(organization)):
+    if controls.sso_only:
+        raise HTTPException(409, "SSO is enforced by deployment configuration.")
+    with pool.connection() as c:
+        row, previous = read_settings(c)
+    if row["revision"] != data.revision:
+        raise HTTPException(409, "Settings changed. Reopen the form.")
+    encrypted = prepare_provider(data, row, previous) if data.mode == "custom" else None
+    with pool.connection() as c:
+        if not c.execute(
+            "SELECT 1 FROM users WHERE enabled AND NOT sso AND role='admin'"
+        ).fetchone():
+            raise HTTPException(
+                409, "Keep an enabled local organization administrator for recovery."
+            )
+        updated = one(
+            c,
+            """UPDATE sso_settings SET mode=%s,encrypted=%s,revision=revision+1
+                     WHERE revision=%s RETURNING revision""",
+            data.mode,
+            encrypted,
+            data.revision,
+            code=409,
+            detail="Settings changed. Reopen the form.",
+        )
+        c.execute("DELETE FROM sso_logins")
+        c.execute(
+            "DELETE FROM sessions USING users WHERE sessions.user_id=users.id AND users.sso"
+        )
+        c.execute("DELETE FROM identity_group_memberships")
+        from server.workspaces.service import reconcile
+
+        reconcile(c, u["username"])
+        audit(
+            c,
+            u["username"],
+            "sso.settings_updated",
+            "organization",
+            mode=data.mode,
+            **updated,
+        )
+        return updated
 
 
 def _discover(cfg):
@@ -203,7 +357,7 @@ def _failure(reason):
 
 @router.get("/start")
 def start():
-    cfg = settings()
+    cfg, revision, _ = current_provider()
     if not cfg:
         raise HTTPException(404, "SSO is disabled or misconfigured")
     try:
@@ -230,6 +384,11 @@ def start():
         }
     )
     with pool.connection() as c:
+        if (
+            one(c, "SELECT revision FROM sso_settings FOR SHARE")["revision"]
+            != revision
+        ):
+            return _redirect(False)
         c.execute(
             """INSERT INTO sso_logins(state_digest,browser_digest,issuer,nonce,verifier)
                VALUES(%s,%s,%s,%s,%s)""",
@@ -242,7 +401,7 @@ def start():
     return response
 
 
-def _sign_in(claims):
+def _sign_in(claims, revision=None):
     # A human-readable label is never an identity key. ':' is reserved for SSO.
     identity = claims["iss"], claims["sub"]
     label = claims.get("preferred_username") or claims.get("name")
@@ -254,6 +413,12 @@ def _sign_in(claims):
     username = "sso:" + slug + ":" + digest("\n".join(identity))[:16]
     with pool.connection() as c:
         c.execute("SELECT pg_advisory_xact_lock(481233)")
+        if (
+            revision is not None
+            and one(c, "SELECT revision FROM sso_settings FOR SHARE")["revision"]
+            != revision
+        ):
+            return _redirect(False)
         created = c.execute(
             """INSERT INTO users(username,password_hash,role,sso,sso_issuer,sso_subject)
                VALUES(%s,'!','viewer',true,%s,%s)
@@ -302,7 +467,7 @@ def _sign_in(claims):
 
 @router.get("/callback")
 def callback(request: Request):
-    cfg = settings()
+    cfg, revision, _ = current_provider()
     params = request.query_params
     state = params.get("state", "")
     browser = request.cookies.get(FLOW_COOKIE, "")
@@ -324,4 +489,4 @@ def callback(request: Request):
         claims = _redeem(cfg, _discover(cfg), code, flow)
     except PROVIDER_ERRORS:
         return _failure("identity or assignment")
-    return _sign_in(claims)
+    return _sign_in(claims, revision)

@@ -1,3 +1,4 @@
+import { securityActions } from "./features/users/security.js";
 import { startRename, cancelRename } from "./features/settings/workspace.js";
 import { closeModal } from "./components/modal.js";
 import { sync } from "./sync.js";
@@ -7,7 +8,8 @@ import { copySecret } from "./components/secret.js";
 import { passwordForm, userForm } from "./features/users/forms.js";
 import { find } from "./core/selectors.js";
 import { workspaceActions } from "./features/workspaces/access.js";
-import { admin } from "./core/permissions.js";
+import { admin, orgAdmin } from "./core/permissions.js";
+import { ssoForm } from "./features/settings/sso.js";
 import { mailboxForm } from "./features/settings/mail.js";
 import { openaiForm } from "./features/settings/openai.js";
 import { listFilters } from "./components/search.js";
@@ -19,6 +21,7 @@ import { workflowsActions } from "./features/workflows/actions.js";
 import { runsActions } from "./features/runs/actions.js";
 
 const actions = {
+  ...securityActions,
   ...workspaceActions,
   renameWorkspace: () => startRename(render),
   cancelRename: () => cancelRename(render),
@@ -46,6 +49,9 @@ const actions = {
   },
   edit(k) {
     return userForm(find("users", k));
+  },
+  sso() {
+    if (orgAdmin()) return ssoForm();
   },
   mailbox: mailboxForm,
   openai() {

@@ -238,6 +238,95 @@ class ExternalFlows(unittest.TestCase):
             self.assertNotIn("sample-secret", response.text)
             return response.json()
 
+    def test_versions(self):
+        self.configure()
+
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            response.raise_for_status()
+            return response.json()
+
+        first, second = [create("agents", name="Version " + name, platform="linux")["id"]
+                         for name in ("A", "B")]
+        original = dict(name="Version test", require_approval=True, timeout=120,
+                        max_steps=40, loop_detection=4, agent_ids=[first],
+                        plan={"steps": [{"name": "Read", "instructions": "First draft"}]})
+        flow = create("workflows", **original)
+        self.assertEqual(flow["version"], 1)
+        wid = flow["id"]
+        root = f"/api/workflows/{wid}"
+        path = root + "/versions"
+        restore = path + "/1/restore"
+        request = dict(expected_version=2, reason="Revert the timeout")
+        self.assertEqual(self.admin.put(root, json=original).json()["version"], 1)
+        edited = dict(original, timeout=180, expected_version=1, comment="Allow more time",
+                      max_steps=45, loop_detection=0, require_approval=False, agent_ids=[second],
+                      plan={"steps": [{"name": "Export", "instructions": "Second draft"}]})
+        self.assertEqual(self.admin.put(root, json=edited).json()["version"], 2)
+        self.assertEqual(self.admin.put(root, json=edited).status_code, 409)
+        other = create("workspaces", name="Version isolation")["id"]
+        self.assertEqual(self.admin.get(f"/api/workspaces/{other}/workflows/{wid}/versions/1").status_code, 404)
+        creds = dict(username="versionviewer", password=os.environ["BOOTSTRAP_PASSWORD"])
+        create("users", **creds, role="viewer")
+        viewer = TestClient(app, headers=HEADERS)
+        self.addCleanup(viewer.close)
+        viewer.post("/api/login", json=creds).raise_for_status()
+        self.assertEqual(viewer.get(path).status_code, 403)
+        self.assertEqual(viewer.get(path + "/1").status_code, 403)
+        self.assertEqual(viewer.post(restore, json=request).status_code, 403)
+        self.assertEqual(self.admin.post(restore, json=dict(request, reason=" ")).status_code, 422)
+        self.assertEqual(self.admin.post(restore, json=dict(request, expected_version=1)).status_code, 409)
+        job = create(f"workflows/{wid}/run", input="Version two")
+        self.assertEqual(job["workflow_version"], 2)
+        self.assertTrue(self.admin.get(path + "/1").json()["busy"])
+        self.assertEqual(self.admin.post(restore, json=request).status_code, 409)
+        with pool.connection() as c:
+            for status in ("running", "awaiting_approval", "queued"):
+                c.execute("UPDATE runs SET status=%s WHERE id=%s", (status, job["id"]))
+                c.commit()
+                self.assertEqual(self.admin.post(restore, json=request).status_code, 409)
+        create(f"runs/{job['id']}/cancel")
+        self.assertEqual(self.admin.get(path).json()["current"], 2)
+        with ThreadPoolExecutor(2) as executor:
+            statuses = list(executor.map(lambda _: self.admin.post(restore, json=request).status_code, range(2)))
+        self.assertEqual(sorted(statuses), [200, 409])
+        result = self.admin.get(path).json()
+        self.assertEqual([v["version"] for v in result["versions"]], [3, 2, 1])
+        self.assertEqual(result["versions"][0]["restored_from"], 1)
+        self.assertEqual(result["versions"][0]["comment"], request["reason"])
+        self.assertNotIn("definition", result["versions"][0])
+        self.assertEqual(self.admin.get(path + "?before=2").json()["versions"][0]["version"], 1)
+        latest = self.admin.get(path + "/3").json()["definition"]
+        prior = self.admin.get(path + "/1").json()["definition"]
+        self.assertEqual(latest, dict(prior, agent_ids=[second]))
+        self.assertEqual(self.admin.get(path + "/2").json()["definition"]["timeout"], 180)
+        self.assertEqual(self.admin.get(f"/api/runs/{job['id']}").json()["workflow_version"], 2)
+        self.assertEqual(self.admin.post(root + "/run", json={"input": "blocked"}).status_code, 409)
+        self.admin.patch(root, json={"enabled": True}).raise_for_status()
+        resumed = create(f"workflows/{wid}/run", input="Version three")
+        self.assertEqual(resumed["workflow_version"], 3)
+        create(f"runs/{resumed['id']}/cancel")
+        self.assertEqual(len(query(f"SELECT FROM audit WHERE target='{wid}' AND action='workflow.restored'")), 1)
+
+    def test_versions_shared_skill(self):
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            response.raise_for_status()
+            return response.json()["id"]
+
+        aid = create("agents", name="Shared workstation", platform="linux")
+        sid = create("skills", name="Shared draft", instructions="First")
+        ids = [create("workflows", name="Shared " + name, skill_id=sid, agent_ids=[aid],
+                      timeout=60, require_approval=False) for name in ("A", "B")]
+        self.admin.put(f"/api/skills/{sid}", json=dict(name="Shared draft", instructions="Second")).raise_for_status()
+        paths = [f"/api/workflows/{wid}/versions" for wid in ids]
+        for path in paths:
+            self.assertEqual(self.admin.get(path).json()["current"], 2)
+        self.admin.post(paths[0] + "/1/restore", json=dict(expected_version=2, reason="Isolate A")).raise_for_status()
+        for path, version, text in zip(paths, [3, 2], ["First", "Second"]):
+            snapshot = self.admin.get(path + "/" + str(version)).json()
+            self.assertEqual(snapshot["definition"]["plan"]["steps"][0]["instructions"], text)
+
     def test_deployment_controls(self):
         from server.core.controls import controls
         from server.maintenance import cleanup
@@ -795,6 +884,66 @@ class ExternalFlows(unittest.TestCase):
                 [e["action"] for e in events][-3:],
                 ["openai.requested", "run.cancelled", "openai.completed"],
             )
+
+    def test_sso_settings(self):
+        from server.core.controls import controls
+
+        path = "/api/sso/settings"
+        issuer = "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0"
+        original = self.admin.get(path).json()
+        self.assertEqual(original["mode"], "environment")
+        secret = "sample-private-value"
+        data = dict(mode="custom", revision=original["revision"], issuer=issuer,
+                    client_id="client", secret=secret, label="Company",
+                    redirect="http://localhost:8787/api/sso/callback")
+        guest = TestClient(app, headers=HEADERS, follow_redirects=False)
+        self.addCleanup(guest.close)
+        self.assertEqual(guest.get(path).status_code, 401)
+        credentials = dict(username="localtest", password=os.environ["BOOTSTRAP_PASSWORD"])
+        self.admin.post("/api/users", json=dict(**credentials, role="viewer")).raise_for_status()
+        guest.post("/api/login", json=credentials).raise_for_status()
+        self.assertEqual(guest.get(path).status_code, 403)
+        self.assertEqual(guest.put(path, json=data).status_code, 403)
+        with patch.object(controls, "sso_only", True):
+            self.assertEqual(self.admin.put(path, json=data).status_code, 401)
+        with patch.object(sso, "_discover") as discover:
+            self.assertEqual(self.admin.put(path, json=dict(data, issuer="https://untrusted.example")).status_code, 422)
+            discover.assert_not_called()
+            discover.side_effect = ValueError()
+            self.assertEqual(self.admin.put(path, json=data).status_code, 422)
+            self.assertEqual(self.admin.get(path).json(), original)
+            discover.side_effect = None
+            discover.return_value = {"authorization_endpoint": issuer + "/authorize"}
+            saved = self.admin.put(path, json=data)
+            saved.raise_for_status()
+            self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+            public = guest.get("/api/sso/config").json()
+            self.assertEqual(public, dict(enabled=True, required=False, label="Company"))
+            self.assertEqual(guest.post("/api/login", json=credentials).status_code, 200)
+            admin = self.admin.get(path).json()
+            self.assertNotIn("secret", admin)
+            self.assertNotIn(secret, str(admin))
+            self.assertNotIn(secret.encode(), query("SELECT encrypted FROM sso_settings")[0]["encrypted"])
+            data.pop("secret")
+            data.update(saved.json())
+            self.assertEqual(self.admin.put(path, json=dict(data, client_id="other")).status_code, 422)
+            result = self.admin.put(path, json=dict(data, label="Company login"))
+            result.raise_for_status()
+            self.assertEqual(discover.call_args.args[0].secret, secret)
+            start = guest.get("/api/sso/start")
+            self.assertEqual(start.status_code, 303)
+            with patch.object(sso, "_redeem", return_value={"iss": issuer, "sub": "ui-user"}):
+                state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+                self.assertEqual(guest.get("/api/sso/callback", params={"state": state, "code": "test"}).headers["location"], "/")
+            self.assertTrue(guest.get("/api/me").json()["sso"])
+            off = self.admin.put(path, json=dict(mode="disabled", **result.json()))
+            off.raise_for_status()
+            self.assertEqual(guest.get("/api/me").status_code, 401)
+            self.assertFalse(guest.get("/api/sso/config").json()["enabled"])
+            self.assertEqual(guest.get("/api/sso/start").status_code, 404)
+            self.assertIsNone(query("SELECT encrypted FROM sso_settings")[0]["encrypted"])
+            self.admin.put(path, json=dict(mode="environment", **off.json())).raise_for_status()
+            self.assertNotIn(secret, str(query("SELECT details FROM audit WHERE action='sso.settings_updated'")))
 
     def test_sso(self):
         issuer = "https://issuer.example"

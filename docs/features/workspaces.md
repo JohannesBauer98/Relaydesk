@@ -30,7 +30,7 @@ Membership grants read access to names, status, timestamps and other operational
 
 Use **Roles** for custom combinations. Run and review imply content. Assign review separately to split duties. A user with both permissions can review their own result. Review occurs after desktop execution.
 
-Effective permissions are the union of active direct and verified group grants. Suspension overrides all grants. Disabled users have no access. Reconfirm direct grants using **Edit** every 90 days. The list flags overdue reviews. Enter a duration when renewing temporary access. Leaving it blank makes the direct grant permanent. Review directory group membership in Entra.
+Effective permissions are the union of active direct and verified group grants. Suspension overrides all grants. Disabled users have no access. Organization administrators independently confirm grants under **Users → Access reviews** every 90 days by default. See [Identity operations](identity.md). Enter a duration when renewing temporary access. Leaving it blank makes the direct grant permanent. Review directory group membership in Entra.
 
 For a transfer, choose **Suspend** and record a reason. The preview counts personal queued and running jobs at the last refresh. Queued jobs are cancelled and active leases become uncertain. Inspect the target for partial effects before retrying. Pending reviews remain available. Update upstream groups and direct grants before restoring access. For departure, disable the account in **Users** to revoke sessions across workspaces. Transfer service account ownership first. Schedules, webhooks and mailbox triggers are workflow identities and continue independently.
 

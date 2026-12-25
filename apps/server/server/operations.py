@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import pool
 from server.workspaces.service import protect_admins, reconcile
 
@@ -41,7 +42,25 @@ def metrics(c):
         count(*) FILTER (WHERE status='awaiting_approval' AND approval_until<now()+interval '5 minutes') AS approvals_due,
         count(*) FILTER (WHERE status='uncertain' AND finished_at>now()-interval '15 minutes') AS uncertain_15m
         FROM runs WHERE status IN ('queued','running','awaiting_approval','uncertain')""").fetchone()
+    values["reviews_due"] = c.execute(
+        """SELECT count(*) AS n FROM identity_grants
+        LEFT JOIN grant_reviews USING(grant_key)
+        WHERE reviewed IS NULL OR reviewed<=now()-%s*interval '1 day'""",
+        (controls.review_days,),
+    ).fetchone()["n"]
+    values["emergency_unavailable"] = c.execute(
+        """SELECT count(*) AS n FROM unnest(%s::text[]) names(name)
+        WHERE NOT EXISTS(SELECT FROM users WHERE username=name AND enabled AND NOT sso
+        AND role='admin' AND totp IS NOT NULL)""",
+        (controls.emergency_admins,),
+    ).fetchone()["n"]
+    values["directory_errors_15m"] = c.execute("""SELECT count(*) AS n FROM audit
+        WHERE target='/api/identity/directory' AND outcome='failed'
+        AND created_at>now()-interval '15 minutes'""").fetchone()["n"]
     for action in (
+        "emergency.login",
+        "emergency.failed",
+        "emergency.changed",
         "schedule.skipped",
         "email.skipped",
         "mail.failed",

@@ -1,5 +1,16 @@
 # HTTP contract v1
 
+## Identity
+
+All mutations require JSON and `X-Relaydesk: 1`. Send an empty object for actions without arguments. See [identity operations](features/identity.md) for lifecycle and retry rules.
+
+- `POST /api/login` accepts optional `code` with username and password. Enrolled accounts require an unused authenticator or recovery code.
+- `GET /api/identity/mfa` returns enabled and remaining. Local accounts POST to the same route with action begin and password for a seed, confirm and code for recovery codes, or disable with password and code.
+- `GET /api/identity/sessions` lists own sessions. Organization admins may request `?all_users=true`. DELETE a session by appending its numeric ID. `POST /api/identity/activity` records user input on a valid session.
+- Organization admins issue a single-use token with `POST /api/identity/reset/{uid}`. Redeem using `POST /api/identity/reset` with token and password.
+- `PUT /api/identity/directory` requires a separate bearer credential, issuer, subject, version and active. Returns result provisioned, synced, offboarded or duplicate. Stale or conflicting events and administrator protection return 409.
+- Organization admins use `GET /api/identity/reviews` for grants and days and `POST /api/identity/reviews/{grant_key}` to confirm access. A changed grant returns 409 and a self-review returns 403.
+
 ## Workspace routing
 
 All paths below are relative to /api. Prefix state, OpenAI settings, agents, hosts, workflows, skills, runs and audit routes with `/workspaces/{workspace_id}`. Their previous paths select Default (1) with identical authorization. Authentication, users, mailbox settings, inbound hooks and agent protocols remain installation routes. GET /workspaces lists accessible IDs, names and permissions. POST /workspaces {name} creates a workspace for the organization admin. Account creation defaults to initial Default membership for legacy callers. Send default_access=false to provision an account without grants. Changing the account role updates any existing direct Default role.
@@ -14,6 +25,14 @@ Workspace admins use these additional routes under the same prefix. See [request
 - POST /pools accepts name and agent_ids. DELETE /pools/{id} removes the preset. POST /skills/{id}/copy/{target} accepts name. PUT /budget takes cost_center and nullable monthly_budget.
 - POST /service-accounts takes name and workflow_id. POST /service-accounts/{id}/rotate replaces the token. DELETE /service-accounts/{id} revokes it. POST /workflows/{id}/invoke requires a matching service bearer token and returns 202 with id and status.
 - Invalid sessions or service credentials return 401. Missing grants return 403. Foreign run details return 404. Invalid resource combinations are rejected before saving.
+
+## Workflow versions
+
+Use the workspace prefix above. Workspace administrators receive `version` on workflow records. POST and PUT accept a change `comment` of up to 500 characters. Send the last observed `expected_version` on PUT to reject stale edits. It remains optional for legacy clients. Runs expose nullable `workflow_version` in state, list and detail responses. See [rollback behavior](features/workflow-versions.md).
+
+- GET `/workflows/{wid}/versions` returns the current number and up to 20 newest summaries with version, actor, created_at, comment and restored_from. Use `?before=N` for versions strictly older than N.
+- GET `/workflows/{wid}/versions/{version}` includes the definition and a point-in-time busy flag.
+- POST `/workflows/{wid}/versions/{version}/restore` takes a positive integer `expected_version` and a nonblank `reason` of up to 500 characters. Returns the new, disabled workflow. A stale base, busy workflow or non-earlier target returns 409. Invalid input or ineligible reviewers return 422. Missing or foreign definitions return 404 on read. All three endpoints require workspace admin permission.
 
 ## Pre-action approval
 
@@ -86,7 +105,8 @@ For standalone workers, only a desktop poll with `path_filter: true` and a match
 
 ## Identity and recurring triggers
 
-- GET `/sso/config` is public and returns `{enabled,label}`. Navigate to GET `/sso/start` to authorize. The provider returns a code and state to GET `/sso/callback`. A successful callback issues a Relaydesk session and redirects to the console. Failures redirect to `/?sso_error=1`. User objects include `sso` (boolean). Password changes apply only to local accounts.
+- Organization administrators can GET and PUT `/sso/settings`. GET returns mode, revision, locked, label, issuer, client_id, redirect, claim and required (the exact assignment value). PUT requires the current revision and a mode of environment, disabled or custom. Custom mode accepts the provider fields and a write-only secret. An omitted secret keeps an existing console secret only for an unchanged issuer and client. A successful response contains the new revision. Deployment locks, concurrent edits and missing local recovery administrators return 409. Invalid settings or failed discovery return 422. Saving clears pending OIDC flows, SSO sessions and cached group memberships.
+- GET `/sso/config` is public and returns `{enabled,label,required}`. The required flag reflects the deployment SSO-only policy. Navigate to GET `/sso/start` to authorize. The provider returns a code and state to GET `/sso/callback`. A successful callback issues a Relaydesk session and redirects to the console. Failures redirect to `/?sso_error=1`. User objects include `sso` (boolean). Password changes apply only to local accounts.
 - GET `/state` includes `sso_enabled`, `mail_provider` (graph, imap or null), `mail_checked_at` and `mail_error`. Workflow rows contain nullable `schedule` and `email` objects. These include the configured fields, an optional error and, for schedules, the UTC `next_at`. Scheduled and email runs have source `schedule` or `email`.
 - POST `/workflows/{id}/schedule` with `{"enabled":true,"cron":"0 9 * * 1-5","timezone":"Europe/Berlin","input":"daily report"}` replaces that workflow's schedule.
 - Organization admins in Default also receive `mail_revision` and a `connection` object per mailbox containing its editable fields except the provider (already on the mailbox) and secret. Other Default workspace admins receive status only.

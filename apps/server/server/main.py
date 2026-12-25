@@ -13,7 +13,7 @@ from server.core.controls import controls
 from server.core.database import pool
 from server.maintenance import cleanup
 
-from . import auth, events, power, state, triggers
+from . import auth, events, identity, power, state, triggers
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
 from .integrations import mail_settings, sso
@@ -39,10 +39,10 @@ async def periodic(action, seconds):
 
 @asynccontextmanager
 async def lifespan(app):
-    if controls.sso_only and (not auth.SECURE or not sso.enabled()):
-        raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
     pool.open(wait=True)
     with pool.connection() as c:
+        if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
+            raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
         c.execute("SELECT id FROM users LIMIT 1")
         audit(c, "system", "service.started", "control")
         skill_files.rebuild(c)
@@ -87,6 +87,7 @@ for router in (
     power.inbound_router,
     webhooks.inbound_router,
     auth.router,
+    identity.router,
     state.router,
     agents.router,
     skills.router,

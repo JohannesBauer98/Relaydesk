@@ -24,6 +24,8 @@ from .schemas import (
 
 
 def protect_admins(c):
+    if not c.execute("SELECT 1 FROM users WHERE enabled AND role='admin'").fetchone():
+        raise HTTPException(409, "Keep at least one organization administrator")
     if c.execute("""SELECT 1 FROM workspaces w WHERE NOT EXISTS(
         SELECT FROM workspace_memberships m JOIN workspace_access a USING(workspace_id,user_id)
         WHERE m.workspace_id=w.id AND m.role='admin' AND m.expires_at IS NULL AND a.admin)""").fetchone():
@@ -236,11 +238,11 @@ def restore(uid: int, version: int, u):
 
 
 def bind(gid: UUID, data: Group, u):
-    cfg = sso.settings()
-    if not cfg or not cfg.tenant:
-        raise HTTPException(409, "Configure Microsoft Entra ID first")
     w = u["workspace_id"]
     with pool.connection() as c:
+        cfg = sso.settings(c)
+        if not cfg or not cfg.tenant:
+            raise HTTPException(409, "Configure Microsoft Entra ID first")
         revision(c, w, data.revision)
         valid_role(c, w, data.role)
         c.execute(

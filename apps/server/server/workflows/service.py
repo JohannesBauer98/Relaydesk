@@ -8,6 +8,7 @@ from server.runs import approvals
 from server.runs.lifecycle import interrupt
 from server.skills import export as skill_files
 
+from . import versions
 from .plans import current_skill, remove_plan, save_plan
 from .repository import lock_idle
 
@@ -29,9 +30,12 @@ def delete_workflow(wid, u):
         return {"id": wid}
 
 
-def save_workflow(data, u, wid=None):
-    ids = sorted(set(data.agent_ids))
+def save_workflow(data, u, wid=None, *, restore=None):
     with pool.connection() as c:
+        if restore is not None:
+            lock_idle(c, wid)
+            data = versions.restore_data(c, wid, restore, data)
+        ids = sorted(set(data.agent_ids))
         agents = c.execute(
             "SELECT id,platform FROM agents WHERE id=ANY(%s) AND enabled AND NOT deleted ORDER BY id FOR SHARE",
             (ids,),
@@ -40,7 +44,9 @@ def save_workflow(data, u, wid=None):
             raise HTTPException(422, "Invalid or disabled computer")
         old = None
         if wid is not None:
-            lock_idle(c, wid)
+            if restore is None:
+                lock_idle(c, wid)
+                versions.check_version(c, wid, data.expected_version)
             old = current_skill(c, wid)
         if data.approval:
             approvals.validate(c, u["workspace_id"], data.approval)
@@ -111,6 +117,9 @@ def save_workflow(data, u, wid=None):
             require_approval=data.require_approval,
             protected_mode=data.approval.mode if data.approval else None,
         )
+        if restore is not None:
+            c.execute("UPDATE workflows SET enabled=false WHERE id=%s", (wid,))
+        versions.record(c, wid, u["username"], data.comment, restore)
         if data.plan:
             skill_files.write_skill(one(c, "SELECT * FROM skills WHERE id=%s", sid))
         elif old:

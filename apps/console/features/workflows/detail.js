@@ -10,6 +10,7 @@ import { session, view } from "../../core/state.js";
 import { details, joined, titlebar } from "../../components/list.js";
 import { admin } from "../../core/permissions.js";
 import { launch } from "./launch.js";
+import { comparison, historyPanel } from "./versions.js";
 import { draftFor } from "./steps.js";
 
 function graph(f, { data, editable, mode }) {
@@ -103,6 +104,9 @@ export function workflow(f) {
   // Refresh availability without treating a poll as an edit to the draft.
   if (!editor.creating) data.restricted_agent_ids = f.restricted_agent_ids;
   const machines = data.agent_ids.map(k => find("agents", k)).filter(Boolean);
+  const history = mode === "history";
+  if (f.enabled) delete editor.restored;
+  if (editor.comparison) return comparison(editor);
   const full = mode === "settings";
   const gate = data.approval;
   const summary = gate ? `<div class="workflow-summary"><h3>Required approval</h3><small>${gate.minutes} minutes · ${gate.on_timeout === "stop" ? "Stop run" : "Escalate once"}</small><button class="bare" data-path="gate">Edit step ${icon("arrow-right")}</button></div>` : "";
@@ -115,22 +119,24 @@ export function workflow(f) {
     : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
     : !readyCount(machines, data) ? "No computer is ready for this workflow. Jobs will wait in the queue."
     : !session.state.openai_configured ? "This workspace needs an OpenAI API key." : "";
-  const controls = editable ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
+  const controls = editable && !history ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
   const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
-    (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : "Resume", f.enabled ? "pause" : "play") : "") : "";
-  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`, `${data.max_steps} steps max`]),
+    (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : history ? "Resume workflow" : "Resume", f.enabled ? "pause" : "play", history && !f.enabled ? "primary" : "") : "") : "";
+  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.version && `v${f.version}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`, `${data.max_steps} steps max`]),
     (session.state.access ? btn("resourceAccess:" + f.id, "Resource access", "lock") : "") + actions + controls + (dirty ? "" : launch(f)))) +
-    (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
-    `<div class="editor" ${saving ? "inert" : ""}>${graph(f, editor)}
+    (warn && !(history && editor.restored && warn === "This workflow is paused.") ? `<div class="warning">${esc(warn)}</div>` : "") +
+    `<div class="editor${history ? " with-history" : ""}" ${saving ? "inert" : ""}>${graph(f, history ? {...editor,editable:false} : editor)}
     <section class="panel">
       <div class="workflow-tabs">
-        <button id="step-tab" aria-pressed="${!full}">${icon("workflow")} Step</button>
+        <button id="step-tab" aria-pressed="${!full && !history}">${icon("workflow")} Step</button>
         <button id="settings-tab" aria-pressed="${full}">${icon("settings-2")} Workflow settings</button>
+        ${!editor.creating && admin() && f.version ? `<button id="version-tab" aria-pressed="${history}" ${dirty || saving ? "disabled" : ""}>${icon("history")}Version history</button>` : ""}
       </div>
       <div class="draft-status between" ${dirty ? "" : "hidden"}><small>Unsaved changes</small>
         <div class="flex">${editor.removed ? '<button id="undo">Undo deletion</button>' : ""}
         <button id="discard">Discard changes</button></div></div>
-      ${full ? settings(editor, machines, true) + summary : mode === "approval" && gate && editable ? approvalPanel(gate) : stepPanel(f, editor, machines)}
+      ${!editor.creating && editable && !history ? `<label class="version-comment" ${dirty ? "" : "hidden"}>Change note (optional)<input id="version-comment" maxlength="500" value="${esc(editor.comment)}" placeholder="What changed?"></label>` : ""}
+      ${history ? historyPanel(editor) : full ? settings(editor, machines, true) + summary : mode === "approval" && gate && editable ? approvalPanel(gate) : stepPanel(f, editor, machines)}
     </section></div>`;
 }
