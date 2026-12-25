@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import iter_route_contexts
 
 from server.core.audit import audit, request_id
 from server.core.database import pool
@@ -51,8 +52,21 @@ async def safety(request: Request, call_next):
     return response
 
 
+def audit_target(request):
+    # FastAPI keeps the original route in scope even when it is mounted at
+    # multiple prefixes. Only log the matched template, never the incoming URL.
+    route = request.scope.get("route")
+    if route is not None:
+        for context in iter_route_contexts(request.app.routes):
+            if context.original_route is route and context.path_regex.fullmatch(
+                request.url.path
+            ):
+                return context.path
+    return "unknown"
+
+
 def log_failure(request, status):
-    route = getattr(request.scope.get("route"), "path", "unknown")
+    route = audit_target(request)
     with pool.connection() as c:
         workspace = getattr(request.state, "workspace", None)
         if workspace is not None:
