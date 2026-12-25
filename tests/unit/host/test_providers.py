@@ -259,3 +259,34 @@ class Providers(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "state changed"):
                 build(config).perform("start")
             run.assert_called_once()
+
+    def test_missing_implementation_or_password_cannot_dispatch(self):
+        from host.providers.base import Machine
+
+        with self.assertRaises(NotImplementedError):
+            Machine().perform("start")
+        with self.assertRaises(NotImplementedError):
+            Machine()._perform("start")
+        machine = build(
+            dict(
+                provider="ipmi",
+                host="machine",
+                username="test",
+                password_env="BMC_PASSWORD",
+            )
+        )
+        with (
+            patch.dict(os.environ, BMC_PASSWORD=""),
+            patch("host.providers.base.run") as run,
+            self.assertRaisesRegex(ValueError, "password"),
+        ):
+            machine.status()
+        run.assert_not_called()
+
+    def test_proxmox_lock_overrides_stale_status(self):
+        machine = build(PVE)
+        for lock, expected in [("suspended", "suspended"), ("backup", "transitioning")]:
+            with patch.object(
+                machine, "_call", return_value=dict(lock=lock, status="running")
+            ):
+                self.assertEqual(machine.status(), expected)

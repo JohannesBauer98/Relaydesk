@@ -107,3 +107,15 @@ test("reset drafts, filters and run content and escape display values", () => {
   assert.equal(esc(`<"&'>`), "&lt;&quot;&amp;&#39;&gt;");
   for (const render of [note, tag]) assert.doesNotMatch(render("<sample>"), /<sample>/);
 });
+
+test("coverage combines pages without counting skipped inner functions", async () => {
+  const { mergeScript } = await import("../../smoke/coverage.cjs");
+  const hits = new Uint8Array(8);
+  const fn = (startOffset, endOffset, count) => ({
+    ranges: [{ startOffset, endOffset, count }],
+  });
+  mergeScript(hits, [fn(2, 6, 0), fn(0, 7, 1)]);
+  assert.deepEqual([...hits], [1, 1, 0, 0, 0, 0, 1, 0]);
+  mergeScript(hits, [fn(0, 7, 0), fn(3, 5, 1)]);
+  assert.deepEqual([...hits], [1, 1, 0, 1, 1, 0, 1, 0]);
+});

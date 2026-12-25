@@ -263,3 +263,41 @@ class DiscoveryTests(unittest.TestCase):
             registry.OpenKey.side_effect = OSError()
             with patch.dict(sys.modules, {"winreg": registry}):
                 self.assertEqual(discovery.discover(), {})
+
+    def test_incomplete_registration_cannot_be_trusted(self):
+        with patch("sys.platform", "unsupported"):
+            self.assertEqual(discovery.discover(), {})
+        with patch("sys.platform", "linux"):
+            self.assertFalse(discovery.installed(self.root))
+            self.binary("large.desktop", b"x" * (256 * 1024 + 1))
+            self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [])
+        with patch("sys.platform", "darwin"):
+            path = self.root / "Example.app"
+            self.assertFalse(discovery.trusted_bundle(path))
+            info = dict(
+                CFBundleExecutable="Reader",
+                LSApplicationCategoryType="public.app-category.business",
+            )
+            self.binary("Example.app/Contents/Info.plist", plistlib.dumps(info))
+            # The executable can disappear between the two inventory reads.
+            with patch.object(discovery, "installed", return_value=True):
+                with (
+                    patch.object(Path, "is_file", return_value=False),
+                    patch.object(
+                        Path,
+                        "resolve",
+                        autospec=True,
+                        side_effect=lambda path, **kw: path,
+                    ),
+                ):
+                    self.assertFalse(discovery.trusted_bundle(path))
+                self.binary("Example.app/Contents/MacOS/Reader", b"fixture")
+                self.assertFalse(discovery.trusted_bundle(path))
+
+    def test_registry_entry_removed_during_enumeration(self):
+        registry = MagicMock()
+        registry.QueryInfoKey.return_value = (1, 0, 0)
+        registry.EnumKey.side_effect = OSError()
+        with patch.dict(sys.modules, {"winreg": registry}):
+            self.assertEqual(list(discovery.windows_apps()), [])
+        self.assertEqual(registry.EnumKey.call_count, 2)

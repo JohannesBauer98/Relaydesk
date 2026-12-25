@@ -108,3 +108,25 @@ class BrokerTests(unittest.TestCase):
         for target in targets.values():
             target.submit.assert_not_called()
         self.assertEqual(receipts, [dict(id="previous", ok=True)])
+
+    def test_successful_command_waits_for_inventory_confirmation(self):
+        target = broker.Target("vm", EC2)
+        with (
+            patch.object(target.machine, "perform") as perform,
+            patch.object(broker, "event") as record,
+        ):
+            self.assertEqual(target.perform("start"), "transitioning")
+            perform.assert_called_once_with("start")
+            record.assert_called_once_with("PROVIDER_OK", phase="power", provider="aws")
+
+    def test_keyboard_interrupt_at_startup_exits_quietly(self):
+        import runpy
+        import sys
+
+        with (
+            patch.dict(sys.modules),
+            patch("relaydesk_diagnostics.start", side_effect=KeyboardInterrupt),
+        ):
+            sys.modules.pop("host.__main__", None)
+            result = runpy.run_module("host.__main__", run_name="__main__")
+        self.assertEqual(result["__name__"], "__main__")

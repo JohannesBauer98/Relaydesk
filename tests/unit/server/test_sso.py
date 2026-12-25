@@ -247,3 +247,106 @@ class TestSSO(unittest.TestCase):
         self.assertEqual(result["sub"], self.claims["sub"])
         self.assertEqual(post.call_args.kwargs["auth"], ("client", "example-only"))
         self.assertNotIn("client_secret", post.call_args.kwargs["data"])
+
+    def test_incomplete_issuer_and_custom_provider(self):
+        from fastapi import HTTPException
+
+        self.assertIsNone(sso.parse(dict(CONFIG, SSO_ISSUER=ISSUER + "/extra")))
+        invalid = sso.ProviderUpdate(
+            mode="custom", revision=1, secret="fixture", label=""
+        )
+        with self.assertRaises(HTTPException) as error:
+            sso.prepare_provider(invalid, dict(mode="environment"), {})
+        self.assertEqual(error.exception.status_code, 422)
+        with (
+            patch.object(
+                sso.jwt, "get_unverified_header", return_value=dict(alg="RS256")
+            ),
+            self.assertRaisesRegex(ValueError, "signing key"),
+        ):
+            sso._validate(self.cfg, "fixture", [], "nonce")
+
+    def test_provider_change_requires_recovery_admin_and_unlocked_policy(self):
+        from fastapi import HTTPException
+
+        data = sso.ProviderUpdate(mode="disabled", revision=1)
+        with (
+            patch.object(sso.controls, "sso_only", True),
+            self.assertRaises(HTTPException) as error,
+        ):
+            sso.save_provider(data)
+        self.assertEqual(error.exception.status_code, 409)
+        with (
+            patch.object(sso.pool, "connection") as connection,
+            patch.object(sso, "read_settings", return_value=(dict(revision=1), {})),
+        ):
+            c = connection.return_value.__enter__.return_value
+            c.execute.return_value.fetchone.return_value = None
+            with self.assertRaises(HTTPException) as error:
+                sso.save_provider(data)
+            self.assertEqual(error.exception.status_code, 409)
+            c.execute.assert_called_once()
+
+    @patch.object(sso, "audit")
+    @patch.object(sso, "pool")
+    @patch.object(sso, "_discover")
+    def test_discovery_outage_and_changed_provider_fail_without_session(
+        self, discover, pool, audit
+    ):
+        discover.side_effect = [ValueError(), METADATA]
+        with (
+            patch.object(sso, "one", return_value=dict(revision=1)),
+            patch.object(sso, "issue_session") as issue,
+        ):
+            for response in [sso.start(), sso.start(), sso._sign_in(self.claims, 0)]:
+                self.assertEqual(response.headers["location"], "/?sso_error=1")
+            issue.assert_not_called()
+            self.assertEqual(
+                [c.args[3] for c in audit.call_args_list],
+                ["discovery", "configuration changed"],
+            )
+
+    def test_callback_authorization_and_redemption_failures(self):
+        from types import SimpleNamespace
+
+        request = SimpleNamespace(
+            query_params={"state": "fixture"}, cookies={sso.FLOW_COOKIE: "browser"}
+        )
+        with (
+            patch.object(sso, "pool") as pool,
+            patch.object(sso, "_discover", return_value=METADATA),
+            patch.object(sso, "_redeem", side_effect=ValueError()) as redeem,
+            patch.object(sso, "audit") as audit,
+        ):
+            pool.connection.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = {
+                "nonce": "n"
+            }
+            for reason in ("authorization", "identity or assignment"):
+                self.assertEqual(
+                    sso.callback(request).headers["location"], "/?sso_error=1"
+                )
+                self.assertEqual(audit.call_args.args[3], reason)
+                request.query_params["code"] = "sample"
+            redeem.assert_called_once()
+
+    def test_invalid_group_ids_are_ignored(self):
+        with (
+            patch.object(sso, "pool") as pool,
+            patch.object(
+                sso, "one", return_value=dict(id=7, username="sample", enabled=True)
+            ),
+            patch.object(sso, "audit"),
+            patch.object(sso, "issue_session") as session,
+            patch("server.workspaces.service.reconcile"),
+        ):
+            c = pool.connection.return_value.__enter__.return_value
+            c.execute.return_value.fetchone.return_value = None
+            sso._sign_in(dict(self.claims, groups=["bad", TENANT]))
+            inserted = [
+                call
+                for call in c.execute.call_args_list
+                if "INSERT INTO identity_group_memberships" in call.args[0]
+            ]
+            self.assertEqual(len(inserted), 1)
+            self.assertEqual(str(inserted[0].args[1][3]), TENANT)
+            session.assert_called_once()

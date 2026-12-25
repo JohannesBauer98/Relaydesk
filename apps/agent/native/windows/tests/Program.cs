@@ -70,3 +70,8 @@ if (!groups.Select(g => g.Key).SequenceEqual(new[] { true, false }) ||
     !groups[1].Select(a => a.name).SequenceEqual(new[] { "Editor", "Writer" }) ||
     LocalApp.Groups(sample, "EDIT").Single().Key || LocalApp.Groups(sample, "missing").Any())
     throw new Exception("Show allowed apps first and hide empty groups after filtering.");
+
+if (diagnostics[0].Status != "⚠ Check" || diagnostics[1].Status != "✓ Ready")
+    throw new Exception("The displayed status must follow each check's result.");
+if (mismatch.Rows.Any())
+    throw new Exception("A status-only reply must have no permission rows.");

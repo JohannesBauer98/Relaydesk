@@ -131,7 +131,7 @@ def main():
                 disable(c, args.issuer, args.subject)
             elif args.command == "redact":
                 print(redact(c, args.days, args.apply))
-            elif args.command == "metrics":
+            else:  # The remaining required subcommand is metrics.
                 for key, value in metrics(c).items():
                     print(f"relaydesk_{key} {value}")
 

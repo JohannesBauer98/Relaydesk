@@ -19,6 +19,7 @@ profile changes are needed.
 
 | Command | Scope |
 | --- | --- |
+| make test-coverage | Combine Python unit and Compose integration coverage and require 100% of statements and branches in the application modules |
 | make check | Host, desktop, scripts, console logic and syntax, and containerized server and contract tests |
 | make test-scripts | Configuration, monitoring, webhook client, website links and source downloads using local fixtures |
 | make test-agent / make test-host | Local Python suites with mocked OS and provider I/O |
@@ -57,3 +58,20 @@ The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAP
 After changing VERSION, update the README, upgrade instructions and changelog. Run `make sync-release` to rewrite the version labels and URLs in both languages and both legal pages. Run `make test-parity` to check the static links and agent status and setup text. Commit the reviewed result.
 
 From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
+
+## Reading coverage reports
+
+Run `make test-coverage` with Docker Compose and access to PyPI. The target
+installs coverage.py and Pillow in a temporary directory, instruments the
+isolated app and migration processes, then runs the unit suite without
+network access. The report includes `apps/agent/agent`, `apps/host/host`,
+`apps/server/server` and `packages`. It excludes checkout launchers, native
+frontends, tooling and tests. The threshold applies to this scope only.
+
+`make test-ui` reports Chrome usage across the mocked console scenarios.
+It counts UTF-16 source units covered at least once in first-party console
+JavaScript and CSS, including unloaded files in the denominator. Nested V8
+ranges distinguish skipped functions and blocks. CSS ranges indicate used
+rules. These numbers depend on Chrome and do not measure assertions,
+statement coverage, the public website or Node-only tests. Keep language
+and platform measurements separate.

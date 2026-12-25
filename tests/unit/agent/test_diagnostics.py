@@ -201,3 +201,53 @@ class Diagnostics(unittest.TestCase):
             diag.start("host")
             thread.assert_called_once()
             self.assertIsNone(diag._source)
+
+    def test_schema_version_fallbacks_and_aged_markers(self):
+        from importlib.metadata import PackageNotFoundError
+
+        for item in [None, dict(schema=True), dict(schema=1)]:
+            with self.assertRaises(ValueError):
+                diag.clean(item)
+        active = self.root / "fresh.active"
+        active.touch()
+        diag.prune(self.root, time.time())
+        self.assertTrue(active.exists())
+        with (
+            patch.object(diag, "_source", "agent"),
+            patch.object(diag, "directory", side_effect=OSError),
+        ):
+            self.assertFalse(diag.interrupted())
+        with (
+            patch.object(Path, "is_file", return_value=True),
+            patch.object(Path, "read_text", return_value="invalid"),
+            patch(
+                "importlib.metadata.version",
+                side_effect=["1.2.3", PackageNotFoundError()],
+            ),
+        ):
+            self.assertEqual(diag.version(), "1.2.3")
+            self.assertEqual(diag.version(), "unknown")
+
+    def test_local_log_survives_broken_stdout_and_shutdown_queue_pressure(self):
+        with patch("builtins.print", side_effect=BrokenPipeError):
+            diag.write(self.root, dict(self.row, source="app"))
+        self.assertEqual(len(list(self.root.glob("*.jsonl"))), 1)
+        with patch.object(diag, "_pending") as pending, patch.object(diag, "event"):
+            pending.put.side_effect = queue.Full
+            diag.stop(None)
+
+    def test_exception_location_without_message(self):
+        from relaydesk_client.transport import origin
+
+        pending = queue.Queue()
+        with patch.multiple(diag, _source="agent", _pending=pending, _lost=0):
+            diag.event("INTERNAL_ERROR", exc=ValueError("private"))
+            self.assertNotIn("line", pending.get_nowait())
+            try:
+                origin("private")
+            except ValueError as exc:
+                diag.event("INTERNAL_ERROR", exc=exc)
+            row = pending.get_nowait()
+            self.assertEqual(row["module"], "transport")
+            self.assertGreater(row["line"], 0)
+            self.assertNotIn("private", str(row))

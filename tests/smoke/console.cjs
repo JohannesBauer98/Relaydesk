@@ -8,7 +8,8 @@ const managedApps = require("../e2e/managedApps.cjs");
 const appPermissions = require("../e2e/appPermissions.cjs");
 const smoke = require("../e2e/smoke.cjs");
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const chrome = await chromium.launch({ channel: "chrome", headless: true });
+  const browser = require("./coverage.cjs").measure(chrome);
   try {
     await require("../e2e/sso.cjs")(browser);
     await require("../e2e/identity.cjs")(browser);
@@ -24,8 +25,9 @@ const smoke = require("../e2e/smoke.cjs");
     await require("../e2e/workflowSteps.cjs")(browser);
     await smoke(browser);
     await require("../e2e/approvals.cjs")(browser);
+    await browser.report();
   } finally {
-    await browser.close();
+    await chrome.close();
   }
 })().catch((error) => {
   console.error(error);

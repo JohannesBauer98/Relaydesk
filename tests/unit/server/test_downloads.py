@@ -105,3 +105,25 @@ class AgentPackages(unittest.TestCase):
             self.assertEqual(asyncio.run(collect()), data)
             with self.assertRaises(HTTPException):
                 downloads.download("linux", False)
+
+    def test_metadata_only_package_is_closed_even_if_signature_passes(self):
+        import io
+
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(downloads, "PACKAGES", Path(temp)),
+            patch.object(downloads.controls, "signing_key", "a" * 64),
+        ):
+            path = Path(temp) / "linux.zip"
+            with ZipFile(path, "w") as archive:
+                archive.writestr(
+                    "relaydesk.json", json.dumps(dict(target="linux", version=VERSION))
+                )
+            stream = io.BytesIO(path.read_bytes())
+            with (
+                patch.object(downloads, "verified_copy", return_value=stream),
+                self.assertRaises(HTTPException) as error,
+            ):
+                downloads.download("linux", False)
+            self.assertEqual(error.exception.status_code, 404)
+            self.assertTrue(stream.closed)

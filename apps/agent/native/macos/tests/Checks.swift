@@ -122,6 +122,22 @@ struct Tests {
     control.sendAction(control.action, to: control.target)
     assert(selected == "Permissions")
 
+    // Exercise every tab offscreen without changing login items or opening System Settings.
+    let preview = Model(defaults: defaults)
+    preview.apps = sample
+    preview.checks = ["Screen Recording": false, "Accessibility": true]
+    for mode in [DesktopMode.managed, .desktop] {
+      preview.profile.mode = mode
+      preview.saved = preview.profile
+      for tab in ["General", "App access", "Permissions"] {
+        let panel = NSHostingView(rootView: SettingsPanel(model: preview, tab: tab))
+        panel.setFrameSize(panel.fittingSize)
+        panel.layoutSubtreeIfNeeded()
+        assert(panel.bounds.width == 550 && panel.bounds.height > 0)
+        assert(preview.worker == nil && !preview.accessBusy)
+      }
+    }
+
     guard CommandLine.arguments.count == 2 else { return }
     model.login = true
     if ProcessInfo.processInfo.environment["RELAYDESK_SAMPLE_MODE"] == "full" {

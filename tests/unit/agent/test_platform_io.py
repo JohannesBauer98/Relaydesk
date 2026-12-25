@@ -346,3 +346,133 @@ class PlatformIO(unittest.TestCase):
         win.free_session.assert_called_once()
         win.input_desktop.assert_not_called()
         self.pil.ImageGrab.grab.assert_not_called()
+
+    def test_windows_capture_releases_dc_on_allocation_failures(self):
+        win = import_module("agent.platforms.windows.driver")
+        driver = win.Windows("")
+        win.client_rect.return_value = False
+        with self.assertRaisesRegex(Stop, "bounds"):
+            driver.capture(10)
+
+        def rect(_, out):
+            out._obj.right = out._obj.bottom = 8
+            return True
+
+        win.client_rect.side_effect = rect
+        win.create_dc.side_effect = [None, 12]
+        win.create_bitmap.return_value = None
+        for reason in ["capture", "bitmap"]:
+            with self.assertRaisesRegex(Stop, reason):
+                driver.capture(10)
+        win.delete_dc.assert_called_once_with(12)
+        win.delete_object.assert_not_called()
+        win.print_window.assert_not_called()
+
+    def test_windows_desktop_identity_requires_readable_name(self):
+        win = import_module("agent.platforms.windows.driver")
+        driver = win.Windows("")
+        active = ctypes.c_int(0)
+
+        def session(_, session_id, kind, result, size):
+            result._obj.value = ctypes.addressof(active)
+            size._obj.value = ctypes.sizeof(active)
+            return True
+
+        win.session_info.side_effect = session
+        win.input_desktop.side_effect = [None, 8]
+        win.object_info.return_value = False
+        for message in ["accessible", "identify"]:
+            with self.assertRaisesRegex(Stop, message):
+                driver.check_session()
+        win.close_desktop.assert_called_once_with(8)
+
+    def test_windows_visibility_and_input(self):
+        win = import_module("agent.platforms.windows.driver")
+        driver = win.Windows("editor.exe")
+        driver.check_session = Mock()
+        driver.check_apps([])
+        self.assertEqual(driver.screen()[0], self.pil.ImageGrab.grab.return_value)
+        win.foreground.return_value = 12
+        win.get_pid.return_value = False
+        with self.assertRaises(AppMissing):
+            driver.foreground()
+        win.callback = lambda fn: fn
+        win.visible.side_effect = [False, True, True]
+        win.enumerate_windows.side_effect = lambda visit, _: (
+            visit(11, 0) and visit(12, 0)
+        )
+        driver.verify = Mock(return_value=4)
+        win.minimized.return_value = False
+        with patch("subprocess.Popen") as launch:
+            driver.activate("editor.exe")
+            launch.assert_not_called()
+        win.restore.assert_not_called()
+        win.activate_window.assert_called_once_with(12)
+        win.client_rect.return_value = False
+        with self.assertRaisesRegex(Stop, "bounds"):
+            driver.current()
+        win.ancestor.return_value = 12
+        driver.check_point(10, 20, SimpleNamespace(handle=12))
+        driver.move(10, 20)
+        win.u.SetCursorPos.assert_called_once_with(10, 20)
+        driver.scroll(0, 0)
+        win.u.mouse_event.assert_not_called()
+        win.u.SendInput.side_effect = [4, 0]
+        driver.shortcut("a")
+        with self.assertRaises(Stop):
+            driver.shortcut("a")
+        self.assertEqual(win.u.SendInput.call_count, 2)
+
+    def test_mac_missing_app_and_unavailable_accessibility_geometry(self):
+        mac = import_module("agent.platforms.macos.driver")
+        driver = mac.Mac("org.example.Editor")
+        driver.check_session = Mock()
+        url = mac.NSWorkspace.sharedWorkspace.return_value.URLForApplicationWithBundleIdentifier_.return_value
+        url.path.return_value = str(mac.Path.cwd())
+        driver.check_apps(["org.example.Editor", str(mac.Path.cwd())])
+        with (
+            patch.object(mac.Path, "is_dir", return_value=False),
+            self.assertRaises(AppMissing),
+        ):
+            driver.check_apps(["org.example.Editor"])
+        driver.foreground_app = Mock()
+        driver.foreground_app.return_value.bundleIdentifier.return_value = "other"
+        with self.assertRaises(AppMissing):
+            driver.current()
+        mac.AX.AXUIElementCopyAttributeValue.return_value = (0, Mock())
+        mac.AX.AXValueGetValue.return_value = (False, None)
+        with self.assertRaisesRegex(AppMissing, "geometry"):
+            driver.focused_bounds(7)
+
+    def test_linux_missing_prerequisites_and_cyclic_window_tree(self):
+        linux = import_module("agent.platforms.linux.driver")
+        driver = linux.Linux("")
+        with (
+            patch("subprocess.run") as run,
+            patch("os.access", side_effect=[False, True, False]),
+        ):
+            run.return_value.stdout = "Active=yes\nLockedHint=no"
+            with self.assertRaisesRegex(Stop, "xdotool"):
+                driver.check_session()
+            with self.assertRaises(AppMissing):
+                driver.check_apps(["/missing"])
+        driver.display.close.assert_called_once()
+        driver = linux.Linux("")
+        driver.identity = Mock(return_value=5)
+        driver.exe = "sample"
+        focus = driver.display.get_input_focus.return_value.focus
+        focus.query_tree.return_value.parent = focus
+        with patch.object(linux, "xdo", return_value="12") as xdo:
+            with self.assertRaisesRegex(Stop, "keyboard focus"):
+                driver.current()
+            driver.scroll(0, 0)
+            xdo.assert_called_once_with("getactivewindow")
+        root = driver.display.screen.return_value.root
+        root.id = 9
+        root.query_pointer.return_value = SimpleNamespace(
+            root_x=1, root_y=2, child=root
+        )
+        with self.assertRaisesRegex(Stop, "obscured"):
+            driver.check_point(1, 2, SimpleNamespace(handle=10))
+        self.assertEqual(root.query_pointer.call_count, 32)
+        self.assertEqual(driver.screen()[0], self.pil.ImageGrab.grab.return_value)

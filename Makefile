@@ -76,3 +76,7 @@ sync-release:
 test-parity:
 	$(PYTHON) scripts/release/sync.py
 	node tests/unit/console/agent-parity.mjs
+
+.PHONY: test-coverage
+test-coverage: check-image
+	CHECK_IMAGE="$(CHECK_IMAGE)" bash scripts/checks/coverage.sh

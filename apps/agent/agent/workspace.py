@@ -91,14 +91,13 @@ class Workspace(InteractiveDesktop):
     def settle_for_capture(self):
         # Wait only before observing. Never retry input, or adopt another
         # window when the original has disappeared.
-        for attempt in range(6):
+        for _ in range(5):
             try:
                 self.check(refresh=True)
                 return
             except FocusChanged:
-                if attempt == 5:
-                    raise
                 self.lease.halt.wait(0.1)
+        self.check(refresh=True)
 
     def capture(self):
         from PIL import Image, ImageDraw, ImageFont
