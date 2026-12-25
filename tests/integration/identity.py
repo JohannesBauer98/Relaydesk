@@ -200,18 +200,50 @@ class Identity(unittest.TestCase):
                 ).fetchone()
                 uid = person["id"]
                 c.execute(
-                    "INSERT INTO sessions(digest,user_id,expires) VALUES('fixture',%s,now()+interval '1 hour')",
+                    "INSERT INTO sessions(digest,user_id,expires) SELECT 'fixture-'||i,%s,now()+interval '1 hour' FROM generate_series(1,2) i",
                     (uid,),
                 )
                 c.execute(
-                    "INSERT INTO workspace_memberships(workspace_id,user_id,role) VALUES(1,%s,'operator')",
+                    "INSERT INTO workspace_memberships(workspace_id,user_id,role) VALUES(1,%s,'admin')",
                     (uid,),
                 )
-                rid = c.execute(
-                    """INSERT INTO runs(workflow_id,source,input,actor,status)
-                      SELECT min(id),'manual','test',%s,'running' FROM workflows WHERE workspace_id=1 RETURNING id""",
-                    (person["username"],),
+                wid = c.execute(
+                    "INSERT INTO workspaces(name) VALUES('Directory test') RETURNING id"
                 ).fetchone()["id"]
+                c.execute(
+                    "INSERT INTO workspace_memberships(workspace_id,user_id,role) VALUES(%s,%s,'admin')",
+                    (wid, uid),
+                )
+                c.execute(
+                    "INSERT INTO identity_group_memberships VALUES(%s,%s,'tenant',gen_random_uuid(),now()+interval '10 minutes')",
+                    (uid, issuer),
+                )
+                c.execute(
+                    """INSERT INTO service_accounts(workspace_id,name,workflow_id,owner_id,digest,expires_at)
+                       SELECT 1,'Directory test',min(id),%s,'directory-service-test',now()+interval '1 hour'
+                       FROM workflows WHERE workspace_id=1""",
+                    (uid,),
+                )
+                for status in ("queued", "awaiting_approval", "running"):
+                    c.execute(
+                        """INSERT INTO runs(workflow_id,source,input,actor,status)
+                      SELECT min(id),'manual','test',%s,%s FROM workflows WHERE workspace_id=1""",
+                        (person["username"], status),
+                    )
+            # The sole permanent administrator cannot leave until another takes over.
+            self.assertEqual(send(version=2, active=False).status_code, 409)
+            with pool.connection() as c:
+                self.assertEqual(
+                    c.execute(
+                        "SELECT count(*) AS n FROM sessions WHERE user_id=%s", (uid,)
+                    ).fetchone()["n"],
+                    2,
+                )
+                c.execute(
+                    """INSERT INTO workspace_memberships(workspace_id,user_id,role)
+                            SELECT %s,id,'admin' FROM users WHERE username='admin'""",
+                    (wid,),
+                )
             self.assertEqual(
                 send(version=2, active=False).json()["result"], "offboarded"
             )
@@ -225,11 +257,31 @@ class Identity(unittest.TestCase):
                         "SELECT FROM sessions WHERE user_id=%s", (uid,)
                     ).fetchone()
                 )
-                self.assertEqual(
-                    c.execute("SELECT status FROM runs WHERE id=%s", (rid,)).fetchone()[
-                        "status"
+                self.assertIsNone(
+                    c.execute(
+                        "SELECT FROM identity_group_memberships WHERE user_id=%s",
+                        (uid,),
+                    ).fetchone()
+                )
+                self.assertIsNone(
+                    c.execute(
+                        "SELECT FROM workspace_access WHERE user_id=%s", (uid,)
+                    ).fetchone()
+                )
+                self.assertIsNone(
+                    c.execute(
+                        "SELECT digest FROM service_accounts WHERE owner_id=%s", (uid,)
+                    ).fetchone()["digest"]
+                )
+                self.assertCountEqual(
+                    [
+                        r["status"]
+                        for r in c.execute(
+                            "SELECT status FROM runs WHERE actor=%s",
+                            (person["username"],),
+                        )
                     ],
-                    "uncertain",
+                    ["cancelled", "cancelled", "uncertain"],
                 )
             self.assertEqual(
                 self.admin.patch(
