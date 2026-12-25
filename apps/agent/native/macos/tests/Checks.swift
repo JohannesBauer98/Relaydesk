@@ -16,7 +16,57 @@ final class SMAppService {
   }
 }
 
+// Keep the app lifecycle offscreen. The real hosting controller and menus
+// are constructed, but the fixture owns the event loop and all visibility.
+final class NSWindow: AppKit.NSWindow {
+  static var presentations = 0
+  private var presented = false
+  override var isVisible: Bool { presented }
+  override func makeKeyAndOrderFront(_ sender: Any?) {
+    Self.presentations += 1
+    presented = true
+  }
+}
+
+final class NSStatusItem {
+  static let squareLength: CGFloat = 24
+  var isVisible = false
+  var menu: NSMenu?
+  var button: NSButton? = nil
+}
+
+final class NSStatusBar {
+  static let system = NSStatusBar()
+  let item = NSStatusItem()
+  func statusItem(withLength length: CGFloat) -> NSStatusItem {
+    assert(length == NSStatusItem.squareLength)
+    return item
+  }
+}
+
+final class NSRunningApplication: NSObject {
+  static let current = NSRunningApplication()
+  static let other = NSRunningApplication()
+  var activated = false
+  static func runningApplications(withBundleIdentifier id: String) -> [NSRunningApplication] {
+    assert(id == "com.relaydesk.agent")
+    return [current, other]
+  }
+  func activate(options: [String]) { activated = true }
+}
+
 final class FixtureApplication: NSApplication {
+  var policy = ActivationPolicy.prohibited
+  var ran = false
+  var terminated = false
+  override func run() { ran = delegate is Delegate }
+  override func terminate(_ sender: Any?) { terminated = true }
+  override func activate(ignoringOtherApps flag: Bool) { assert(flag) }
+  override func activationPolicy() -> ActivationPolicy { policy }
+  override func setActivationPolicy(_ value: ActivationPolicy) -> Bool {
+    policy = value
+    return true
+  }
   var approvedQuit = false
   override func reply(toApplicationShouldTerminate shouldTerminate: Bool) {
     approvedQuit = shouldTerminate
@@ -31,6 +81,100 @@ struct Tests {
       precondition(Date() < deadline, "Timed out waiting for fixture")
       RunLoop.current.run(until: Date().addingTimeInterval(0.01))
     }
+  }
+
+  @MainActor static func checkLaunch(_ app: FixtureApplication, defaults: UserDefaults, root: URL) throws {
+    RelaydeskApp.main()
+    assert(app.ran && app.policy == .accessory)
+    let notice = Notification(name: NSApplication.didFinishLaunchingNotification)
+    let model = Model(defaults: defaults)
+    let directory = root.appendingPathComponent("private-lock")
+    let delegate = Delegate(model: model, lockDirectory: directory)
+    // An unavailable lock must route activation to the existing instance.
+    delegate.applicationDidFinishLaunching(notice)
+    assert(app.terminated && NSRunningApplication.other.activated)
+    assert(!NSRunningApplication.current.activated && model.worker == nil)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try! FileManager.default.removeItem(at: directory) }
+    app.terminated = false
+    delegate.applicationDidFinishLaunching(notice)
+    waitFor { model.worker == nil }
+    assert(!app.terminated && model.checks == ["Screen Recording": false])
+    assert(!NSStatusBar.system.item.isVisible && NSWindow.presentations == 1)
+    model.showMenuBar = true
+    model.showDock = true
+    assert(NSStatusBar.system.item.isVisible && app.policy == .regular)
+    assert(NSWindow.presentations == 2 && app.mainMenu?.items.count == 2)
+    assert(delegate.applicationShouldHandleReopen(app, hasVisibleWindows: false))
+    assert(NSWindow.presentations == 3)
+  }
+
+  @MainActor static func checkControls(_ defaults: UserDefaults, modeFile: URL) throws {
+    let model = Model(defaults: defaults)
+    model.profile.url = "https://relaydesk.example.com"
+    model.token = "sample"
+    Controls.target = model
+    defer { Controls.clear() }
+    let panel = NSHostingView(rootView: SettingsPanel(model: model))
+    func layout() {
+      panel.setFrameSize(panel.fittingSize)
+      panel.layoutSubtreeIfNeeded()
+    }
+    func press(_ title: String) {
+      layout()
+      guard let action = Controls.actions[title] else { fatalError("Missing button: " + title) }
+      action()
+    }
+    press("Verify and save")
+    waitFor { model.worker == nil }
+    assert(model.canStart)
+    layout()
+    Controls.login!.wrappedValue = true
+    assert(model.login && Login.enabled)
+    press("Start agent")
+    waitFor { model.status == "Connected" }
+    press("Stop agent")
+    waitFor { model.worker == nil }
+    assert(model.status == "Stopped")
+    press("Forget…")
+    press("Cancel")
+    assert(model.saved != nil)
+    press("App access")
+    waitFor { layout(); return Controls.search != nil && !model.accessBusy }
+    press("Refresh apps")
+    waitFor { layout(); return Controls.access != nil && !model.accessBusy }
+    assert(Controls.access!.wrappedValue)
+    Controls.access!.wrappedValue = false
+    waitFor { !model.accessBusy }
+    assert(model.apps.first?.allowed == false)
+    Controls.search!.wrappedValue = "unmatched"
+    layout()
+    model.token = "changed"
+    layout()
+    model.token = ""
+    layout()
+    waitFor { !model.accessBusy }
+    assert(model.apps.first?.allowed == true)
+
+    let permissions = NSHostingView(rootView: SettingsPanel(model: model, tab: "Permissions"))
+    permissions.setFrameSize(permissions.fittingSize)
+    permissions.layoutSubtreeIfNeeded()
+    press("Recheck")
+    waitFor { model.worker == nil }
+    permissions.layoutSubtreeIfNeeded()
+    press("Permissions")
+    assert(NSWorkspace.shared.requested == PrivacyPane.screenRecording.url)
+    permissions.layoutSubtreeIfNeeded()
+    press("OK")
+    try "forget".write(to: modeFile, atomically: true, encoding: .utf8)
+    defer { try! FileManager.default.removeItem(at: modeFile) }
+    let general = NSHostingView(rootView: SettingsPanel(model: model))
+    general.setFrameSize(general.fittingSize)
+    general.layoutSubtreeIfNeeded()
+    press("Forget…")
+    press("Forget")
+    waitFor { model.worker == nil }
+    assert(model.saved == nil && !Login.enabled)
   }
 
   @MainActor static func main() throws {
@@ -150,6 +294,7 @@ struct Tests {
     service.denied = false
 
     let root = Bundle.main.resourceURL!
+    try checkLaunch(application, defaults: defaults, root: root)
     let executable = root.appendingPathComponent("worker/relaydesk-worker")
     let modeFile = executable.appendingPathExtension("mode")
     let marker = root.appendingPathComponent(".relaydesk-helper-failure")
@@ -260,6 +405,13 @@ struct Tests {
       }
     }
 
+    selected = "Unknown"
+    let fallback = NSHostingView(rootView: SettingsTabs(selection: selection, tint: .purple))
+    fallback.setFrameSize(fallback.fittingSize)
+    fallback.layoutSubtreeIfNeeded()
+    assert(findControl(fallback)?.selectedSegment == 0)
+    try checkControls(defaults, modeFile: modeFile)
+
     let initial = SettingsPanel(model: preview)
     assert(initial.tab == "General")
     preview.saved = Profile()
@@ -290,4 +442,64 @@ struct Tests {
     try bitmap.representation(using: .png, properties: [:])!.write(
       to: URL(fileURLWithPath: CommandLine.arguments[1]))
   }
+}
+
+// Capture the actions passed to real SwiftUI controls, scoped to one offscreen
+// model. No Accessibility permission, synthetic mouse events or display needed.
+@MainActor
+private enum Controls {
+  static weak var target: Model?
+  static var actions: [String: () -> Void] = [:]
+  static var search: Binding<String>?
+  static var access: Binding<Bool>?
+  static var login: Binding<Bool>?
+  static func clear() {
+    target = nil
+    actions.removeAll()
+    search = nil
+    access = nil
+    login = nil
+  }
+}
+
+@MainActor
+extension SettingsPanel {
+  func Button(_ title: String, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+    if model === Controls.target { Controls.actions[title] = action }
+    return SwiftUI.Button(title, role: role, action: action)
+  }
+
+  func Button<Label: View>(action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
+    if model === Controls.target { Controls.actions[tab == "App access" ? "Refresh apps" : tab] = action }
+    return SwiftUI.Button(action: action, label: label)
+  }
+
+  func TextField(_ title: String, text: Binding<String>) -> some View {
+    if model === Controls.target && title == "Search supported apps" { Controls.search = text }
+    return SwiftUI.TextField(title, text: text)
+  }
+
+  func Toggle<Label: View>(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) -> some View {
+    if model === Controls.target { Controls.access = isOn }
+    return SwiftUI.Toggle(isOn: isOn, label: label)
+  }
+
+  func Toggle(_ title: String, isOn: Binding<Bool>) -> some View {
+    if model === Controls.target && title.hasPrefix("Open and run") { Controls.login = isOn }
+    return SwiftUI.Toggle(title, isOn: isOn)
+  }
+}
+
+final class NSWorkspace {
+  static let shared = NSWorkspace()
+  var requested: URL?
+  func icon(forFile path: String) -> NSImage { NSImage(size: NSSize(width: 32, height: 32)) }
+  func open(_ url: URL) -> Bool {
+    requested = url
+    return false
+  }
+}
+
+enum NSScreen {
+  static var main: AppKit.NSScreen? { nil }
 }

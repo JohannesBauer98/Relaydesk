@@ -217,7 +217,15 @@ public partial class MainWindow
         var marker = Path.Combine(Environment.Home, ".relaydesk-helper-failure");
         Require(!await window.Execute("invalid") && File.ReadAllText(marker) == "255", "Malformed output");
         Require(!await window.Execute("error") && File.ReadAllText(marker) == "3", "Helper exit status");
-        window.Explain(new Button { DataContext = new DesktopCheck("Screen", false, "Use a test session") }, e);
+        using (File.OpenRead(marker))
+        {
+            RecordFailure(99);
+            Require(File.ReadAllText(marker) == "3", "Locked diagnostics must not block shutdown");
+        }
+        var guidance = (DockPanel)window.Checks.ItemTemplate.LoadContent();
+        var howTo = guidance.Children.OfType<Button>().Single();
+        howTo.DataContext = new DesktopCheck("Screen", false, "Use a test session");
+        howTo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(MessageBox.LastText == "Use a test session", "Explain permission guidance");
         window.revision = "invalid";
         await window.Access();
@@ -235,6 +243,13 @@ public partial class MainWindow
         while (window.worker != null) await Task.Delay(10);
         Require(window.saved == null && !window.Go.IsEnabled && window.entries.Length == 0, "Confirmed forget");
         window.Quit(window, e);
+
+        var denied = new MainWindow { icons = new IconSettings(false, false) };
+        denied.Initialize(false);
+        while (denied.worker != null) await Task.Delay(10);
+        Require(!denied.Login.IsEnabled && !denied.TaskbarIcon.IsEnabled && !denied.TrayIcon.IsEnabled,
+            "Unreadable settings must disable related controls");
+        denied.QuitApp();
 
         Registry.CurrentUser.Denied = false;
         Registry.CurrentUser.Icons = 0;

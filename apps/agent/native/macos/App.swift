@@ -3,7 +3,10 @@ import SwiftUI
 final class Delegate: NSObject, NSApplicationDelegate {
   private let model: Model
 
-  init(model: Model = Model()) {
+  private let lockDirectory: URL
+
+  init(model: Model = Model(), lockDirectory: URL = FileManager.default.temporaryDirectory) {
+    self.lockDirectory = lockDirectory
     self.model = model
     super.init()
   }
@@ -12,7 +15,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   private var lock: Int32 = -1
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    let path = FileManager.default.temporaryDirectory.appendingPathComponent(
+    let path = lockDirectory.appendingPathComponent(
       "com.relaydesk.agent.lock")
     lock = open(path.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
