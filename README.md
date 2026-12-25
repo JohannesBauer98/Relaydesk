@@ -4,7 +4,7 @@
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Latest tag](https://img.shields.io/github/v/tag/JohannesBauer98/Relaydesk?label=latest%20tag)](https://github.com/JohannesBauer98/Relaydesk/tags)
 
-**Public beta** · [Website](https://relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://relaydesk.johannes-bauer.dev/) · [Downloads](https://relaydesk.johannes-bauer.dev/en/#downloads) · [One-minute demo](docs/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
+**Public beta** · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [One-minute demo](docs/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
