@@ -166,7 +166,7 @@ class InteractiveDesktop(Desktop):
                 return
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise Stop(message)
+                raise Stop(message() if callable(message) else message)
             self.lease.halt.wait(min(remaining, 0.1))
 
     def shortcut(self, letter):
@@ -189,18 +189,41 @@ class InteractiveDesktop(Desktop):
             self.owned.discard(old)
             self.clear_focus()
         elif letter == "n":
+            self.wait_for_new_window(old, before)
 
-            def opened():
+    def wait_for_new_window(self, old, before):
+        # The shortcut has already been sent. Observe only, never replay it or
+        # report a retryable FocusChanged after input.
+        candidate = None
+        reason = "no foreground window"
+
+        def opened():
+            nonlocal candidate, reason
+            try:
                 current = self.driver.foreground()
-                if current == old or not current[1]:
+                if not all(current):
+                    reason = "no identifiable foreground window"
+                elif current[0] != old[0]:
+                    reason = "another application is in front"
+                elif current == old:
+                    reason = "the original window is still in front"
+                elif current[1] in before:
+                    reason = "a pre-existing window is in front"
+                elif current != candidate:
+                    candidate = current
+                    reason = "the new window did not settle"
                     return False
-                if current[0] != old[0] or current[1] in before:
-                    raise Stop("Unexpected window after shortcut.")
-                self.accept_window(current)
-                return True
+                else:
+                    self.lease.check()
+                    self.accept_window(current)
+                    return True
+            except AppMissing:
+                reason = "the approved window could not be confirmed"
+            candidate = None
+            return False
 
-            self.wait_for(opened, "Could not verify the new window.")
-            self.remember(before)
+        self.wait_for(opened, lambda: f"New window timeout: {reason}.")
+        self.remember(before)
 
 
 class FullDesktop(InteractiveDesktop):

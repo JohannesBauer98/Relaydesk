@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from agent.__main__ import main
 from agent.release import VERSION
-from agent.desktop import AppMissing, Locked, Window
+from agent.desktop import AppMissing, FullDesktop, Locked, Window
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.polling import readiness
 from relaydesk_client.errors import Stop
@@ -164,6 +164,20 @@ class ReadinessTests(unittest.TestCase):
             ])
             self.assertEqual(driver.foreground(), (41, 17))
             app.bundleURL.assert_not_called()
+            quartz.CGEventPost.assert_not_called()
+
+            # An existing sibling can appear before the new window on macOS.
+            target = FullDesktop(driver, Mock())
+            target.focus = (41, 17)
+            driver.handles = Mock(return_value={17, 18})
+            driver.windows.side_effect = [
+                [{"kCGWindowOwnerPID": 41, "kCGWindowLayer": 0, "kCGWindowNumber": handle}]
+                for handle in (17, 18, 19, 19)
+            ]
+            driver.shortcut = Mock()
+            target.shortcut("n")
+            self.assertEqual(target.owned, {(41, 19)})
+            driver.shortcut.assert_called_once_with("n")
             quartz.CGEventPost.assert_not_called()
 
     def test_windows_secure_desktop_and_disconnected_session(self):

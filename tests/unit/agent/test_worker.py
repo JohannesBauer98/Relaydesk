@@ -250,9 +250,9 @@ class DirectDesktopTests(unittest.TestCase):
         self.driver.handles.return_value = {2}
         old = self.target.focus
         new = (7, 9)
-        self.driver.foreground.side_effect = [old, new, new, new]
+        self.driver.foreground.side_effect = [old, new, new, new, new]
         self.target.shortcut("n")
-        self.target.focus = new
+        self.assertEqual(self.target.focus, new)
         self.assertTrue(self.target.can_close)
         self.target.shortcut("w")
         self.assertFalse(self.target.can_close)
