@@ -17,7 +17,19 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet run --project apps/agent/native/windows/tests/ProtocolTests.csproj
+      - name: Check protocol and offscreen WPF behavior
+        working-directory: apps/agent/native/windows/tests
+        run: |
+          dotnet build ProtocolTests.csproj
+          dotnet tool install --tool-path "$env:RUNNER_TEMP/tools" coverlet.console --version 6.0.4
+          & "$env:RUNNER_TEMP/tools/coverlet.exe" bin/Debug/net8.0-windows --target dotnet --targetargs "bin/Debug/net8.0-windows/ProtocolTests.dll" --include "[ProtocolTests]*" --include-test-assembly --format cobertura --output coverage.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          [xml]$report = Get-Content coverage.xml -Raw
+          $report.coverage.packages.package.classes.class | Group-Object filename | ForEach-Object {
+            $lines = $_.Group.lines.line | Group-Object number
+            $used = @($lines | Where-Object { $_.Group.hits -gt 0 }).Count
+            Write-Output "Windows coverage $($_.Name) $used/$($lines.Count)"
+          }
       - run: dotnet build apps/agent/native/windows/Relaydesk.csproj -c Release
   linux:
     runs-on: ubuntu-latest

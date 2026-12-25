@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 frontend = runpy.run_path(str(Path(__file__).with_name("relaydesk-agent")), run_name="gtk_agent")
 Window = frontend["Window"]
@@ -23,6 +23,154 @@ def wait_until(done):
 
 
 class GtkTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = Gtk.Application()
+        cls.app.register()
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        env = patch.dict(os.environ, HOME=folder.name, XDG_CONFIG_HOME=folder.name)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def window(self):
+        app = self.app
+        with patch.object(Window, "launch") as launch:
+            window = Window(app)
+            launch.assert_called_once_with("checks")
+        self.addCleanup(window.destroy)
+        window.initial_checks = False
+        return window
+
+    def test_packaged_branding_home_fallback_and_empty_search(self):
+        packaged = Path(__file__).resolve().parents[1]
+        with patch.dict(Window.__init__.__globals__, HERE=packaged), patch.dict(os.environ, XDG_CONFIG_HOME="relative"):
+            window = self.window()
+        self.assertEqual(window.icon_path, self.folder / ".config/relaydesk/icons.json")
+        window.hide()
+        window.indicator.emit("activate")
+        self.assertTrue(window.get_visible())
+        window.search.set_text("unavailable")
+        window.render_apps()
+        self.assertEqual(window.app_list.get_children()[0].get_text(), "No matching apps")
+        with patch.object(window, "access") as refresh:
+            window.reload.clicked()
+            refresh.assert_called_once_with()
+
+    def test_icon_and_login_failures_restore_previous_values(self):
+        icon_path = self.folder / "relaydesk/icons.json"
+        icon_path.parent.mkdir()
+        icon_path.write_text('{"taskbar":false,"tray":true}')
+        window = self.window()
+        self.assertTrue(window.indicator.get_visible())
+        self.assertTrue(window.get_skip_taskbar_hint())
+        with patch.object(GLib, "file_set_contents", side_effect=PermissionError):
+            window.tray.clicked()
+        self.assertTrue(window.tray.get_active())
+        self.assertIn("Cannot save", window.status.get_text())
+        with patch.object(frontend["login"], "set_autostart", side_effect=RuntimeError("Cannot update")):
+            window.login.clicked()
+        self.assertFalse(window.login.get_active())
+        self.assertEqual(window.status.get_text(), "Cannot update")
+        icon_path.write_text("[]")
+        with patch.object(frontend["login"], "autostart_enabled", side_effect=RuntimeError):
+            other = self.window()
+        self.assertFalse(other.login.get_sensitive())
+        self.assertFalse(other.tray.get_active())
+
+    def test_interrupt_before_child_starts_and_ignore_stale_access(self):
+        window = self.window()
+        window.action = "start"
+        window.populate(dict(url="https://example.test",mode="managed"))
+        window.revision = "new"
+        window.received_apps("old", True, {"apps": [{"allowed": True}]})
+        self.assertEqual(window.entries, [])
+        window.received_apps("new", False, {"status": "Denied"})
+        self.assertEqual(window.access_status.get_text(), "Denied")
+        window.launch("verify")
+        self.assertEqual(window.action, "start")
+        window.quit_app()
+        child = Mock()
+        window.started(child)
+        child.stdin.close.assert_called_once()
+        window.progress("Online")
+        self.assertIn("Stopping", window.status.get_text())
+        window.received_apps("new", True, {"apps": [{"allowed": True}]})
+        self.assertEqual(window.entries, [])
+        window.finished(False, {})
+        self.assertFalse(window.get_visible())
+
+    def test_saved_login_and_permission_refresh(self):
+        window = self.window()
+        window.run_at_login = True
+        window.login.set_active(True)
+        profile = dict(url="https://example.test", mode="managed")
+        window.action = "load"
+        with patch.object(window, "launch") as launch:
+            window.finished(True, dict(profile=profile, revision="fixture"))
+            launch.assert_called_once_with("start")
+        with patch.object(window, "access") as refresh:
+            window.tabs.set_current_page(1)
+            refresh.reset_mock()
+            window.action = "verify"
+            window.finished(True, dict(profile=profile, revision="updated"))
+            refresh.assert_called_once_with()
+        window.action = "checks"
+        window.quit_app()
+        self.assertTrue(window.closing)
+        window.finished(False, {})
+
+    def test_missing_and_failed_helpers_leave_only_numeric_markers(self):
+        window = self.window()
+        marker = self.folder / ".relaydesk-helper-failure"
+        with patch("subprocess.Popen", side_effect=FileNotFoundError), patch.object(GLib, "idle_add") as queued:
+            window.worker("checks", None, None, "")
+            queued.assert_called_once_with(window.finished, False, {})
+        self.assertEqual(marker.read_text(), "255")
+        with patch("subprocess.Popen") as popen, patch.object(GLib, "idle_add") as queued:
+            child = popen.return_value.__enter__.return_value
+            child.stdout = []
+            child.returncode = child.wait.return_value = -9
+            window.worker("start", None, "managed", "fixture")
+            queued.assert_called_with(window.finished, False, {})
+        self.assertEqual(marker.read_text(), "9")
+        with patch("tempfile.NamedTemporaryFile", side_effect=PermissionError):
+            Window.record_failure(1)
+        self.assertEqual(marker.read_text(), "9")
+        window.close_request()
+        self.assertFalse(window.get_visible())
+
+    def test_startup_needs_user_session_and_returns_application_status(self):
+        with patch("sys.argv", ["relaydesk-agent"]), patch.object(Gtk, "Application") as factory:
+            app = factory.return_value
+            with patch("os.geteuid", return_value=0), self.assertRaisesRegex(SystemExit, "standard user"):
+                frontend["main"]()
+            with patch("os.geteuid", return_value=1000), patch.dict(os.environ, DBUS_SESSION_BUS_ADDRESS="fixture"):
+                app.get_dbus_connection.return_value = None
+                with self.assertRaisesRegex(SystemExit, "D-Bus desktop"):
+                    frontend["main"]()
+                app.run.assert_not_called()
+                app.get_dbus_connection.return_value = Mock()
+                app.run.return_value = 7
+                self.assertEqual(frontend["main"](), 7)
+
+    def test_preview_renders_sample_data_without_worker(self):
+        image = self.folder / "sample.png"
+        self.app.captured = False
+        with patch("subprocess.Popen") as worker:
+            frontend["activate"](self.app, str(image))
+            wait_until(lambda: not self.app.get_windows())
+            self.assertTrue(self.app.captured)
+            worker.assert_not_called()
+        with patch("sys.argv", ["relaydesk-agent", "--screenshot", str(image)]), patch.object(Gtk.Application, "run",return_value=0):
+            with self.assertRaises(SystemExit) as result:
+                runpy.run_path(str(Path(__file__).with_name("relaydesk-agent")), run_name="__main__")
+            self.assertEqual(result.exception.code, 1)
+        self.assertTrue(image.read_bytes().startswith(b"\x89PNG"))
+
     def test_setup_run_and_stop(self):
         with tempfile.TemporaryDirectory() as folder:
             worker = Path(folder) / "worker"
@@ -53,8 +201,7 @@ else:
     print(json.dumps(dict(status=command)))
 """)
             worker.chmod(0o700)
-            app = Gtk.Application()
-            app.register()
+            app = self.app
             with patch.dict(os.environ, XDG_CONFIG_HOME=folder), patch.dict(
                 Window.worker.__globals__, WORKER=worker
             ):

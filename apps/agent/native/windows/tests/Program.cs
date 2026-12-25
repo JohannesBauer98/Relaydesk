@@ -4,6 +4,15 @@ using System.Linq;
 using System.Text.Json;
 using Relaydesk;
 
+#if WINDOWS
+if (args.Length != 0)
+{
+    System.Environment.ExitCode = WindowChecks.Worker(args);
+    return;
+}
+WindowChecks.Run();
+#endif
+
 var mismatch = Reply.Parse("""{"status":"Incompatible agent version. Install the agent from this console."}""");
 if (!mismatch.status.StartsWith("Incompatible agent version") || mismatch.profile != null || mismatch.revision != null)
     throw new Exception("A version mismatch must retain the helper message.");

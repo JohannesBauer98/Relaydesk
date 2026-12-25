@@ -48,8 +48,13 @@ RELAYDESK_COVERAGE="$work" COMPOSE_FILE="$PWD/compose.yaml:$work/instrument.yaml
 docker run --rm --network none -w /src -v "$PWD:/src:ro" -v "$work:/cov:ro" \
   -v "$work/data:/measure" -e HOME=/tmp -e COVERAGE_FILE=/measure/combined \
   -e PYTHONPATH=/cov:/src/apps/agent:/src/apps/host:/src/packages:/app "$image" sh -ec '
-    python -m coverage run --branch --source=apps/agent/agent,apps/host/host,packages,/app/server \
+    python -m coverage run --branch --source=apps/agent/agent,apps/host/host,packages,/app/server,agent,host,scripts,scripts/build,scripts/checks,scripts/release,apps/agent/native/linux \
+      --omit="*/linux/test_*.py" \
       -m unittest discover -s tests/unit -t .
     python -m coverage combine --rcfile=/cov/coverage.ini --append /measure/integration.*
+    python -m coverage json -o /measure/coverage.json
     python -m coverage report -m --precision=2 --fail-under=100
   '
+if [[ -n "${COVERAGE_JSON:-}" ]]; then
+  cp "$work/data/coverage.json" "$COVERAGE_JSON"
+fi

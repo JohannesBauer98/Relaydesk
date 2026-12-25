@@ -1,0 +1,178 @@
+#if WINDOWS
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace Relaydesk;
+
+// Test assembly only. Keep the fixture out of the sign-in registry and
+// redirect helper failure markers into this run's private directory.
+internal static class Environment
+{
+    internal static readonly string Home = Directory.CreateTempSubdirectory().FullName;
+    public static string? ProcessPath => System.Environment.ProcessPath;
+    public enum SpecialFolder { UserProfile }
+    public static string GetFolderPath(SpecialFolder _) => Home;
+}
+
+internal sealed class Registry : IDisposable
+{
+    public static readonly Registry CurrentUser = new();
+    public bool Denied;
+    public object? Icons, Login;
+    public Registry CreateSubKey(string _) => Denied ? throw new UnauthorizedAccessException() : this;
+    public Registry OpenSubKey(string name) => CreateSubKey(name);
+    public object? GetValue(string name) => name == "Icons" ? Icons : Login;
+    public void SetValue(string name, object value, Microsoft.Win32.RegistryValueKind kind = default)
+    {
+        if (name == "Icons") Icons = value;
+        else Login = value;
+    }
+    public void DeleteValue(string name, bool _) => Login = null;
+    public void Dispose() { }
+}
+
+internal static class WindowChecks
+{
+    public static void Run()
+    {
+        var thread = new Thread(() => {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            var folder = Path.Combine(AppContext.BaseDirectory, "worker");
+            if (Directory.Exists(folder)) throw new IOException("Build tests in a clean output folder.");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                foreach (var suffix in new[] { ".dll", ".runtimeconfig.json", ".deps.json", ".exe" })
+                {
+                    var name = "ProtocolTests" + suffix;
+                    File.Copy(Path.Combine(AppContext.BaseDirectory, name),
+                        Path.Combine(folder, suffix == ".exe" ? "relaydesk-worker.exe" : name));
+                }
+                var work = MainWindow.CheckFixture();
+                var frame = new DispatcherFrame();
+                work.GetAwaiter().OnCompleted(() => frame.Continue = false);
+                Dispatcher.PushFrame(frame);
+                work.GetAwaiter().GetResult();
+            }
+            finally
+            {
+                app.Shutdown();
+                Directory.Delete(folder, true);
+                Directory.Delete(Environment.Home, true);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!thread.Join(TimeSpan.FromSeconds(60))) throw new TimeoutException("WPF checks stalled.");
+    }
+
+    public static int Worker(string[] args)
+    {
+        switch (args[0])
+        {
+            case "verify":
+                using (var request = JsonDocument.Parse(Console.ReadLine()!))
+                    if (request.RootElement.GetProperty("token").GetString() != "fixture")
+                    {
+                        Console.WriteLine("""{"status":"Denied"}""");
+                        return 1;
+                    }
+                Console.WriteLine("""{"status":"Saved","revision":"rev","profile":{"url":"https://example.test","mode":"managed"}}""");
+                break;
+            case "apps":
+                using (var request = JsonDocument.Parse(Console.ReadLine()!))
+                {
+                    var root = request.RootElement;
+                    if (root.GetProperty("revision").GetString() != "rev") return 2;
+                    Console.WriteLine(root.GetProperty("allow").ValueKind == JsonValueKind.False
+                        ? """{"status":"Saved","allowed":[]}"""
+                        : """{"status":"Apps","apps":[{"name":"Viewer","path":"V","allowed":true}]}""");
+                }
+                break;
+            case "start":
+                if (!args.SequenceEqual(new[] { "start", "managed", "rev" })) return 2;
+                Console.WriteLine("""{"status":"Online"}""");
+                Console.ReadLine();
+                Console.WriteLine("""{"status":"Stopped"}""");
+                break;
+            case "checks": Console.WriteLine("""{"status":"Ready","checks":{"Display":true}}"""); break;
+            case "forget": Console.WriteLine("""{"status":"Removed"}"""); break;
+            case "invalid": Console.WriteLine("invalid"); break;
+            case "error": Console.WriteLine("""{"status":"Failed"}"""); return 3;
+            default: return 2;
+        }
+        return 0;
+    }
+}
+
+public partial class MainWindow
+{
+    private static void Require(bool ok, string description)
+    {
+        if (!ok) throw new Exception(description);
+    }
+
+    internal static async Task CheckFixture()
+    {
+        var window = new MainWindow();
+        var e = new RoutedEventArgs();
+        var png = Path.Combine(Environment.Home, "sample.png");
+        window.Screenshot(png);
+        Require(File.ReadAllBytes(png).Take(4).SequenceEqual(new byte[] { 137, 80, 78, 71 }), "Preview image");
+        window.Apply(null);
+        window.Refresh();
+        Require(!window.Go.IsEnabled && !window.Save.IsEnabled, "Initial controls");
+        window.Mode.SelectedIndex = 1;
+        Require(window.ManagedPanel.Visibility == Visibility.Collapsed, "Full desktop mode");
+        window.Mode.SelectedIndex = 0;
+        window.Login.IsChecked = true;
+        window.ChangeLogin(window, e);
+        Require(Registry.CurrentUser.Login != null, "Login registration");
+        window.Login.IsChecked = false;
+        window.ChangeLogin(window, e);
+        Require(Registry.CurrentUser.Login == null, "Login removal");
+        window.TrayIcon.IsChecked = false;
+        window.ChangeIcons(window, e);
+        Registry.CurrentUser.Denied = true;
+        window.TrayIcon.IsChecked = true;
+        window.ChangeIcons(window, e);
+        Require(window.TrayIcon.IsChecked == false, "Restore saved icons on failure");
+        window.Login.IsChecked = true;
+        window.ChangeLogin(window, e);
+        Require(window.Login.IsChecked == false, "Restore login on failure");
+        window.Url.Text = "https://example.test";
+        window.Token.Password = "wrong";
+        Require(!await window.Execute("verify") && window.Token.Password == "", "Clear refused credentials");
+        window.Token.Password = "fixture";
+        Require(await window.Execute("verify") && window.Go.IsEnabled, "Enable start after verification");
+        await window.Access();
+        Require(window.entries.Single().allowed, "List apps");
+        window.Search.Text = "missing";
+        Require(((TextBlock)window.AppList.Children[0]).Text == "No matching apps", "Empty search");
+        window.Search.Clear();
+        await window.Access(window.entries.Single());
+        Require(!window.entries.Single().allowed, "Revoke local access");
+        Require(await window.Execute("checks") && window.Checks.Items.Count == 1, "Diagnostic rows");
+        var running = window.Execute("start");
+        Require(!await window.Execute("verify"), "Reject overlapping verification");
+        while (!running.IsCompleted && window.Status.Text != "Online") await Task.Delay(10);
+        window.Stop();
+        window.Stop();
+        Require(await running && window.Status.Text == "Stopped", "Stop by closing input");
+        var marker = Path.Combine(Environment.Home, ".relaydesk-helper-failure");
+        Require(!await window.Execute("invalid") && File.ReadAllText(marker) == "255", "Malformed output");
+        Require(!await window.Execute("error") && File.ReadAllText(marker) == "3", "Helper exit status");
+        Require(await window.Execute("forget") && !window.Go.IsEnabled && window.entries.Length == 0, "Forget");
+        window.Quit(window, e);
+    }
+}
+#endif

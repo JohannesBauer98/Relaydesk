@@ -55,7 +55,9 @@ function measure(chrome) {
           if (!name.endsWith(ext)) continue;
           count++;
           total += hits.length;
-          used += hits.reduce((sum, hit) => sum + hit, 0);
+          const covered = hits.reduce((sum, hit) => sum + hit, 0);
+          used += covered;
+          console.log(`Coverage file apps/console/${name} ${covered}/${hits.length}`);
         }
         console.log(`Console coverage ${ext} (${count} files) ${used}/${total} UTF-16 units (${(100 * used / total).toFixed(2)}%)`);
       }

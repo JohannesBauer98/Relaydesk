@@ -1,5 +1,21 @@
 import SwiftUI
 
+// This test-only type shadows ServiceManagement.SMAppService in the fixture
+// executable. No login item is registered and System Settings stays closed.
+final class SMAppService {
+  enum Status { case enabled, requiresApproval, notRegistered }
+  static let mainApp = SMAppService()
+  var status = Status.notRegistered
+  var requestedApproval = false
+  var denied = false
+  static func openSystemSettingsLoginItems() { mainApp.requestedApproval = true }
+  func register() throws { status = .enabled }
+  func unregister() throws {
+    if denied { throw CocoaError(.fileWriteNoPermission) }
+    status = .notRegistered
+  }
+}
+
 @main
 struct Tests {
   static func waitFor(_ condition: () -> Bool) {
@@ -94,6 +110,72 @@ struct Tests {
     fixture.launch(.forget)
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Permission refused" && fixture.saved != nil)
+    let service = SMAppService.mainApp
+    service.status = .requiresApproval
+    fixture.setLogin(true)
+    assert(service.requestedApproval && !fixture.login && fixture.status.hasPrefix("Allow"))
+    service.status = .notRegistered
+    fixture.setLogin(true)
+    assert(fixture.login && service.status == .enabled)
+    service.denied = true
+    fixture.setLogin(false)
+    assert(fixture.login && fixture.status.hasPrefix("Check the app signature"))
+    service.denied = false
+
+    let root = Bundle.main.resourceURL!
+    let executable = root.appendingPathComponent("worker/relaydesk-worker")
+    let modeFile = executable.appendingPathExtension("mode")
+    let marker = root.appendingPathComponent(".relaydesk-helper-failure")
+    func scenario(_ mode: String) throws {
+      try mode.write(to: modeFile, atomically: true, encoding: .utf8)
+    }
+    try scenario("forget")
+    fixture.launch(.forget)
+    waitFor { fixture.worker == nil }
+    assert(fixture.saved == nil && !fixture.login && service.status == .notRegistered)
+    fixture.profile = model.profile
+    fixture.saved = fixture.profile
+    fixture.apps = [LocalApp(name: "App", path: "/app", allowed: true)]
+    try scenario("denied")
+    fixture.access()
+    waitFor { !fixture.accessBusy }
+    assert(fixture.apps.isEmpty && fixture.accessStatus == "Access denied")
+    try scenario("empty")
+    fixture.launch(.checks)
+    waitFor { fixture.worker == nil }
+    assert(fixture.status.hasPrefix("Agent unavailable"))
+    let oversized = String(repeating: "a", count: 17000)
+    fixture.access(LocalApp(name: "Large", path: oversized, allowed: false))
+    assert(!fixture.accessBusy && fixture.accessStatus.hasPrefix("Cannot launch"))
+    fixture.token = oversized
+    fixture.launch(.verify)
+    assert(fixture.worker == nil && fixture.status.hasPrefix("Cannot launch"))
+
+    for mode in ["invalid", "overflow"] {
+      try scenario(mode)
+      var accepted: Bool?
+      let helper = Worker(.checks, failureDirectory: root)
+      try helper.run(request: nil, mode: .managed, revision: "",
+        update: { _ in assertionFailure("Invalid output accepted") },
+        finished: { accepted = $0 })
+      waitFor { accepted != nil }
+      assert(accepted == false && FileManager.default.fileExists(atPath: marker.path))
+      try FileManager.default.removeItem(at: marker)
+    }
+    try FileManager.default.removeItem(at: modeFile)
+    let blocked = executable.deletingLastPathComponent().appendingPathComponent("blocked")
+    try FileManager.default.moveItem(at: executable, to: blocked)
+    do {
+      defer { try! FileManager.default.moveItem(at: blocked, to: executable) }
+      let helper = Worker(.checks, failureDirectory: root)
+      do {
+        try helper.run(request: nil, mode: .managed, revision: "", update: { _ in }, finished: { _ in })
+        assertionFailure("Missing helper launched")
+      } catch {
+        let code = try String(contentsOf: marker, encoding: .utf8)
+        assert(code == "255")
+      }
+    }
     print("macOS profile, permission and helper process tests passed")
     let sample = ["Calculator", "Notes", "Preview", "Safari", "TextEdit"].map {
       LocalApp(name: $0, path: ($0 == "Safari" ? "/Applications/" : "/System/Applications/") + $0 + ".app", allowed: $0 == "Safari")
@@ -137,6 +219,13 @@ struct Tests {
         assert(preview.worker == nil && !preview.accessBusy)
       }
     }
+
+    preview.saved = Profile()
+    preview.worker = Worker(.start)
+    let running = NSHostingView(rootView: SettingsPanel(model: preview, tab: "App access"))
+    running.setFrameSize(running.fittingSize)
+    running.layoutSubtreeIfNeeded()
+    assert(!preview.canEditApps && !preview.canStart && running.bounds.height > 0)
 
     guard CommandLine.arguments.count == 2 else { return }
     model.login = true

@@ -4,11 +4,20 @@ here="$(cd "$(dirname "$0")" && pwd)"
 temp="$(mktemp -d)"
 mkdir "$temp/worker"
 cp "$here/../branding/waypoints.png" "$temp/"
-trap 'rm "$temp/waypoints.png" "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$temp"' EXIT
+trap 'rm -f "$temp/worker/relaydesk-worker.mode" "$temp/worker/blocked" "$temp/.relaydesk-helper-failure"; rm "$temp/waypoints.png" "$temp/tests" "$temp/worker/relaydesk-worker"; rmdir "$temp/worker" "$temp"' EXIT
 cat > "$temp/worker/relaydesk-worker" <<'FIXTURE'
 #!/bin/bash
 set -eu
 [[ $# == 1 || ( "$1" == start && "$3" == fixture && ( "$2" == managed || "$2" == desktop ) ) ]]
+if [[ -f "$0.mode" ]]; then
+  case "$(cat "$0.mode")" in
+    invalid) echo 'invalid'; exit 0 ;;
+    overflow) head -c 100000 /dev/zero; exit 0 ;;
+    empty) exit 0 ;;
+    denied) echo '{"status":"Access denied"}'; exit 1 ;;
+    forget) echo '{"status":"Removed"}'; exit 0 ;;
+  esac
+fi
 case "$1" in
   load)
     echo '{"status":"Connect this computer","profile":null}'
