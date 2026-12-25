@@ -67,7 +67,7 @@ def decide(data: Step, request: Request):
             )
             job = None
         else:
-            _, api_key, _ = credentials(c)
+            _, api_key, _ = credentials(c, job["workspace_id"])
             spec = one(
                 c,
                 """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id

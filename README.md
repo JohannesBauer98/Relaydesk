@@ -33,7 +33,7 @@ This release updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain
 ## What's new in 0.2.0
 
 - **Desktop agents** — Run the [CLI](apps/agent/README.md) or try the [native test builds](apps/agent/native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
-- **OpenAI settings and costs** — Admins can [change the model or replace the key](docs/operations/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/integrations/openai.md#estimated-api-cost) when usage and prices are available.
+- **OpenAI settings and costs** — Workspace admins can [change the model or replace the key](docs/operations/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/integrations/openai.md#estimated-api-cost) when usage and prices are available.
 - **Workflow editor** — Write and reorder Computer Use steps directly in a workflow. Keep its triggers and choose from [multiple inboxes](docs/integrations/mail.md#multiple-inboxes).
 - **Desktop permissions** — [Choose apps or full desktop access](#local-desktop-access) in Relaydesk Agent. Review access per computer in the console.
 - **Computers** — Edit or retire registrations and optionally [wake or resume workers](#optional-power-management) when jobs queue.
@@ -165,11 +165,11 @@ To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, 
 
 ### Configure OpenAI and test the queue
 
-Computer Use requires a server-side API key, even for a queue check. Saving the key contacts OpenAI. Verify project access and budget first. Keep all eligible workers stopped until you have cancelled the test run so no worker can send screenshots or execute actions.
+Each workspace needs a distinct server-side OpenAI API key, even for a queue check. Saving the key contacts OpenAI. Verify project access and budget first. Keep all eligible workers stopped until you have cancelled the test run so no worker can send screenshots or execute actions.
 
-1. As an admin, open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
+1. As a workspace admin, select the workspace and open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-   ![Initial OpenAI settings with the default model and an empty API key field](docs/assets/images/openai-dialog.png)
+   ![Initial OpenAI settings with the default model and an empty API key field](docs/assets/images/workspace-openai/after.jpg)
 
 2. Under **Computers → Add computer**, register `Docs 01` with its actual operating system. Save the one-time token privately.
 3. Under **Workflows → New workflow**, enter `Test routing` as the workflow name. Name the first step `Read a document title` and enter these instructions.
@@ -298,8 +298,8 @@ See [deployment controls and recovery](docs/operations/controls.md) for optional
 | Operator | Read inputs and results, start and cancel runs |
 | Reviewer | Read run content and review results |
 | Auditor | Search and export event metadata |
-| Workspace admin | Manage members, resources, triggers, reviews and workspace audit |
-| Organization admin | Manage accounts, create workspaces and configure OpenAI. Workspace access requires membership. |
+| Workspace admin | Manage OpenAI settings, members, resources, triggers, reviews and workspace audit |
+| Organization admin | Manage accounts and create workspaces. Workspace access requires membership. |
 
 Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and follow the [SSO guide](docs/integrations/sso.md). The default required app role is `Relaydesk.User`. New SSO identities require a direct grant or mapped group. See [workspace setup, migration and rollback](docs/features/workspaces.md). Mail access uses separate credentials.
 
