@@ -76,4 +76,6 @@ xcrun swiftc $flags -D RELAYDESK_CHECKS -target "$(uname -m)-apple-macosx13.0" "
 if [[ -n "$flags" ]]; then
   xcrun llvm-profdata merge -sparse "$LLVM_PROFILE_FILE" -o "$temp/tests.profdata"
   xcrun llvm-cov report "$temp/tests" -instr-profile="$temp/tests.profdata" -ignore-filename-regex=Checks.swift
+  xcrun llvm-cov show "$temp/tests" -instr-profile="$temp/tests.profdata" -ignore-filename-regex=Checks.swift |
+    awk '/[.]swift:$/ {file=$0} /[|] *0[|]/ {print "Uncovered Swift line", file, $0}'
 fi

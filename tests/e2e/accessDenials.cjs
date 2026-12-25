@@ -17,29 +17,41 @@ module.exports = async function accessDenials(browser) {
     access: {
       workspace,
       roles: [{ name: "viewer", permissions: [] }],
-      members: [{ id: 6, username: "maria", source: "Direct", role: "viewer", permissions: [] }],
+      members: [
+        { id: 6, username: "maria", source: "Direct", role: "viewer", permissions: [], queued: 1, running: 1 },
+        { id: 9, username: "alex", source: "Group", role: "viewer", expires_at: "2026-03-01T12:00:00Z" },
+      ],
       groups: [{ external_id: "group", role: "viewer", label: "Staff", members: 2 }],
       accounts: [{ id: 7, name: "Robot", workflow_id: 4, enabled: true, owner: "maria" }],
       computer_pools: [{ id: 8, name: "Lab", agent_ids: [3] }],
     },
   };
   const writes = [];
+  let allow = false;
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.pathname.endsWith("/state")) return route.fulfill({ json: data });
     if (req.method() !== "GET") {
       writes.push([req.method(), url.pathname + url.search, req.postDataJSON()]);
+      if (allow && url.pathname === "/api/workspaces") return route.fulfill({ json: { id: 3 } });
+      if (allow && url.pathname.endsWith("/rotate")) return route.fulfill({ json: { token: "fixture-only" } });
       return route.fulfill({ status: 403, json: { detail: "Denied by workspace" } });
     }
     return mock(route, req);
   });
   await page.goto(origin + "/#members");
   await page.locator('[data-action="grant:6"]').waitFor();
+  await page.getByText("Inactive", { exact: true }).waitFor();
+  await page.getByText(/Expires/).first().waitFor();
   for (const [section, label] of [["groups", "Staff"], ["accounts", "Robot"], ["roles", "viewer"], ["resources", "Lab"]]) {
     await page.click(`a[href="#members/${section}"]`);
     await page.locator("main").getByText(label, { exact: true }).first().waitFor();
   }
-  for (const [action, id, method, path, body] of [
+  for (const [action, id, method, path, body, fields = {}] of [
+    ["grant", null, "PUT", "/members/a%2Bb", { role: "viewer", revision: 6, days: 7 }, { username: "a+b", days: "7" }],
+    ["bindGroup", null, "PUT", "/group-bindings/new%20id", { role: "viewer", name: "Sample", revision: 6 }, { gid: "new id" }],
+    ["suspend", 6, "POST", "/members/6/suspend", { reason: "Sample", revision: 6 }],
+    ["budget", null, "PUT", "/budget", { cost_center: "Sales", monthly_budget: null }, { budget: "" }],
     ["grant", 6, "PUT", "/members/maria", { role: "viewer", revision: 6, days: null }],
     ["removeGrant", 6, "DELETE", "/members/6?version=6", {}],
     ["restore", 6, "DELETE", "/members/6/suspension?version=6", {}],
@@ -60,6 +72,8 @@ module.exports = async function accessDenials(browser) {
     }, [action, id]);
     const dialog = page.locator("dialog");
     if (await dialog.locator("input[name=name]").count()) await dialog.locator("input[name=name]").fill("Sample");
+    for (const [key, value] of Object.entries(fields))
+      await dialog.locator('input[name="' + key + '"]').fill(value);
     if (await dialog.locator("[type=checkbox]").count()) await dialog.locator("[type=checkbox]").first().check();
     await dialog.locator("[type=submit]").click();
     await dialog.getByText("Denied by workspace").waitFor();
@@ -69,7 +83,36 @@ module.exports = async function accessDenials(browser) {
   }
   await page.evaluate(async () => (await import("/features/workspaces/access.js")).workspaceActions.resourceAccess(4));
   assert.match(await page.innerText("dialog"), /Robot/);
-  assert.deepEqual(writes, []);
+  await page.keyboard.press("Escape");
+  allow = true;
+  await page.click('a[href="#members/accounts"]');
+  await page.click('[data-action="rotateService:7"]');
+  await page.click('dialog [type=submit]');
+  assert.equal(await page.inputValue("dialog .secret"), "fixture-only");
+  assert.deepEqual(writes.shift(), ["POST", "/api/workspaces/1/service-accounts/7/rotate", {}]);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.locator(".secret").waitFor({ state: "detached" });
+
+  data.access.accounts[0].enabled = false;
+  data.access.computer_pools = [];
+  workspace.monthly_budget = null;
+  workspace.cost_center = "";
+  data.me.workspace_id = 3;
+  await page.evaluate(async () => (await import("/sync.js")).sync(true));
+  await page.getByText("Revoked", { exact: true }).waitFor();
+  assert.equal(await page.locator('[data-action="revokeService:7"]').count(), 0);
+  await page.click('a[href="#members/resources"]');
+  await page.getByText(/No budget/).waitFor();
+  await page.evaluate(async () => (await import("/features/workspaces/access.js")).workspaceActions.resourceAccess(4));
+  assert.match(await page.innerText("dialog"), /None/);
+  await page.keyboard.press("Escape");
+  await page.click('[data-action="spaces"]');
+  await page.click('[data-action="newSpace"]');
+  await page.fill('dialog input[name=name]', "Team C");
+  await page.checkpointCoverage?.();
+  await page.click('dialog [type=submit]');
+  await page.waitForURL(origin + "/?workspace=3#workflows");
+  assert.deepEqual(writes, [["POST", "/api/workspaces", { name: "Team C" }]]);
   assert.deepEqual(errors, []);
   await page.close();
 };
