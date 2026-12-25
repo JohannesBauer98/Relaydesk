@@ -965,6 +965,24 @@ class ExternalFlows(unittest.TestCase):
             for table in ("pool", "schedules", "email_rules"):
                 self.assertFalse(query(f"SELECT 1 FROM {table} WHERE workflow_id=1"))
 
+    def test_workspace_rename(self):
+        created = self.admin.post("/api/workspaces", json={"name": "Design"}).json()
+        root = f"/api/workspaces/{created['id']}"
+        path = root + "/name"
+        for name, status in [("   ", 422), ("x" * 65, 422), ("Default", 409)]:
+            response = self.admin.put(path, json=dict(name=name, revision=1))
+            self.assertEqual(response.status_code, status)
+        response = self.admin.put(path, json=dict(name="  Research  ", revision=1))
+        self.assertEqual(
+            response.json(), {**created, "name": "Research", "revision": 2}
+        )
+        stale = self.admin.put(path, json=dict(name="Stale", revision=1))
+        self.assertEqual(stale.status_code, 409)
+        snapshot = self.admin.get(root + "/state").json()
+        self.assertEqual(snapshot["access"]["workspace"]["name"], "Research")
+        self.assertIn("Research", [w["name"] for w in snapshot["workspaces"]])
+        self.assertIn("workspace.renamed", [a["action"] for a in snapshot["audit"]])
+
     def test_workspace_boundaries(self):
         from psycopg.errors import ForeignKeyViolation
 
@@ -1003,6 +1021,11 @@ class ExternalFlows(unittest.TestCase):
             ).status_code,
             409,
         )
+        for workspace in (finance, hr):
+            denied = browser.put(
+                workspace + "/name", json=dict(name="Unauthorized", revision=2)
+            )
+            self.assertEqual(denied.status_code, 403)
         self.assertEqual(browser.get(finance + "/members").status_code, 403)
         self.assertEqual(browser.get(finance + "/audit?export=csv").status_code, 403)
         self.assertEqual(

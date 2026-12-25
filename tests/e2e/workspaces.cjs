@@ -11,12 +11,23 @@ module.exports = async function workspaces(browser) {
     { id: 2, name: "HR", permissions: [] },
   ];
   const errors = [];
+  let revision = 3;
   let suspended = false;
   let configured = false;
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", async (route, req) => {
     const { pathname } = new URL(req.url());
     if (!pathname.startsWith("/api/")) return mock(route, req);
+    if (pathname === "/api/workspaces/1/name") {
+      assert.equal(req.method(), "PUT");
+      const data = req.postDataJSON();
+      assert.equal(data.revision, revision);
+      if (data.name === "HR")
+        return route.fulfill({ status: 409, json: { detail: "Name already in use" } });
+      assert.equal(data.name, "Budget <b>Team</b>");
+      workspaces[0].name = data.name;
+      return route.fulfill({ json: { id: 1, name: data.name, revision: ++revision } });
+    }
     if (pathname === "/api/workspaces/1/settings/openai") {
       assert.equal(req.method(), "PUT");
       assert.equal(req.postDataJSON().api_key, "workspace-example");
@@ -48,7 +59,7 @@ module.exports = async function workspaces(browser) {
         access: viewer
           ? null
           : {
-              workspace: { ...workspace, revision: 3 },
+              workspace: { ...workspace, revision },
               roles: [],
               groups: [],
               accounts: [],
@@ -76,11 +87,41 @@ module.exports = async function workspaces(browser) {
     await page.click('dialog button[type="submit"]');
     await page.waitForSelector('[data-action="restore:7"]');
     await page.click('nav [href="#settings"]');
+    const rename = page.locator('[data-action="renameWorkspace"]');
+    const input = page.getByLabel("Workspace name");
+    const save = page.locator('#workspace-rename [type="submit"]');
+    await rename.click();
+    assert.ok(await save.isDisabled());
+    await input.fill("   ");
+    assert.ok(await save.isDisabled());
+    await input.press("Escape");
+    assert.equal(await page.innerText('[data-action="spaces"]'), "Finance");
+    await rename.click();
+    assert.equal(await input.inputValue(), "Finance");
+    await input.fill("Unsubmitted");
+    revision++;
+    await page.click('[data-action="refresh"]');
+    await page.waitForSelector('#workspace-rename [role="alert"]:text("Workspace changed")');
+    assert.equal(await input.inputValue(), "Unsubmitted");
+    assert.ok(await save.isDisabled());
+    await page.click('[data-action="cancelRename"]');
+    await rename.click();
+    await input.fill("HR");
+    await save.click();
+    await page.waitForSelector('#workspace-rename [role="alert"]:text("Name already in use")');
+    await input.fill("  Budget <b>Team</b>  ");
+    await page.setViewportSize({ width: 320, height: 800 });
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await input.press("Enter");
+    await rename.waitFor();
+    assert.equal(await page.innerText('[data-action="spaces"]'), "Budget <b>Team</b>");
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.click('[data-action="openai"]');
     await page.fill('dialog input[name="api_key"]', "workspace-example");
     await page.click('dialog button[type="submit"]');
     await page.waitForSelector("text=Key configured");
     await page.click('[data-action="spaces"]');
+    assert.equal(await page.locator("dialog h3").first().innerText(), "Budget <b>Team</b>");
     await page.click('[data-action="switchSpace:2"]');
     await page.waitForURL(origin + "/?workspace=2#workflows");
     await page.waitForSelector('button:text-is("HR")');
@@ -94,6 +135,8 @@ module.exports = async function workspaces(browser) {
     );
     assert.doesNotMatch(await page.innerText("body"), /maya|Transfer/);
     await page.click('nav [href="#settings"]');
+    await page.waitForSelector('main h3:text-is("HR")');
+    assert.equal(await rename.count(), 0);
     await page.waitForSelector("text=Key missing");
     assert.equal(await page.locator('[data-action="openai"]').count(), 0);
     assert.deepEqual(errors, []);
