@@ -191,9 +191,9 @@ function paintEvents() {
   const el = $("#history"),
     v = eventView;
   if (!el || !v) return;
-  if (v.run) {
-    $("#run-cost").textContent = "—";
-  } else {
+  const cost = v.run && $("#run-cost");
+  if (cost) cost.textContent = "—";
+  if (!v.run) {
     $("#event-count").textContent = v.rows && !v.error ? v.rows.length + (v.rows.length === 1 ? " event" : " events") : "";
     const menu = $("#audit-export");
     menu.hidden = !v.rows?.length || !!v.error;
@@ -213,7 +213,7 @@ function paintEvents() {
   const rows = v.rows,
     ai = rows.filter((e) => e.action.startsWith("openai."));
   const requests = ai.filter((e) => e.action === "openai.requested").length;
-  if (v.run) $("#run-cost").textContent = formatCost(runCost(ai, requests));
+  if (cost) cost.textContent = formatCost(runCost(ai, requests));
   const controls = btn("onlyAI", v.ai ? "All events" : "OpenAI requests");
   if (!v.run && rows.length) {
     const params = new URLSearchParams(v.applied);
