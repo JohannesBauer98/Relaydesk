@@ -1,0 +1,30 @@
+/**
+ * Isolated Chrome smoke test. All requests are intercepted in memory.
+ * See docs/development/ui-tests.md for setup. Do not send test credentials to a server.
+ */
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
+const runHistory = require("../e2e/runHistory.cjs");
+const managedApps = require("../e2e/managedApps.cjs");
+const appPermissions = require("../e2e/appPermissions.cjs");
+const smoke = require("../e2e/smoke.cjs");
+(async () => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  try {
+    await require("../e2e/readiness.cjs")(browser);
+    await require("../e2e/workspaces.cjs")(browser);
+    await require("../e2e/downloads.cjs")(browser);
+    await require("../e2e/recovery.cjs")(browser);
+    await runHistory(browser);
+    await managedApps(browser);
+    await appPermissions(browser);
+    await require("../e2e/workflowCreation.cjs")(browser);
+    await require("../e2e/workflowSteps.cjs")(browser);
+    await smoke(browser);
+    await require("../e2e/approvals.cjs")(browser);
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

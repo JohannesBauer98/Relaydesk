@@ -6,7 +6,7 @@ All paths below are relative to /api. Prefix state, agents, hosts, workflows, sk
 
 State adds workspaces and an admin-only access summary. With since, me includes workspace_id, permissions and org_admin. Discard revisions and cached details on changes. Only workspace admins receive workflow configuration and skill instructions. Run content requires content permission on state, pending and detail projections. Audit readers without admin receive metadata without details, including exports. The service run source is service.
 
-Workspace admins use these additional routes under the same prefix. See [request schemas](../contracts/api/openapi.json) and [operating limits](workspaces.md).
+Workspace admins use these additional routes under the same prefix. See [request schemas](../contracts/api/openapi.json) and [operating limits](features/workspaces.md).
 
 - GET /members returns workspace settings, revision, members, roles, groups, accounts and computer_pools. PUT /members/{username} accepts role, optional days and revision. DELETE /members/{user_id}?version=N removes the direct grant. POST /members/{user_id}/suspend takes reason and revision. DELETE /members/{user_id}/suspension?version=N restores eligibility.
 - PUT /group-bindings/{uuid} takes name, role and revision. DELETE the same path with ?version=N. POST /roles accepts name and permissions. Stale revisions and last-admin removal return 409.
@@ -16,7 +16,7 @@ Workspace admins use these additional routes under the same prefix. See [request
 
 ## Pre-action approval
 
-Workspace workflow POST and PUT accept an optional `approval` alongside a workflow-owned `plan`. Retain the rule explicitly on PUT or send null to remove both the gate and action. The existing `require_approval` boolean governs only result review. See [operating limits and recovery](approvals.md).
+Workspace workflow POST and PUT accept an optional `approval` alongside a workflow-owned `plan`. Retain the rule explicitly on PUT or send null to remove both the gate and action. The existing `require_approval` boolean governs only result review. See [operating limits and recovery](features/approvals.md).
 
 ```json
 {
@@ -94,7 +94,7 @@ For standalone workers, only a desktop poll with `path_filter: true` and a match
 
 Stop workers, drain jobs and back up PostgreSQL before deploying. Run `docker compose up --build -d --wait` to apply the repeatable migration. It pauses workflows that reference retired search skills and cancels their queued jobs with audit entries. Historical skills remain readable. Create a Computer Use skill and review triggers, costs and desktop permissions before assigning it and resuming a workflow.
 
-Existing Computer Use workflows retain their registrations and pools. Review every former browser assignment before connecting a desktop worker. Reinstall dependencies from `src/agent/requirements-desktop.txt` and choose an explicit [desktop launch option](../src/agent/README.md). Browser claims are rejected. For rollback, stop the deployment and restore the pre-upgrade backup with the previous release. Revoke any restored credentials deleted or rotated since the backup before reconnecting workers.
+Existing Computer Use workflows retain their registrations and pools. Review every former browser assignment before connecting a desktop worker. Reinstall dependencies from `apps/agent/requirements/desktop.txt` and choose an explicit [desktop launch option](../apps/agent/README.md). Browser claims are rejected. For rollback, stop the deployment and restore the pre-upgrade backup with the previous release. Revoke any restored credentials deleted or rotated since the backup before reconnecting workers.
 
 ## Event history and receipts
 

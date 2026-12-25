@@ -25,4 +25,4 @@
    can leave uncertain side effects. Inspect the target before rerunning.
 
 See the [wire contract](../contract.md) for request details and
-[agent schemas](../../contracts/agent/) for machine-readable inputs.
+[agent schemas](../../contracts/agent) for machine-readable inputs.

@@ -1,6 +1,6 @@
 .PHONY: init up down setup doctor check test-host test-agent check-ui test-server test-contracts contracts integration test-ui check-image
 PYTHON ?= python3
-export PYTHONPATH := $(CURDIR)/src$(if $(PYTHONPATH),:$(PYTHONPATH))
+export PYTHONPATH := $(CURDIR)/apps/agent:$(CURDIR)/apps/host:$(CURDIR)/apps/server:$(CURDIR)/packages$(if $(PYTHONPATH),:$(PYTHONPATH))
 CHECK_IMAGE ?= relaydesk-check
 RUN_TEST = docker run --rm --network none -v "$(CURDIR)/tests:/app/tests:ro"
 CONTRACTS = -v "$(CURDIR)/contracts:/app/contracts"
@@ -28,11 +28,11 @@ test-agent:
 	$(PYTHON) -m unittest discover -s tests/unit/agent -t .
 	$(PYTHON) -m unittest discover -s tests/unit/native -t .
 check-ui:
-	@set -e; for file in $$(find src/ui tests -type f \( -name "*.js" -o -name "*.cjs" \)); do node --check "$$file"; done
+	@set -e; for file in $$(find apps/console tests -type f \( -name "*.js" -o -name "*.cjs" \)); do node --check "$$file"; done
 test-ui:
-	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/ui-smoke.cjs
+	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/smoke/console.cjs
 check-image:
-	docker build -t $(CHECK_IMAGE) .
+	docker build -f infrastructure/docker/Dockerfile -t $(CHECK_IMAGE) .
 test-server: check-image
 	$(RUN_TEST) $(CONTRACTS):ro $(CHECK_IMAGE) python -m unittest discover -s tests/unit/server -t .
 	$(RUN_TEST) $(CONTRACTS):ro $(CHECK_IMAGE) python -m unittest tests.contracts.test_api
@@ -41,25 +41,25 @@ test-contracts: check-image
 contracts: check-image
 	$(RUN_TEST) $(CONTRACTS) $(CHECK_IMAGE) python -m tests.contracts.test_api
 integration:
-	sh scripts/integration.sh
+	sh scripts/checks/integration.sh
 
 .PHONY: fmt lint typecheck test-architecture verify
 export PATH := $(CURDIR)/.venv-dev/bin:$(PATH)
-SOURCES = src agent host scripts tests
+SOURCES = apps packages agent host scripts tests
 fmt:
 	ruff format $(SOURCES)
 lint:
 	ruff check $(SOURCES)
 typecheck:
-	ty check src/host/providers src/relaydesk_client src/agent/permissions src/agent/runtime/lease.py
+	ty check apps/host/host/providers packages/relaydesk_client apps/agent/agent/permissions apps/agent/agent/runtime/lease.py
 test-architecture:
-	$(PYTHON) scripts/test/architecture.py
-	node --experimental-vm-modules scripts/test/modules.cjs
+	$(PYTHON) scripts/checks/architecture.py
+	node --experimental-vm-modules scripts/checks/modules.cjs
 verify: check lint typecheck test-architecture test-ui integration
 
 .PHONY: security
 security:
-	bash scripts/test/security.sh
+	bash scripts/checks/security.sh
 
 # The Checks workflow runs lint on every push and pull request.
 ifeq ($(GITHUB_ACTIONS),true)
@@ -68,7 +68,7 @@ endif
 
 .PHONY: sync-release test-parity
 sync-release:
-	$(PYTHON) scripts/release.py --write
+	$(PYTHON) scripts/release/sync.py --write
 test-parity:
-	$(PYTHON) scripts/release.py
-	node tests/agent-parity.mjs
+	$(PYTHON) scripts/release/sync.py
+	node tests/unit/console/agent-parity.mjs

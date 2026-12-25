@@ -8,7 +8,7 @@ If a credential was exposed, revoke it at its issuer and review the audit histor
 
 ## Support and deployment
 
-Security fixes target the current beta on `main`. Older tags have no separate maintenance branch. Use a private deployment with HTTPS, a dedicated low-privilege desktop and sample data. Review [validation limits](docs/validation.md), [approval semantics](docs/approvals.md) and [operations](docs/operations.md) before enabling real work.
+Security fixes target the current beta on `main`. Older tags have no separate maintenance branch. Use a private deployment with HTTPS, a dedicated low-privilege desktop and sample data. Review [validation limits](docs/development/validation.md), [approval semantics](docs/features/approvals.md) and [operations](docs/operations/operations.md) before enabling real work.
 
 ## Dependency checks
 

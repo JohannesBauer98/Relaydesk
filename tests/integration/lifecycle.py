@@ -25,9 +25,9 @@ class EndToEnd(unittest.TestCase):
         admin(download + "unknown", expected=422)
         admin(download + "cli", expected=404)
         for target, entry in {
-            "macos": "src/native/macos/build.sh",
-            "windows": "src/native/windows/Relaydesk.csproj",
-            "linux": "src/native/linux/relaydesk-agent",
+            "macos": "apps/agent/native/macos/build.sh",
+            "windows": "apps/agent/native/windows/Relaydesk.csproj",
+            "linux": "apps/agent/native/linux/relaydesk-agent",
             "cli": "agent/__main__.py",
         }.items():
             with owner.opener.open(f"{URL}/api/{download}{target}?source=true", timeout=10) as response:
@@ -40,8 +40,12 @@ class EndToEnd(unittest.TestCase):
                     self.assertEqual(json.loads(archive.read("relaydesk.json")),
                                      dict(target=target, version=admin("state")["server_version"], source=True))
                     self.assertIn(entry, archive.namelist())
-                    self.assertIn("src/relaydesk_client/api.py", archive.namelist())
-                    self.assertFalse(any(name.startswith(("src/server/", ".relaydesk/")) for name in archive.namelist()))
+                    self.assertIn("apps/agent/README.md", archive.namelist())
+                    if target != "cli":
+                        self.assertIn("apps/agent/native/README.md", archive.namelist())
+                        self.assertIn("apps/console/vendor/LUCIDE-LICENSE.txt", archive.namelist())
+                    self.assertIn("packages/relaydesk_client/api.py", archive.namelist())
+                    self.assertFalse(any(name.startswith(("apps/server/server/", ".relaydesk/")) for name in archive.namelist()))
         self.assertTrue(admin("state")["openai_configured"])
         self.assertEqual(
             sql("SELECT has_table_privilege('rd_app','audit','DELETE')"), "f"

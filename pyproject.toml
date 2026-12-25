@@ -17,14 +17,22 @@ name = "relaydesk"
 dynamic = ["version"]
 requires-python = ">=3.9"
 
+[tool.setuptools.package-dir]
+agent = "apps/agent/agent"
+host = "apps/host/host"
+server = "apps/server/server"
+relaydesk_client = "packages/relaydesk_client"
+console = "apps/console"
+
 [tool.setuptools.dynamic]
 version = {file = "VERSION"}
 
 [tool.setuptools.packages.find]
-where = ["src"]
-include = ["agent*", "host*", "server*", "relaydesk_client*", "ui"]
+where = ["apps/agent", "apps/server", "apps/host", "packages", "apps"]
+namespaces = false
+include = ["agent", "agent.*", "host", "host.*", "server", "server.*", "relaydesk_client", "console"]
 exclude = ["*.__pycache__"]
 
 [tool.setuptools.package-data]
 server = ["migrations/*.sql"]
-ui = ["index.html", "**/*.css", "**/*.js", "LUCIDE-LICENSE.txt"]
+console = ["assets/favicon.ico", "index.html", "**/*.css", "**/*.js", "vendor/LUCIDE-LICENSE.txt"]
