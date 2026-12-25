@@ -6,7 +6,17 @@ from server.auth import admin, identity, organization, workspace_path
 from server.runs.queueing import Run
 
 from . import service
-from .schemas import Account, Block, Budget, Computers, Grant, Group, Named, Role
+from .schemas import (
+    Account,
+    Block,
+    Budget,
+    Computers,
+    Grant,
+    Group,
+    Named,
+    Rename,
+    Role,
+)
 
 router = APIRouter()
 scoped = APIRouter(dependencies=[Depends(workspace_path)])
@@ -21,6 +31,11 @@ def list_workspaces(u=Depends(identity)):
 @router.post("/workspaces", status_code=201)
 def create(data: Named, u=Depends(organization)):
     return service.create(data, u)
+
+
+@scoped.put(ROOT + "/name")
+def rename(data: Rename, u=Depends(admin)):
+    return service.rename(data, u)
 
 
 @scoped.get(ROOT + "/members")

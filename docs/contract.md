@@ -19,6 +19,7 @@ State adds workspaces and an admin-only access summary. With since, me includes 
 
 Workspace admins use these additional routes under the same prefix. See [request schemas](../contracts/api/openapi.json) and [operating limits](features/workspaces.md).
 
+- PUT /name accepts name (1–64 characters after trimming) and revision. Returns id, name and the incremented revision. Duplicate names and stale revisions return 409. A successful change records workspace.renamed.
 - GET /members returns workspace settings, revision, members, roles, groups, accounts and computer_pools. PUT /members/{username} accepts role, optional days and revision. DELETE /members/{user_id}?version=N removes the direct grant. POST /members/{user_id}/suspend takes reason and revision. DELETE /members/{user_id}/suspension?version=N restores eligibility.
 - PUT /group-bindings/{uuid} takes name, role and revision. DELETE the same path with ?version=N. POST /roles accepts name and permissions. Stale revisions and last-admin removal return 409.
 - POST /pools accepts name and agent_ids. DELETE /pools/{id} removes the preset. POST /skills/{id}/copy/{target} accepts name. PUT /budget takes cost_center and nullable monthly_budget.

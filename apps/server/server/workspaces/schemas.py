@@ -7,6 +7,10 @@ class Named(BaseModel, extra="forbid", str_strip_whitespace=True):
     name: str = Field(min_length=1, max_length=64)
 
 
+class Rename(Named):
+    revision: int
+
+
 class Grant(BaseModel, extra="forbid"):
     role: str = Field(min_length=1, max_length=64)
     days: int | None = Field(default=None, ge=1, le=365)

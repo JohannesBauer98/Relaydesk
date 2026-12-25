@@ -1,4 +1,5 @@
 import { securityActions } from "./features/users/security.js";
+import { startRename, cancelRename } from "./features/settings/workspace.js";
 import { closeModal } from "./components/modal.js";
 import { sync } from "./sync.js";
 import { api } from "./core/api.js";
@@ -21,6 +22,8 @@ import { runsActions } from "./features/runs/actions.js";
 const actions = {
   ...securityActions,
   ...workspaceActions,
+  renameWorkspace: () => startRename(render),
+  cancelRename: () => cancelRename(render),
   ...auditActions,
   ...computersActions,
   ...workflowsActions,

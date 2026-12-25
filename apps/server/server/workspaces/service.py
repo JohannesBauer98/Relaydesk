@@ -11,7 +11,17 @@ from server.runs.lifecycle import interrupt
 from server.runs.queueing import Run, enqueue
 from server.skills import export as skill_files
 
-from .schemas import Account, Block, Budget, Computers, Grant, Group, Named, Role
+from .schemas import (
+    Account,
+    Block,
+    Budget,
+    Computers,
+    Grant,
+    Group,
+    Named,
+    Rename,
+    Role,
+)
 
 
 def protect_admins(c):
@@ -136,6 +146,20 @@ def revision(c, w, expected):
         code=409,
         detail="Access changed. Refresh and retry.",
     )
+
+
+def rename(data: Rename, u):
+    w = u["workspace_id"]
+    with pool.connection() as c:
+        revision(c, w, data.revision)
+        row = one(
+            c,
+            "UPDATE workspaces SET name=%s WHERE id=%s RETURNING id,name,revision",
+            data.name,
+            w,
+        )
+        audit(c, u["username"], "workspace.renamed", w, name=row["name"])
+        return row
 
 
 def valid_role(c, w, role):

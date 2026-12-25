@@ -308,6 +308,15 @@ dialog .between + h3 {
   display: none !important;
 }
 
+#workspace-rename {
+  align-items: flex-start;
+}
+#workspace-rename label {
+  margin-top: 0;
+}
+aside > .tag {
+  overflow-wrap: anywhere;
+}
 .space-switch {
   justify-content: flex-start;
   overflow-wrap: anywhere;

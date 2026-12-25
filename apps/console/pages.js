@@ -1,3 +1,4 @@
+import { workspaceSettings } from "./features/settings/workspace.js";
 import { systemOverview } from "./features/settings/system.js";
 import { approvalInbox } from "./features/runs/approval.js";
 import { btn, icon, link, row, tag } from "./components/markup.js";
@@ -112,7 +113,7 @@ function listPage() {
     case "users":
       return (
         head(
-          "Manage organization accounts and initial Default access. Use Members for workspace roles.",
+          "Manage organization accounts and access to the initial workspace. Use Members for workspace roles.",
           btn("reviews", "Access reviews", "shield-check") +
           btn("allSessions", "Sessions", "monitor") +
           btn("user", "Add user", "user-plus", "primary"),
@@ -145,7 +146,7 @@ function listPage() {
       );
     case "settings":
       return (
-        head("Account and deployment status.") + systemOverview() +
+        head("Workspace, account and deployment settings.") + workspaceSettings() + systemOverview() +
         list(
           row(
             "user-round",

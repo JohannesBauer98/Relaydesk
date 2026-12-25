@@ -12,8 +12,8 @@ function userForm(user) {
         "<small>Use 3–64 letters, numbers, dots, underscores or hyphens.</small>" +
         password("Initial password (12–128 characters)", "password", true)) +
     select("role", "Account role", roles, user?.role ?? "viewer") +
-    (user ? check("enabled", "Account enabled", user.enabled) : check("default_access","Also grant this role in Default")) +
-    note("Admin grants organization control. Changing the account role also updates an existing direct role in Default. Manage other grants under Members.");
+    (user ? check("enabled", "Account enabled", user.enabled) : check("default_access","Also grant this role in the initial workspace")) +
+    note("Admin grants organization control. Changing the account role also updates an existing direct role in the initial workspace. Manage other grants under Members.");
   form(
     user ? "Edit user" : "Add user",
     body,
