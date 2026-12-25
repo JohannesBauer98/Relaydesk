@@ -1,45 +1,47 @@
 """Transactional triggers for the shared run queue. All stored instants are UTC."""
 
 import logging
-import os
 
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 from server.core.audit import audit
 from server.core.database import digest, pool, token
-from server.integrations import mail
+from server.integrations import mail, mail_settings
 from server.runs.queueing import Run, enqueue
 
 logger = logging.getLogger(__name__)
 
 
-def mail_status(c):
+def mail_status(c, org=False):
     status = dict(
-        mail_provider=mail.provider(),
+        mail_provider=None,
         mail_checked_at=None,
         mail_error=None,
         mailboxes=[],
     )
     try:
-        accounts = mail.accounts()
+        revision, default, accounts = mail_settings.load(c)
+        if org:
+            status["mail_revision"] = revision
     except mail.MailError as exc:
         status["mail_error"] = str(exc)
         return status
-    if not mail.provider() and os.getenv("MAIL_PROVIDER", "").strip():
-        status["mail_error"] = "Incomplete or unsupported mailbox configuration"
     for key, settings in accounts.items():
         record = c.execute(
             "SELECT checked_at,error FROM mail_feed WHERE mailbox=%s", (key,)
         ).fetchone() or dict(checked_at=None, error=None)
-        if settings is None:
-            status.update(
-                mail_checked_at=record["checked_at"], mail_error=record["error"]
-            )
         with mail.account(settings):
-            status["mailboxes"].append(
-                dict(id=key, label=mail.label(), provider=mail.provider(), **record)
-            )
+            if key == default:
+                status.update(
+                    mail_provider=mail.provider(),
+                    mail_checked_at=record["checked_at"],
+                    mail_error=record["error"],
+                )
+            box = dict(id=key, label=mail.label(), provider=mail.provider(), **record)
+            if org:
+                box["connection"] = mail_settings.public_fields(settings)
+            status["mailboxes"].append(box)
     return status
 
 
@@ -88,16 +90,25 @@ def deliver(c, identity, messages):
 
 
 def poll_mail():
-    for identity, settings in mail.accounts().items():
+    with pool.connection() as c:
+        revision, _, accounts = mail_settings.load(c)
+    for identity, settings in accounts.items():
         with mail.account(settings):
-            poll_inbox(identity)
+            poll_inbox(identity, revision)
 
 
-def poll_inbox(identity):
+def poll_inbox(identity, revision):
     marker = token()
     # Claim the inbox for a bounded period, with no transaction open during
     # network requests. Expired pollers cannot commit a stale cursor.
     with pool.connection() as c:
+        if (
+            c.execute("SELECT revision FROM mail_settings FOR SHARE").fetchone()[
+                "revision"
+            ]
+            != revision
+        ):
+            return
         c.execute(
             "INSERT INTO mail_feed(mailbox) VALUES(%s) ON CONFLICT DO NOTHING",
             (identity,),

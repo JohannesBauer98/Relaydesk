@@ -280,7 +280,7 @@ After server downtime, Relaydesk queues at most one overdue slot per workflow. I
 
 ### Email
 
-Follow the [Microsoft Graph or IMAP setup guide](docs/integrations/mail.md). Configure one or more dedicated inboxes on the server and wait for a successful check under **Settings**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
+Follow the [Microsoft Graph or IMAP setup guide](docs/integrations/mail.md). As an organization admin, open **Default → Settings → Mailbox connections → Connect mailbox**. Connect one or more dedicated inboxes and wait for **Last checked**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
 
 For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `Read the title`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 

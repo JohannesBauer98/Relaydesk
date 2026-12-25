@@ -91,18 +91,17 @@ class ImapTLS(unittest.TestCase):
             ctx, ca = certificate(tmp)
             server.socket = ctx.wrap_socket(server.socket, server_side=True)
             server.commands = []
-            env = dict(
-                MAIL_PROVIDER="imap",
-                MAIL_IMAP_HOST="localhost",
-                MAIL_IMAP_USERNAME="test",
-                MAIL_IMAP_PASSWORD="fixture",
-                MAIL_IMAP_PORT=str(server.server_address[1]),
-                SSL_CERT_FILE=ca,
+            settings = dict(
+                PROVIDER="imap",
+                IMAP_HOST="localhost",
+                IMAP_USERNAME="test",
+                IMAP_PASSWORD="fixture",
+                IMAP_PORT=str(server.server_address[1]),
             )
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                with patch.dict(os.environ, env):
+                with mail.account(settings), patch.dict(os.environ, SSL_CERT_FILE=ca):
                     messages, cursor = mail.fetch({"validity": 17, "next": 2})
             finally:
                 server.shutdown()

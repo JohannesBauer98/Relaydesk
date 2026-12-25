@@ -1,5 +1,6 @@
 import { session } from "../../core/state.js";
-import { row, tag } from "../../components/markup.js";
+import { orgAdmin } from "../../core/permissions.js";
+import { btn, row, tag } from "../../components/markup.js";
 import { fmt } from "../../core/selectors.js";
 
 const mailboxFor = (f) =>
@@ -12,20 +13,26 @@ function mailSummary() {
     return "Waiting for a successful inbox check. See Settings.";
   return (
     session.state.mail_error ||
-    "Set MAIL_PROVIDER or MAIL_ACCOUNTS on the server. See docs/integrations/mail.md."
+    "Connect a mailbox under Default → Settings."
   );
 }
 function mailboxStatus() {
-  if (!session.state.mailboxes.length)
-    return row("mail", "Mailbox connections", mailSummary());
-  return session.state.mailboxes
-    .map((m) =>
+  const { mailboxes, mail_revision, mail_error } = session.state;
+  const manage = orgAdmin() && mail_revision != null;
+  const heading = row("mail", "Mailbox connections",
+    (!mailboxes.length && mail_error) || (manage
+      ? "Use Microsoft 365 or IMAP over TLS for email triggers."
+      : "Organization admins manage mailboxes in the Default workspace."),
+    manage ? btn("mailbox", "Connect mailbox", "plus") : "");
+  return heading + mailboxes
+    .map((m, index) =>
       row(
         "mail",
         m.label,
         m.error ||
           (m.checked_at ? "Last checked " + fmt(m.checked_at) : "Connecting…"),
-        tag(providerName(m), m.error ? "red" : m.checked_at ? "green" : "gold"),
+        tag(providerName(m), m.error ? "red" : m.checked_at ? "green" : "gold") +
+          (manage ? btn("mailbox:" + index, "Edit mailbox", "settings-2") : ""),
       ),
     )
     .join("");
