@@ -33,7 +33,7 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
     if controls.simulation_only and (flow["approval"] or {}).get("mode") != "simulate":
         raise HTTPException(403, "Deployment requires simulated approval")
     admit(c, wid, flow["workspace_id"], request_id)
-    settings = openai_settings.summary(c, False)
+    settings = openai_settings.summary(c, flow["workspace_id"], False)
     if not settings["openai_configured"]:
         raise HTTPException(409, "Configure OpenAI in Settings")
     model = settings["model"]

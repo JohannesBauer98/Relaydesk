@@ -30,7 +30,7 @@ function launchForm(f) {
     return modal(
       "OpenAI key required",
       note(
-        "Ask an administrator to add an API key in Settings → OpenAI.",
+        "Ask a workspace administrator to add an API key in Settings → OpenAI.",
       ),
     );
   }

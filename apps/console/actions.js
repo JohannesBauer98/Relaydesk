@@ -7,7 +7,7 @@ import { copySecret } from "./components/secret.js";
 import { passwordForm, userForm } from "./features/users/forms.js";
 import { find } from "./core/selectors.js";
 import { workspaceActions } from "./features/workspaces/access.js";
-import { orgAdmin } from "./core/permissions.js";
+import { admin, orgAdmin } from "./core/permissions.js";
 import { ssoForm } from "./features/settings/sso.js";
 import { openaiForm } from "./features/settings/openai.js";
 import { listFilters } from "./components/search.js";
@@ -50,7 +50,7 @@ const actions = {
     if (orgAdmin()) return ssoForm();
   },
   openai() {
-    if (orgAdmin()) return openaiForm();
+    if (admin()) return openaiForm();
     return;
   },
   password() {

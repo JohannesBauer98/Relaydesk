@@ -59,7 +59,6 @@ def migrate():
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
-        initialize(c)
         for name in ("002_sso.sql", "003_triggers.sql", "004_power.sql"):
             c.execute((MIGRATIONS / name).read_text())
         if not c.execute("SELECT id FROM users LIMIT 1").fetchone():
@@ -75,8 +74,10 @@ def migrate():
         c.execute((MIGRATIONS / "006_approvals.sql").read_text())
         c.execute((MIGRATIONS / "007_agent_version.sql").read_text())
         c.execute((MIGRATIONS / "008_workflow_limits.sql").read_text())
-        c.execute((MIGRATIONS / "009_sso_settings.sql").read_text())
-        c.execute((MIGRATIONS / "010_identity.sql").read_text())
+        c.execute((MIGRATIONS / "009_workspace_openai.sql").read_text())
+        initialize(c)
+        c.execute((MIGRATIONS / "010_sso_settings.sql").read_text())
+        c.execute((MIGRATIONS / "011_identity.sql").read_text())
         audit(c, "system", "schema.applied", "database")
 
 

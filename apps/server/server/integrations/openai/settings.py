@@ -1,14 +1,16 @@
-"""Deployment-wide defaults. Only the control plane can decrypt credentials."""
+"""Workspace settings. Only the control plane can decrypt credentials."""
 
+import hmac
 import os
 import re
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field, SecretStr
 
-from server.auth import organization
+from server.auth import admin
 from server.core.audit import audit
 from server.core.database import one, pool
 
@@ -20,6 +22,11 @@ def cipher():
     return Fernet(os.environ["OPENAI_STORAGE_KEY"])
 
 
+def fingerprint(key):
+    # Fernet encryption is randomized. A keyed digest enforces uniqueness across rows.
+    return hmac.digest(os.environ["OPENAI_STORAGE_KEY"].encode(), key, "sha256")
+
+
 def initialize(c):
     # The migration job alone receives legacy environment values.
     if not os.getenv("OPENAI_STORAGE_KEY"):
@@ -27,31 +34,56 @@ def initialize(c):
             "Run scripts/init.py or restore runtime.env before upgrading."
         )
     box = cipher()
-    existing = c.execute("SELECT encrypted_key FROM openai_settings").fetchone()
-    if existing:
-        if existing[0]:
+    rows = c.execute(
+        "SELECT workspace_id,encrypted_key,key_fingerprint FROM openai_settings"
+    ).fetchall()
+    for wid, encrypted, stored in rows:
+        if encrypted:
             try:
-                box.decrypt(existing[0])
+                raw = box.decrypt(encrypted)
             except InvalidToken:
                 raise RuntimeError("Restore the original OpenAI storage key.") from None
-        return
+            if stored is None:
+                c.execute(
+                    "UPDATE openai_settings SET key_fingerprint=%s WHERE workspace_id=%s",
+                    (fingerprint(raw), wid),
+                )
+    if not rows:
+        import_legacy(c, box)
+    c.execute(
+        """INSERT INTO openai_settings(workspace_id,model)
+           SELECT id,%s FROM workspaces ON CONFLICT(workspace_id) DO NOTHING""",
+        (MODELS[0],),
+    )
+
+
+def import_legacy(c, box):
     key = os.getenv("OPENAI_API_KEY", "").strip()
     model = os.getenv("OPENAI_MODEL") or MODELS[0]
     if not re.fullmatch(r"[a-zA-Z0-9._:-]{1,200}", model):
         raise RuntimeError("Invalid legacy OpenAI model")
     c.execute(
-        "INSERT INTO openai_settings(model,encrypted_key) VALUES(%s,%s)",
-        (model, box.encrypt(key.encode()) if key else None),
+        """INSERT INTO openai_settings(workspace_id,model,encrypted_key,key_fingerprint)
+           VALUES(1,%s,%s,%s)""",
+        (
+            model,
+            box.encrypt(key.encode()) if key else None,
+            fingerprint(key.encode()) if key else None,
+        ),
     )
     c.execute(
-        """UPDATE runs SET openai_model=%s WHERE status IN ('queued','running')
+        """UPDATE runs SET openai_model=%s WHERE workspace_id=1 AND status IN ('queued','running')
            AND openai_model IS NULL""",
         (model,),
     )
 
 
-def credentials(c):
-    row = one(c, "SELECT model,encrypted_key,revision FROM openai_settings")
+def credentials(c, workspace_id):
+    row = one(
+        c,
+        "SELECT model,encrypted_key,revision FROM openai_settings WHERE workspace_id=%s",
+        workspace_id,
+    )
     try:
         encrypted = row["encrypted_key"]
         key = cipher().decrypt(encrypted).decode() if encrypted else ""
@@ -60,8 +92,8 @@ def credentials(c):
     return row["model"], key, row["revision"]
 
 
-def summary(c, privileged):
-    model, key, revision = credentials(c)
+def summary(c, workspace_id, privileged):
+    model, key, revision = credentials(c, workspace_id)
     result = dict(model=model, openai_configured=bool(key))
     if privileged:
         result.update(
@@ -100,9 +132,10 @@ def verify(model, key):
 
 
 @router.put("/settings/openai")
-def update(data: Settings, u=Depends(organization)):
+def update(data: Settings, u=Depends(admin)):
+    workspace_id = u["workspace_id"]
     with pool.connection() as c:
-        current, key, revision = credentials(c)
+        current, key, revision = credentials(c, workspace_id)
     conflict = HTTPException(409, "Settings changed. Close this dialog and refresh.")
     if data.revision != revision:
         raise conflict
@@ -116,23 +149,29 @@ def update(data: Settings, u=Depends(organization)):
     # Keep network I/O outside the transaction. Reject stale edits atomically.
     verify(data.model, key)
     with pool.connection() as c:
-        if not c.execute(
-            """UPDATE openai_settings SET model=%s, encrypted_key=coalesce(%s,encrypted_key),
-               revision=revision+1 WHERE revision=%s""",
-            (
-                data.model,
-                cipher().encrypt(key.encode()) if replacement else None,
-                revision,
-            ),
-        ).rowcount:
+        try:
+            changed = c.execute(
+                """UPDATE openai_settings SET model=%s, encrypted_key=coalesce(%s,encrypted_key),
+                   key_fingerprint=%s, revision=revision+1 WHERE workspace_id=%s AND revision=%s""",
+                (
+                    data.model,
+                    cipher().encrypt(key.encode()) if replacement else None,
+                    fingerprint(key.encode()),
+                    workspace_id,
+                    revision,
+                ),
+            ).rowcount
+        except UniqueViolation:
+            raise HTTPException(409, "Use a separate API key for each workspace.") from None
+        if not changed:
             raise conflict
         audit(
             c,
             u["username"],
             "settings.openai",
-            "deployment",
+            workspace_id,
             previous_model=current,
             model=data.model,
             key_changed=replacement,
         )
-        return summary(c, True)
+        return summary(c, workspace_id, True)

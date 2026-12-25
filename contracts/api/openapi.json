@@ -6056,6 +6056,53 @@
         "summary": "Rotate"
       }
     },
+    "/api/workspaces/{workspace_id}/settings/openai": {
+      "put": {
+        "operationId": "update_api_workspaces__workspace_id__settings_openai_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update"
+      }
+    },
     "/api/workspaces/{workspace_id}/skills": {
       "post": {
         "operationId": "skill_api_workspaces__workspace_id__skills_post",

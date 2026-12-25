@@ -109,6 +109,7 @@ for scoped in (
     workflows,
     webhooks,
     runs,
+    openai_settings,
     events,
     power,
     triggers,

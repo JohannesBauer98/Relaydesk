@@ -129,7 +129,7 @@ def state(
             audit=c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100").fetchall()
             if privileged and include_audit
             else [],
-            **openai_settings.summary(c, org),
+            **openai_settings.summary(c, u["workspace_id"], privileged),
             sso_enabled=sso.enabled(c),
             **power.state(c, privileged),
             **(
