@@ -1,5 +1,5 @@
 import { approvalGraph, approvalPanel } from "./approval.js";
-import { accessLabel, creationBar, creationSettings } from "./creation.js";
+import { accessLabel, creationBar, editableSettings } from "./creation.js";
 import { find } from "../../core/selectors.js";
 import { triggerPanel, triggerSummary } from "./triggers.js";
 import { btn, esc, icon, link, note, row, textBlock, tile } from "../../components/markup.js";
@@ -37,7 +37,7 @@ function graph(f, { data, editable, mode }) {
 }
 
 function settings({ data, editable, creating }, machines, full) {
-  if (creating && full) return creationSettings(data, machines);
+  if (creating && full) return `<h2>Workflow settings</h2>${editableSettings(data, machines, true)}`;
   const summary = details([
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
     ["Availability", poolSummary(machines, data)],
@@ -46,15 +46,20 @@ function settings({ data, editable, creating }, machines, full) {
     creating ? ["App access", accessLabel(machines), "access-label", "lock-keyhole"]
       : ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
     ["Result review", data.require_approval ? "Admin approval" : "Automatic"],
-    ...(!full || !editable ? [["Timeout", data.timeout + " seconds"]] : []),
+    ...(!full || !editable ? [
+      ["Timeout", data.timeout + " seconds"],
+      ["Max steps per run", data.max_steps],
+      ["Loop detection", data.loop_detection === 0 ? "Off" : data.loop_detection + " cycles"],
+    ] : []),
   ]);
   if (!full) return `<div class="workflow-summary"><div class="between"><h3>Workflow settings</h3>
     <button id="show-settings" class="bare">${creating ? "Edit" : "View"} ${icon("arrow-right")}</button></div>${summary}</div>`;
-  return `<div class="between"><h2>Workflow settings</h2>
-    ${editable ? `<button id="edit-settings">${icon("pencil")} Edit settings</button>` : ""}</div>
+  if (editable) return `<h2>Workflow settings</h2>
+    <label>Workflow name<input id="settings-name" required maxlength="100" value="${esc(data.name)}"></label>
     ${summary}
-    ${editable ? note("The model is configured for all workflows in Settings → OpenAI.") : ""}
-    ${editable ? `<label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${data.timeout}" required></label>` : ""}
+    ${note("The model is configured for all workflows in Settings → OpenAI.")}
+    ${editableSettings(data, machines, false)}`;
+  return `<h2>Workflow settings</h2>${summary}
     <hr><h3>Computer pool</h3><p>One available agent claims each job.</p>
     ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a, data))).join("")}
     ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
@@ -114,7 +119,7 @@ export function workflow(f) {
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
   const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
     (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : "Resume", f.enabled ? "pause" : "play") : "") : "";
-  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`]),
+  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`, `${data.max_steps} steps max`]),
     (session.state.access ? btn("resourceAccess:" + f.id, "Resource access", "lock") : "") + actions + controls + (dirty ? "" : launch(f)))) +
     (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
     `<div class="editor" ${saving ? "inert" : ""}>${graph(f, editor)}

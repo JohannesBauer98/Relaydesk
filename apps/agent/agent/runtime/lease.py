@@ -7,6 +7,8 @@ from relaydesk_client.errors import Stop
 class Lease:
     def __init__(self, api, job, stop_file):
         self.api = api
+        self.remaining_steps = job.get("remaining_steps", 30)
+        self.loop_detection = job.get("loop_detection", 0)
         self.tracing = job.get("trace_actions", False)
         self.auth = {"id": job["id"], "lease": job["lease"]}
         self.deadline = time.monotonic() + job["timeout"]

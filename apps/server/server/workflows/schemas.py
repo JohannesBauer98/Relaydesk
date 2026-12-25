@@ -3,6 +3,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from server.core.schemas import Label
+from server.integrations.openai.policy import MAX_STEPS
 from server.runs.approvals import Approval
 
 Instructions = Annotated[
@@ -42,6 +43,8 @@ class Workflow(BaseModel):
     approval: Approval | None = None
     require_approval: bool
     timeout: int = Field(ge=30, le=1800)
+    max_steps: int = Field(default=30, ge=1, le=MAX_STEPS, strict=True)
+    loop_detection: int = Field(default=3, ge=0, le=MAX_STEPS, strict=True)
 
     @model_validator(mode="after")
     def check_source(self):

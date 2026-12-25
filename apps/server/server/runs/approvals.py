@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field, model_validator
 from server.core.audit import audit
 from server.core.database import digest, one, pool
 from server.core.schemas import Label
-from server.integrations.openai.policy import MAX_STEPS
 
 Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
 Principal = Annotated[
@@ -162,7 +161,9 @@ def prepare(c, rid, steps):
         audit(c, "system", "run.failed", rid, reason="Preparation context changed")
         return {"status": "failed"}
     rule = ctx["rule"]
-    if rule["mode"] == "desktop" and steps >= MAX_STEPS:
+    if rule["mode"] == "desktop" and steps >= one(
+        c, "SELECT max_steps FROM workflows WHERE id=%s", ctx["workflow_id"]
+    )["max_steps"]:
         reason = "Preparation used the entire decision budget."
         c.execute(
             "UPDATE runs SET status='failed',result='',error=%s WHERE id=%s", (reason, rid)
@@ -346,7 +347,7 @@ def resume(c, job):
         stop(c, r, "Approval context or permissions changed.")
         return False
     # Older approvals may already be queued with no decisions left.
-    if r["steps"] >= MAX_STEPS:
+    if job["remaining_steps"] <= 0:
         stop(c, r, "Decision budget exhausted before dispatch.")
         return False
     # Keep the run-wide counter. The proposal lives in the approval snapshot.

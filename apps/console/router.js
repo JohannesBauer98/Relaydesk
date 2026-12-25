@@ -148,7 +148,6 @@ export function applySnapshot(user, fresh, force) {
     render();
     refreshAppAccess();
     refreshRunPool();
-    $("#app-groups")?.dispatchEvent(new Event("agent-report"));
   }
   if (table?.isConnected) table.refresh(force || runsChanged);
   if (

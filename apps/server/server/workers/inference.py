@@ -16,6 +16,10 @@ from .leases import authenticate
 from .schemas import Step
 
 
+# Workflow edits are locked out while a run is queued, active or awaiting approval.
+STEP_LIMIT = "(SELECT max_steps FROM workflows WHERE id=runs.workflow_id)"
+
+
 def decide(data: Step, request: Request):
     marker = token()
     with pool.connection() as c:
@@ -23,17 +27,17 @@ def decide(data: Step, request: Request):
         aid = agent["id"]
         job = c.execute(
             f"""UPDATE runs SET step_token=%s,steps=steps+1
-             WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
+             WHERE {ACTIVE} AND step_token IS NULL AND steps<{STEP_LIMIT}
              RETURNING workspace_id,input,history,workflow_id,steps,openai_model,approval""",
-            (marker, *active(data, aid), model.MAX_STEPS),
+            (marker, *active(data, aid)),
         ).fetchone()
         if job is None:
             # The worker stops on 409. Commit the interruption before replying,
             # without disturbing another lease or a decision still in flight.
             interrupt(
                 c,
-                f"{ACTIVE} AND step_token IS NULL AND steps>=%s",
-                (*active(data, aid), model.MAX_STEPS),
+                f"{ACTIVE} AND step_token IS NULL AND steps>={STEP_LIMIT}",
+                active(data, aid),
                 "Decision budget exhausted. Check the target before rerunning.",
             )
         elif (

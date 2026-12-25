@@ -56,7 +56,6 @@ async function appPermissions(browser) {
   await p.reload();
   await click("editFlow:1");
   await p.click("#settings-tab");
-  await p.click("#edit-settings");
   await policy.getByText(/older workflow/).waitFor();
   await mac.getByText(/saved restrictions/).waitFor();
   assert.equal(await policy.locator("input,button,select").count(), 0);

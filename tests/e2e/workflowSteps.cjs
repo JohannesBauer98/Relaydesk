@@ -46,7 +46,18 @@ module.exports = async function workflowSteps(browser) {
   await p.fill("[name=result]", "Return the title");
   await p.click("dialog [type=submit]");
   await p.click("#settings-tab");
+  assert.equal(await p.locator("#edit-settings").count(), 0);
+  assert.equal(await p.inputValue("#max-steps"), "30");
+  assert.equal(await p.inputValue("#loop-detection"), "3");
   await p.fill("#duration", "150");
+  await p.fill("#max-steps", "201");
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Max steps per run')");
+  await p.fill("#max-steps", "60");
+  await p.fill("#loop-detection", "");
+  await p.click("#save-workflow");
+  await p.waitForSelector("#toast:text('Loop detection')");
+  await p.fill("#loop-detection", "0");
   await nodes.last().click();
   await p.check("#review");
   await p.click("#save-workflow");
@@ -59,6 +70,8 @@ module.exports = async function workflowSteps(browser) {
   assert.equal(await p.inputValue("#instructions"), "Close the window");
   assert.equal(await p.locator("main script").count(), 0);
   assert.equal(state.workflows[0].timeout, 150);
+  assert.equal(state.workflows[0].max_steps, 60);
+  assert.equal(state.workflows[0].loop_detection, 0);
   assert.ok(state.workflows[0].require_approval);
   await p.setViewportSize({width: 375, height: 812});
   assert.equal(await p.evaluate(() => document.body.scrollWidth), 375);

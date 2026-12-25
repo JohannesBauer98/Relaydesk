@@ -23,7 +23,7 @@ Open **Approvals → Before action** and compare the input, proposal, exact inst
 
 ## Decision budget and results
 
-Preparation and the approved desktop task share 30 model decisions. If preparation uses 29 decisions, the worker can request one more. At 30 the run fails without requesting desktop approval. A simulation can still issue a receipt because it needs no further decisions. The new lease clears the result field and keeps the original proposal in the approval snapshot. If the model fails, check the error and the actual target before retrying.
+Preparation and the approved desktop task share the workflow step budget (30 model decisions by default). With that default, if preparation uses 29 decisions, the worker can request one more. At 30 the run fails without requesting desktop approval. A simulation can still issue a receipt because it needs no further decisions. The new lease clears the result field and keeps the original proposal in the approval snapshot. If the model fails, check the error and the actual target before retrying.
 
 ## Upgrade and rollback
 

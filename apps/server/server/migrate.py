@@ -74,6 +74,7 @@ def migrate():
         c.execute((MIGRATIONS / "005_workspaces.sql").read_text())
         c.execute((MIGRATIONS / "006_approvals.sql").read_text())
         c.execute((MIGRATIONS / "007_agent_version.sql").read_text())
+        c.execute((MIGRATIONS / "008_workflow_limits.sql").read_text())
         audit(c, "system", "schema.applied", "database")
 
 
