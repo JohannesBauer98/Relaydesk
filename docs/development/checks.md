@@ -4,16 +4,16 @@ Use Python 3.9+ (3.12 recommended), Node 22+, npm, Google Chrome, Docker
 and Compose. Run commands at repository root. `make doctor` checks Python,
 Node and Docker. `make setup` creates .venv-dev and installs development
 tools, the editable Python packages and Playwright Core. Chrome must already be installed. For image
-fixture tests install the Pillow version in src/agent/requirements-desktop.txt
+fixture tests install the Pillow version in apps/agent/requirements/desktop.txt
 into the same environment. No live desktop or API key is needed.
 
-Application code lives under `src/`. Keep imports such as `from agent`
+Application code lives under `apps/` and `packages/`. Keep imports such as `from agent`
 and `from server` unchanged. The checkout launchers in `agent/` and
 `host/` preserve `python -m agent` and `python -m host` without installation.
 For direct imports outside Make, install with `python -m pip install -e .`
 in your virtual environment. Install runtime dependencies separately for
 the component you use. Update scripts that reference source files to use
-`src/` and rebuild images and desktop bundles. To roll back, restore the
+the [repository map](../architecture/repository-map.md) and rebuild images and desktop bundles. To roll back, restore the
 previous checkout, recreate the environment and rebuild. No database or
 profile changes are needed.
 
@@ -30,7 +30,7 @@ profile changes are needed.
 | RELAYDESK_TEST_UI=1 make verify | Combined checks including Chrome and the loopback power scenario |
 
 Image builds and setup can download dependencies. Tests use synthetic inputs.
-For native platform checks see [native](../../src/native/README.md). Run those
+For native platform checks see [native](../../apps/agent/native/README.md). Run those
 separately on each platform. Inspect skipped tests and report coverage gaps.
 
 For an intentional API change, edit the model, update all clients and the
@@ -55,4 +55,4 @@ The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAP
 
 After changing VERSION, update the README, upgrade instructions and changelog. Run `make sync-release` to rewrite the version labels and URLs in both languages and both legal pages. Run `make test-parity` to check the static links and agent status and setup text. Commit the reviewed result.
 
-From a clean checkout of the intended release commit, run `python3 scripts/release.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
+From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.

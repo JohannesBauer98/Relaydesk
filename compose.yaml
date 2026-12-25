@@ -11,7 +11,9 @@ services:
       timeout: 3s
       retries: 30
   migrate:
-    build: .
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
     command: ["python", "-m", "server.migrate"]
     depends_on:
       db:
@@ -26,7 +28,9 @@ services:
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
     restart: unless-stopped
     env_file:
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env

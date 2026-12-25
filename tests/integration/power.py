@@ -207,7 +207,7 @@ class Power(TestCase):
         from host.providers import PROVIDERS
 
         examples = json.loads(
-            Path("docs/providers.md").read_text().split("```json")[1].split("```")[0]
+            Path("docs/integrations/providers.md").read_text().split("```json")[1].split("```")[0]
         )["targets"]
         self.assertEqual({cfg["provider"] for cfg in examples.values()}, set(PROVIDERS))
         api = Api(URL, self.host["token"])

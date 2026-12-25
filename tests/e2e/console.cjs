@@ -191,10 +191,10 @@ async function mock(route, req) {
   assert.equal(new URL(req.url()).origin, origin);
   if (req.url().startsWith(origin + "/api/")) return api(route, req);
   const asset = new URL(req.url()).pathname.slice(1) || "index.html";
-  if (asset === "favicon.ico") return route.fulfill({ status: 204 });
+  if (asset === "assets/favicon.ico") return route.fulfill({ status: 204 });
   assert.match(asset, /^(?:index\.html|(?:[a-z-]+\/)*[a-z-]+\.(?:js|css))$/);
   await route.fulfill({
-    path: path.join(__dirname, "../../src/ui", asset),
+    path: path.join(__dirname, "../../apps/console", asset),
     headers: {
       "content-security-policy":
         "default-src 'self'; style-src 'self'; script-src 'self'",
