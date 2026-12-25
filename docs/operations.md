@@ -171,3 +171,9 @@ To roll back to v0.2.0, drain work again, restore the previous images, agent bui
 From v0.2.1, back up PostgreSQL and configuration, drain work and stop agents. Use the same Compose project and configuration with the new release. Run `docker compose up --build -d --wait` and check `docker compose ps -a`. The migration service should exit successfully. No database schema or agent protocol changes are required for this patch.
 
 Rebuild desktop apps and helpers or reinstall the CLI from v0.2.2. Check local permissions, then confirm versions in Settings → System overview. From the release checkout, verify all four downloads with `python3 scripts/release.py --container "$(docker compose ps -q app)"`. To roll back, drain work and restore the v0.2.1 images, configuration and agents together.
+
+## Upgrade to v0.2.3
+
+From v0.2.2, drain active runs, stop agents and back up PostgreSQL and configuration. Use the same Compose project and volumes. Run `docker compose up --build -d --wait` and check that the migration exits successfully. No database or protocol changes are required.
+
+Rebuild the native apps with their matching helpers or reinstall the CLI. Recheck macOS Accessibility and Screen Recording after replacing a local build. Verify the agent versions and availability in Settings → System overview, then run `python3 scripts/release.py --container "$(docker compose ps -q app)"` from the release checkout to compare the bundled downloads. To roll back, drain work and restore the v0.2.2 images, configuration and agents together.

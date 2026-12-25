@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 — Unreleased
+## [0.2.3](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3) — 2026-12-25
 
 - Resolve competing macOS windows using Accessibility focus and Quartz geometry. Keep pointer checks in place when suggestions cover the target.
 - Wait for a stable new window after a new-window shortcut. Keep existing and foreign windows protected and report the last observed condition on timeout.

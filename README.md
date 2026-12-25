@@ -20,7 +20,7 @@
 
 ## What's new in 0.2.3
 
-Desktop agents wait for a stable new window after a new-window shortcut. A timeout now explains what prevented verification. Existing windows stay protected. Rebuild the desktop helper or reinstall the CLI to use this change.
+Desktop agents wait for a stable new window after a new-window shortcut. A timeout now explains what prevented verification. Existing windows stay protected. On macOS, the driver checks which window has keyboard focus when several surfaces overlap. See [upgrade and rollback](docs/operations.md#upgrade-to-v023).
 
 ## What's new in 0.2.2
 
@@ -128,7 +128,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-For [v0.2.2](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.2), extract the server source ZIP or run `git switch --detach v0.2.2` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
+For [v0.2.3](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3), extract the server source ZIP or run `git switch --detach v0.2.3` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
