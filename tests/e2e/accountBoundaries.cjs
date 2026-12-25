@@ -123,5 +123,10 @@ module.exports = async function accountBoundaries(browser) {
     await open(action, 1);
     assert.equal(await page.locator("dialog[open]").count(), 0, action);
   }
+  await page.clock.install();
+  await page.evaluate(async () => (await import("/components/modal.js")).toast("Temporary notice"));
+  await page.getByText("Temporary notice").waitFor();
+  await page.clock.fastForward(4501);
+  assert.equal(await page.textContent("#toast"), "");
   await page.close();
 };

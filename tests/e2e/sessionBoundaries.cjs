@@ -12,8 +12,9 @@ module.exports = async function sessionBoundaries(browser) {
   let activity = 0;
   let revoked = false;
   let recovery = "empty";
-  await page.route("**/*", (route, req) => {
+  await page.route("**/*", async (route, req) => {
     const { pathname } = new URL(req.url());
+    if (pathname === "/" && recovery === "available") await page.checkpointCoverage?.();
     if (pathname === "/api/state") {
       if (revoked) return route.fulfill({ status: 403, json: {} });
       return online ? route.fulfill({ json: data }) : route.fulfill({ status: 503, body: "unavailable" });
@@ -105,7 +106,6 @@ module.exports = async function sessionBoundaries(browser) {
   await page.getByText("No directory").waitFor();
   await page.getByText("Continue with single sign-on").waitFor();
   recovery = "available";
-  await page.checkpointCoverage?.();
   await page.evaluate(() => window.dispatchEvent(new Event("relaydesk:revoked")));
   await page.waitForURL(origin + "/?workspace=2#workflows");
   await page.locator("aside").getByText("other").waitFor();

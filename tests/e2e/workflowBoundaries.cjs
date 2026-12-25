@@ -104,7 +104,7 @@ module.exports = async function workflowBoundaries(browser) {
     const { session } = await import("/core/state.js");
     const { mailSummary, mailboxStatus } = await import("/features/workflows/mail.js");
     const { triggerPanel } = await import("/features/workflows/triggers.js");
-    const { appName } = await import("/features/workflows/applications.js");
+    const { appName, appSummary } = await import("/features/workflows/applications.js");
     const { accessLabel } = await import("/features/workflows/creation.js");
     const { runDetail } = await import("/features/runs/detail.js");
     const { resetEvents } = await import("/features/audit/events.js");
@@ -112,22 +112,27 @@ module.exports = async function workflowBoundaries(browser) {
     const rule = { reviewers: ["absent"], escalators: [], recipients: [], minutes: 1,
       action: "Example", instructions: "Review", on_timeout: "stop" };
     delete session.state.approval_directory;
-    session.state.mailboxes = [{ id: "missing", label: "Pending" }];
+    session.state.mailboxes = [{ id: "missing", label: "Pending" },
+      { id: "broken", label: "Broken", error: "Sync failed" }];
     const flow = { id: 8, name: "Sample", enabled: true, email: { mailbox: "removed", sender: "demo@example.org" },
       schedule: { cron: "0 * * * *", timezone: "Invalid/Zone", next_at: "2026-03-01T10:00:00Z" } };
     const pending = mailSummary(), status = mailboxStatus(), fallback = triggerPanel(flow);
     session.me.role = "viewer";
+    const readOnly = appSummary(flow, session.state.agents);
     const paused = triggerPanel({ ...flow, enabled: false });
     const run = { id: 1, input: "input", status: "awaiting_approval", result: "Hidden until done",
       approval: { rule, stage: 1, requester: 9 } };
     const waiting = runDetail(run);
     const complete = runDetail({ ...run, status: "succeeded" });
     resetEvents();
-    return { pending, status, fallback, paused, waiting, complete, problem: approvalError(rule),
+    return { readOnly, pending, status, fallback, paused, waiting, complete, problem: approvalError(rule),
       path: appName("/folder/"), label: accessLabel([{ poll_mode: "managed", approved_apps: ["a", "b"] }]) };
   });
+  assert.equal(degraded.readOnly, "");
   assert.match(degraded.pending, /Waiting for a successful inbox check/);
   assert.match(degraded.status, /Connecting…/);
+  assert.match(degraded.status, /Sync failed/);
+  assert.match(degraded.status, /tag red/);
   assert.match(degraded.fallback, /browser time/);
   assert.match(degraded.fallback, /Mailbox unavailable/);
   assert.match(degraded.fallback, /Select a configured mailbox/);

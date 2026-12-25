@@ -49,6 +49,16 @@ module.exports = async function auditPaging(browser) {
   await click("clearEvents");
   await page.locator('[data-action="older"]').waitFor();
   assert.deepEqual(history.at(-1), {});
+  await page.fill("#filters [name=q]", "demo");
+  await page.click('#chips [data-remove="q"]');
+  assert.equal(await page.evaluate(() => document.activeElement.name), "q");
+  await page.selectOption("#filters [name=range]", "custom");
+  await page.fill("#filters [name=since]", "2026-03-02T10:00");
+  await page.fill("#filters [name=until]", "2026-03-01T10:00");
+  await page.getByText("Check the filter values and time range.").waitFor();
+  const before = history.length;
+  await page.evaluate(async () => (await import("/sync.js")).sync(true));
+  assert.equal(history.length, before);
   assert.deepEqual(errors, []);
   await page.close();
 };

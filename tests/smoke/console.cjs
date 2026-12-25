@@ -11,6 +11,8 @@ const smoke = require("../e2e/smoke.cjs");
   const chrome = await chromium.launch({ channel: "chrome", headless: true });
   const browser = require("./coverage.cjs").measure(chrome);
   try {
+    await require("../e2e/creationRaces.cjs")(browser);
+    await require("../e2e/versionRaces.cjs")(browser);
     await require("../e2e/historyRefresh.cjs")(browser);
     await require("../e2e/draftValidation.cjs")(browser);
     await require("../e2e/accountBoundaries.cjs")(browser);

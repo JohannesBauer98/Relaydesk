@@ -19,7 +19,7 @@ module.exports = async function accessDenials(browser) {
       roles: [{ name: "viewer", permissions: [] }],
       members: [
         { id: 6, username: "maria", source: "Direct", role: "viewer", permissions: [], queued: 1, running: 1 },
-        { id: 9, username: "alex", source: "Group", role: "viewer", expires_at: "2026-03-01T12:00:00Z" },
+        { id: 9, username: "alex", queued: 2, running: 0, source: "Group", role: "viewer", expires_at: "2026-03-01T12:00:00Z" },
       ],
       groups: [{ external_id: "group", role: "viewer", label: "Staff", members: 2 }],
       accounts: [{ id: 7, name: "Robot", workflow_id: 4, enabled: true, owner: "maria" }],
@@ -28,8 +28,10 @@ module.exports = async function accessDenials(browser) {
   };
   const writes = [];
   let allow = false;
-  await page.route("**/*", (route, req) => {
+  await page.route("**/*", async (route, req) => {
     const url = new URL(req.url());
+    // Collect the old document after navigation starts, before Chrome discards it.
+    if (url.pathname === "/" && url.search === "?workspace=3") await page.checkpointCoverage?.();
     if (url.pathname.endsWith("/state")) return route.fulfill({ json: data });
     if (req.method() !== "GET") {
       writes.push([req.method(), url.pathname + url.search, req.postDataJSON()]);
@@ -50,6 +52,7 @@ module.exports = async function accessDenials(browser) {
   for (const [action, id, method, path, body, fields = {}] of [
     ["grant", null, "PUT", "/members/a%2Bb", { role: "viewer", revision: 6, days: 7 }, { username: "a+b", days: "7" }],
     ["bindGroup", null, "PUT", "/group-bindings/new%20id", { role: "viewer", name: "Sample", revision: 6 }, { gid: "new id" }],
+    ["suspend", 9, "POST", "/members/9/suspend", { reason: "Sample", revision: 6 }],
     ["suspend", 6, "POST", "/members/6/suspend", { reason: "Sample", revision: 6 }],
     ["budget", null, "PUT", "/budget", { cost_center: "Sales", monthly_budget: null }, { budget: "" }],
     ["grant", 6, "PUT", "/members/maria", { role: "viewer", revision: 6, days: null }],
@@ -109,7 +112,6 @@ module.exports = async function accessDenials(browser) {
   await page.click('[data-action="spaces"]');
   await page.click('[data-action="newSpace"]');
   await page.fill('dialog input[name=name]', "Team C");
-  await page.checkpointCoverage?.();
   await page.click('dialog [type=submit]');
   await page.waitForURL(origin + "/?workspace=3#workflows");
   assert.deepEqual(writes, [["POST", "/api/workspaces", { name: "Team C" }]]);

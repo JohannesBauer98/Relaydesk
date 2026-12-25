@@ -21,6 +21,14 @@ module.exports = async function triggerBoundaries(browser) {
   });
   await page.goto(origin + "/#workflows");
   await page.getByText("Sample", { exact: true }).waitFor();
+  await page.fill("#flow-search", "Samp");
+  flow.email = { mailbox: "finance" };
+  await page.evaluate(async () => (await import("/sync.js")).sync(true));
+  assert.equal(await page.evaluate(() => document.activeElement.id), "flow-search");
+  assert.equal(await page.inputValue("#flow-search"), "Samp");
+  await page.getByText("finance@example.org", { exact: true }).waitFor();
+  delete flow.email;
+  await page.evaluate(async () => (await import("/sync.js")).sync(true));
   const open = action => page.evaluate(async action => {
     const { workflowsActions } = await import("/features/workflows/actions.js");
     workflowsActions[action](8);

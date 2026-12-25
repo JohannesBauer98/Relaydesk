@@ -39,7 +39,7 @@ module.exports = async function historyRefresh(browser) {
   await results.getByText(/of 1 runs/).waitFor();
   assert.deepEqual(requests.slice(-2).map(r => r.page), ["2", "1"]);
 
-  const races = await page.evaluate(async () => {
+  const races = await page.evaluate(async run => {
     const { sync } = await import("/sync.js");
     const table = document.querySelector("#run-table");
     const first = table.querySelector("tbody");
@@ -54,16 +54,22 @@ module.exports = async function historyRefresh(browser) {
       await sync(true);
       table.refresh(true);
       table.refresh(true);
+      table.refresh(true);
       queue[0](Response.json({ rows: [], total: 0 }));
       queue[1](Response.json({ detail: "Outdated" }, { status: 500 }));
       await flush();
       const preserved = first.isConnected;
       queue[2](Response.json({ rows: [], total: 0 }));
+      queue[3](Response.json({ rows: [run], total: 1 }));
       await flush();
-      return { quiet, preserved, replaced: !first.isConnected };
+      const unchanged = first.isConnected;
+      table.refresh(true);
+      queue[4](Response.json({ rows: [], total: 0 }));
+      await flush();
+      return { quiet, preserved, unchanged, replaced: !first.isConnected };
     } finally { window.fetch = original; }
-  });
-  assert.deepEqual(races, { quiet: 0, preserved: true, replaced: true });
+  }, run);
+  assert.deepEqual(races, { quiet: 0, preserved: true, unchanged: true, replaced: true });
   await results.getByText("No matching runs.").waitFor();
 
   await page.evaluate(() => { location.hash = "runs/8"; });
@@ -72,10 +78,12 @@ module.exports = async function historyRefresh(browser) {
   await page.getByText("No matching events recorded.").waitFor();
   await page.click('[data-action="onlyAI"]');
   await page.evaluate(async () => (await import("/sync.js")).sync());
+  event.action = "openai.requested";
   event.id = run.last_event_id = 2;
   data.revision = "changed";
   await page.evaluate(async () => (await import("/sync.js")).sync());
   await page.waitForSelector('[data-event="2"]');
+  await page.getByText("1 OpenAI request", { exact: true }).waitFor();
   data.runs = [];
   data.revision = "archived";
   const poll = () => page.evaluate(async () => (await import("/sync.js")).sync());
@@ -106,6 +114,7 @@ module.exports = async function historyRefresh(browser) {
       queue[2](Response.json([]));
       await newest;
       queue[1](Response.json({ detail: "Outdated" }, { status: 500 }));
+      table.refresh(true);
       queue[0](Response.json([{ id: 99 }]));
       await Promise.all([first, second]);
       return [eventView.error, eventView.rows, document.querySelector("#history").textContent];

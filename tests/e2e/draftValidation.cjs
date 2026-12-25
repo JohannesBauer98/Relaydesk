@@ -47,6 +47,8 @@ module.exports = async function draftValidation(browser) {
   await page.click('nav a[href="#agents"]');
   await page.waitForURL(origin + "/#workflows/1");
   assert.equal(await page.inputValue("#step-name"), "");
+  await page.click("#settings-tab");
+  assert.match(await nodes.nth(1).innerText(), /Untitled step/);
   await page.click("#discard");
   await nodes.last().click();
   await page.fill("#result", "a".repeat(4000));
@@ -82,6 +84,17 @@ module.exports = async function draftValidation(browser) {
   await page.getByText(/This workflow changed elsewhere/).waitFor();
   await saveError("Workflow changed elsewhere");
   await page.click("#discard");
+  data.skills[0].plan.steps = Array.from({ length: 100 }, (_, i) => ({ name: "Step " + i, instructions: "Read" }));
+  flow.version++;
+  await refresh();
+  await nodes.nth(1).click();
+  await page.click("#remove");
+  await page.click('[data-insert="1"]');
+  await page.click("#undo");
+  await page.getByText("A workflow can have up to 100 actions.").waitFor();
+  assert.equal(await nodes.count(), 102);
+  await page.click("#discard");
+  data.skills[0].plan.steps = [step];
   data.skills[0].kind = "retired";
   flow.version++;
   await refresh();

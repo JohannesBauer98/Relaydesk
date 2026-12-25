@@ -71,6 +71,8 @@ module.exports = async function computerBoundaries(browser) {
     r.disconnected = dialog();
     session.state.hosts = [{ id: 1, name: "Online", enabled: true,
       targets: [{ key: "old", provider: "aws", actions: ["start"] }] }];
+    powerForm(a);
+    r.defaultStart = document.querySelector("dialog [name=auto_start]").checked;
     session.state.power[0].auto_start = true;
     powerForm(a);
     r.auto = document.querySelector("dialog [name=auto_start]").checked;
@@ -104,6 +106,7 @@ module.exports = async function computerBoundaries(browser) {
   assert.match(report.host, /No targets/);
   assert.match(report.noTargets, /Waiting for the host/);
   assert.match(report.limits, /Concurrent starts cannot exceed running machines/);
+  assert.equal(report.defaultStart, false);
   assert.equal(report.auto, true);
   assert.equal(report.provider, "custom");
   assert.match(report.empty, /No hosts connected/);
