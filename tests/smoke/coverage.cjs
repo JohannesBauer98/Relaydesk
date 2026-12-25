@@ -27,22 +27,36 @@ function measure(chrome) {
   return {
     async newPage(options) {
       const page = await chrome.newPage(options);
-      await page.coverage.startJSCoverage({ resetOnNavigation: false });
-      await page.coverage.startCSSCoverage({ resetOnNavigation: false });
+      const start = async () => {
+        await page.coverage.startJSCoverage({ resetOnNavigation: false });
+        await page.coverage.startCSSCoverage({ resetOnNavigation: false });
+      };
+      await start();
       pending.add(page);
+      const collect = async () => {
+        const js = await page.coverage.stopJSCoverage();
+        const css = await page.coverage.stopCSSCoverage();
+        for (const entry of [...js, ...css]) {
+          if (!entry.url) continue;
+          const hits = files.get(new URL(entry.url).pathname.slice(1));
+          if (!hits) continue;
+          if (entry.functions) mergeScript(hits, entry.functions);
+          else for (const { start, end } of entry.ranges) hits.fill(1, start, end);
+        }
+      };
+      // Chrome may discard the old execution context during full navigation.
+      page.checkpointCoverage = async () => {
+        await collect();
+        await start();
+      };
+      const reload = page.reload.bind(page);
+      page.reload = async (...args) => {
+        await page.checkpointCoverage();
+        return reload(...args);
+      };
       const close = page.close.bind(page);
       page.close = async (...args) => {
-        if (pending.delete(page)) {
-          const js = await page.coverage.stopJSCoverage();
-          const css = await page.coverage.stopCSSCoverage();
-          for (const entry of [...js, ...css]) {
-            if (!entry.url) continue;
-            const hits = files.get(new URL(entry.url).pathname.slice(1));
-            if (!hits) continue;
-            if (entry.functions) mergeScript(hits, entry.functions);
-            else for (const { start, end } of entry.ranges) hits.fill(1, start, end);
-          }
-        }
+        if (pending.delete(page)) await collect();
         return close(...args);
       };
       return page;

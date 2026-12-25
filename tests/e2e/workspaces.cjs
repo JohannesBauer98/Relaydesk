@@ -130,6 +130,7 @@ module.exports = async function workspaces(browser) {
     await page.waitForSelector("text=Key configured");
     await page.click('[data-action="spaces"]');
     assert.equal(await page.locator("dialog h3").first().innerText(), "Budget <b>Team</b>");
+    await page.checkpointCoverage?.();
     await page.click('[data-action="switchSpace:2"]');
     await page.waitForURL(origin + "/?workspace=2#workflows");
     await page.waitForSelector('button:text-is("HR")');

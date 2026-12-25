@@ -32,6 +32,7 @@ test-agent:
 check-ui:
 	node tests/unit/console/logging.mjs
 	node tests/unit/console/core.mjs
+	node tests/unit/console/modules.cjs
 	@set -e; for file in $$(find apps/console tests -type f \( -name "*.js" -o -name "*.cjs" \)); do node --check "$$file"; done
 test-ui:
 	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/smoke/console.cjs

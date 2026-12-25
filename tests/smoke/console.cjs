@@ -11,6 +11,7 @@ const smoke = require("../e2e/smoke.cjs");
   const chrome = await chromium.launch({ channel: "chrome", headless: true });
   const browser = require("./coverage.cjs").measure(chrome);
   try {
+    await require("../e2e/accessDenials.cjs")(browser);
     await require("../e2e/hostGuide.cjs")(browser);
     await require("../e2e/sso.cjs")(browser);
     await require("../e2e/identity.cjs")(browser);
@@ -26,6 +27,7 @@ const smoke = require("../e2e/smoke.cjs");
     await require("../e2e/workflowSteps.cjs")(browser);
     await smoke(browser);
     await require("../e2e/approvals.cjs")(browser);
+    await require("../e2e/website.cjs")(chrome);
     await browser.report();
   } finally {
     await chrome.close();
