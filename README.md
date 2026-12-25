@@ -167,9 +167,9 @@ To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, 
 
 Each workspace needs a distinct server-side OpenAI API key, even for a queue check. Saving the key contacts OpenAI. Verify project access and budget first. Keep all eligible workers stopped until you have cancelled the test run so no worker can send screenshots or execute actions.
 
-1. As a workspace admin, select the workspace and open **Settings → OpenAI → Edit settings**. Choose a model (default `gpt-6.2-sol`), enter a project API key and save. Relaydesk checks model access before saving. The first successful run verifies computer use.
+1. As a workspace admin, select the workspace and open **Settings → OpenAI → Edit settings**. Enter a project API key, click **Load models**, choose a model with computer use support and save. With a saved key the list loads automatically. Relaydesk checks model access before saving. The first successful run verifies computer use.
 
-   ![Initial OpenAI settings with the default model and an empty API key field](docs/assets/images/workspace-openai/after.jpg)
+   ![OpenAI workspace settings with a saved key and a reloadable model list](docs/assets/images/dynamic-models/after.jpg)
 
 2. Under **Computers → Add computer**, register `Docs 01` with its actual operating system. Save the one-time token privately.
 3. Under **Workflows → New workflow**, enter `Test routing` as the workflow name. Name the first step `Read a document title` and enter these instructions.

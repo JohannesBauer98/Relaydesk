@@ -6,7 +6,6 @@ from server.core.audit import audit
 from server.core.database import digest, one, pool, token
 from server.core.scope import set_workspace
 from server.integrations import sso
-from server.integrations.openai.settings import MODELS
 from server.runs.lifecycle import interrupt
 from server.runs.queueing import Run, enqueue
 from server.skills import export as skill_files
@@ -81,8 +80,8 @@ def create(data: Named, u):
         )
         set_workspace(c, row["id"])
         c.execute(
-            "INSERT INTO openai_settings(workspace_id,model) VALUES(%s,%s)",
-            (row["id"], MODELS[0]),
+            "INSERT INTO openai_settings(workspace_id,model) VALUES(%s,'')",
+            (row["id"],),
         )
         audit(c, u["username"], "workspace.created", row["id"], administrator=u["id"])
         return row

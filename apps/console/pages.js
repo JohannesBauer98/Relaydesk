@@ -164,7 +164,7 @@ function listPage() {
             row(
               "cpu",
               "OpenAI",
-              `Workspace model · ${session.state.model}`,
+              `Workspace model · ${session.state.model || "Not set"}`,
               onOff(session.state.openai_configured, "Key configured", "Key missing") +
                 (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
             ) +
