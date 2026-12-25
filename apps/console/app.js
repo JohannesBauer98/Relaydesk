@@ -82,3 +82,15 @@ document.addEventListener("change", e => {
   boxes[0]?.dispatchEvent(new Event("change", { bubbles: true }));
   boxes[0]?.dispatchEvent(new Event("input", { bubbles: true }));
 });
+
+// Automatic state polls must never extend an idle session.
+let lastActivity = 0;
+function userActivity(event) {
+  if (!event.isTrusted || document.hidden || !session.state?.idle_minutes) return;
+  if (Date.now() - lastActivity < 15000) return;
+  lastActivity = Date.now();
+  void api("/identity/activity", {}).catch(() => { lastActivity = 0; });
+}
+for (const name of ["pointerdown", "keydown", "wheel"]) {
+  document.addEventListener(name, userActivity, { passive: true });
+}

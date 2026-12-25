@@ -301,6 +301,8 @@ See [deployment controls and recovery](docs/operations/controls.md) for optional
 | Workspace admin | Manage members, resources, triggers, reviews and workspace audit |
 | Organization admin | Manage accounts, create workspaces and configure OpenAI. Workspace access requires membership. |
 
+See [Identity operations](docs/features/identity.md) for local MFA, password recovery, session revocation, directory events, emergency monitoring and access reviews. Sessions now expire after 30 minutes of inactivity by default.
+
 Create individual accounts under **Users**. Role changes and disabling a user invalidate that user's sessions. Keep a separate local administrator account for recovery. To use **Microsoft Entra ID** or another OIDC issuer, register the web callback `/api/sso/callback` and open **Settings → Configure SSO → Local accounts and SSO** as an organization administrator. Local login remains available by default. Follow the [SSO guide](docs/integrations/sso.md). The default required app role is `Relaydesk.User`. New SSO identities require a direct grant or mapped group. See [workspace setup, migration and rollback](docs/features/workspaces.md). Mail access uses separate credentials.
 
 ### Before connecting business applications

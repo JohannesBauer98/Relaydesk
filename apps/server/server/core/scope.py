@@ -36,8 +36,9 @@ class Scope:
         row = c.execute(
             """SELECT u.id,u.username,u.role,u.enabled,u.sso,u.role='admin' AS org_admin
                FROM users u JOIN sessions s ON s.user_id=u.id
-               WHERE u.enabled AND s.digest=%s AND s.expires>now()""",
-            (self.session,),
+               WHERE u.enabled AND s.digest=%s AND s.expires>now()
+                 AND (%s=0 OR s.last_active>now()-%s*interval '1 minute')""",
+            (self.session, controls.idle_minutes, controls.idle_minutes),
         ).fetchone()
         if not row or (controls.sso_only and not row["sso"]):
             raise HTTPException(401, "Sign in required")

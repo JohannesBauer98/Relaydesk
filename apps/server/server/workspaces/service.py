@@ -14,6 +14,8 @@ from .schemas import Account, Block, Budget, Computers, Grant, Group, Named, Rol
 
 
 def protect_admins(c):
+    if not c.execute("SELECT 1 FROM users WHERE enabled AND role='admin'").fetchone():
+        raise HTTPException(409, "Keep at least one organization administrator")
     if c.execute("""SELECT 1 FROM workspaces w WHERE NOT EXISTS(
         SELECT FROM workspace_memberships m JOIN workspace_access a USING(workspace_id,user_id)
         WHERE m.workspace_id=w.id AND m.role='admin' AND m.expires_at IS NULL AND a.admin)""").fetchone():

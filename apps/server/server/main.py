@@ -13,7 +13,7 @@ from server.core.controls import controls
 from server.core.database import pool
 from server.maintenance import cleanup
 
-from . import auth, events, power, state, triggers
+from . import auth, events, identity, power, state, triggers
 from .agents import routes as agents
 from .core.middleware import conflict, invalid, safety, trace
 from .integrations import sso
@@ -87,6 +87,7 @@ for router in (
     power.inbound_router,
     webhooks.inbound_router,
     auth.router,
+    identity.router,
     state.router,
     agents.router,
     skills.router,

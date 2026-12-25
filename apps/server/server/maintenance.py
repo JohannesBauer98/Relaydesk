@@ -15,15 +15,28 @@ def cleanup():
             "Lease expired. Check the target before rerunning.",
         )
         if controls.queue_seconds:
-            interrupt(c, "status='queued' AND approval IS NULL AND created_at<=now()-%s*interval '1 second'",
-                      (controls.queue_seconds,), "Queue deadline exceeded", status="cancelled")
+            interrupt(
+                c,
+                "status='queued' AND approval IS NULL AND created_at<=now()-%s*interval '1 second'",
+                (controls.queue_seconds,),
+                "Queue deadline exceeded",
+                status="cancelled",
+            )
         from .workspaces.service import reconcile
 
         reconcile(c, "system")
         expire(c)
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
+        c.execute(
+            "UPDATE sessions SET enrollment=NULL,enroll_until=NULL WHERE enroll_until<=now()"
+        )
+        c.execute(
+            "UPDATE users SET reset_digest=NULL,reset_until=NULL WHERE reset_until<=now()"
+        )
         for row in c.execute(
-            "DELETE FROM sessions WHERE expires<now() RETURNING user_id"
+            """DELETE FROM sessions WHERE expires<=now() OR
+            (%s>0 AND last_active<=now()-%s*interval '1 minute') RETURNING user_id""",
+            (controls.idle_minutes, controls.idle_minutes),
         ):
             audit(c, "system", "session.expired", row["user_id"])
         for row in c.execute("""UPDATE agents SET connected=false WHERE connected AND

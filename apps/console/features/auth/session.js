@@ -14,7 +14,7 @@ async function showSSO(container) {
     if (!container.isConnected || !config?.enabled) return;
     container.innerHTML = `<a href="/api/sso/start" class="button">${icon("shield-check")}Continue with ${esc(config.label || "single sign-on")}</a>${config.required ? "" : "<small>or sign in with a local account</small>"}`;
     if (config.required) {
-      container.closest("form").querySelectorAll("label, button[type=submit]").forEach(el => el.remove());
+      container.closest("form").querySelectorAll("label, button[type=submit], [data-action=redeemReset]").forEach(el => el.remove());
       container.querySelector("a").focus();
     }
     lucide.createIcons();
@@ -40,7 +40,7 @@ function signIn(hint = "") {
   }
   document.title = "Sign in · Relaydesk";
   $("#app").innerHTML =
-    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<p role="alert">${esc(hint)}</p>${primary("Sign in")}</form></main>`;
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
   void showSSO($("#sso"));
   lucide.createIcons();
   $("input").focus();

@@ -1,5 +1,16 @@
 # HTTP contract v1
 
+## Identity
+
+All mutations require JSON and `X-Relaydesk: 1`. Send an empty object for actions without arguments. See [identity operations](features/identity.md) for lifecycle and retry rules.
+
+- `POST /api/login` accepts optional `code` with username and password. Enrolled accounts require an unused authenticator or recovery code.
+- `GET /api/identity/mfa` returns enabled and remaining. Local accounts POST to the same route with action begin and password for a seed, confirm and code for recovery codes, or disable with password and code.
+- `GET /api/identity/sessions` lists own sessions. Organization admins may request `?all_users=true`. DELETE a session by appending its numeric ID. `POST /api/identity/activity` records user input on a valid session.
+- Organization admins issue a single-use token with `POST /api/identity/reset/{uid}`. Redeem using `POST /api/identity/reset` with token and password.
+- `PUT /api/identity/directory` requires a separate bearer credential, issuer, subject, version and active. Returns result provisioned, synced, offboarded or duplicate. Stale or conflicting events and administrator protection return 409.
+- Organization admins use `GET /api/identity/reviews` for grants and days and `POST /api/identity/reviews/{grant_key}` to confirm access. A changed grant returns 409 and a self-review returns 403.
+
 ## Workspace routing
 
 All paths below are relative to /api. Prefix state, agents, hosts, workflows, skills, runs and audit routes with `/workspaces/{workspace_id}`. Their previous paths select Default (1) with identical authorization. Authentication, users, OpenAI settings, inbound hooks and agent protocols remain installation routes. GET /workspaces lists accessible IDs, names and permissions. POST /workspaces {name} creates a workspace for the organization admin. Account creation defaults to initial Default membership for legacy callers. Send default_access=false to provision an account without grants. Changing the account role updates any existing direct Default role.

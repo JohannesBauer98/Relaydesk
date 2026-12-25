@@ -81,9 +81,6 @@ export function membersPage(section) {
       members,
       (m) => {
         const direct = m.source === "Direct";
-        const days = Math.floor(
-          (Date.now() - Date.parse(m.reviewed_at)) / 86400000,
-        );
         return row(
           "user-round",
           m.username,
@@ -92,8 +89,7 @@ export function membersPage(section) {
               m.role,
               m.source,
               m.expires_at && "Expires " + fmt(m.expires_at),
-              direct &&
-                (days >= 90 ? "Review due" : "Reviewed " + fmt(m.reviewed_at)),
+              direct && "Grant updated " + fmt(m.reviewed_at),
               m.suspended ||
                 (m.permissions && ["Read", ...m.permissions].join(", ")),
             ].filter(Boolean),
@@ -258,7 +254,7 @@ export const workspaceActions = {
         roleField(m?.role) +
         expiry +
         note(
-          "Saving confirms the access review. Leave days blank for permanent access. Group grants remain in effect.",
+          "Organization admins confirm access under Users. Leave days blank for permanent access. Group grants remain in effect.",
         ),
       m ? "Confirm access" : "Add member",
       (d) =>

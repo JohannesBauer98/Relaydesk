@@ -26,6 +26,7 @@ python3 -m unittest -v tests.integration.lifecycle.Persistence
 python3 -m unittest -v tests.integration.lifecycle.Timer
 python3 -m unittest -v tests.integration.approvals
 compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.integration.connected
+compose run --rm --no-deps -T -e TEST_PROJECT="$project" -v "$PWD/tests:/app/tests:ro" app python -m unittest -v tests.integration.identity
 PYTHONPATH="$PWD/apps/host:$PWD/packages${PYTHONPATH:+:$PYTHONPATH}" python3 -m unittest -v tests.integration.power
 if [ "${RELAYDESK_TEST_UI:-}" = 1 ]; then
   NODE_PATH="$PWD/.relaydesk/ui-tests/node_modules" node tests/e2e/power.cjs

@@ -113,6 +113,8 @@ function listPage() {
       return (
         head(
           "Manage organization accounts and initial Default access. Use Members for workspace roles.",
+          btn("reviews", "Access reviews", "shield-check") +
+          btn("allSessions", "Sessions", "monitor") +
           btn("user", "Add user", "user-plus", "primary"),
         ) +
         list(
@@ -121,11 +123,13 @@ function listPage() {
               row(
                 "user-round",
                 u.username,
-                joined([u.role, u.sso ? "SSO" : "Local account"]),
+                joined([u.role, u.sso ? "SSO" : "Local account", u.mfa && "MFA enabled",
+                  u.emergency && "Emergency admin", u.directory_blocked && "Directory suspended"].filter(Boolean)),
                 onOff(u.enabled) +
                   (u.id === session.me.id
                     ? tag("You", "blue")
-                    : btn("edit:" + u.id, "Edit")),
+                    : (u.enabled && !u.sso ? btn("resetUser:" + u.id, "Reset password") : "") +
+                      btn("edit:" + u.id, "Edit")),
               ),
             )
             .join(""),
@@ -151,6 +155,13 @@ function listPage() {
               ? tag("Managed by provider", "blue")
               : btn("password", "Change password", "key-round"),
           ) +
+            row(
+              "monitor", "Active sessions", "View sign-ins and revoke access on other devices.",
+              btn("sessions", "View sessions", "monitor"),
+            ) +
+            (session.me.sso ? "" : row("shield-check", "Two-factor authentication",
+              "Protect local sign-in with an authenticator app and recovery codes.",
+              btn("mfa", "Manage MFA", "shield-check"))) +
             row(
               "shield-check",
               "Single sign-on",

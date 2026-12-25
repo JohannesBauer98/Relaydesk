@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import USER, digest, hasher, one, pool, token
+from server.core.factors import consume
 from server.core.scope import Scope, current
 
 router = APIRouter()
@@ -23,6 +24,7 @@ COOKIE = "__Host-rd" if SECURE else "rd_session"
 
 class Login(BaseModel):
     username: Name
+    code: str = Field(default="", max_length=80)
     password: str = Field(max_length=128)
 
 
@@ -73,6 +75,7 @@ async def principal(request: Request, workspace=None):
                 "/service-accounts",
                 "/organization",
                 "/sso/settings",
+                "/identity/",
             )
         ),
         history=route.endswith("/runs"),
@@ -148,6 +151,7 @@ def login(data: Login, response: Response):
         raise HTTPException(403, "Single sign-on required")
     name = data.username.lower()
     with pool.connection() as c:
+        c.execute("SELECT pg_advisory_xact_lock_shared(481233)")
         attempts = one(
             c,
             """INSERT INTO login_limits VALUES(%s,1,now()) ON CONFLICT(username)
@@ -157,19 +161,23 @@ def login(data: Login, response: Response):
         if attempts > 10:
             raise HTTPException(429, "Try again in five minutes")
         u = c.execute(
-            f"SELECT {USER},password_hash FROM users WHERE username=%s AND NOT sso FOR UPDATE",
+            f"SELECT {USER},password_hash,totp,last_counter,recovery_codes FROM users WHERE username=%s AND NOT sso FOR UPDATE",
             (name,),
         ).fetchone()
         if (
             check(u["password_hash"] if u else DUMMY, data.password)
             and u
             and u["enabled"]
+            and consume(c, u, data.code.strip())
         ):
             c.execute("DELETE FROM login_limits WHERE username=%s", (name,))
             issue_session(c, response, u["id"])
             audit(c, name, "login", "session")
-            del u["password_hash"]
-            return u
+            if u["role"] == "admin" and name in controls.emergency_admins:
+                audit(c, name, "emergency.login", "session")
+            return {k: u[k] for k in ("id", "username", "role", "enabled", "sso")}
+        if name in controls.emergency_admins:
+            audit(c, "anonymous", "emergency.failed", name)
         audit(c, "anonymous", "login.failed", name)
     raise HTTPException(401, "Invalid credentials")
 
@@ -199,13 +207,15 @@ def change(data: Change, request: Request, u=Depends(identity)):
         if not check(row["password_hash"], data.current):
             raise HTTPException(403, "Incorrect password")
         c.execute(
-            "UPDATE users SET password_hash=%s WHERE id=%s",
+            "UPDATE users SET password_hash=%s,reset_digest=NULL,reset_until=NULL WHERE id=%s",
             (hasher.hash(data.password), u["id"]),
         )
         c.execute(
             "DELETE FROM sessions WHERE user_id=%s AND digest<>%s",
             (u["id"], digest(request.cookies[COOKIE])),
         )
+        if u["username"] in controls.emergency_admins:
+            audit(c, u["username"], "emergency.changed", u["id"])
         audit(c, u["username"], "password.changed", u["id"])
     return {}
 
@@ -235,10 +245,16 @@ def edit(uid: int, data: EditUser, u=Depends(organization)):
     if uid == u["id"]:
         raise HTTPException(409, "Cannot change your own role or access")
     with pool.connection() as c:
-        before = one(c, "SELECT role,enabled FROM users WHERE id=%s FOR UPDATE", uid)
+        before = one(
+            c,
+            "SELECT role,enabled,directory_blocked FROM users WHERE id=%s FOR UPDATE",
+            uid,
+        )
+        if before.pop("directory_blocked") and data.enabled:
+            raise HTTPException(409, "Activate this identity in the directory first.")
         row = one(
             c,
-            f"UPDATE users SET role=%s,enabled=%s WHERE id=%s RETURNING {USER}",
+            f"UPDATE users SET role=%s,enabled=%s,reset_digest=NULL,reset_until=NULL WHERE id=%s RETURNING {USER}",
             data.role,
             data.enabled,
             uid,
@@ -252,6 +268,8 @@ def edit(uid: int, data: EditUser, u=Depends(organization)):
             )
         from server.workspaces.service import protect_admins, reconcile
 
+        if row["username"] in controls.emergency_admins:
+            audit(c, u["username"], "emergency.changed", row["username"])
         protect_admins(c)
         reconcile(c, u["username"])
         audit(

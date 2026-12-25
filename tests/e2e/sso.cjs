@@ -55,7 +55,7 @@ module.exports = async function sso(browser) {
   for (required of [false, true]) {
     await page.reload();
     await page.waitForSelector("#sso a");
-    assert.equal(await page.locator(".login input").count(), required ? 0 : 2);
+    assert.equal(await page.locator(".login input").count(), required ? 0 : 3);
   }
   state.sso_enabled = previous;
   await page.close();

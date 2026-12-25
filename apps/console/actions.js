@@ -1,3 +1,4 @@
+import { securityActions } from "./features/users/security.js";
 import { closeModal } from "./components/modal.js";
 import { sync } from "./sync.js";
 import { api } from "./core/api.js";
@@ -18,6 +19,7 @@ import { workflowsActions } from "./features/workflows/actions.js";
 import { runsActions } from "./features/runs/actions.js";
 
 const actions = {
+  ...securityActions,
   ...workspaceActions,
   ...auditActions,
   ...computersActions,
