@@ -2,6 +2,7 @@ from fastapi import HTTPException
 
 from server.skills import export as skill_files
 from server.core.audit import audit
+from server.workflows.versions import record
 from server.core.database import digest, one, pool
 
 
@@ -28,7 +29,7 @@ def save_skill(data, actor, sid=None):
                 raise HTTPException(409, "Retired skill. Create a new skill.")
             if c.execute(
                 """SELECT 1 FROM runs r JOIN workflows w ON r.workflow_id=w.id
-                   WHERE w.skill_id=%s AND r.status IN ('queued','running') LIMIT 1""",
+                   WHERE w.skill_id=%s AND r.status IN ('queued','running','awaiting_approval') LIMIT 1""",
                 (sid,),
             ).fetchone():
                 raise HTTPException(409, "Wait for queued and running jobs to finish")
@@ -40,6 +41,8 @@ def save_skill(data, actor, sid=None):
                 sid,
             )
             action = "skill.updated"
+            for flow in c.execute("SELECT id FROM workflows WHERE skill_id=%s ORDER BY id FOR UPDATE", (sid,)):
+                record(c, flow["id"], actor, "Updated shared instructions")
         audit(
             c,
             actor,

@@ -44,7 +44,7 @@ def state(
         fields = (
             RUN
             if content
-            else "id,workflow_id,agent_id,source,status,created_at,started_at,finished_at"
+            else "id,workflow_id,workflow_version,agent_id,source,status,created_at,started_at,finished_at"
         )
         skills = "*" if privileged else "id,name,kind,xmin::text AS version"
         flows = (

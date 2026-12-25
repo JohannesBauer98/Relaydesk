@@ -26,6 +26,14 @@ Workspace admins use these additional routes under the same prefix. See [request
 - POST /service-accounts takes name and workflow_id. POST /service-accounts/{id}/rotate replaces the token. DELETE /service-accounts/{id} revokes it. POST /workflows/{id}/invoke requires a matching service bearer token and returns 202 with id and status.
 - Invalid sessions or service credentials return 401. Missing grants return 403. Foreign run details return 404. Invalid resource combinations are rejected before saving.
 
+## Workflow versions
+
+Use the workspace prefix above. Workspace administrators receive `version` on workflow records. POST and PUT accept a change `comment` of up to 500 characters. Send the last observed `expected_version` on PUT to reject stale edits. It remains optional for legacy clients. Runs expose nullable `workflow_version` in state, list and detail responses. See [rollback behavior](features/workflow-versions.md).
+
+- GET `/workflows/{wid}/versions` returns the current number and up to 20 newest summaries with version, actor, created_at, comment and restored_from. Use `?before=N` for versions strictly older than N.
+- GET `/workflows/{wid}/versions/{version}` includes the definition and a point-in-time busy flag.
+- POST `/workflows/{wid}/versions/{version}/restore` takes a positive integer `expected_version` and a nonblank `reason` of up to 500 characters. Returns the new, disabled workflow. A stale base, busy workflow or non-earlier target returns 409. Invalid input or ineligible reviewers return 422. Missing or foreign definitions return 404 on read. All three endpoints require workspace admin permission.
+
 ## Pre-action approval
 
 Workspace workflow POST and PUT accept an optional `approval` alongside a workflow-owned `plan`. Retain the rule explicitly on PUT or send null to remove both the gate and action. The existing `require_approval` boolean governs only result review. See [operating limits and recovery](features/approvals.md).

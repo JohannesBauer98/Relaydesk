@@ -51,7 +51,7 @@ def run_history(page, size, q, status, source, since, until, sort, direction, u)
 
         total = c.execute("SELECT count(*) AS n" + tables, args).fetchone()["n"]
         rows = c.execute(
-            """SELECT r.id,w.name AS workflow,a.name AS computer,r.source,r.status,
+            """SELECT r.id,r.workflow_version,w.name AS workflow,a.name AS computer,r.source,r.status,
                       r.created_at,r.started_at"""
             + tables
             + f" ORDER BY {order} {way}, r.id {way} LIMIT %s OFFSET %s",
@@ -66,6 +66,6 @@ def get_run(rid, u):
         fields = (
             RUN
             if "content" in u["permissions"]
-            else "id,workflow_id,agent_id,status,source,created_at,started_at,finished_at"
+            else "id,workflow_id,workflow_version,agent_id,status,source,created_at,started_at,finished_at"
         )
         return one(c, f"SELECT {fields} FROM runs WHERE id=%s", rid)

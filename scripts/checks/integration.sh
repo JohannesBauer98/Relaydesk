@@ -47,5 +47,23 @@ compose exec -T app python -m server.operations metrics | grep '^relaydesk_'
   for table in runs audit users; do
     test "$(compose exec -T db psql -U relaydesk -d recovery -Atc "select count(*) from $table")" -gt 0
   done
+  # Simulate a pre-versioning workflow only in the disposable restored database.
+  compose exec -T db psql -v ON_ERROR_STOP=1 -U relaydesk -d recovery <<'SQL'
+    WITH skill AS (
+      INSERT INTO skills(name,kind,instructions) VALUES ('Upgrade fixture','computer','Read the sample') RETURNING id
+    ), flow AS (
+      INSERT INTO workflows(name,skill_id,require_approval,timeout)
+      SELECT 'Upgrade fixture',id,false,120 FROM skill RETURNING id
+    )
+    INSERT INTO runs(workflow_id,actor,source,input,status)
+    SELECT id,'upgrade','manual','example','succeeded' FROM flow;
+SQL
+  for pass in 1 2; do
+    compose exec -T db psql -v ON_ERROR_STOP=1 -U relaydesk -d recovery < apps/server/server/migrations/013_workflow_versions.sql
+  done
+  test "$(compose exec -T db psql -U relaydesk -d recovery -Atc "
+    SELECT count(*) FROM workflow_versions v JOIN runs r USING(workflow_id)
+    WHERE r.actor='upgrade' AND r.workflow_version IS NULL AND v.version=1
+    AND v.definition#>>'{plan,steps,0,instructions}'='Read the sample'")" = 1
   compose exec -T db dropdb -U relaydesk recovery
 )

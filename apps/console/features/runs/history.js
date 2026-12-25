@@ -53,7 +53,7 @@ function runResults({rows, total}) {
       <button data-sort="${key}">${title}${active ? icon(arrow) : ""}</button></th>`;
   });
   const body = rows.map(r => `<tr>
-    <td>#${r.id}</td><td>${esc(r.workflow)}</td><td>${statusTag(r.status)}</td>
+    <td>#${r.id}</td><td>${esc(r.workflow)}${r.workflow_version ? " · v" + r.workflow_version : ""}</td><td>${statusTag(r.status)}</td>
     <td><span class="flex">${icon(runSources[r.source])}${esc(statusName(r.source))}</span></td>
     <td><span class="flex">${icon("monitor")}${esc(r.computer ?? "Unassigned")}</span></td>
     <td>${r.started_at ? fmt(r.started_at) : "Created " + fmt(r.created_at)}</td>

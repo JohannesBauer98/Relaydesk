@@ -12,6 +12,7 @@ const smoke = require("../e2e/smoke.cjs");
   try {
     await require("../e2e/sso.cjs")(browser);
     await require("../e2e/identity.cjs")(browser);
+    await require("../e2e/versions.cjs")(browser);
     await require("../e2e/readiness.cjs")(browser);
     await require("../e2e/workspaces.cjs")(browser);
     await require("../e2e/downloads.cjs")(browser);

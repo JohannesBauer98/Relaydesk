@@ -85,6 +85,7 @@ def migrate():
             cipher().decrypt(encrypted)
         c.execute((MIGRATIONS / "011_sso_settings.sql").read_text())
         c.execute((MIGRATIONS / "012_identity.sql").read_text())
+        c.execute((MIGRATIONS / "013_workflow_versions.sql").read_text())
         audit(c, "system", "schema.applied", "database")
 
 

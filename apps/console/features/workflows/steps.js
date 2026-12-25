@@ -1,3 +1,4 @@
+import { bindVersions } from "./versions.js";
 import { approvalError, bindApproval } from "./approval.js";
 import { bindTriggers, createWorkflow, newDraft } from "./creation.js";
 import { find, retired } from "../../core/selectors.js";
@@ -21,11 +22,16 @@ function snapshot(f) {
 export function draftFor(f) {
   if (!f) return view.editor ??= newDraft();
   const current = snapshot(f);
-  const base = JSON.stringify(current);
+  const base = JSON.stringify([f.version, current]);
   if (!view.editor || (!view.editor.dirty && view.editor.base !== base)) {
     // Identical markup can still have handlers bound to the previous draft.
     view.lastMarkup = "";
-    view.editor = { base, data: current, dirty: false, selected: view.editor?.selected, mode: view.editor?.mode ?? "step" };
+    const restored = view.editor?.restored;
+    view.editor = {
+      base, version: f.version, data: current, dirty: false,
+      restored: restored?.version === f.version && !f.enabled ? restored : null,
+      selected: view.editor?.selected, mode: view.editor?.mode ?? "step",
+    };
   }
   const editor = view.editor;
   editor.stale = editor.base !== base;
@@ -55,6 +61,7 @@ function editText(plan, apply) {
 }
 
 export function bindWorkflow(render) {
+  if (view.page === "workflows" && view.id && view.editor && admin()) bindVersions(view.editor, render);
   const root = document.querySelector(".editor");
   if (!root || !view.editor) return;
   const editor = view.editor;
@@ -68,6 +75,8 @@ export function bindWorkflow(render) {
     editor.dirty = true;
     view.lastMarkup = "";
     if (save) save.disabled = false;
+    root.querySelector("#version-tab")?.setAttribute("disabled", "");
+    root.querySelector(".version-comment")?.removeAttribute("hidden");
     root.querySelector(".draft-status").hidden = false;
     document.querySelector('[data-action^="launch:"]')?.setAttribute("disabled", "");
   };
@@ -113,7 +122,7 @@ export function bindWorkflow(render) {
   bind("#step-tab", () => show(view.step, editor.selected));
   bind("#settings-tab", () => show(view.step, "settings"));
   bind("#show-settings", () => show(view.step, "settings"));
-  if (!editable || editor.saving) return;
+  if (!editable || editor.saving || editor.mode === "history") return;
   bindApproval(root, editor, show, update);
   root.querySelectorAll("[data-insert]").forEach(button => {
     button.onclick = () => {
@@ -159,6 +168,7 @@ export function bindWorkflow(render) {
       return;
     }
     switch (field.id) {
+      case "version-comment": editor.comment = field.value; return;
       case "step-name":
         step.name = field.value;
         root.querySelector(".selected .step-title").textContent = field.value || "Untitled step";
@@ -241,11 +251,14 @@ export function bindWorkflow(render) {
     try {
       const { name, agent_ids, timeout, max_steps, loop_detection, require_approval } = data;
       const payload = { name, agent_ids, timeout, max_steps, loop_detection, require_approval, plan, approval: data.approval ?? null };
+      if (editor.comment?.trim()) payload.comment = editor.comment.trim();
+      if (editor.version) payload.expected_version = editor.version;
       if (creating) return await createWorkflow(editor, payload);
       await api("/workflows/" + id, payload, "PUT");
       if (view.editor === editor) {
         editor.dirty = false;
         delete editor.removed;
+        delete editor.comment;
         toast("Workflow saved");
         window.dispatchEvent(new Event("relaydesk:refresh"));
       }

@@ -241,6 +241,8 @@ Search by workflow, step name, trigger or mailbox and filter by active or paused
 
 The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
 
+Workspace admins can open **Version history** to compare saved definitions and restore an earlier one as a new, paused version. See [Workflow versions and rollback](docs/features/workflow-versions.md) for what stays unchanged and how to resume safely.
+
 Manual submission is available on every active workflow. Each successful trigger can start a new billable Computer Use run. Admins can add a webhook, one schedule and one email rule to the same workflow under **Workflows → workflow name → Triggers**. All four routes use the same steps, computer pool, timeout and review policy.
 
 **To test delivery without executing actions**, stop the worker and enable `Test routing`. Configure a trigger and confirm that a queued run appears with the expected source and input. Remove the trigger and pause the workflow to cancel queued jobs before reconnecting the worker.

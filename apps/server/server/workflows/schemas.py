@@ -37,6 +37,10 @@ class Workflow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Label
+    comment: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=500)
+    ] = ""
+    expected_version: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
     skill_id: int | None = None
     plan: Plan | None = None
     agent_ids: list[int] = Field(min_length=1, max_length=1000)
@@ -51,3 +55,8 @@ class Workflow(BaseModel):
         if (self.skill_id is None) == (self.plan is None):
             raise ValueError("Specify either a plan or a skill_id")
         return self
+
+
+class Restore(BaseModel, extra="forbid", str_strip_whitespace=True):
+    expected_version: int = Field(strict=True, ge=1, le=2147483647)
+    reason: str = Field(min_length=1, max_length=500)
