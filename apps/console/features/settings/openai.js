@@ -10,7 +10,7 @@ function openaiForm() {
   form(
     "OpenAI settings",
     select("model", "Default model", openai_models.map(m => [m, m]), model) +
-      `<small>Applies to new runs across all workflows. Existing runs keep their model.</small>
+      `<small>Use a separate API key for each workspace. The model applies to new runs in this workspace.</small>
        <hr>
        ${openai_configured ? `<div class="between">
          <div><h3>API key</h3><small>•••• •••• ${esc(openai_key_suffix)}</small></div>

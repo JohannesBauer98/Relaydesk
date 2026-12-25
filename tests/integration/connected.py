@@ -228,12 +228,12 @@ class ExternalFlows(unittest.TestCase):
                 c.execute("SELECT count(*) FROM audit WHERE run_id=%s AND action='run.cancelled'", (rid,))
                 self.assertEqual(c.fetchone(), (1,))
 
-    def configure(self, model="gpt-6.2-sol", key="sample-secret-1234"):
-        state = self.admin.get("/api/state").json()
+    def configure(self, model="gpt-6.2-sol", key="sample-secret-1234", root="/api"):
+        state = self.admin.get(root + "/state").json()
         body = dict(model=model, revision=state["openai_revision"], api_key=key)
         with patch("server.integrations.openai.settings.httpx.get") as get:
             get.return_value.json.return_value = {"id": model}
-            response = self.admin.put("/api/settings/openai", json=body)
+            response = self.admin.put(root + "/settings/openai", json=body)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertNotIn("sample-secret", response.text)
             return response.json()
@@ -305,7 +305,7 @@ class ExternalFlows(unittest.TestCase):
 
         saved = self.configure()
         self.assertEqual(saved["openai_key_suffix"], "1234")
-        encrypted = query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"]
+        encrypted = query("SELECT encrypted_key FROM openai_settings WHERE workspace_id=1")[0]["encrypted_key"]
         self.assertNotIn(b"sample-secret", encrypted)
         self.assertEqual(cipher().decrypt(encrypted), b"sample-secret-1234")
         data = dict(model="gpt-6-luna", revision=saved["openai_revision"])
@@ -324,7 +324,7 @@ class ExternalFlows(unittest.TestCase):
             self.assertEqual(get.call_args.kwargs["headers"]["Authorization"],
                              "Bearer sample-secret-1234")
             self.assertEqual(self.admin.put(path, json=data).status_code, 409)
-        self.assertEqual(query("SELECT encrypted_key FROM openai_settings")[0]["encrypted_key"], encrypted)
+        self.assertEqual(query("SELECT encrypted_key FROM openai_settings WHERE workspace_id=1")[0]["encrypted_key"], encrypted)
         self.assertNotIn("sample-secret", self.admin.get("/api/state").text)
         self.assertNotIn("sample-secret", self.admin.get("/api/audit").text)
 
@@ -1031,6 +1031,10 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(
             browser.post("/api/workspaces", json={"name": "Test"}).status_code, 403
         )
+        settings = finance + "/settings/openai"
+        body = dict(model="gpt-6-luna", revision=1, api_key="sample-secret-hr01")
+        self.assertNotIn("openai_key_suffix", browser.get(finance + "/state").json())
+        self.assertEqual(browser.put(settings, json=body).status_code, 403)
         machines, flows, runs = [], [], []
         for url, value in ((hr, "hr-only-marker"), (finance, "finance-only-marker")):
             agent = submit(url + "/agents", name="Desktop", platform="linux")
@@ -1045,6 +1049,22 @@ class ExternalFlows(unittest.TestCase):
                 agent_ids=[agent["id"]],
             )
             flows.append(flow)
+            state = self.admin.get(url + "/state").json()
+            self.assertFalse(state["openai_configured"])
+            self.assertIsNone(state["openai_key_suffix"])
+            denied = self.admin.post(url + f"/workflows/{flow['id']}/run", json={"input": value})
+            self.assertEqual(denied.status_code, 409)
+            if url == hr:
+                self.configure(key=body["api_key"], root=hr)
+            else:
+                with patch("server.integrations.openai.settings.httpx.get") as get:
+                    get.return_value.json.return_value = {"id": body["model"]}
+                    self.assertEqual(self.admin.put(settings, json=body).status_code, 409)
+                self.configure(body["model"], "sample-secret-fin1", root=finance)
+                other = self.admin.get(hr + "/state").json()
+                self.assertEqual(other["openai_key_suffix"], "hr01")
+                self.assertEqual(other["openai_revision"], 2)
+                self.assertEqual(other["model"], "gpt-6.2-sol")
             run = submit(url + f"/workflows/{flow['id']}/run", input=value)
             runs.append(run)
         rid = runs[1]["id"]
@@ -1092,6 +1112,22 @@ class ExternalFlows(unittest.TestCase):
         personal = browser.post(action, json={"input": "first"}).json()
         queued = browser.post(action, json={"input": "second"}).json()
         agent_header = {"Authorization": "Bearer " + machines[1]["token"]}
+        job = self.admin.post(
+            "/api/agent/claim", json={"platform": "linux"}, headers=agent_header
+        ).json()["job"]
+        self.assertEqual(job["id"], personal["id"])
+        from tests.unit.server.test_model import png
+
+        with patch("server.workers.inference.model.step", side_effect=ModelError("offline")) as step:
+            response = self.admin.post(
+                "/api/agent/step", headers=agent_header,
+                json=dict(id=job["id"], lease=job["lease"], image=png(), feedback=""),
+            )
+            self.assertEqual(response.status_code, 502, response.text)
+            self.assertEqual(step.call_args.kwargs["api_key"], "sample-secret-fin1")
+            self.assertEqual(step.call_args.kwargs["model"], "gpt-6-luna")
+        personal = queued
+        queued = browser.post(action, json={"input": "third"}).json()
         job = self.admin.post(
             "/api/agent/claim", json={"platform": "linux"}, headers=agent_header
         ).json()["job"]

@@ -114,7 +114,7 @@ export function workflow(f) {
     : !editor.creating && !f.enabled ? "This workflow is paused."
     : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
     : !readyCount(machines, data) ? "No computer is ready for this workflow. Jobs will wait in the queue."
-    : !session.state.openai_configured ? "The server needs an OpenAI API key." : "";
+    : !session.state.openai_configured ? "This workspace needs an OpenAI API key." : "";
   const controls = editable ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
   const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
