@@ -221,3 +221,121 @@ dialog:has(.agent-downloads) h2 {
     gap: 9px;
   }
 }
+
+dialog:has(.host-setup) {
+  width: min(920px, 94%);
+}
+.host-steps {
+  display: flex;
+  gap: clamp(8px, 2vw, 22px);
+  border-bottom: 1px solid var(--line);
+  margin: 8px 0 18px;
+}
+.host-steps button {
+  padding: 8px 0 13px;
+  color: var(--muted);
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.host-steps b {
+  flex: none;
+  width: 23px;
+  line-height: 23px;
+  border-radius: 50%;
+  background: #f3f4f8;
+  font-size: 12px;
+}
+.host-steps [aria-current] {
+  color: var(--purple);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.host-steps [aria-current] b {
+  color: white;
+  background: var(--purple);
+}
+.host-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+  gap: 24px;
+  margin: 18px 0;
+}
+.host-setup p + h3,
+.host-setup details:first-of-type,
+.host-setup .note,
+.host-file {
+  margin-top: 16px;
+}
+.host-columns .host-file {
+  margin-top: 0;
+}
+.host-setup .note {
+  color: var(--ink);
+  background: var(--soft);
+}
+.host-setup code {
+  background: #f6f7fa;
+  padding: 1px 3px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.host-file {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.host-file .between {
+  padding: 4px 8px 4px 14px;
+  font-size: 13px;
+}
+.host-file small {
+  margin-left: auto;
+}
+.host-file button {
+  padding: 6px;
+}
+.host-file pre {
+  border-radius: 0 0 10px 10px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  font-size: 12px;
+}
+.host-file .json-key {
+  color: #5939be;
+}
+.host-file .json-value {
+  color: #086851;
+}
+.host-setup details {
+  border-top: 1px solid var(--line);
+}
+.host-setup summary {
+  padding: 12px 0;
+  font-weight: 550;
+  cursor: pointer;
+}
+.host-setup details[open] {
+  padding-bottom: 14px;
+}
+.host-footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+@media (max-width: 760px) {
+  .host-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .host-steps {
+    justify-content: space-between;
+  }
+  .host-steps button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .host-steps b {
+    width: 18px;
+    line-height: 18px;
+  }
+}
