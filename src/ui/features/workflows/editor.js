@@ -6,7 +6,7 @@ import { appSummary } from "./applications.js";
 import { platforms, reviewHelp } from "../../core/navigation.js";
 import { $, dlg } from "../../components/dom.js";
 import { joined } from "../../components/list.js";
-import { online } from "../../core/computers.js";
+import { online, poolSummary } from "../../core/computers.js";
 
 function flowForm(f, apply) {
   const body =
@@ -47,23 +47,30 @@ function flowForm(f, apply) {
     el => find("agents", Number(el.value))).filter(a => a?.enabled);
   const groups = $("#app-groups");
   const refresh = () => {
-    const reports = appSummary(f, selected());
+    const machines = selected();
+    $("#targetHelp").textContent = poolSummary(machines, f);
+    for (const field of dlg.querySelectorAll("[name=agent]")) {
+      const agent = find("agents", Number(field.value));
+      field.closest("label").querySelector("small").textContent = agent ? poolLabel(agent, f) : "Removed";
+    }
+    const reports = appSummary(f, machines);
     if (reports === groups.lastReport) return;
     groups.lastReport = reports;
     groups.innerHTML = reports;
     lucide.createIcons();
   };
-  $("#targetHelp").textContent = "One computer runs each job using its local access settings.";
   $("#pool").onchange = refresh;
   groups.addEventListener("agent-report", refresh);
   refresh();
 }
 
+const poolLabel = (a, f) => joined([platforms[a.platform], online(a, f)]);
+
 export function poolOptions(f) {
   const presets = session.state.access?.computer_pools || [];
   const picker = presets.length ? `<label>Apply saved pool<select data-preset><option value="">Choose computers</option>${presets.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>` : "";
   return picker + session.state.agents.filter(a => a.enabled).map(a =>
-    `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${f.agent_ids.includes(a.id) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(joined([platforms[a.platform], online(a)]))}</small></span></label>`
+    `<label class="check"><input type="checkbox" name="agent" value="${a.id}" ${f.agent_ids.includes(a.id) ? "checked" : ""}><span>${esc(a.name)}<small>${esc(poolLabel(a, f))}</small></span></label>`
   ).join("");
 }
 

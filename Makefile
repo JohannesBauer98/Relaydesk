@@ -21,7 +21,7 @@ doctor:
 	node --version
 	docker compose version
 	docker info --format '{{.ServerVersion}}'
-check: test-host test-agent check-ui test-server
+check: test-parity test-host test-agent check-ui test-server
 test-host:
 	$(PYTHON) -m unittest discover -s tests/unit/host -t . -p 'test_*.py'
 test-agent:
@@ -65,3 +65,10 @@ security:
 ifeq ($(GITHUB_ACTIONS),true)
 lint: security
 endif
+
+.PHONY: sync-release test-parity
+sync-release:
+	$(PYTHON) scripts/release.py --write
+test-parity:
+	$(PYTHON) scripts/release.py
+	node tests/agent-parity.mjs

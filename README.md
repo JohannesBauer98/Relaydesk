@@ -1,4 +1,4 @@
-# Relaydesk 0.2.0
+# Relaydesk 0.2.1
 
 [![Checks](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml)
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
@@ -17,6 +17,10 @@
 > **Pilot scope**
 >
 > One installation serves one organization. [Workspaces](docs/workspaces.md) isolate teams. Only members with content access can read run inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/validation.md) before approving a rollout.
+
+## What's new in 0.2.1
+
+**Settings → System overview** shows server and desktop agent versions, compatibility and update guidance. Administrators can open **Downloads** there without registering a new computer. **Verify and save** checks compatibility before changing a profile. Workflow pools distinguish connected computers from those ready to take the job. Busy computers, blocked desktops and incompatible app restrictions do not count as ready. Jobs can still queue. The connection guide covers desktop apps and CLI setup. Review [upgrade and rollback](docs/operations.md#upgrade-to-v021) before deploying, especially if you offer prebuilt downloads.
 
 ## What's new in 0.2.0
 
@@ -116,7 +120,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-To install the [v0.2.0 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0), run `git switch --detach v0.2.0` in the fresh clone. Otherwise the clone follows the default branch.
+To install the [v0.2.1 Public Beta](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1) once published, use the explicit beta tag because GitHub Latest can refer to an older stable release. Run `git switch --detach v0.2.1` in the fresh clone. Otherwise the clone follows the default branch.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
 
@@ -147,7 +151,7 @@ In **Computers → Add computer**, choose Windows, macOS, Linux (X11) or CLI. **
 
 The Docker build creates **Source · ZIP** downloads from the same checkout. Extract the whole archive and follow its README. Desktop source packages require a local build using the [native build instructions](src/native/README.md). The [CLI](src/agent/README.md) runs from the extracted directory with Python.
 
-To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
+To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Each prebuilt ZIP must contain a root `relaydesk.json` with the exact version and target, for example `{"version":"0.2.1","target":"windows"}`. The console falls back to source for missing or incompatible metadata. This check does not authenticate the publisher. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
 
 ## Create your first workflow
 
@@ -177,7 +181,7 @@ Use a dedicated, unlocked desktop session. Open a non-sensitive sample document 
 - **CLI** — [Pair the worker](src/agent/README.md#pair-an-agent) and start it with [`--managed-apps --allow-app "PATH"`](src/agent/README.md#managed-desktop-apps).
 - **Graphical agent** — Follow the [native setup](src/native/README.md#connect-a-computer). Open **App access**, select **Selected apps**, choose **Verify and save**, allow the viewer in **App access**, then **Start agent**.
 
-In **Computers → Workers**, wait for `Docs 01` to report **Selected apps**. [Verify the reported viewer](#local-desktop-access) and confirm the worker is available before submitting the task.
+In **Computers → Desktop agents**, wait for `Docs 01` to report **Selected apps**. [Verify the reported viewer](#local-desktop-access) and confirm the worker is available before submitting the task.
 
 **This run sends screenshots to OpenAI and can incur charges.** Choose **Run**, enter `Read the title` and compare the result with your sample document before approving or rejecting it under **Approvals**.
 Check the decision in **Audit log**. When finished, press Ctrl+C in the CLI or choose **Stop agent** in the app.
@@ -203,7 +207,7 @@ Under **Host agents**, **Desktop mode** summarizes linked workers and **Power co
 
 ## Local desktop access
 
-In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Workers → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
+In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Desktop agents → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
 
 **Upgrade:** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](src/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
 

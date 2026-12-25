@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from agent.__main__ import main
+from agent.release import VERSION
 from agent.desktop import AppMissing, Locked, Window
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from agent.runtime.polling import readiness
@@ -74,7 +75,7 @@ class ReadinessTests(unittest.TestCase):
             api.return_value.claim.return_value = {"job": None}
             self.assertEqual(main(), 0)
         api.return_value.claim.assert_called_once_with(
-            {"platform": "macos", "mode": "desktop", "readiness": "locked"}
+            {"agent_version": VERSION, "platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
     @patch("sys.argv", ["agent", "--managed-apps", "--allow-app", "/bin/editor", "--once"])

@@ -17,7 +17,7 @@ function preparingRun(r) {
   if (!p) return "";
   return '<h2>Preparing computer</h2>' +
     row("monitor", nameOf("agents", p.agent_id), powerState(p.status),
-      tag(powerLabel(p) || "Waiting for worker", "blue"), "blue") + "<hr>";
+      tag(powerLabel(p) || "Waiting for agent", "blue"), "blue") + "<hr>";
 }
 function powerForm(a) {
   const current = powerFor(a);
@@ -77,7 +77,7 @@ function powerForm(a) {
         (supports("start") || supports("wake") ? check("auto_start",
           supports("wake") ? "Send Wake-on-LAN when a job is waiting" : "Start if powered off",
           saved?.auto_start ?? false) : "") +
-        numericField("startup_timeout", "Wait for worker readiness (seconds)", 30, 3600, saved?.startup_timeout ?? 180) +
+        numericField("startup_timeout", "Wait for agent readiness (seconds)", 30, 3600, saved?.startup_timeout ?? 180) +
         (idle.length > 1 ? '<div class="power-fields">' +
           select("idle_action", "After the last job", idle, saved?.idle_action) +
           numericField("idle_minutes", "Idle time (minutes)", 1, 1440, saved?.idle_minutes ?? 10) + "</div>" +

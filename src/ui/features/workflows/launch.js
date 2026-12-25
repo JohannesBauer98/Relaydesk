@@ -2,13 +2,29 @@ import { canRun } from "../../core/permissions.js";
 import { btn, esc, note } from "../../components/markup.js";
 import { session } from "../../core/state.js";
 import { form, modal } from "../../components/modal.js";
-import { nameOf } from "../../core/selectors.js";
+import { online, poolSummary, readyCount } from "../../core/computers.js";
+import { find } from "../../core/selectors.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
 import { dlg } from "../../components/dom.js";
 
 const launch = (f) =>
   canRun() && f.enabled ? btn("launch:" + f.id, "Run", "play", "primary") : "";
+function poolReport(f) {
+  const machines = f.agent_ids.map(k => find("agents", k)).filter(Boolean);
+  const computers = machines.map(a => a.name + " (" + online(a, f) + ")").join(", ");
+  return `<h3>${esc(f.name)}</h3><small>${poolSummary(machines, f)}</small><p>${esc(computers)}</p>
+ ${readyCount(machines, f) ? "" : note("No computer is ready. This job will wait in the queue.")}`;
+}
+
+export function refreshRunPool() {
+  const panel = dlg.querySelector("#run-pool");
+  if (!panel) return;
+  const workflow = find("workflows", Number(panel.dataset.id));
+  const html = workflow ? poolReport(workflow) : note("Workflow no longer available.");
+  if (panel.innerHTML !== html) panel.innerHTML = html;
+}
+
 function launchForm(f) {
   if (!session.state.openai_configured) {
     return modal(
@@ -18,11 +34,10 @@ function launchForm(f) {
       ),
     );
   }
-  const computers = f.agent_ids.map((k) => nameOf("agents", k)).join(", ");
   const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
   form(
     "Run workflow",
-    `<h3>${esc(f.name)}</h3><small>${esc(computers)}</small>
+    `<div id="run-pool" data-id="${f.id}">${poolReport(f)}</div>
  <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
       note(caution + " Members with content access can see the input and result."),
     "Start run",

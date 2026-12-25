@@ -7,6 +7,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, Request
 from psycopg.types.json import Jsonb
 
+from server.agents.release import VERSION, compatible
 from server.core.audit import audit
 from server.core.database import digest, one, pool
 from server.runs import approvals, lifecycle
@@ -51,7 +52,10 @@ def verify(data: Verify, request: Request):
         )
         if agent["platform"] != data.platform:
             raise HTTPException(403, "Agent registration mismatch")
-    return {"verified": True}
+    match = compatible(data.agent_version)
+    if match is None:
+        return {"verified": True}
+    return {"verified": match, "compatible": match, "server_version": VERSION}
 
 
 @router.post("/claim")
@@ -62,6 +66,11 @@ def claim(data: Poll, request: Request):
         aid = agent["id"]
         if data.platform != agent["platform"]:
             raise HTTPException(403, "Agent registration mismatch")
+        if compatible(data.agent_version) is False:
+            return {"job": None, "incompatible": True}
+        # Even without a host policy, honor explicit negative readiness.
+        if data.readiness not in (None, "ready"):
+            return {"job": None}
         policy = c.execute(
             "SELECT phase FROM power WHERE agent_id=%s FOR UPDATE", (aid,)
         ).fetchone()

@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 
 from agent import bridge
 from agent.__main__ import main
+from agent.release import VERSION
 from agent.profile import ACCOUNT, SERVICE, Profile
 from agent.runtime.options import ExecutionMode
 from relaydesk_client.errors import Unauthorized
@@ -137,7 +138,7 @@ class InterfaceParity(unittest.TestCase):
         self.post.return_value = {"verified": True}
         os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
         self.cli("profile", "verify", "--url", self.url)
-        self.post.assert_called_once_with("verify", {"platform": bridge.PLATFORM})
+        self.post.assert_called_once_with("verify", {"platform": bridge.PLATFORM, "agent_version": VERSION})
         store = self.vault.set_password.call_args.args
         self.assertEqual(store[:2], (SERVICE, ACCOUNT))
         self.vault.get_password.return_value = store[2]
@@ -203,8 +204,43 @@ class InterfaceParity(unittest.TestCase):
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
-        expected = {"platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
+        expected = {"agent_version": VERSION, "platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
         self.post.assert_called_once_with("claim", expected)
+
+    def test_version_mismatch_preserves_profile_and_local_grants(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret, "mode": "managed", "revision": "fixture"}
+        )
+        self.post.return_value = {"verified": False, "compatible": False, "server_version": "999.0.0"}
+        with patch("agent.access.clear") as clear:
+            output = self.cli("profile", "verify", "--url", self.url, "--mode", "desktop", expected=1)
+            self.assertIn("Incompatible agent version", output)
+            messages = []
+            request = dict(url=self.url, token="", mode="desktop")
+            self.assertEqual(bridge.execute("verify", messages.append, request=request), 1)
+            self.assertIn("Incompatible agent version", messages[-1])
+            clear.assert_not_called()
+            self.vault.set_password.assert_not_called()
+        self.post.return_value = {"verified": True, "compatible": True, "server_version": VERSION}
+        self.assertEqual(self.helper("verify", url=self.url, token="")[0], "Verified and saved")
+
+    def test_incompatible_agent_stops_cli_and_native_before_work(self):
+        self.vault.get_password.return_value = json.dumps(
+            {"url": self.url, "token": self.secret, "mode": "desktop", "revision": "fixture"}
+        )
+        self.post.return_value = {"job": None, "incompatible": True}
+        events = []
+        with (
+            patch("agent.runtime.polling.readiness", return_value="ready"),
+            patch("pathlib.Path.exists", return_value=False),
+            patch("agent.runtime.polling.handle") as handle,
+            patch("agent.bridge.threading.Thread"),
+            redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()),
+        ):
+            self.assertIn("Incompatible agent", self.cli("profile", "start", expected=1))
+            self.assertEqual(bridge.main(["start", "desktop", "fixture"], io.BytesIO(), events.append), 1)
+            self.assertIn("Incompatible agent", events[-1])
+            handle.assert_not_called()
 
     def test_shared_idle_wait_is_staggered_once_and_interruptible(self):
         from agent.runtime.options import WorkerOptions
@@ -303,6 +339,7 @@ class InterfaceParity(unittest.TestCase):
                 self.cli("profile", "start", expected=1)
                 thread.assert_not_called()
             self.assertEqual(self.post.call_args, legacy)
+            self.assertEqual(legacy.args[1]["agent_version"], VERSION)
             self.assertEqual(legacy.args[1]["mode"], "managed")
             self.assertEqual(legacy.args[1]["desktop_readiness"], "locked")
 

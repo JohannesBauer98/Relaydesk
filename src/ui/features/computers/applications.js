@@ -4,7 +4,7 @@ import { find, fmt } from "../../core/selectors.js";
 import { note, row, tag } from "../../components/markup.js";
 import { appRow } from "../workflows/applications.js";
 import { modal } from "../../components/modal.js";
-import { computerStatus } from "../../core/computers.js";
+import { agentVersion, computerStatus } from "../../core/computers.js";
 import { platforms } from "../../core/navigation.js";
 import { desktopModes } from "./inventory.js";
 import { admin } from "../../core/permissions.js";
@@ -38,7 +38,7 @@ function agentDetail(a) {
   modal(
     "View computer",
     row("monitor", a.name, "Last seen " + fmt(a.last_seen), computerStatus(a), "blue") +
-      details([["Platform", platforms[a.platform]], ["Desktop mode", desktopModes[a.poll_mode]?.[0] || "Not reported"]]) +
+      details([["Platform", platforms[a.platform]], ["Agent", agentVersion(a)], ["Desktop mode", desktopModes[a.poll_mode]?.[0] || "Not reported"]]) +
       (admin() ? (a.poll_mode === "managed" ? accessReport(a, false) : "") + pairing(a, false) : ""),
   );
 }

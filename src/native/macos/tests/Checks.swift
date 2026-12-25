@@ -40,6 +40,9 @@ struct Tests {
         """
         {"status":"Saved","profile":{"url":"https://relaydesk.example.com","mode":"managed"}}
         """.utf8))
+    let mismatch = try JSONDecoder().decode(
+      Update.self, from: Data(#"{"status":"Incompatible agent version. Install the agent from this console."}"#.utf8))
+    assert(mismatch.status.hasPrefix("Incompatible agent version") && mismatch.profile == nil)
     model.saved = update.profile
     model.token = ""
     assert(model.canStart && model.canVerify)
@@ -62,6 +65,10 @@ struct Tests {
     waitFor { fixture.worker == nil }
     assert(fixture.checks == ["Screen Recording": false] && !fixture.canStart)
     fixture.profile = model.profile
+    fixture.token = "mismatch"
+    fixture.launch(.verify)
+    waitFor { fixture.worker == nil }
+    assert(!fixture.canStart && fixture.saved == nil && fixture.status.hasPrefix("Incompatible agent version"))
     fixture.token = "sample"
     fixture.launch(.verify)
     waitFor { fixture.worker == nil }

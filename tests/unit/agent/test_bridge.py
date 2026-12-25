@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from agent import bridge
+from agent.release import VERSION
 from agent.profile import Profile, StopSignal
 from agent.runtime.options import ExecutionMode
 from relaydesk_client.errors import ApiError, Unauthorized
@@ -45,10 +46,11 @@ class BridgeTests(unittest.TestCase):
     def test_verify_load_reuse_forget(self, post):
         self.assertIsNone(self.invoke("load")["profile"])
         saved = self.invoke("verify", self.data)
+        self.assertIn("did not confirm", saved["status"])
         self.assertEqual(
             saved["profile"], {k: v for k, v in self.data.items() if k != "token"}
         )
-        post.assert_called_once_with("verify", {"platform": bridge.PLATFORM})
+        post.assert_called_once_with("verify", {"platform": bridge.PLATFORM, "agent_version": VERSION})
         self.store.get_password.return_value = self.store.set_password.call_args.args[
             -1
         ]
@@ -67,8 +69,10 @@ class BridgeTests(unittest.TestCase):
             Unauthorized("fixture-secret"),
             ApiError("fixture-secret"),
             {"verified": False},
+            {"verified": True, "compatible": False},
+            {"verified": True, "compatible": "yes"},
         ]
-        for _ in range(3):
+        for _ in range(5):
             self.invoke("verify", self.data, 1)
         self.store.set_password.assert_not_called()
         self.store.get_password.side_effect = RuntimeError("fixture-secret")

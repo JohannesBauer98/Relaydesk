@@ -438,7 +438,7 @@ class Window(Gtk.ApplicationWindow):
         if self.closing:
             self.destroy()
             return
-        self.status.set_text(result.get("status", "Worker unavailable. Check the installation."))
+        self.status.set_text(result.get("status", "Agent unavailable. Check the installation."))
         if action == "checks":
             self.diagnostics(result.get("checks") or {"Desktop diagnostics unavailable": False},
                              result.get("guidance") or {})

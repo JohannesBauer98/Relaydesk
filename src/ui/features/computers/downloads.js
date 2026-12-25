@@ -24,7 +24,7 @@ const marks = {
     <path stroke="white" fill="none" stroke-linecap="round" d="M7 11l5 5-5 5m9 0h8"/>`,
 };
 
-function agentDownloads(device, packages = []) {
+function agentDownloads(device, packages = [], updating = false) {
   const cards = Object.entries(marks).map(([target, mark]) => {
     const current = target === device;
     const ready = packages.includes(target);
@@ -43,7 +43,7 @@ function agentDownloads(device, packages = []) {
     <h3>Download Relaydesk Agent</h3>
     <p>Install the agent on the computer you want to connect.${packages.length < 4 ? " Source ZIPs include setup instructions." : ""}</p>
     <div>${cards.join("")}</div>
-    <p class="agent-token-hint">${icon("info")}After registration, use the one-time token to connect the agent.</p>
+    <p class="agent-token-hint">${icon("info")}${updating ? "Stop the agent before updating. Replace the app and helper together, keep the registration and verify before restarting." : "After registration, use the one-time token to connect the agent."}</p>
   </section>`;
 }
 

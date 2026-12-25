@@ -1,19 +1,68 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from fastapi import HTTPException
 
 from server.agents import downloads
+from server.agents.release import VERSION, compatible
 
 
 class AgentPackages(unittest.TestCase):
+    def test_patch_compatibility(self):
+        line = VERSION.rsplit(".", 1)[0]
+        self.assertTrue(compatible(line + ".999"))
+        self.assertFalse(compatible("999.0.0"))
+        self.assertIsNone(compatible(None))
+
+    def test_recheck_on_download_and_fallback(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(downloads, "PACKAGES", Path(temp)),
+        ):
+            path = Path(temp) / "windows.zip"
+            path.write_bytes(b"invalid")
+            self.assertEqual(downloads.available(), [])
+            valid = dict(version=VERSION, target="windows")
+            for metadata in [
+                valid,
+                None,
+                "invalid",
+                "x" * 4100,
+                dict(valid, source=True),
+                dict(valid, version="999.0.0"),
+                dict(valid, target="linux"),
+            ]:
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("Relaydesk.exe", b"fixture")
+                    if metadata is not None:
+                        archive.writestr("relaydesk.json", json.dumps(metadata))
+                if metadata == valid:
+                    self.assertEqual(downloads.available(), ["windows"])
+                    self.assertEqual(downloads.download("windows", False).path, path)
+                else:
+                    self.assertEqual(downloads.available(), [])
+                    with self.assertRaises(HTTPException) as error:
+                        downloads.download("windows", False)
+                    self.assertEqual(error.exception.status_code, 404)
+                    self.assertEqual(
+                        downloads.download("windows", True).path.name,
+                        "windows-source.zip",
+                    )
+
     def test_removed_package_never_silently_switches_to_source(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(downloads, "PACKAGES", Path(folder)):
                 archive = Path(folder) / "windows.zip"
-                archive.write_bytes(b"fixture")
+                with ZipFile(archive, "w") as package:
+                    package.writestr(
+                        "relaydesk.json",
+                        json.dumps(dict(target="windows", version=VERSION)),
+                    )
+                    package.writestr("Relaydesk.exe", b"fixture")
                 (Path(folder) / "private.zip").touch()
                 self.assertEqual(downloads.available(), ["windows"])
                 response = downloads.download("windows", source=False)

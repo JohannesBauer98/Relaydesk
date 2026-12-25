@@ -1,3 +1,4 @@
+import { refreshRunPool } from "./features/workflows/launch.js";
 import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
@@ -146,6 +147,7 @@ export function applySnapshot(user, fresh, force) {
   if (changed) {
     render();
     refreshAppAccess();
+    refreshRunPool();
     $("#app-groups")?.dispatchEvent(new Event("agent-report"));
   }
   if (table?.isConnected) table.refresh(force || runsChanged);

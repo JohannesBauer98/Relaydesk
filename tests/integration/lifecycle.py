@@ -37,6 +37,8 @@ class EndToEnd(unittest.TestCase):
                     self.assertIsNone(archive.testzip())
                     with open("VERSION", "rb") as version:
                         self.assertEqual(archive.read("VERSION"), version.read())
+                    self.assertEqual(json.loads(archive.read("relaydesk.json")),
+                                     dict(target=target, version=admin("state")["server_version"], source=True))
                     self.assertIn(entry, archive.namelist())
                     self.assertIn("src/relaydesk_client/api.py", archive.namelist())
                     self.assertFalse(any(name.startswith(("src/server/", ".relaydesk/")) for name in archive.namelist()))
@@ -89,8 +91,16 @@ class EndToEnd(unittest.TestCase):
         public("agent/verify", dict(platform="windows"), 403, bearer)
         public("agent/verify", dict(platform="linux"), 401, {"Authorization": "Bearer invalid"})
         self.assertEqual(public("agent/verify", dict(platform="linux"), 200, bearer), {"verified": True})
+        version = admin("state")["server_version"]
+        for reported_version, match in [(version, True), ("999.0.0", False)]:
+            request = dict(platform="linux", agent_version=reported_version)
+            self.assertEqual(public("agent/verify", request, 200, bearer),
+                             dict(verified=match, compatible=match, server_version=version))
+        public("agent/verify", dict(platform="linux", agent_version="invalid"), 422, bearer)
+        public("agent/verify", dict(platform="windows", agent_version="999.0.0"), 403, bearer)
         verified = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
         self.assertIsNone(verified["last_seen"])
+        self.assertIsNone(verified["agent_version"])
         self.assertIsNone(verified["poll_mode"])
         self.assertFalse(verified["online"])
         public("agent/claim", dict(platform="windows"), 403, bearer)
@@ -98,6 +108,20 @@ class EndToEnd(unittest.TestCase):
         reported = next(a for a in op("state")["agents"] if a["id"] == extra["id"])
         self.assertEqual(reported["poll_mode"], "desktop")
         self.assertNotIn("approved_apps", reported)
+        self.assertNotIn("desktop_readiness", reported)
+        self.assertIsNone(reported["compatible"])
+        for value, expected in [("999.0.0", False), (version, True)]:
+            reply = public("agent/claim", dict(platform="linux", mode="full",
+                           agent_version=value, readiness="locked"), 200, bearer)
+            self.assertEqual(reply.get("incompatible", False), not expected)
+            row = next(a for a in op("state")["agents"] if a["id"] == extra["id"])
+            self.assertEqual((row["agent_version"], row["compatible"], row["availability"]),
+                             (value, expected, "locked"))
+        public("agent/claim", dict(platform="linux", agent_version="bad"), 422, bearer)
+        bearer = {"Authorization": "Bearer " + admin(computer_path + "/rotate", {})["token"]}
+        cleared = next(a for a in admin("state")["agents"] if a["id"] == extra["id"])
+        self.assertIsNone(cleared["agent_version"])
+        self.assertIsNone(cleared["availability"])
         skill = admin(
             "skills", dict(name="Search", instructions="Read headings")
         )

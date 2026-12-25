@@ -1,4 +1,7 @@
-import { form } from "../../components/modal.js";
+import { admin } from "../../core/permissions.js";
+import { session } from "../../core/state.js";
+import { agentDownloads, devicePlatform } from "./downloads.js";
+import { form, modal } from "../../components/modal.js";
 import { dlg } from "../../components/dom.js";
 import { api } from "../../core/api.js";
 import { secret } from "../../components/secret.js";
@@ -12,6 +15,9 @@ import { agentDetail, desktopApps } from "./applications.js";
 import { pairing } from "./pairing.js";
 
 export const computersActions = {
+  agentPackages() {
+    if (admin()) modal("Agent downloads", agentDownloads(devicePlatform(), session.state.agent_packages, true));
+  },
   host() {
     return hostForm();
   },
@@ -53,7 +59,7 @@ export const computersActions = {
       note(
         "Stop managing power for " +
           nameOf("agents", k) +
-          "? The worker stays registered.",
+          "? The agent stays registered.",
       ),
       "Unlink target",
       async () => {

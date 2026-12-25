@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from agent.release import VERSION
 from agent.runtime.options import ExecutionMode, WorkerOptions
 from relaydesk_client.api import Api, origin
 
@@ -61,7 +62,7 @@ class Profile:
         vault().delete_password(SERVICE, ACCOUNT)
 
     def verify(self):
-        Api(self.url, self.token).verify(PLATFORM)
+        return Api(self.url, self.token).verify(PLATFORM, VERSION)
 
     def run(self, stop, notify):
         from .runtime.polling import poll_jobs

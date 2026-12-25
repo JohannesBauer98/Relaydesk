@@ -97,11 +97,17 @@ def serve(command, send, request, source):
         unchanged = saved and (url, token, mode) == (saved.url, saved.token, saved.mode)
         revision = saved.revision if unchanged and saved.revision else uuid4().hex
         profile = Profile(url, token, mode, revision)
-        profile.verify()
+        compatible = profile.verify()
+        if compatible is False:
+            send("Incompatible agent version. Install the agent from this console.")
+            return 1
         if saved and not unchanged:
             access.clear(saved.revision)
         profile.save()
-        send("Verified and saved", profile=public(profile), revision=profile.revision)
+        status = "Verified and saved"
+        if compatible is None:
+            status += " · Console did not confirm version compatibility"
+        send(status, profile=public(profile), revision=profile.revision)
         return 0
     if not saved:
         send("Verify and save a profile first")
@@ -129,7 +135,7 @@ def serve(command, send, request, source):
     send("Connecting")
     code = saved.run(stop, send)
     if code:
-        send("Registration refused. Check platform and token.")
+        return code  # Polling already reported the specific failure.
     elif not stop.is_set():
         send("Remove ~/.relaydesk-stop to start")
     else:

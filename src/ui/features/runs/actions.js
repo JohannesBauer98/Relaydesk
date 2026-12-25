@@ -18,7 +18,7 @@ function decideRun(a, k) {
     `<p>Run #${k}</p>` +
       note(
         cancel
-          ? "The worker may have already performed some steps. Verify any partial changes on the target system."
+          ? "The agent may have already performed some steps. Verify any partial changes on the target system."
           : reviewHelp,
       ),
     title,

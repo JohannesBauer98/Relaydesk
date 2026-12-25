@@ -36,7 +36,7 @@ function hostSetup(token, provider = "parallels") {
     '<pre id="host-example"></pre>' +
     '<p>Run from the project directory. Use an HTTPS server URL for remote hosts.</p>' +
     textBlock(`python3 -m host --url ${location.origin} --token-file host.token --config host.json`) +
-    '<p>Once connected, open Edit → Power management on a worker to assign its target.</p>';
+    '<p>Once connected, open Edit → Power management on a computer to assign its target.</p>';
   if (token) secret("Connect host agent", "Host token", token, body);
   else modal("Host setup", body);
   const example = dlg.querySelector("[name=example]");

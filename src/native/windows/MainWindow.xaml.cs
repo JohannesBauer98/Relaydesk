@@ -302,7 +302,7 @@ public partial class MainWindow : Window
         }
         catch (Exception)
         {
-            Status.Text = "Worker unavailable. Check the installation and restart Relaydesk.";
+            Status.Text = "Agent unavailable. Check the installation and restart Relaydesk.";
             try { child.StandardInput.Close(); } catch (Exception) { }
             return false;
         }

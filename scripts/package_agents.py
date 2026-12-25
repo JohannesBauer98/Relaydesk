@@ -1,5 +1,6 @@
 """Build offline download archives from the console checkout, without operator data."""
 
+import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -32,9 +33,8 @@ NATIVE = {
 }
 
 
-def build():
+def build(output=Path("downloads"), tracked=None):
     version = Path("VERSION").read_text().strip()
-    output = Path("downloads")
     output.mkdir(exist_ok=True)
     for target in [*NATIVE, "cli"]:
         patterns = COMMON.copy()
@@ -44,6 +44,7 @@ def build():
             patterns.extend("src/native/" + item for item in NATIVE[target])
             guide = "src/native/README.md"
         with ZipFile(output / f"{target}-source.zip", "w", ZIP_DEFLATED) as archive:
+            archive.writestr("relaydesk.json", json.dumps(dict(target=target, version=version, source=True)))
             archive.writestr(
                 "README.md",
                 f"# Relaydesk Agent {version} ({target})\n\n"
@@ -54,6 +55,8 @@ def build():
             )
             for pattern in patterns:
                 paths = sorted(Path().glob(pattern))
+                if tracked is not None:
+                    paths = [path for path in paths if path.as_posix() in tracked]
                 if not paths:
                     raise FileNotFoundError(pattern)
                 for path in paths:

@@ -50,3 +50,9 @@ before running make test-ui on each revision. Never capture operator data.
 Set the numeric release version in `VERSION` before building. Python package metadata, macOS bundle marketing version, Windows application version and all four source downloads read it. Update the README and changelog, run the isolated installation and verify the tag matches the file before publishing.
 
 The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAPI validation error schema. Relaydesk still returns a redacted 422 response through its custom handler. Worker schemas and payloads are unchanged.
+
+### Release parity
+
+After changing VERSION, update the README, upgrade instructions and changelog. Run `make sync-release` to rewrite the version labels and URLs in both languages and both legal pages. Run `make test-parity` to check the static links and agent status and setup text. Commit the reviewed result.
+
+From a clean checkout of the intended release commit, run `python3 scripts/release.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.

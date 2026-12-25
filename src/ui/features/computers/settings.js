@@ -1,5 +1,5 @@
 import { agentDownloads, devicePlatform } from "./downloads.js";
-import { powerFor } from "../../core/computers.js";
+import { agentVersion, powerFor } from "../../core/computers.js";
 import { modeBadge } from "./inventory.js";
 import { btn, esc, nameInput, note, select, tag, textBlock } from "../../components/markup.js";
 import { setting } from "../../components/setting.js";
@@ -14,9 +14,11 @@ import { pairing } from "./pairing.js";
 import { moreActions } from "../../components/menu.js";
 import { session } from "../../core/state.js";
 
-function workerSettings(a) {
+function agentSettings(a) {
   const p = powerFor(a);
   return `<div class="agent-access"><strong>Desktop mode</strong>
+    <small>Agent ${esc(agentVersion(a))} · Server ${esc(session.state.server_version || "unknown")}</small>
+    ${a.compatible === false ? note("Stop this agent and install a matching package from Settings → Downloads. Keep this registration.") : ""}
     <div class="between">${modeBadge(a.poll_mode)}${tag("Read only", "", "lock-keyhole")}</div>
     <small>Change access in Relaydesk Agent → App access on this computer.</small></div>
     <div class="agent-settings">${a.poll_mode === "managed" ? setting("desktopApps:" + a.id, "blocks", "App access",
@@ -38,7 +40,7 @@ function agentForm(agent) {
         platform,
       ) + "</div>" +
       (agent
-        ? note("Changing the operating system interrupts active work. The token stays valid for the selected platform.") + workerSettings(agent)
+        ? note("Changing the operating system interrupts active work. The token stays valid for the selected platform.") + agentSettings(agent)
         : agentDownloads(platform, session.state.agent_packages)),
     agent ? "Save changes" : "Register computer",
     async (d) => {
