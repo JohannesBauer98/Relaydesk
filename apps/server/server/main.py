@@ -39,10 +39,10 @@ async def periodic(action, seconds):
 
 @asynccontextmanager
 async def lifespan(app):
-    if controls.sso_only and (not auth.SECURE or not sso.enabled()):
-        raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
     pool.open(wait=True)
     with pool.connection() as c:
+        if controls.sso_only and (not auth.SECURE or not sso.enabled(c)):
+            raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
         c.execute("SELECT id FROM users LIMIT 1")
         audit(c, "system", "service.started", "control")
         skill_files.rebuild(c)

@@ -126,7 +126,7 @@ def state(
             if privileged and include_audit
             else [],
             **openai_settings.summary(c, org),
-            sso_enabled=sso.enabled(),
+            sso_enabled=sso.enabled(c),
             **power.state(c, privileged),
             **(
                 triggers.mail_status(c)

@@ -56,6 +56,9 @@ class TestSSO(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.cfg = sso.settings()
+        provider = patch.object(sso, "current_provider", return_value=(self.cfg, 0, "Test"))
+        provider.start()
+        self.addCleanup(provider.stop)
         now = int(time.time())
         self.claims = {
             "iss": ISSUER,
@@ -166,6 +169,7 @@ class TestSSO(unittest.TestCase):
             response(METADATA),
             response({"keys": [self.jwk]}),
         ]
+        db.execute.return_value.fetchone.return_value = {"revision": 0}
         start = client.get("/api/sso/start")
         self.assertEqual(start.status_code, 303)
         params = parse_qs(urlsplit(start.headers["location"]).query)
@@ -187,6 +191,7 @@ class TestSSO(unittest.TestCase):
         post.return_value = response({"id_token": self.signed(nonce=nonce)})
         db.execute.return_value.fetchone.side_effect = [
             {"nonce": nonce, "verifier": verifier},
+            {"revision": 0},
             {"id": 5},
             {"username": "oidc-user", "id": 5, "enabled": True},
         ]

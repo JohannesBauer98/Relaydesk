@@ -72,6 +72,7 @@ async def principal(request: Request, workspace=None):
                 "/roles",
                 "/service-accounts",
                 "/organization",
+                "/sso/settings",
             )
         ),
         history=route.endswith("/runs"),

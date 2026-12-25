@@ -842,6 +842,81 @@
         "title": "Poll",
         "type": "object"
       },
+      "ProviderUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "claim": {
+            "default": "roles",
+            "maxLength": 128,
+            "title": "Claim",
+            "type": "string"
+          },
+          "client_id": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Client Id",
+            "type": "string"
+          },
+          "issuer": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Issuer",
+            "type": "string"
+          },
+          "label": {
+            "default": "Microsoft Entra ID",
+            "maxLength": 80,
+            "title": "Label",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "environment",
+              "disabled",
+              "custom"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "redirect": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Redirect",
+            "type": "string"
+          },
+          "required": {
+            "default": "Relaydesk.User",
+            "maxLength": 256,
+            "title": "Required",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 4096,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          }
+        },
+        "required": [
+          "mode",
+          "revision"
+        ],
+        "title": "ProviderUpdate",
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "id": {
@@ -3027,6 +3102,56 @@
           }
         },
         "summary": "Config"
+      }
+    },
+    "/api/sso/settings": {
+      "get": {
+        "operationId": "provider_settings_api_sso_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Provider Settings"
+      },
+      "put": {
+        "operationId": "save_provider_api_sso_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Provider"
       }
     },
     "/api/sso/start": {

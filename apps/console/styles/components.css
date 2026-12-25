@@ -331,3 +331,18 @@ dialog .between + h3 {
   color: var(--purple);
   font-weight: 600;
 }
+
+dialog:has(#provider-fields:not([hidden])) {
+  width: min(660px, 94%);
+}
+#provider-fields label {
+  margin: 12px 0 4px;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  #provider-fields .provider-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}

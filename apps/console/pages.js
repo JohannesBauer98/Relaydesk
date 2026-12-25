@@ -155,9 +155,10 @@ function listPage() {
               "shield-check",
               "Single sign-on",
               session.state.sso_enabled
-                ? "Your organization’s identity provider handles sign-in. Local accounts can still sign in with a password."
-                : "Use Microsoft Entra ID or another OpenID Connect provider. See docs/integrations/sso.md.",
-              onOff(session.state.sso_enabled, "Enabled", "Not configured"),
+                ? "Sign in through your organization’s identity provider."
+                : "Offer Microsoft Entra ID or OpenID Connect alongside local accounts.",
+              onOff(session.state.sso_enabled, "Enabled", "Not configured") +
+                (orgAdmin() ? btn("sso", "Configure SSO", "settings-2") : ""),
             ) +
             mailboxStatus() +
             row(

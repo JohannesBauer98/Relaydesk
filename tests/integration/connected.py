@@ -715,6 +715,66 @@ class ExternalFlows(unittest.TestCase):
                 ["openai.requested", "run.cancelled", "openai.completed"],
             )
 
+    def test_sso_settings(self):
+        from server.core.controls import controls
+
+        path = "/api/sso/settings"
+        issuer = "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0"
+        original = self.admin.get(path).json()
+        self.assertEqual(original["mode"], "environment")
+        secret = "sample-private-value"
+        data = dict(mode="custom", revision=original["revision"], issuer=issuer,
+                    client_id="client", secret=secret, label="Company",
+                    redirect="http://localhost:8787/api/sso/callback")
+        guest = TestClient(app, headers=HEADERS, follow_redirects=False)
+        self.addCleanup(guest.close)
+        self.assertEqual(guest.get(path).status_code, 401)
+        credentials = dict(username="localtest", password=os.environ["BOOTSTRAP_PASSWORD"])
+        self.admin.post("/api/users", json=dict(**credentials, role="viewer")).raise_for_status()
+        guest.post("/api/login", json=credentials).raise_for_status()
+        self.assertEqual(guest.get(path).status_code, 403)
+        self.assertEqual(guest.put(path, json=data).status_code, 403)
+        with patch.object(controls, "sso_only", True):
+            self.assertEqual(self.admin.put(path, json=data).status_code, 401)
+        with patch.object(sso, "_discover") as discover:
+            self.assertEqual(self.admin.put(path, json=dict(data, issuer="https://untrusted.example")).status_code, 422)
+            discover.assert_not_called()
+            discover.side_effect = ValueError()
+            self.assertEqual(self.admin.put(path, json=data).status_code, 422)
+            self.assertEqual(self.admin.get(path).json(), original)
+            discover.side_effect = None
+            discover.return_value = {"authorization_endpoint": issuer + "/authorize"}
+            saved = self.admin.put(path, json=data)
+            saved.raise_for_status()
+            self.assertEqual(self.admin.put(path, json=data).status_code, 409)
+            public = guest.get("/api/sso/config").json()
+            self.assertEqual(public, dict(enabled=True, required=False, label="Company"))
+            self.assertEqual(guest.post("/api/login", json=credentials).status_code, 200)
+            admin = self.admin.get(path).json()
+            self.assertNotIn("secret", admin)
+            self.assertNotIn(secret, str(admin))
+            self.assertNotIn(secret.encode(), query("SELECT encrypted FROM sso_settings")[0]["encrypted"])
+            data.pop("secret")
+            data.update(saved.json())
+            self.assertEqual(self.admin.put(path, json=dict(data, client_id="other")).status_code, 422)
+            result = self.admin.put(path, json=dict(data, label="Company login"))
+            result.raise_for_status()
+            self.assertEqual(discover.call_args.args[0].secret, secret)
+            start = guest.get("/api/sso/start")
+            self.assertEqual(start.status_code, 303)
+            with patch.object(sso, "_redeem", return_value={"iss": issuer, "sub": "ui-user"}):
+                state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+                self.assertEqual(guest.get("/api/sso/callback", params={"state": state, "code": "test"}).headers["location"], "/")
+            self.assertTrue(guest.get("/api/me").json()["sso"])
+            off = self.admin.put(path, json=dict(mode="disabled", **result.json()))
+            off.raise_for_status()
+            self.assertEqual(guest.get("/api/me").status_code, 401)
+            self.assertFalse(guest.get("/api/sso/config").json()["enabled"])
+            self.assertEqual(guest.get("/api/sso/start").status_code, 404)
+            self.assertIsNone(query("SELECT encrypted FROM sso_settings")[0]["encrypted"])
+            self.admin.put(path, json=dict(mode="environment", **off.json())).raise_for_status()
+            self.assertNotIn(secret, str(query("SELECT details FROM audit WHERE action='sso.settings_updated'")))
+
     def test_sso(self):
         issuer = "https://issuer.example"
         config = {

@@ -208,11 +208,11 @@ def restore(uid: int, version: int, u):
 
 
 def bind(gid: UUID, data: Group, u):
-    cfg = sso.settings()
-    if not cfg or not cfg.tenant:
-        raise HTTPException(409, "Configure Microsoft Entra ID first")
     w = u["workspace_id"]
     with pool.connection() as c:
+        cfg = sso.settings(c)
+        if not cfg or not cfg.tenant:
+            raise HTTPException(409, "Configure Microsoft Entra ID first")
         revision(c, w, data.revision)
         valid_role(c, w, data.role)
         c.execute(

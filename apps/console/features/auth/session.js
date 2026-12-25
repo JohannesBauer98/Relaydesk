@@ -12,7 +12,11 @@ async function showSSO(container) {
   try {
     const config = await api("/sso/config");
     if (!container.isConnected || !config?.enabled) return;
-    container.innerHTML = `<a href="/api/sso/start" class="button">${icon("shield-check")}Continue with ${esc(config.label || "single sign-on")}</a><small>or sign in with a local account</small>`;
+    container.innerHTML = `<a href="/api/sso/start" class="button">${icon("shield-check")}Continue with ${esc(config.label || "single sign-on")}</a>${config.required ? "" : "<small>or sign in with a local account</small>"}`;
+    if (config.required) {
+      container.closest("form").querySelectorAll("label, button[type=submit]").forEach(el => el.remove());
+      container.querySelector("a").focus();
+    }
     lucide.createIcons();
   } catch {
     container.textContent =

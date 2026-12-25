@@ -7,6 +7,7 @@ import { passwordForm, userForm } from "./features/users/forms.js";
 import { find } from "./core/selectors.js";
 import { workspaceActions } from "./features/workspaces/access.js";
 import { orgAdmin } from "./core/permissions.js";
+import { ssoForm } from "./features/settings/sso.js";
 import { openaiForm } from "./features/settings/openai.js";
 import { listFilters } from "./components/search.js";
 import { view } from "./core/state.js";
@@ -42,6 +43,9 @@ const actions = {
   },
   edit(k) {
     return userForm(find("users", k));
+  },
+  sso() {
+    if (orgAdmin()) return ssoForm();
   },
   openai() {
     if (orgAdmin()) return openaiForm();
