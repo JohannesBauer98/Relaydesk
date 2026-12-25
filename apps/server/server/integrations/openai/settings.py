@@ -16,7 +16,7 @@ from server.core.database import one, pool
 from server.core.storage import cipher
 
 router = APIRouter()
-MODELS = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra")
+MODEL_ID = re.compile(r"[a-zA-Z0-9_:-][a-zA-Z0-9._:-]{0,199}")
 
 
 def fingerprint(key):
@@ -49,15 +49,14 @@ def initialize(c):
         import_legacy(c, box)
     c.execute(
         """INSERT INTO openai_settings(workspace_id,model)
-           SELECT id,%s FROM workspaces ON CONFLICT(workspace_id) DO NOTHING""",
-        (MODELS[0],),
+           SELECT id,'' FROM workspaces ON CONFLICT(workspace_id) DO NOTHING"""
     )
 
 
 def import_legacy(c, box):
     key = os.getenv("OPENAI_API_KEY", "").strip()
-    model = os.getenv("OPENAI_MODEL") or MODELS[0]
-    if not re.fullmatch(r"[a-zA-Z0-9._:-]{1,200}", model):
+    model = os.getenv("OPENAI_MODEL", "")
+    if (model or key) and not MODEL_ID.fullmatch(model):
         raise RuntimeError("Invalid legacy OpenAI model")
     c.execute(
         """INSERT INTO openai_settings(workspace_id,model,encrypted_key,key_fingerprint)
@@ -94,17 +93,67 @@ def summary(c, workspace_id, privileged):
     result = dict(model=model, openai_configured=bool(key))
     if privileged:
         result.update(
-            openai_models=list(dict.fromkeys((*MODELS, model))),
             openai_revision=revision,
             openai_key_suffix=key[-4:] if len(key) >= 12 else None,
         )
     return result
 
 
-class Settings(BaseModel, extra="forbid"):
+class ModelLookup(BaseModel, extra="forbid"):
+    api_key: SecretStr | None = None
+
+
+class Settings(ModelLookup):
     model: str
     revision: int = Field(ge=1)
-    api_key: SecretStr | None = None
+
+
+def checked_key(data, key):
+    if data.api_key is not None:
+        key = data.api_key.get_secret_value().strip()
+    if not re.fullmatch(r"[!-~]{12,512}", key):
+        raise HTTPException(422, "Enter a valid OpenAI API key.")
+    return key
+
+
+@router.post("/settings/openai/models")
+def list_models(data: ModelLookup, u=Depends(admin)):
+    key = ""
+    if data.api_key is None:
+        with pool.connection() as c:
+            _, key, _ = credentials(c, u["workspace_id"])
+    key = checked_key(data, key)
+    models = set()
+    params = {}
+    try:
+        # Bound pagination even if the provider repeatedly returns a cursor.
+        for _ in range(10):
+            response = httpx.get(
+                "https://api.openai.com/v1/models",
+                headers={"Authorization": f"Bearer {key}"},
+                params=params,
+                timeout=8,
+                follow_redirects=False,
+            )
+            if response.status_code in (401, 403):
+                raise HTTPException(422, "Check the API key and model list permissions.")
+            response.raise_for_status()
+            page = response.json()
+            if not isinstance(page, dict) or not isinstance(page.get("data"), list):
+                break
+            for item in page["data"]:
+                model = item.get("id") if isinstance(item, dict) else None
+                if isinstance(model, str) and MODEL_ID.fullmatch(model):
+                    models.add(model)
+            if not page.get("has_more"):
+                return {"models": sorted(models)}
+            cursor = page.get("last_id")
+            if not isinstance(cursor, str) or not cursor or cursor == params.get("after"):
+                break
+            params = {"after": cursor}
+    except (httpx.HTTPError, ValueError):
+        pass
+    raise HTTPException(502, "Could not load models from OpenAI. Try again later.")
 
 
 def verify(model, key):
@@ -136,13 +185,10 @@ def update(data: Settings, u=Depends(admin)):
     conflict = HTTPException(409, "Settings changed. Close this dialog and refresh.")
     if data.revision != revision:
         raise conflict
-    if data.model not in MODELS and data.model != current:
+    if not MODEL_ID.fullmatch(data.model):
         raise HTTPException(422, "Choose an available model.")
     replacement = data.api_key is not None
-    if replacement:
-        key = data.api_key.get_secret_value().strip()
-    if not re.fullmatch(r"[!-~]{12,512}", key):
-        raise HTTPException(422, "Enter a valid OpenAI API key.")
+    key = checked_key(data, key)
     # Keep network I/O outside the transaction. Reject stale edits atomically.
     verify(data.model, key)
     with pool.connection() as c:

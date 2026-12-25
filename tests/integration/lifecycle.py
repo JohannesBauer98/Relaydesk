@@ -66,6 +66,7 @@ class EndToEnd(unittest.TestCase):
             self.assertNotIn("openai_key_suffix", client("state"))
             self.assertEqual(client("state")["agent_packages"], [])
             client(download + "windows?source=true", expected=403)
+            client("settings/openai/models", {}, 403, method="POST")
             client("settings/openai", dict(model="gpt-6-luna", revision=1), 403, method="PUT")
         op("hosts", dict(name="Blocked",max_starts=1,max_running=1),403)
         op("hosts/1", {}, 403, method="DELETE")

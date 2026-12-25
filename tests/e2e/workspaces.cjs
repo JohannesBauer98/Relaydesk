@@ -28,7 +28,13 @@ module.exports = async function workspaces(browser) {
       workspaces[0].name = data.name;
       return route.fulfill({ json: { id: 1, name: data.name, revision: ++revision } });
     }
+    if (pathname === "/api/workspaces/1/settings/openai/models") {
+      assert.equal(req.method(), "POST");
+      assert.deepEqual(req.postDataJSON(), { api_key: "workspace-example" });
+      return route.fulfill({ json: { models: ["workspace-model"] } });
+    }
     if (pathname === "/api/workspaces/1/settings/openai") {
+      assert.equal(req.postDataJSON().model, "workspace-model");
       assert.equal(req.method(), "PUT");
       assert.equal(req.postDataJSON().api_key, "workspace-example");
       configured = true;
@@ -118,6 +124,8 @@ module.exports = async function workspaces(browser) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.click('[data-action="openai"]');
     await page.fill('dialog input[name="api_key"]', "workspace-example");
+    await page.click("#load-models");
+    await page.selectOption("[name=model]", "workspace-model");
     await page.click('dialog button[type="submit"]');
     await page.waitForSelector("text=Key configured");
     await page.click('[data-action="spaces"]');

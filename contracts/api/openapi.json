@@ -770,6 +770,26 @@
         "title": "MailChange",
         "type": "object"
       },
+      "ModelLookup": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "title": "ModelLookup",
+        "type": "object"
+      },
       "Named": {
         "additionalProperties": false,
         "properties": {
@@ -3096,6 +3116,42 @@
           }
         },
         "summary": "Update"
+      }
+    },
+    "/api/settings/openai/models": {
+      "post": {
+        "operationId": "list_models_api_settings_openai_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelLookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models"
       }
     },
     "/api/skills": {
@@ -5824,6 +5880,53 @@
           }
         },
         "summary": "Update"
+      }
+    },
+    "/api/workspaces/{workspace_id}/settings/openai/models": {
+      "post": {
+        "operationId": "list_models_api_workspaces__workspace_id__settings_openai_models_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelLookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Models"
       }
     },
     "/api/workspaces/{workspace_id}/skills": {
