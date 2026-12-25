@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from psycopg.errors import DataError, NumericValueOutOfRange, UniqueViolation
 
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import pool
 from server.maintenance import cleanup
 
@@ -30,6 +31,7 @@ async def periodic(action, seconds):
     while True:
         try:
             await asyncio.to_thread(action)
+            Path("/tmp/relaydesk-" + action.__name__).touch()
         except Exception as exc:
             logging.warning("%s failed (%s)", action.__name__, type(exc).__name__)
         await asyncio.sleep(seconds)
@@ -37,6 +39,8 @@ async def periodic(action, seconds):
 
 @asynccontextmanager
 async def lifespan(app):
+    if controls.sso_only and (not auth.SECURE or not sso.enabled()):
+        raise RuntimeError("SSO-only access requires secure cookies and configured SSO")
     pool.open(wait=True)
     with pool.connection() as c:
         c.execute("SELECT id FROM users LIMIT 1")

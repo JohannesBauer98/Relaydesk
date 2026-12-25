@@ -1,2 +1,2 @@
 -r profile.txt
-PyInstaller==6.16.0
+PyInstaller==6.22.3

@@ -3,11 +3,14 @@
 from fastapi import HTTPException, Request
 from psycopg.types.json import Jsonb
 
+from server.agents.release import compatible
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
 from server.runs.lifecycle import ACTIVE, active, interrupt
+from server.runs.limits import reserve
 
 from .leases import authenticate
 from .schemas import Step
@@ -21,7 +24,7 @@ def decide(data: Step, request: Request):
         job = c.execute(
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<%s
-             RETURNING input,history,workflow_id,steps,openai_model,approval""",
+             RETURNING workspace_id,input,history,workflow_id,steps,openai_model,approval""",
             (marker, *active(data, aid), model.MAX_STEPS),
         ).fetchone()
         if job is None:
@@ -33,6 +36,32 @@ def decide(data: Step, request: Request):
                 (*active(data, aid), model.MAX_STEPS),
                 "Decision budget exhausted. Check the target before rerunning.",
             )
+        elif (
+            (controls.exact_version and not compatible(agent["agent_version"]))
+            or (
+                controls.simulation_only
+                and not c.execute(
+                    "SELECT FROM workflows WHERE id=%s AND approval->>'mode'='simulate'",
+                    (job["workflow_id"],),
+                ).fetchone()
+            )
+            or (
+                controls.managed_only
+                and (data.full_desktop or agent["poll_mode"] != "managed")
+            )
+            or (
+                controls.workflows is not None
+                and job["workflow_id"] not in controls.workflows
+            )
+            or not reserve(c, data.id, job["workspace_id"])
+        ):
+            interrupt(
+                c,
+                ACTIVE,
+                active(data, aid),
+                "Deployment policy or decision budget stopped inference",
+            )
+            job = None
         else:
             _, api_key, _ = credentials(c)
             spec = one(
@@ -54,7 +83,9 @@ def decide(data: Step, request: Request):
                 )
 
     if job is None:
-        raise HTTPException(409, "Lease inactive, decision pending or step limit reached")
+        raise HTTPException(
+            409, "Lease inactive, decision pending or step limit reached"
+        )
 
     def trace(status, metadata):
         # Commit independently so a late response survives cancellation.

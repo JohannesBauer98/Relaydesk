@@ -2,6 +2,7 @@
 
 from server.agents.release import VERSION
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import pool, token
 
 
@@ -99,6 +100,11 @@ def demand(c, row):
         JOIN agents fr ON fr.id=p.agent_id
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
           AND (r.approval IS NULL OR r.agent_id=p.agent_id)
+          AND (%s::int[] IS NULL OR w.id=ANY(%s::int[]))
+          AND (NOT %s OR w.approval->>'mode'='simulate')
+          AND (%s=0 OR r.approval IS NOT NULL OR r.created_at>clock_timestamp()-%s*interval '1 second')
+          AND (NOT %s OR fr.poll_mode='managed')
+          AND (NOT %s OR fr.agent_version=%s)
           AND s.kind='computer'
           AND (fr.agent_version IS NULL OR fr.agent_version LIKE %s)
           AND (w.app_paths IS NULL OR
@@ -113,6 +119,8 @@ def demand(c, row):
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
               AND (r.approval IS NULL OR r.agent_id=a.id)
+              AND (NOT %s OR a.poll_mode='managed')
+              AND (NOT %s OR a.agent_version=%s)
               AND a.last_seen>now()-interval '30 seconds'
               AND b.phase IS DISTINCT FROM 'stopping'
               AND (a.agent_version IS NULL OR a.agent_version LIKE %s)
@@ -127,7 +135,9 @@ def demand(c, row):
                             OR a.readiness='ready' END
               AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
-        (row["agent_id"], series, series),
+        (row["agent_id"], controls.workflows, controls.workflows, controls.simulation_only,
+         controls.queue_seconds, controls.queue_seconds, controls.managed_only, controls.exact_version,
+         VERSION, series, controls.managed_only, controls.exact_version, VERSION, series),
     ).fetchone()
 
 

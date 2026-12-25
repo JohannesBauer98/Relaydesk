@@ -288,6 +288,8 @@ The server checks for new mail about once per minute. Rules ignore historical me
 
 ## Enterprise deployment
 
+See [deployment controls and recovery](docs/operations/controls.md) for optional access policies, capacity limits, signed packages, monitoring, retention and backup jobs.
+
 ### Access and identity
 
 | Role | Permissions |

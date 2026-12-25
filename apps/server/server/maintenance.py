@@ -1,6 +1,8 @@
+from server.core.controls import controls
+
 from .core.audit import audit
-from .runs.approvals import expire
 from .core.database import pool
+from .runs.approvals import expire
 from .runs.lifecycle import interrupt
 
 
@@ -12,6 +14,9 @@ def cleanup():
             (),
             "Lease expired. Check the target before rerunning.",
         )
+        if controls.queue_seconds:
+            interrupt(c, "status='queued' AND approval IS NULL AND created_at<=now()-%s*interval '1 second'",
+                      (controls.queue_seconds,), "Queue deadline exceeded", status="cancelled")
         from .workspaces.service import reconcile
 
         reconcile(c, "system")
