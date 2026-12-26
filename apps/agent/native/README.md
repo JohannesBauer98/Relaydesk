@@ -50,7 +50,57 @@ apps/agent/native/macos/build.sh dist/relaydesk-worker dist
 codesign --verify --deep --strict --verbose "dist/Relaydesk Agent.app"
 ```
 
-For distribution, set `CODESIGN_IDENTITY` to your Developer ID Application identity for both build steps. Verify all nested signatures, notarize and staple the release before distribution. Recheck permission attribution to the bundled helper and login items after every update. An ad hoc build cannot qualify those flows.
+#### Local Developer ID releases
+
+Use a Mac with full Xcode and an active Apple Developer Program membership.
+If you do not have a usable certificate and private key, the Account Holder
+can request one in Xcode → Settings → Apple Accounts → your team → Manage
+Certificates → + → Developer ID Application. If Xcode reports a role error,
+verify the team and Account Holder role in App Store Connect. Create a
+[signing request](https://developer.apple.com/help/account/create-certificates/create-a-certificate-signing-request)
+on the signing Mac and upload only the request to the
+[Apple Developer portal](https://developer.apple.com/account/resources/certificates/add)
+for Developer ID Application. Import the downloaded certificate into the same
+login keychain. The script requires exactly one valid Developer ID
+Application identity. Review the publisher with `security find-identity -v -p codesigning`.
+
+Set up a dedicated build environment and a local Keychain profile once.
+Replace the placeholders with your Apple Account email and team ID. Enter an
+[app-specific password](https://account.apple.com/) only at the secure prompt.
+Keep the signing key and credentials out of the checkout.
+
+```sh
+python3.12 -m venv .venv-macos-release
+.venv-macos-release/bin/python -m pip install -r apps/agent/requirements/gui.txt
+xcrun notarytool store-credentials Relaydesk-Notary --apple-id '<email>' --team-id '<team-id>'
+```
+
+From the repository root, use these modes independently. Set `RELAYDESK_PYTHON`
+or `NOTARY_PROFILE` to select an alternative interpreter or Keychain profile.
+
+```sh
+# Local ad hoc build, archive and extraction test. Discards the test build.
+bash apps/agent/native/macos/release.sh --test
+# Check the signing identity and authenticate with Apple's notary service.
+bash apps/agent/native/macos/release.sh --check
+# From a reviewed checkout, sign the worker and app, then submit to Apple.
+bash apps/agent/native/macos/release.sh --release
+```
+
+Only `--release` uploads the signed app to [Apple for notarization](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+It waits for acceptance, staples the ticket, creates the console ZIP with
+`relaydesk.json`, extracts it and checks signatures, ticket and Gatekeeper.
+It leaves `dist/releases/<version>/<architecture>/macos.zip` and prints its
+SHA-256. It never replaces an existing release or publishes to a store or server.
+Build separately for each architecture. If interrupted, check
+`xcrun notarytool history --keychain-profile Relaydesk-Notary` before retrying.
+Inspect a rejection with `xcrun notarytool log <id> --keychain-profile Relaydesk-Notary`.
+
+Before distribution, test a fresh browser download on the target architecture,
+including permission attribution to the helper and login startup after upgrades.
+If the server enforces Ed25519 verification, sign the final ZIP separately
+as described in the distribution section of the operator controls guide.
+Retain the previous matching server and package for rollback.
 
 ### Windows
 
