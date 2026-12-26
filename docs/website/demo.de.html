@@ -1,0 +1,40 @@
+    <main>
+      <div class="hero">
+        <div class="wrap page-intro">
+          <h1>Demo im Workflow-Editor</h1>
+          <p>Wie liest ein Agent die Berliner Uhrzeit aus Safari ab? Sieh dir die drei Einstellungen im Editor an. Die Demo nutzt Beispieldaten und startet keinen Auftrag.</p>
+        </div>
+      </div>
+      <div id="workflow" class="wrap page-content">
+        <div class="tour">
+          <div class="stages">
+            <section>
+              <h2>Auslöser wählen</h2>
+              <p>Hier startet die Abfrage per Klick. Für eine tägliche Abfrage kannst du im Editor einen Zeitplan wählen.</p>
+            </section>
+            <section>
+              <h2>Aufgabe beschreiben</h2>
+              <p>Der Agent soll die Zeitzone Europe/Berlin prüfen und die Uhrzeit im 24-Stunden-Format zurückgeben. Bei Unklarheiten soll er das melden.</p>
+            </section>
+            <section>
+              <h2>Rechner festlegen</h2>
+              <p>Der Workflow läuft auf dem Mac mini. Erlaube dem Agenten dort den Zugriff auf Safari. Die lokalen App-Rechte gelten für jeden Lauf.</p>
+            </section>
+          </div>
+          <div>
+            <div class="shot">
+              <img src="/workflow.png" alt="Workflow-Editor für die Abfrage der Berliner Uhrzeit" width="1440" height="950" />
+            </div>
+            <button class="expand" hidden>Gesamten Editor anzeigen</button>
+          </div>
+        </div>
+        <dialog aria-label="Workflow-Editor">
+          <form method="dialog"><button class="btn">Schließen ×</button></form>
+          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        <div class="tour-links">
+          <a class="btn primary" href="{home}docs/#first">Ersten Workflow erstellen</a>
+          <a class="btn" href="{home}downloads/">Relaydesk herunterladen</a>
+        </div>
+      </div>
+    </main>

@@ -80,6 +80,28 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(update(old, "0.2.4"), new)
         self.assertEqual(update(new, "0.2.4"), new)
 
+    def test_generated_demo_and_downloads_detect_drift_and_missing_assets(self):
+        sync = self.sync["sync_pages"]
+        for page in ("index.html", "en/index.html"):
+            source = Path("apps/website") / page
+            target = self.folder / source
+            target.parent.mkdir(parents=True)
+            target.write_bytes(source.read_bytes())
+        os.chdir(self.folder)
+        sync(write=True)
+        sync()
+        for name in ("demo", "en/downloads"):
+            page = Path("apps/website") / name / "index.html"
+            page.write_text("stale")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                sync()
+            sync(write=True)
+        with (
+            patch.dict(sync.__globals__, SERVER="missing.zip"),
+            self.assertRaisesRegex(ValueError, "Incorrect version or download links"),
+        ):
+            sync()
+
     def test_changelog_release_rollover_and_drift(self):
         for name in ("CHANGELOG.md", "CHANGELOG.de.md", "README.md"):
             (self.folder / name).write_bytes(Path(name).read_bytes())

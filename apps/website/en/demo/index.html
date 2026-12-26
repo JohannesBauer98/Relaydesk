@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="canonical" href="https://www.relaydesk.johannes-bauer.dev/en/demo/" />
+    <script>
+      if (location.hostname === "relaydesk.johannes-bauer.dev") {
+        const target = new URL(location.href);
+        target.hostname = "www.relaydesk.johannes-bauer.dev";
+        location.replace(target.href);
+      }
+    </script>
+    <title>Relaydesk demo · Workflow editor</title>
+    <meta
+      name="description"
+      content="Explore triggers, task instructions and computer selection in a guided tour of the Relaydesk workflow editor."
+    />
+    <link rel="icon" href="/logo.png" />
+    <link rel="stylesheet" href="/style.css?v=2" />
+    <script defer src="/site.js?v=2"></script>
+    <link
+      rel="alternate"
+      hreflang="de"
+      href="https://www.relaydesk.johannes-bauer.dev/demo/"
+    />
+    <link
+      rel="alternate"
+      hreflang="en"
+      href="https://www.relaydesk.johannes-bauer.dev/en/demo/"
+    />
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href="https://www.relaydesk.johannes-bauer.dev/demo/"
+    />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="/en/"><img src="/logo.png" alt="" />Relaydesk</a>
+      <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menu</button>
+      <nav id="navigation">
+        <a href="/en/">Home</a>
+        <a href="/en/demo/" aria-current="page">Demo</a>
+        <a href="/en/docs/">Documentation</a>
+        <a href="/en/downloads/">Download</a>
+        <a href="/en/changelog/">Changelog</a>
+      </nav>
+      <div class="row">
+        <div class="switch">
+          <a lang="de" href="/demo/">DE</a
+          ><a lang="en" href="/en/demo/" aria-current="page">EN</a>
+        </div>
+        <a
+          class="btn"
+          aria-label="GitHub"
+          href="https://github.com/JohannesBauer98/Relaydesk"
+          ><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.22c0 4.62-2.81 5.63-5.48 5.93.43.37.82 1.1.82 2.22v3.3c0 .32.22.69.83.58A12 12 0 0 0 12 .5"
+            /></svg
+          >GitHub</a
+        >
+      </div>
+    </header>
+    <!-- Generated from demo.en.html by make sync-release -->
+    <main>
+      <div class="hero">
+        <div class="wrap page-intro">
+          <h1>Workflow editor demo</h1>
+          <p>How does an agent check the time in Berlin using Safari? Explore three settings in the editor. The demo uses sample data and starts no real jobs.</p>
+        </div>
+      </div>
+      <div id="workflow" class="wrap page-content">
+        <div class="tour">
+          <div class="stages">
+            <section>
+              <h2>Choose a trigger</h2>
+              <p>This workflow starts with a click. For a daily check, you can choose a schedule in the editor.</p>
+            </section>
+            <section>
+              <h2>Describe the task</h2>
+              <p>Ask the agent to verify the Europe/Berlin time zone, return the time in 24-hour format and report any uncertainty.</p>
+            </section>
+            <section>
+              <h2>Choose a computer</h2>
+              <p>The workflow runs on the Mac mini. Grant the agent access to Safari on that Mac. Local app permissions apply to every run.</p>
+            </section>
+          </div>
+          <div>
+            <div class="shot">
+              <img src="/workflow.png" alt="Workflow editor for a Berlin time lookup" width="1440" height="950" />
+            </div>
+            <button class="expand" hidden>View full editor</button>
+          </div>
+        </div>
+        <dialog aria-label="Workflow editor">
+          <form method="dialog"><button class="btn">Close ×</button></form>
+          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        <div class="tour-links">
+          <a class="btn primary" href="/en/docs/#first">Create your first workflow</a>
+          <a class="btn" href="/en/downloads/">Download Relaydesk</a>
+        </div>
+      </div>
+    </main>
+    <footer class="wrap">
+      <b>Relaydesk</b
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
+        >Apache 2.0</a
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
+        >Report a security issue</a
+      ><a href="/en/legal/">Legal notice &amp; privacy</a>
+    </footer>
+  </body>
+</html>

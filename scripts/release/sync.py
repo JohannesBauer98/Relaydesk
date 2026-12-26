@@ -12,7 +12,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build.package_agents import NATIVE, build  # noqa: E402
-from release.changelog import sync_changelog  # noqa: E402
+from release.changelog import REPO, SITE, page_shell, sync_changelog  # noqa: E402
 from release.guides import sync_guides  # noqa: E402
 
 VERSION = Path("VERSION").read_text().strip()
@@ -22,6 +22,60 @@ BASE = f"https://github.com/JohannesBauer98/Relaydesk/releases/download/{TAG}/"
 SERVER = f"{PREFIX}-source.zip"
 AGENTS = {f"{PREFIX}-{t}-source.zip": t for t in [*NATIVE, "cli"]}
 GROUPS = {"SHA256SUMS": [SERVER], "SHA256SUMS-agents": sorted(AGENTS)}
+PAGES = {
+    ("", "demo"): (
+        "Relaydesk Demo · Workflow-Editor",
+        "Sieh dir im Workflow-Editor an, wie du Auslöser, Aufgaben und Rechner für einen Desktop-Workflow auswählst.",
+    ),
+    ("en/", "demo"): (
+        "Relaydesk demo · Workflow editor",
+        "Explore triggers, task instructions and computer selection in a guided tour of the Relaydesk workflow editor.",
+    ),
+    ("", "downloads"): (
+        "Relaydesk Downloads · Server und Agenten",
+        "Lade den Relaydesk-Server für Docker Compose und die Agenten für macOS, Windows, Linux X11 und die CLI mit Prüfsummen herunter.",
+    ),
+    ("en/", "downloads"): (
+        "Relaydesk downloads · Server and agents",
+        "Download the Relaydesk Docker Compose server, macOS, Windows, Linux X11 and CLI agent sources and checksums.",
+    ),
+}
+
+
+def sync_pages(write=False):
+    """Render the editor tour and download list with the shared website shell."""
+    sources = Path(__file__).resolve().parents[2] / "docs/website"
+    for (prefix, route), (title, description) in PAGES.items():
+        language = "en" if prefix else "de"
+        template = sources / f"{route}.{language}.html"
+        head, footer = page_shell(prefix, route, title, description)
+        body = template.read_text().format(
+            home=f"/{prefix}",
+            tag=TAG,
+            base=BASE,
+            package=BASE + PREFIX,
+            release=f"{REPO}/releases/tag/{TAG}",
+        )
+        path = SITE / prefix / route / "index.html"
+        html = (
+            head
+            + f"    <!-- Generated from {template.name} by make sync-release -->\n"
+            + body
+            + footer
+        )
+        if route == "downloads":
+            links = re.findall(r'href="([^"]+/releases/download/[^"]+)"', html)
+            expected = [BASE + name for name in [SERVER, *AGENTS, *GROUPS]]
+            if (
+                sorted(links) != sorted(expected)
+                or f'href="/{prefix}changelog/#{TAG}"' not in html
+            ):
+                raise ValueError(f"Incorrect version or download links in {template}")
+        if write:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(html)
+        elif not path.exists() or path.read_text() != html:
+            raise ValueError(f"{path} is stale. Run make sync-release")
 
 
 def versioned_links(html: str, version: str) -> str:
@@ -54,16 +108,15 @@ def website(write=False):
             raise ValueError(f"{path} is stale. Run make sync-release")
         if route in ("", "en"):
             label = "Latest release" if route == "en" else "Aktuelle Version"
-            history = f"/{route}/changelog/" if route else "/changelog/"
+            home = f"/{route}/" if route else "/"
+            history = home + "changelog/"
             if (
                 f'href="{history}"' not in updated
                 or f'href="{history}#{TAG}"' not in updated
             ):
                 raise ValueError(f"Missing changelog links in {path}")
-            links = re.findall(r'href="([^"]+/releases/download/[^"]+)"', updated)
-            expected = [BASE + name for name in [SERVER, *AGENTS, *GROUPS]]
             if (
-                sorted(links) != sorted(expected)
+                f'href="{home}downloads/"' not in updated
                 or f">{TAG} · {label}</a" not in updated
                 or "public beta" in updated.lower()
             ):
@@ -87,6 +140,7 @@ def website(write=False):
         raise ValueError(
             "Keep release notes in CHANGELOG.md and link it from README.md"
         )
+    sync_pages(write)
     sync_changelog(VERSION, write)
     sync_guides(VERSION, write)
 

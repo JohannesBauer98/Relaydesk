@@ -1,0 +1,70 @@
+    <main>
+      <div class="hero">
+        <div class="wrap page-intro">
+          <div class="release-heading">
+            <h1>Downloads</h1>
+            <a class="release-tag" href="{home}changelog/#{tag}">{tag} · Aktuelle Version</a>
+          </div>
+          <p>Installiere einen Server pro Organisation und einen Agenten pro Zielrechner. Alle ZIP-Dateien enthalten Quellcode. Die nativen Apps baust du auf dem jeweiligen Zielsystem selbst.</p>
+        </div>
+      </div>
+      <div id="downloads" class="wrap page-content">
+        <section>
+          <div class="package-heading">
+            <h2>Server</h2>
+            <a href="{base}SHA256SUMS">Server-Prüfsumme</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Docker Compose</h3>
+              <a class="install" href="{home}docs/#server">Anleitung<span class="sr-only"> Docker Compose</span></a>
+            </div>
+            <p>Mit Dockerfile, compose.yaml und Startskript. Du brauchst Docker Compose und Python ab 3.9.</p>
+            <a class="btn primary" href="{package}-source.zip">Server ZIP</a>
+          </div>
+        </section>
+        <section>
+          <div class="package-heading">
+            <h2>Agent</h2>
+            <a href="{base}SHA256SUMS-agents">Agenten-Prüfsummen</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>macOS</h3>
+              <a class="install" href="{home}docs/#agent-macos">Anleitung<span class="sr-only"> macOS</span></a>
+            </div>
+            <p>Ab macOS 13 mit Xcode-Kommandozeilentools. Erlaube Bedienungshilfen und Bildschirmaufnahme.</p>
+            <a class="btn" href="{package}-macos-source.zip">macOS ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Windows</h3>
+              <a class="install" href="{home}docs/#agent-windows">Anleitung<span class="sr-only"> Windows</span></a>
+            </div>
+            <p>Windows x64 und .NET 8 SDK. Starte die App in einer interaktiven Sitzung ohne Administratorrechte.</p>
+            <a class="btn" href="{package}-windows-source.zip">Windows ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Linux X11</h3>
+              <a class="install" href="{home}docs/#agent-linux">Anleitung<span class="sr-only"> Linux X11</span></a>
+            </div>
+            <p>Lokales X11, GTK 3, xdotool und entsperrter Schlüsselbund. Wayland wird nicht unterstützt.</p>
+            <a class="btn" href="{package}-linux-source.zip">Linux ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>CLI</h3>
+              <a class="install" href="{home}docs/#cli">Anleitung<span class="sr-only"> CLI</span></a>
+            </div>
+            <p>Für das Terminal unter macOS, Windows und Linux X11. Desktop-Aufgaben brauchen eine entsperrte Sitzung.</p>
+            <a class="btn" href="{package}-cli-source.zip">CLI ZIP</a>
+          </div>
+        </section>
+        <div class="links">
+          <a href="{home}docs/#updates">Backup und Updates</a>
+          <a href="{home}changelog/">Changelog</a>
+          <a href="{release}">Release auf GitHub</a>
+        </div>
+      </div>
+    </main>

@@ -97,7 +97,9 @@ def page_shell(prefix, route, title, description):
         head,
     )
     head = re.sub(r'(<a lang="\w+" href="/(?:en/)?)"', rf'\1{route}/"', head)
-    head = head.replace('href="#', f'href="/{prefix}#').replace(
+    head = head.replace(
+        f'<a href="/{prefix}" aria-current="page">', f'<a href="/{prefix}">'
+    ).replace(
         f'<a href="/{prefix}{route}/"', f'<a href="/{prefix}{route}/" aria-current="page"'
     )
     return head, footer

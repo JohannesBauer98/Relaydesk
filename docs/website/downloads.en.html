@@ -1,0 +1,70 @@
+    <main>
+      <div class="hero">
+        <div class="wrap page-intro">
+          <div class="release-heading">
+            <h1>Downloads</h1>
+            <a class="release-tag" href="{home}changelog/#{tag}">{tag} · Latest release</a>
+          </div>
+          <p>Install one server per organization and one agent per target computer. All ZIP files contain source code. Build the native apps on their target platforms.</p>
+        </div>
+      </div>
+      <div id="downloads" class="wrap page-content">
+        <section>
+          <div class="package-heading">
+            <h2>Server</h2>
+            <a href="{base}SHA256SUMS">Server checksum</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Docker Compose</h3>
+              <a class="install" href="{home}docs/#server">Setup guide<span class="sr-only"> Docker Compose</span></a>
+            </div>
+            <p>Includes the Dockerfile, compose.yaml and setup script. Requires Docker Compose and Python 3.9 or later.</p>
+            <a class="btn primary" href="{package}-source.zip">Server ZIP</a>
+          </div>
+        </section>
+        <section>
+          <div class="package-heading">
+            <h2>Agent</h2>
+            <a href="{base}SHA256SUMS-agents">Agent checksums</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>macOS</h3>
+              <a class="install" href="{home}docs/#agent-macos">Setup guide<span class="sr-only"> macOS</span></a>
+            </div>
+            <p>macOS 13 or later with Xcode command line tools. Allow Accessibility and Screen Recording.</p>
+            <a class="btn" href="{package}-macos-source.zip">macOS ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Windows</h3>
+              <a class="install" href="{home}docs/#agent-windows">Setup guide<span class="sr-only"> Windows</span></a>
+            </div>
+            <p>Windows x64 and the .NET 8 SDK. Run the app in an interactive session with standard user privileges.</p>
+            <a class="btn" href="{package}-windows-source.zip">Windows ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>Linux X11</h3>
+              <a class="install" href="{home}docs/#agent-linux">Setup guide<span class="sr-only"> Linux X11</span></a>
+            </div>
+            <p>Local X11, GTK 3, xdotool and an unlocked keyring. Wayland is unsupported.</p>
+            <a class="btn" href="{package}-linux-source.zip">Linux ZIP</a>
+          </div>
+          <div class="download">
+            <div>
+              <h3>CLI</h3>
+              <a class="install" href="{home}docs/#cli">Setup guide<span class="sr-only"> CLI</span></a>
+            </div>
+            <p>Use the terminal on macOS, Windows or Linux X11. Desktop tasks require an unlocked session.</p>
+            <a class="btn" href="{package}-cli-source.zip">CLI ZIP</a>
+          </div>
+        </section>
+        <div class="links">
+          <a href="{home}docs/#updates">Backups and updates</a>
+          <a href="{home}changelog/">Changelog</a>
+          <a href="{release}">GitHub release</a>
+        </div>
+      </div>
+    </main>
