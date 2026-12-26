@@ -275,6 +275,7 @@ elif command == "checks":
 elif command == "start":
     assert sys.argv[2:] == ["desktop", "fixture"]
     print(json.dumps(dict(status="Online")), flush=True)
+    print(json.dumps(dict(status="Paused · Waiting for approval")), flush=True)
     sys.stdin.read()
     print(json.dumps(dict(status="Stopped")))
 else:
@@ -338,7 +339,7 @@ else:
                 window.mode.set_active_id("desktop")
                 self.assertTrue(window.go.get_sensitive())
                 window.go.clicked()
-                wait_until(lambda: window.status.get_text() == "Online")
+                wait_until(lambda: window.status.get_text() == "Paused · Waiting for approval")
                 child = window.child
                 self.assertTrue(window.taskbar.get_active())
                 self.assertFalse(window.tray.get_active())
@@ -377,7 +378,7 @@ else:
                 window.mode.set_active_id("desktop")
                 window.revision = "fixture"
                 window.launch("start")
-                wait_until(lambda: window.status.get_text() == "Online")
+                wait_until(lambda: window.status.get_text() == "Paused · Waiting for approval")
                 window.quit_button.clicked()
                 wait_until(lambda: not app.get_windows())
 

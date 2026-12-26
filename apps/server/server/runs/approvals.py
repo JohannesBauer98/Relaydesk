@@ -13,8 +13,6 @@ from server.core.controls import controls
 from server.core.database import digest, one, pool
 from server.core.schemas import Label
 
-from . import previews
-
 Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
 Principal = Annotated[
     str, Field(pattern=r"^(user:[1-9][0-9]{0,9}|group:[0-9a-f]{64})$")
@@ -172,7 +170,7 @@ def pin(c, rid):
     )
 
 
-def prepare(c, rid, steps, image):
+def prepare(c, rid, steps):
     ctx = context(c, rid)
     before = {k: v for k, v in ctx.items() if k != "result"}
     if (
@@ -190,24 +188,30 @@ def prepare(c, rid, steps, image):
             c, "system", "run.failed", rid, reason="Preparation context changed",
             phase="preparation", step=steps, failure_code="PREPARATION_CHANGED",
         )
-        return {"status": "failed"}
+        return None
     rule = ctx["rule"]
-    if steps >= one(
-        c, "SELECT max_steps FROM workflows WHERE id=%s", ctx["workflow_id"]
-    )["max_steps"]:
-        reason = "Preparation used the entire decision budget."
+    budget = one(
+        c,
+        """SELECT w.max_steps, floor(extract(epoch from r.deadline-clock_timestamp()))::int AS seconds
+           FROM runs r JOIN workflows w ON r.workflow_id=w.id WHERE r.id=%s""",
+        rid,
+    )
+    if steps >= budget["max_steps"] or budget["seconds"] < 1:
+        exhausted = steps >= budget["max_steps"]
+        reason = "Preparation used the entire decision budget." if exhausted else "Preparation used the entire execution time."
         c.execute(
             "UPDATE runs SET status='failed',result='',lease=NULL,history='[]',finished_at=now(),error=%s WHERE id=%s", (reason, rid)
         )
         audit(
             c, "system", "run.failed", rid, reason=reason,
-            phase="preparation", step=steps, failure_code="STEP_LIMIT_REACHED",
+            phase="preparation", step=steps, failure_code="STEP_LIMIT_REACHED" if exhausted else "DEADLINE",
         )
-        return {"status": "failed"}
+        return None
     g = dict(
         rule=rule,
         requester=ctx["requester"],
         stage=1,
+        remaining=budget["seconds"],
         fingerprint=fingerprint(ctx),
         proposal=ctx["result"],
         model=ctx["openai_model"],
@@ -220,7 +224,7 @@ def prepare(c, rid, steps, image):
     row = one(
         c,
         """UPDATE runs SET status='awaiting_approval',finished_at=NULL,action_cursor=0,
-        approval=%s::jsonb || jsonb_build_object('remaining',floor(extract(epoch from deadline-clock_timestamp()))::int),
+        approval=%s,
         deadline=NULL, approval_until=clock_timestamp()+%s*interval '1 minute'
         WHERE id=%s RETURNING approval_until""",
         Jsonb(g),
@@ -236,8 +240,7 @@ def prepare(c, rid, steps, image):
         until=row["approval_until"].isoformat(),
         outcome="requested",
     )
-    previews.remember(rid, g["fingerprint"], image)
-    return {"status": "awaiting_approval"}
+    return g["fingerprint"]
 
 
 def current_context(c, r):

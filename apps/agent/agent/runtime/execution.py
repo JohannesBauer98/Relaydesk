@@ -44,6 +44,7 @@ def computer(target, lease):
     multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
     resuming = False
+    paused_focus = None
     focus_failures = 0
     budget, threshold = lease.remaining_steps, lease.loop_detection
     if type(budget) is not int or not 1 <= budget <= 200:
@@ -80,6 +81,8 @@ def computer(target, lease):
         preparing = getattr(lease, "pause_for_approval", False) is True
         can_close = bool(not preparing and modifier and getattr(target, "can_close", False) is True)
         if resuming:
+            if direct and target.focus != paused_focus:
+                raise Stop("Desktop window changed during approval.")
             target.verify_focus()
             resuming = False
         encoded = base64.b64encode(image).decode("ascii")
@@ -104,7 +107,10 @@ def computer(target, lease):
                 if preparing:
                     if step.get("close_window") or step["actions"]:
                         raise Stop("Cannot close a window before approval.")
+                    if multi_app and not target.focus:
+                        raise Stop("Select an approved application before pausing.")
                     target.verify_focus()
+                    paused_focus = target.focus if direct else None
                     lease.wait_for_approval(step["result"], encoded)
                     target.verify_focus()
                     # Reobserve the same window before the next decision. Never
@@ -139,7 +145,7 @@ def computer(target, lease):
                             # does not prove that input can reach the target.
                             focus_failures = 0
         except FocusChanged:
-            if not (direct or multi_app) or focus_failures >= 2:
+            if (preparing and step["result"] is not None) or not (direct or multi_app) or focus_failures >= 2:
                 raise
             focus_failures += 1
             history.clear()

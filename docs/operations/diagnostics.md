@@ -106,6 +106,8 @@ cookies, network captures or screenshots. Nothing is uploaded automatically.
 
 ## Match an error to the audit history
 
+For paused runs correlate the decision and the worker’s continuation by run ID. Successful continuation polls while waiting produce no per-poll log. A successful preview read writes `run.approval_preview` to the audit history. Never include screenshot bytes or payloads in diagnostics. The server holds up to 64 approval images or 48 MiB per process. Maintenance evicts closed requests. Restarting clears the cache. Images are excluded from PostgreSQL and its backups.
+
 Technical logs help diagnose failures. PostgreSQL stores the separate
 [Audit log](operations.md#audit-history) for accountability. Turning off or
 rotating technical logs does not remove audit records. A user with audit

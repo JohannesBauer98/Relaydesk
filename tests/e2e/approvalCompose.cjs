@@ -59,6 +59,9 @@ async function test(browser) {
   if (!(await page.isVisible('[data-principal="reviewers"][value="user:1"]')))
     await page.click(".gate-panel summary");
   await page.check('[data-principal="reviewers"][value="user:1"]');
+  await page.click("#add-next");
+  await page.fill("#next-name-0", "Verify the result");
+  await page.fill("#next-instructions-0", "Read the confirmation number.");
   await page.click("#save-workflow");
   await page.waitForSelector("#toast:text('Workflow saved')");
   const state = await (await operator.get(TEST_URL + "/api/state")).json();
@@ -70,29 +73,45 @@ async function test(browser) {
     input: "Verify INV-2048",
   });
   const claim = () =>
-    post(admin, "agent/claim", { platform: "linux" }, worker.token);
+    post(admin, "agent/claim", { platform: "linux", approval_pause: true }, worker.token);
+  const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const resume = async job => {
+    const auth = { id: job.id, lease: job.lease };
+    await page.waitForSelector("#toast:text('Decision recorded')");
+    const ready = await post(admin, "agent/continuation", auth, worker.token);
+    assert.equal(ready.status, "running");
+    await post(admin, "agent/finish", { ...auth, result: "Confirmed on the same screen", error: "" }, worker.token);
+    await page.reload();
+    await page.getByText("Confirmed on the same screen", { exact: true }).waitFor();
+  };
   const { job } = await claim();
   assert.equal(job.id, run.id);
   assert.equal(job.instructions, "Read only.");
   await post(
     admin,
-    "agent/finish",
-    { id: run.id, lease: job.lease, result: "Verified", error: "" },
+    "agent/pause",
+    { id: run.id, lease: job.lease, result: "Verified", image },
     worker.token,
   );
   assert.equal((await claim()).job, null);
+  const previewURL = id => TEST_URL + "/api/runs/" + id + "/approval/preview";
+  const frame = await operator.get(previewURL(run.id));
+  assert.equal(frame.status(), 200);
+  assert.match(frame.headers()["cache-control"], /no-store/);
+  assert.equal((await frame.body()).toString("base64"), image);
   await page.goto(TEST_URL + "/#approvals");
   await page.reload();
   await page.click('.action-requests a[href="#runs/' + run.id + '"]');
   await page.click('[data-action="approveAction:' + run.id + '"]');
   await page.click("dialog [type=submit]");
-  await page.waitForSelector("text=Simulation receipt");
+  await resume(job);
+  assert.equal((await operator.get(previewURL(run.id))).status(), 404);
   const read = async (suffix) =>
     (await admin.get(TEST_URL + "/api/runs/" + run.id + suffix)).json();
   assert.equal((await read("")).status, "pending");
-  assert.equal((await read("")).approval.receipt, "SIM-" + run.id);
+  assert.equal((await read("")).approval.proposal, "Verified");
   const actions = (await read("/events")).map((e) => e.action);
-  for (const name of ["requested", "approved", "consumed"])
+  for (const name of ["requested", "preview", "approved", "consumed"])
     assert.equal(actions.filter((a) => a === "run.approval_" + name).length, 1);
   assert.equal((await claim()).job, null);
 
@@ -105,26 +124,34 @@ async function test(browser) {
   await page.waitForURL(/#runs\/\d+$/);
   const own = (await claim()).job;
   assert.ok(page.url().endsWith("#runs/" + own.id));
-  await post(admin, "agent/finish",
-    { id: own.id, lease: own.lease, result: "Verified INV-2049", error: "" },
+  await post(admin, "agent/pause",
+    { id: own.id, lease: own.lease, result: "Verified INV-2049", image },
     worker.token);
   await page.goto(TEST_URL + "/#approvals");
   await page.reload();
+  assert.equal((await operator.get(previewURL(own.id))).status(), 403);
   const entry = page.locator('.action-requests a[href="#runs/' + own.id + '"]');
   await page.locator('[href="#approvals/review"][aria-current]').waitFor();
   await entry.filter({ hasText: "Review action" }).waitFor();
   await page.click('[href="#approvals/mine"]');
   await entry.filter({ hasText: "View run" }).click();
   await page.getByText("You can approve your own request").waitFor();
-  await page.click('[data-action="approveAction:' + own.id + '"]');
+  await page.getByText("Read the confirmation number.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "View last screenshot" }).click();
+  assert.equal(await page.locator(".approval-preview").evaluate(async img => {
+    await img.decode();
+    return img.naturalWidth;
+  }), 1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Approve & continue" }).click();
   await page.locator("dialog").getByText("Verified INV-2049").waitFor();
   await page.click("dialog [type=submit]");
-  await page.getByText("Simulation receipt SIM-" + own.id, { exact: true }).waitFor();
+  await resume(own);
   assert.equal((await claim()).job, null);
   await page.goto(TEST_URL + "/#approvals/results");
   await entry.waitFor();
   console.log(
-    "Approval editor, separate operator, self-approval, inbox, receipt and audit passed.",
+    "Approval editor, separate operator, self-approval, inbox, screenshot, continuation and audit passed.",
   );
 }
 

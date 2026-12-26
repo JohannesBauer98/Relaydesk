@@ -157,6 +157,7 @@ internal static class WindowChecks
             case "start":
                 if (!args.SequenceEqual(new[] { "start", "managed", "rev" })) return 2;
                 Console.WriteLine("""{"status":"Online"}""");
+                Console.WriteLine("""{"status":"Paused \u00b7 Waiting for approval"}""");
                 Console.ReadLine();
                 Console.WriteLine("""{"status":"Stopped"}""");
                 break;
@@ -181,7 +182,7 @@ public partial class MainWindow
     {
         // Initialize runs load, checks and optionally start in separate processes.
         // The worker can be null between them while the dispatcher resumes Initialize.
-        var expected = resume ? "Online" : "Ready";
+        var expected = resume ? "Paused · Waiting for approval" : "Ready";
         var timeout = Task.Delay(TimeSpan.FromSeconds(10));
         while (Status.Text != expected || (!resume && worker != null))
         {
@@ -244,7 +245,7 @@ public partial class MainWindow
         Require(await window.Execute("checks") && window.Checks.Items.Count == 1, "Diagnostic rows");
         var running = window.Execute("start");
         Require(!await window.Execute("verify"), "Reject overlapping verification");
-        while (!running.IsCompleted && window.Status.Text != "Online") await Task.Delay(10);
+        while (!running.IsCompleted && window.Status.Text != "Paused · Waiting for approval") await Task.Delay(10);
         window.Stop();
         window.Stop();
         Require(await running && window.Status.Text == "Stopped", "Stop by closing input");

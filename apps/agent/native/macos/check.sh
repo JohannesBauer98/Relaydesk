@@ -67,6 +67,7 @@ case "$1" in
   start)
     [[ $# == 3 ]]
     echo '{"status":"Connected"}'
+    echo '{"status":"Paused · Waiting for approval"}'
     if read -r line; then exit 1; fi
     echo '{"status":"Stopped"}'
     ;;

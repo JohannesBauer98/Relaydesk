@@ -18,6 +18,7 @@ def step(
     image: str,
     feedback: str,
     history: list,
+    preparing: bool = False,
     preparation: str | None = None,
     multi_app: bool = False,
     desktop_platform: str | None = None,
@@ -57,7 +58,15 @@ def step(
         if modifier
         else "No shortcuts available on this screen. Use visible controls."
     )
-    if modifier:
+    if preparing:
+        can_close_window = False
+        guidance += (
+            " Prepare only. Leave the selected window open and focused for review. "
+            "Never close it or request cleanup. If a fresh window is required, use "
+            "the new-window shortcut at most once. The agent verifies that shortcut "
+            "before returning the next screen. Return the observed result to pause."
+        )
+    elif modifier and (preparation is None or can_close_window):
         controls += (
             " This window was opened during this run. If the skill requires "
             "closing it after reading a result, reply RESULT: [close-window] followed "
@@ -162,6 +171,11 @@ def step(
             decision, records = _validate(
                 body, width, height, history, multi_app, modifier, direct=direct
             )
+            if preparing and any(
+                action["type"] == "keypress" and action["keys"][-1].lower() == "w"
+                for action in decision["actions"]
+            ):
+                raise ModelError("Cannot close a window before approval.", code="WINDOW_NOT_VERIFIED")
             result = decision["result"]
             if result and result.startswith("[close-window]"):
                 result = result.removeprefix("[close-window]").strip()

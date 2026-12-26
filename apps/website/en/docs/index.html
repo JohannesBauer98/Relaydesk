@@ -330,15 +330,15 @@ dist/Relaydesk/relaydesk-agent</pre>
 </section>
 <section id="workflow-gate" data-tab="Required approval">
 <h2>Define the three paths</h2>
-<p>Choose <b>Add required approval</b> after the preparation steps. Under <b>Who can approve</b>, assign independent reviewers or groups. Give them 1–1,440 minutes in <b>Time to approve</b>. Keep preparation read-only. It runs before anyone decides.</p>
+<p>Choose <b>Add required approval</b> after the preparation steps. Under <b>Who can approve</b>, assign yourself, other reviewers or groups. Give them 1–1,440 minutes in <b>Time to approve</b>. Keep preparation read-only and leave the window focused.</p>
 <p>Select a path in the diagram to open its settings.</p>
 <figure>
-<img src="/screenshots/approval-paths.jpg" width="702" height="406" loading="lazy" alt="The three branches show a simulation on approval, one escalation on timeout and a blocked action on rejection.">
-<figcaption>In the middle path, <b>Team leads</b> receive the request after 15 minutes without a decision. If they do not respond within another 10 minutes, the run stops without performing the action.</figcaption>
+<img src="/screenshots/approval-paths.jpg" width="800" height="858" loading="lazy" alt="Approval continues in the same tab. Timeout and rejection both stop the run.">
+<figcaption>After approval, the agent visits Wikipedia in the same tab and reads its title. Without a decision the run stops after 30 minutes.</figcaption>
 </figure>
-<p><b>Approved</b> uses the <b>Action name</b> and <b>Execution</b> choice. <b>Simulation only</b> records a local receipt for the <b>Simulated action details</b>. <b>New desktop session</b> uses <b>Approved instructions</b> and the original input for a fresh task on the same computer. The agent must claim it before the approval deadline.</p>
+<p>Under <b>Continue workflow</b>, enter a name and instructions for the first step. Choose <b>Add step</b> for more. The agent reserves the desktop and waits without taking new screenshots or calling the model. The same run resumes with its remaining time and steps.</p>
 <p>For <b>On timeout</b>, choose <b>Stop run</b> or <b>Escalate once</b>. Select different recipients under <b>Escalate to</b> and set a <b>Final review</b> window of 1–1,440 minutes. Leave <b>Who can escalate early</b> empty for automatic escalation only. The final deadline stops an unanswered request.</p>
-<p><b>On rejection</b> stops the run. <b>Stop and notify requester</b> also displays the reason in <a href="#inbox">Approvals</a>. No email is sent. <b>Remove approval and action</b> removes both from the draft. <a href="#approvals">Try the invoice example</a>.</p>
+<p><b>On rejection</b> stops the run. <b>Stop and notify requester</b> also displays the reason in <a href="#inbox">Approvals</a>. No email is sent. <b>Remove approval and following steps</b> removes both from the draft. <a href="#approvals">Try the Firefox example</a>.</p>
 </section>
 </div>
 <a class="next" href="#runs">Next · Runs &amp; Approvals</a></article>
@@ -374,15 +374,15 @@ dist/Relaydesk/relaydesk-agent</pre>
 </section>
 <section id="inbox" data-tab="Approvals">
 <h2>Which decision are you making?</h2>
-<p>Open <b>Approvals</b>. When both actions and results need review, check the heading above each run.</p>
+<p>Open <b>Approvals</b>. Choose <b>To review</b> for decisions assigned to you, <b>My requests</b> for runs you requested or <b>Result reviews</b> for completed work.</p>
 <figure>
-<img src="/screenshots/approval-inbox.jpg" width="788" height="299" loading="lazy" alt="Before action lists Review action for run #42. Result reviews lists Review for run #41.">
-<figcaption>For <b>#42</b>, decide whether the next action may proceed. For <b>#41</b>, the agent has already read the title. You are reviewing its answer.</figcaption>
+<img src="/screenshots/approval-inbox.jpg" width="1196" height="278" loading="lazy" alt="Run #42 needs your decision and also appears under My requests.">
+<figcaption>Select <b>Review action</b> to check run #42 before it continues.</figcaption>
 </figure>
-<h2>Before action</h2>
-<p>Choose <b>Review action</b> or enter the run number under <b>Find by ID</b>. Check <b>Requested by</b> and <b>Stage</b> to see who requested the action and which reviewers can decide. Compare <b>Input</b>, <b>Preparation result</b> and <b>Action details</b> with an independent record. Verify the computer, desktop mode, app restrictions, model and deadline. The <b>Fingerprint</b> identifies the proposal submitted for this decision.</p>
-<p>Only an independent reviewer assigned to the current stage with review and content access can choose <b>Approve action</b> or <b>Reject</b>. Check <a href="#workflow-gate">Execution</a> before approving. A simulation records a receipt. A desktop approval authorizes a separate task. Reject mismatches with a reason. Requesters can see enabled notices under <b>Your recently rejected requests → View reason</b>.</p>
-<p><b>Escalate now</b> lets designated people end stage 1 early. Only the final recipients can decide in stage 2. Requesters cannot approve, reject or escalate their own action.</p>
+<h2>To review</h2>
+<p>Open <b>Review action</b> or enter the run number under <b>Find by ID</b>. Verify the input, preparation result and steps under <b>After approval</b>. Check the computer, app restrictions, model and deadline.</p>
+<p>Assigned reviewers with review and content access can choose <b>Approve &amp; continue</b> or <b>Reject</b>, including for their own requests. Confirm the next steps or explain why you reject them.</p>
+<p><b>Escalate now</b> lets designated people end stage 1 early. Only the final recipients can decide in stage 2.</p>
 <h2>Result reviews</h2>
 <p>Choose <b>Review</b> on a pending result, check the output in the run and choose <b>Approve</b> or <b>Reject</b>. Confirm with <b>Approve result</b> or <b>Reject result</b>. This records a decision after execution. It cannot undo changes. <b>Details</b> alone means you can inspect the run but lack review access.</p>
 </section>
@@ -843,23 +843,23 @@ python -m agent profile apps</pre>
 
 <article id="approvals" data-label="Approvals">
 <div class="trail">Workflows<span>v0.2.4</span></div><h1>Require approval before an action</h1>
-<p>The homepage shows a simplified simulation. Use these steps to reproduce it in the console. Preparation there uses a real agent and can incur charges.</p>
+<p>Use a dedicated desktop with Firefox. Running the workflow can incur model charges.</p>
 <ol>
 <li><h2>Limit preparation</h2>
-<p>Use a read-only account and sample invoice INV-2048. Ask the agent to read the amount and purchase order. Keep the protected action out of the input, preparation instructions and expected result.</p></li>
+<p>Ask the agent to read the active tab title at example.com. Leave the tab open and focused. Keep later steps out of the run input, preparation and expected result.</p></li>
 <li><h2>Assign reviewers and a deadline</h2>
 <p>Choose Add required approval. Under Who can approve assign a person or group with content and review access. You can assign yourself and approve your own requests. On timeout stop or escalate once to different reviewers with their own deadline.</p></li>
-<li><h2>Select simulation</h2>
-<p>Under Approved choose Simulation only and specify Sample Ltd., INV-2048, PO-391, €4,820.00 and account ending 7812. Save and run the workflow. The agent releases the computer after preparation.</p></li>
+<li><h2>Continue in the same tab</h2>
+<p>Under <b>Continue workflow</b>, ask the agent to check the original host and title, open Wikipedia in the same tab and read the new title. Save and run the workflow.</p></li>
 <li><h2>Check the proposal</h2>
-<p>As the assigned reviewer, open <a href="#inbox">Approvals → Before action → Review action</a>. Verify that <b>Execution</b> says <b>Simulation only</b>. Compare both <b>Action details</b> and <b>Preparation result</b> with the original purchase order.</p>
+<p>Open <a href="#inbox">Approvals → To review → Review action</a>. Check the proposal against <b>View last screenshot</b>. The image is available during review to the requester and assigned decision makers with content access. It can disappear on a restart.</p>
 <figure>
-<img src="/screenshots/approval-details.jpg" width="475" height="295" loading="lazy" alt="The proposed action and preparation result for INV-2048 appear above Reject and Approve action.">
-<figcaption>Both fields show purchase order <b>PO-391</b> and account ending <b>7812</b>. Verify the recipient and amount against the independent record too.</figcaption>
+<img src="/screenshots/approval-details.jpg" width="718" height="628" loading="lazy" alt="The paused desktop, remaining review time, title and two subsequent steps.">
+<figcaption>Expect <b>Example Domain</b> and verify that the next step stays in this tab.</figcaption>
 </figure>
-<p>If anything differs, select <b>Reject</b> and give a reason. If the details match, select <b>Approve action</b> and verify the local simulation receipt in the timeline.</p></li>
+<p>Reject discrepancies with a reason. Otherwise choose <b>Approve &amp; continue</b> and confirm. Check the Wikipedia title in the same run.</p></li>
 </ol>
-<p class="note">New desktop session dispatches a separate task on the same machine after approval. Completion reviews a finished result. Neither can undo prior clicks. Enforce real business decisions in the destination system as well.</p>
+<p class="note">Keep the desktop unlocked and the window focused. After a lost connection, inspect the target before starting over. Completion reviews a finished result and cannot undo clicks.</p>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Deadlines and interruptions</a></p>
 <a class="next" href="#versions">Next · Versions &amp; limits</a></article>
 
@@ -908,9 +908,9 @@ python -m agent profile apps</pre>
 <pre data-shell="app.env" data-example="controls">RELAYDESK_CONTROLS='{"session_minutes":30,"managed_only":true,"exact_version":true,"workflows":[],"simulation_only":true,"power_enabled":false,"queue_seconds":600,"queue_limit":20,"parallel":2,"decision_cents":25}'</pre>
 <dl>
 <dt id="ref-managed_only">managed_only / exact_version</dt><dd>Require managed app access and exact version matching including patch. Test all agents first.</dd>
-<dt id="ref-workflows">workflows / simulation_only</dt><dd>Omitting the list does not restrict IDs. simulation_only requires a simulated protected action. Preparation still accesses the desktop.</dd>
+<dt id="ref-workflows">workflows / simulation_only</dt><dd>Omitting the list allows all IDs. The legacy simulation_only setting blocks live work when enabled.</dd>
 <dt id="ref-power_enabled">power_enabled</dt><dd>false suppresses new host commands. In-flight operations can still complete.</dd>
-<dt id="ref-queue_limit">queue_limit / queue_seconds / parallel</dt><dd>Limit new submissions, queue time in seconds and concurrent runs per workspace. Zero disables each limit. Approved resumptions have separate deadlines.</dd>
+<dt id="ref-queue_limit">queue_limit / queue_seconds / parallel</dt><dd>Limit new submissions, queue time in seconds and concurrent runs per workspace. Zero disables each limit. Paused desktops count towards the parallel limit.</dd>
 <dt id="ref-decision_cents">decision_cents</dt><dd>Reserves a fixed number of cents per decision. Insufficient monthly budget stops the run before dispatch. Reservations persist through failures until the next UTC month.</dd>
 <dt id="ref-session_minutes">session_minutes / idle_minutes / review_days</dt><dd>Session length in minutes (1–480), idle time (0–480, default 30) and access review period (1–365 days, default 90). Zero disables the idle limit.</dd>
 <dt id="ref-sso_only">sso_only / emergency_admins</dt><dd>Requiring SSO blocks local sign-ins and sessions. The emergency account list grants no access and cannot bypass that policy.</dd>

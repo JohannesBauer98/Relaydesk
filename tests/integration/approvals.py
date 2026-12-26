@@ -230,6 +230,18 @@ class Approvals(unittest.TestCase):
             auth,
         )
 
+        # Do not offer a decision if preparation has already spent the budget.
+        for exhausted in ("steps=30", "deadline=clock_timestamp()+interval '0.95 seconds'"):
+            rid = admin(path + "/run", dict(input="Budget"), 202)["id"]
+            job = claim()
+            self.assertEqual(job["id"], rid)
+            lease.update(id=rid, lease=job["lease"])
+            sql(f"UPDATE runs SET {exhausted} WHERE id={rid}")
+            payload = dict(**lease, result="Too late", image=image)
+            self.assertEqual(worker("agent/pause", payload, 200, auth)["status"], "failed")
+            self.assertEqual(admin(f"runs/{rid}")["status"], "failed")
+            self.assertEqual(resume()["status"], "stopped")
+
         # A direct workspace admin grant does not substitute for a mapped group.
         gid = "00000000-0000-0000-0000-000000000001"
         sql(f"""INSERT INTO group_role_bindings VALUES(1,'sample','finance','{gid}','Operations leads','reviewer');

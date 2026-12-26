@@ -11,6 +11,8 @@ from server.core.database import one, pool
 from server.integrations.openai.errors import ModelError
 from server.integrations.openai.validation import _dimensions
 
+from .approvals import identities, rights
+
 # A restart, another API process or eviction can make the preview unavailable.
 # No image is ever used to grant permission or select a desktop.
 _images = OrderedDict()
@@ -50,7 +52,7 @@ def discard_closed(c):
             _images.pop(key, None)
 
 
-def read(rid, user, identities, rights):
+def read(rid, user):
     with pool.connection() as c:
         row = one(c, """SELECT approval FROM runs WHERE id=%s AND status='awaiting_approval'
             AND approval_until>clock_timestamp() AND expires>clock_timestamp()

@@ -36,7 +36,7 @@ sequenceDiagram
     R->>R: Record outcome and optional review
 ```
 
-**When does approval happen?** [Required approval](../features/approvals.md) pauses the run after preparation, before a separate desktop task or simulation. **Completion review** records acceptance or rejection of the final result after execution. Neither can undo clicks. Use a read-only account for preparation and enforce consequential decisions in the target application.
+**When does approval happen?** [Required approval](../features/approvals.md) pauses the run after preparation, reserving the current desktop and lease for the following steps. **Completion review** records acceptance or rejection of the final result after execution. Neither can undo clicks. Use a read-only account for preparation and enforce consequential decisions in the target application.
 
 ## Find a change
 

@@ -32,7 +32,7 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
     if flow["kind"] != "computer":
         raise HTTPException(409, "Retired skill")
     if controls.simulation_only:
-        raise HTTPException(403, "Deployment requires simulated approval")
+        raise HTTPException(403, "Deployment policy blocks live workflows")
     # Check after acquiring the workflow and skill locks, in a fresh statement
     # snapshot. Workers execute the live definition, never a historical copy.
     if retry is not None:

@@ -88,6 +88,24 @@ class TestModel(unittest.TestCase):
             with self.assertRaises(model.ModelError):
                 model.step(**self.args, multi_app=True, shortcut_modifier="cmd")
 
+    def test_approval_disallows_preparation_cleanup_and_resumes_with_a_fresh_image(self):
+        args = dict(self.args, multi_app=True, shortcut_modifier="ctrl", can_close_window=True)
+        for reply in [message("RESULT: [close-window] Title"), call({"type": "keypress", "keys": ["ctrl", "W"]})]:
+            self.post.return_value = response(reply)
+            with self.assertRaises(model.ModelError) as error:
+                model.step(**args, preparing=True)
+            self.assertEqual(error.exception.code, "WINDOW_NOT_VERIFIED")
+        self.post.return_value = response(call(CLICK))
+        args.update(history=[{"actions": []}], preparation="Example Domain", can_close_window=False)
+        model.step(**args)
+        payload = self.post.call_args.kwargs["json"]
+        self.assertIn("Continue in the same window", payload["instructions"])
+        self.assertNotIn("create a new window", payload["instructions"])
+        self.assertEqual(len(payload["input"]), 1)
+        context = json.loads(payload["input"][0]["content"][0]["text"])
+        self.assertEqual(context["preparation_result"], "Example Domain")
+        self.assertEqual(context["decision_number"], 2)
+
     def test_close_only_with_verified_window_and_result(self):
         self.post.return_value = response(message("RESULT: [close-window] sample"))
         args = dict(self.args, multi_app=True, shortcut_modifier="cmd")

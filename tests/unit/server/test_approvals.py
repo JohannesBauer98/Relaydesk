@@ -22,6 +22,9 @@ class ApprovalTests(unittest.TestCase):
         for changes in (
             {"mode": "simulate"},
             {"mode": "desktop"},
+            {"steps": [{"name": "Next", "instructions": "x" * 4000}]},
+            {"steps": [{"name": "Next", "instructions": ""}]},
+            {"steps": [{"name": "Next", "instructions": "Read"}] * 100},
             {"minutes": True},
             {"minutes": 0},
             {"final_minutes": 1441},
@@ -71,7 +74,7 @@ class ApprovalTests(unittest.TestCase):
             patch.object(approvals, "context", return_value={"requester": None}),
             patch.object(approvals, "audit") as audit,
         ):
-            self.assertEqual(approvals.prepare(c, 9, 1, b""), {"status": "failed"})
+            self.assertIsNone(approvals.prepare(c, 9, 1))
             audit.assert_called_once_with(
                 c, "system", "run.failed", 9, reason="Preparation context changed",
                 phase="preparation", step=1, failure_code="PREPARATION_CHANGED",

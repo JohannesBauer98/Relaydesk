@@ -68,7 +68,7 @@ def cancel(rid: int, u=Depends(operator)):
 
 @router.get("/runs/{rid}/approval/preview")
 def preview(rid: int, u=Depends(require("content"))):
-    return previews.read(rid, u, approvals.identities, approvals.rights)
+    return previews.read(rid, u)
 
 
 @router.post("/runs/{rid}/approval")

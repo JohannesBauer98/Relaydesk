@@ -11,7 +11,7 @@ from server.agents.release import VERSION, compatible
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, one, pool
-from server.runs import approvals, lifecycle
+from server.runs import approvals, lifecycle, previews
 from server.runs.lifecycle import ACTIVE, active
 
 from .inference import decide
@@ -108,7 +108,7 @@ def claim(data: Poll, request: Request):
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
               AND (%s::int[] IS NULL OR w.id=ANY(%s::int[]))
               AND NOT %s AND (w.approval IS NULL OR (%s AND w.approval->>'mode'='continue'))
-              AND (%s=0 OR r.approval IS NOT NULL OR r.created_at>clock_timestamp()-%s*interval '1 second')
+              AND (%s=0 OR r.created_at>clock_timestamp()-%s*interval '1 second')
               AND (%s=0 OR (SELECT count(*) FROM runs busy WHERE busy.workspace_id=r.workspace_id
                             AND busy.status IN ('running','awaiting_approval'))<%s)
               AND s.kind='computer' AND r.approval IS NULL
@@ -168,7 +168,13 @@ def heartbeat(data: Lease, request: Request):
 def pause(data: Pause, request: Request):
     with pool.connection() as c:
         aid = authenticate(c, request)["id"]
-        return lifecycle.pause(c, data, aid)
+        image = previews.decode(data.image)
+        fingerprint = lifecycle.pause(c, data, aid)
+    if not fingerprint:
+        return {"status": "failed"}
+    # Publish only committed requests, so maintenance cannot evict an in-flight pause.
+    previews.remember(data.id, fingerprint, image)
+    return {"status": "awaiting_approval"}
 
 
 @router.post("/continuation")

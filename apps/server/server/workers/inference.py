@@ -109,6 +109,7 @@ def decide(data: Step, request: Request):
             if job["approval"]
             else spec["instructions"],
             user_input=job["input"],
+            preparing=job["phase"] == "preparation",
             preparation=job["approval"]["proposal"] if job["approval"] else None,
             image=data.image,
             feedback=data.feedback,

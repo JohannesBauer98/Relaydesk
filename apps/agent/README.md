@@ -8,6 +8,8 @@ See [local logs and troubleshooting](../../docs/operations/diagnostics.md) for l
 
 ## Interface parity
 
+For a workflow with [required approval](../../docs/features/approvals.md), start the worker as usual, for example `python -m agent profile start` with a verified managed profile. The CLI, SwiftUI, WPF and GTK frontends use the same worker. Leave the desktop unlocked and focused during review. Heartbeats and the local stop guard remain active. The worker waits without taking new screenshots or sending input. It checks focus and takes a fresh screenshot before continuing. An expired lease cannot be resumed.
+
 The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop modes. The CLI remains supported independently of any app installation. Existing automation can keep using token files or environment variables without a credential store.
 
 | Capability | CLI | macOS | Windows | Linux X11 |
@@ -23,7 +25,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Standard user required | All starts | Required | Required | Required |
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
-| [Required approval](../../docs/features/approvals.md) | Finish preparation, poll for a new lease | Shared worker | Shared worker | Shared worker |
+| [Required approval](../../docs/features/approvals.md) | Pause on the active lease, verify focus and resume in the same window | Shared worker | Shared worker | Shared worker |
 | Report version on each poll and stop on incompatibility | Exit 1 with installation guidance | Shared helper | Shared helper | Shared helper |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |

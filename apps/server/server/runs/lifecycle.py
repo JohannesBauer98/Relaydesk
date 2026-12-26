@@ -3,7 +3,7 @@
 from fastapi import HTTPException
 
 from server.core.audit import audit
-from . import approvals, previews
+from . import approvals
 from server.core.database import RUN, digest, one, pool, token
 
 ACTIVE = """id=%s AND agent_id=%s AND lease=%s AND status='running'
@@ -61,14 +61,13 @@ def start(c, aid, job):
 def pause(c, data, aid):
     if not data.result.strip():
         raise HTTPException(422, "Empty preparation result")
-    image = previews.decode(data.image)
     row = one(
         c,
         f"""UPDATE runs SET result=%s WHERE {ACTIVE} AND step_token IS NULL
         AND preparation_hash IS NOT NULL AND approval IS NULL RETURNING steps""",
         data.result, *active(data, aid), code=409, detail="No active preparation",
     )
-    return approvals.prepare(c, data.id, row["steps"], image)
+    return approvals.prepare(c, data.id, row["steps"])
 
 
 def finish(c, data, aid):

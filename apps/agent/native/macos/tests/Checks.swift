@@ -132,7 +132,7 @@ struct Tests {
     Controls.login!.wrappedValue = true
     assert(model.login && Login.enabled)
     press("Start agent")
-    waitFor { model.status == "Connected" }
+    waitFor { model.status == "Paused · Waiting for approval" }
     press("Stop agent")
     waitFor { model.worker == nil }
     assert(model.status == "Stopped")
@@ -247,7 +247,7 @@ struct Tests {
     waitFor { fixture.worker == nil }
     assert(fixture.canStart && fixture.status == "Verified")
     fixture.launch(.start)
-    waitFor { fixture.status == "Connected" }
+    waitFor { fixture.status == "Paused · Waiting for approval" }
     fixture.access()
     waitFor { !fixture.accessBusy }
     assert(fixture.apps.first?.allowed == true && fixture.running)
@@ -268,7 +268,7 @@ struct Tests {
     assert(edit.items.map(\.keyEquivalent) == ["x", "c", "v", "a"])
     assert(delegate.applicationShouldTerminate(application) == .terminateNow)
     fixture.launch(.start)
-    waitFor { fixture.status == "Connected" }
+    waitFor { fixture.status == "Paused · Waiting for approval" }
     let response = delegate.applicationShouldTerminate(application)
     assert(response == .terminateLater && fixture.stopping)
     waitFor { application.approvedQuit }
@@ -279,7 +279,7 @@ struct Tests {
     fixture.profile.mode = .desktop
     fixture.saved = fixture.profile
     fixture.launch(.start)
-    waitFor { fixture.status == "Connected" }
+    waitFor { fixture.status == "Paused · Waiting for approval" }
     fixture.stop()
     waitFor { fixture.worker == nil }
     assert(fixture.status == "Stopped" && fixture.canStart)
@@ -308,7 +308,7 @@ struct Tests {
     }
     try scenario("saved")
     fixture.launch(.load)
-    waitFor { fixture.status == "Connected" }
+    waitFor { fixture.status == "Paused · Waiting for approval" }
     assert(fixture.running && fixture.checks == ["Screen Recording": false])
     fixture.stop()
     waitFor { fixture.worker == nil }
