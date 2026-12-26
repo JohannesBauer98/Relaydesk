@@ -18,13 +18,13 @@ class BoundaryTests(unittest.TestCase):
         fixtures = (
             Path(__file__).resolve().parents[3] / "contracts/examples/actions.json"
         )
-        for allowed, action in json.loads(fixtures.read_text()):
+        for allowed, action, *modifier in json.loads(fixtures.read_text()):
             with self.subTest(action=action):
                 if allowed:
-                    validate(action, 20, 20)
+                    validate(action, 20, 20, *modifier)
                 else:
                     with self.assertRaises(Stop):
-                        validate(action, 20, 20)
+                        validate(action, 20, 20, *modifier)
 
     def test_start_requires_positive_acknowledgement(self):
         for response in ({}, {"ok": False}, {"ok": 1}, None):

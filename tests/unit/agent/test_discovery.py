@@ -100,6 +100,7 @@ class DiscoveryTests(unittest.TestCase):
             verify.reset_mock()
             for fields in [
                 {"CFBundleIdentifier": "example.Password"},
+                {"CFBundleIdentifier": ""},
                 {"LSApplicationCategoryType": "public.app-category.developer-tools"},
             ]:
                 file.write_bytes(plistlib.dumps(dict(info, **fields)))
@@ -138,18 +139,18 @@ class DiscoveryTests(unittest.TestCase):
         self.assertFalse(discovery.windows_gui(app, [self.root]))
 
     @patch("sys.platform", "linux")
-    def test_managed_wire_limit_does_not_limit_desktop(self):
+    def test_selection_limit_does_not_truncate_discovery(self):
         entries = [(f"App{i}", Path(f"/bin/app{i}")) for i in range(90)]
         with patch.object(discovery, "linux_apps", return_value=entries):
             self.assertEqual(len(discovery.discover()), 90)
-            self.assertEqual(len(discovery.discover(managed=True)), 64)
+            self.assertEqual(len(discovery.discover(managed=True)), 90)
 
     @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
     @patch("sys.platform", "darwin")
     def test_only_matching_system_cryptex_link_is_accepted(self):
         link = self.root / "Safari.app"
         link.symlink_to(self.root / "Other.app")
-        with patch.object(discovery, "installed", return_value=False) as validate:
+        with patch.object(discovery, "trusted_bundle", return_value=False) as validate:
             for dest, allowed in [
                 ("/tmp/Safari.app", False),
                 (
@@ -209,7 +210,9 @@ class DiscoveryTests(unittest.TestCase):
                 [("Viewer", first)], [("Alias", first), ("Viewer", second)],
                 [], [("Viewer", first), ("Other", second)],
             ]
-            self.assertEqual(discovery.discover(), {"Viewer": str(first)})
+            self.assertEqual(
+                discovery.discover(), {"Viewer": str(first), "Viewer (2)": str(second)}
+            )
             self.assertEqual(discovery.discover(target=str(second)), {"Other": str(second)})
 
     @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
@@ -279,20 +282,51 @@ class DiscoveryTests(unittest.TestCase):
                 LSApplicationCategoryType="public.app-category.business",
             )
             self.binary("Example.app/Contents/Info.plist", plistlib.dumps(info))
-            # The executable can disappear between the two inventory reads.
-            with patch.object(discovery, "installed", return_value=True):
-                with (
-                    patch.object(Path, "is_file", return_value=False),
-                    patch.object(
-                        Path,
-                        "resolve",
-                        autospec=True,
-                        side_effect=lambda path, **kw: path,
-                    ),
-                ):
-                    self.assertFalse(discovery.trusted_bundle(path))
-                self.binary("Example.app/Contents/MacOS/Reader", b"fixture")
-                self.assertFalse(discovery.trusted_bundle(path))
+            self.assertFalse(discovery.trusted_bundle(path))
+            for bad_info in [
+                [],
+                dict(info, CFBundlePackageType="APPL", CFBundleExecutable="../Reader"),
+                dict(info, CFBundlePackageType="APPL"),
+            ]:
+                (path / "Contents/Info.plist").write_bytes(plistlib.dumps(bad_info))
+                self.assertFalse(discovery.installed(path))
+
+    def test_substrings_do_not_hide_unrelated_apps(self):
+        for name in ("Vimeo", "Transcript", "Newt.exe", "Description Reader"):
+            self.assertIsNone(discovery._UNSAFE.search(name), name)
+        for name in ("iTerm2", "AppleScript Editor", "nvim", "MacVim", "cmd.exe",
+                     "gvim", "VimR", "wscript.exe", "cscript.exe", "osascript",
+                     "gnome-terminal", "PowerShell", "wt.exe", "wsl.exe", "node.exe"):
+            self.assertIsNotNone(discovery._UNSAFE.search(name), name)
+
+    @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
+    @patch("sys.platform", "darwin")
+    def test_managed_signed_categories_read_metadata_once(self):
+        info = dict(CFBundlePackageType="APPL", CFBundleExecutable="Reader",
+                    CFBundleIdentifier="example.Reader",
+                    LSApplicationCategoryType="public.app-category.books")
+        self.binary("Reader.app/Contents/Info.plist", plistlib.dumps(info))
+        self.binary("Reader.app/Contents/MacOS/Reader", b"fixture")
+        with (
+            patch.object(discovery, "signed_bundle", return_value=True) as signed,
+            patch.object(plistlib, "load", wraps=plistlib.load) as read,
+        ):
+            self.assertEqual(list(discovery.mac_apps(self.root, managed=True)), [
+                ("Reader", self.root / "Reader.app")
+            ])
+            read.assert_called_once()
+            signed.assert_called_once()
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_additional_categories_preserve_explicit_denials(self):
+        app = self.binary("reader", b"\x7fELF")
+        for category in ("Science", "Science;RemoteAccess", "Science;IDE"):
+            self.binary(
+                category + ".desktop",
+                f"[Desktop Entry]\nType=Application\nName={category}\nCategories={category};\nExec=reader\n".encode(),
+            )
+        self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [("Science", app)])
 
     def test_registry_entry_removed_during_enumeration(self):
         registry = MagicMock()

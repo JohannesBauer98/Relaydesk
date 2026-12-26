@@ -105,10 +105,11 @@ struct SettingsPanel: View {
               .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           }
         } else if model.canEditApps {
+          let allowed = model.apps.filter(\.allowed).count
           HStack {
             Text("App access").font(.headline)
             Spacer()
-            Text("\(model.apps.filter(\.allowed).count) allowed").foregroundStyle(.secondary)
+            Text("\(allowed) of 64 allowed").foregroundStyle(.secondary)
             Button {
               model.access()
             } label: {
@@ -138,7 +139,8 @@ struct SettingsPanel: View {
                       width: 32, height: 32)
                     Toggle(isOn: Binding(get: { app.allowed }, set: { _ in model.access(app) })) {
                       Text(verbatim: app.name).frame(maxWidth: .infinity, alignment: .leading)
-                    }.toggleStyle(.switch).disabled(model.accessBusy)
+                    }.toggleStyle(.switch)
+                      .disabled(model.accessBusy || (!app.allowed && allowed >= 64))
                   }.padding(.vertical, 4).help(app.path)
                   Divider()
                 }

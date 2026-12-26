@@ -195,6 +195,7 @@ public partial class MainWindow : Window
     private void RenderApps()
     {
         AppList.Children.Clear();
+        bool atLimit = entries.Count(a => a.allowed) >= 64;
         foreach (var group in LocalApp.Groups(entries, Search.Text))
         {
             AppList.Children.Add(new System.Windows.Controls.TextBlock {
@@ -205,6 +206,7 @@ public partial class MainWindow : Window
             {
                 var box = new System.Windows.Controls.CheckBox {
                     Content = new System.Windows.Controls.TextBlock { Text = app.name },
+                    IsEnabled = app.allowed || !atLimit,
                     IsChecked = app.allowed, ToolTip = app.path, Margin = new Thickness(0, 9, 0, 9)
                 };
                 box.Click += async (_, _) => await Access(app);
@@ -239,7 +241,7 @@ public partial class MainWindow : Window
             else
                 entries = child.ExitCode == 0 && reply.apps != null ? reply.apps : [];
             AccessStatus.Text = child.ExitCode != 0 ? reply.status : entries.Length == 0
-                ? "No supported apps found." : $"{entries.Count(a => a.allowed)} allowed · Saved locally";
+                ? "No supported apps found." : $"{entries.Count(a => a.allowed)} of 64 allowed · Saved locally";
         }
         catch (Exception)
         {

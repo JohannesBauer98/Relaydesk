@@ -60,6 +60,19 @@ class GtkTests(unittest.TestCase):
             window.reload.clicked()
             refresh.assert_called_once_with()
 
+    def test_inventory_remains_searchable_at_grant_limit(self):
+        window = self.window()
+        window.entries = [
+            dict(name=f"Reader {i}", path=f"/usr/bin/reader{i}", allowed=i <= 64)
+            for i in range(1, 66)
+        ]
+        for number, editable in [(64, True), (65, False)]:
+            window.search.set_text(f"Reader {number}")
+            window.render_apps()
+            _, row = window.app_list.get_children()
+            switch = next(item for item in row.get_children() if isinstance(item, Gtk.Switch))
+            self.assertEqual(switch.get_sensitive(), editable)
+
     def test_icon_and_login_failures_restore_previous_values(self):
         icon_path = self.folder / "relaydesk/icons.json"
         icon_path.parent.mkdir()

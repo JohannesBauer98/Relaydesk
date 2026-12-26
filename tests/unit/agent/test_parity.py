@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from importlib import import_module
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from unittest.mock import Mock, patch
 
 from agent import bridge
@@ -65,6 +65,53 @@ class InterfaceParity(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn(self.secret, repr(events))
         return events[-1]
+
+    def test_inventory_growth_does_not_remove_existing_grants(self):
+        from agent.access import allowed, reconcile
+        from agent.discovery import discover
+
+        self.vault.get_password.return_value = json.dumps(
+            dict(url=self.url, token=self.secret, mode="managed", revision="fixture")
+        )
+        entries = [(f"Reader{i:02}", PurePosixPath(f"/bin/reader{i}")) for i in range(64)]
+        with patch("sys.platform", "linux"), patch("agent.discovery.linux_apps", return_value=entries):
+            self.cli("profile", "apps", "--allow", "/bin/reader63")
+            entries.insert(0, ("Book", PurePosixPath("/bin/book")))
+            reconcile("fixture", discover(managed=True))
+            self.assertEqual(allowed("fixture"), {"/bin/reader63"})
+            listing = self.helper("apps", revision="fixture")[1]["apps"]
+            self.assertEqual(len(listing), 65)
+            self.assertEqual(listing[0], dict(name="Reader63", path="/bin/reader63", allowed=True))
+            self.assertIn("[x] Reader63", self.cli("profile", "apps"))
+            self.post.assert_not_called()
+
+    def test_profile_explains_how_to_free_a_grant(self):
+        from agent.access import allowed, database
+
+        self.vault.get_password.return_value = json.dumps(
+            dict(url=self.url, token=self.secret, mode="managed", revision="fixture")
+        )
+        with database() as db:
+            db.executemany(
+                "INSERT INTO grants VALUES (?,?)",
+                [("fixture", f"/bin/app{i}") for i in range(64)],
+            )
+        with patch("agent.discovery.discover", return_value={"Extra": "/extra"}):
+            result = self.cli("profile", "apps", "--allow", "/extra", expected=1)
+            self.assertIn("64 apps allowed", result)
+            self.assertNotIn("/extra", allowed("fixture"))
+            self.cli("profile", "apps", "--deny", "/bin/app0")
+            self.cli("profile", "apps", "--allow", "/extra")
+            self.assertIn("/extra", allowed("fixture"))
+
+    def test_standalone_grant_limit_before_polling(self):
+        apps = {f"Reader{i}": f"/bin/reader{i}" for i in range(65)}
+        with patch("agent.discovery.discover", return_value=apps):
+            os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+            args = [arg for path in apps.values() for arg in ("--allow-app", path)]
+            result = self.cli("--managed-apps", *args, expected=1)
+            self.assertIn("64", result)
+            self.post.assert_not_called()
 
     @patch("agent.discovery.discover", return_value={"Reader": "/reader", "Other": "/other"})
     def test_local_app_access(self, discover):

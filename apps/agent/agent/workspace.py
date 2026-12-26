@@ -9,7 +9,7 @@ from agent.runtime.execution import computer
 from relaydesk_client.errors import FocusChanged, Stop
 
 from .desktop import AppMissing, InteractiveDesktop, Locked, driver_for
-from .discovery import installed
+from .discovery import MAX_APPS, installed
 
 BAR = 56
 PAGE = 48
@@ -43,8 +43,8 @@ def approved_apps(values):
                 raise ValueError("Expected a native Linux executable.")
             target = str(path)
         apps[name] = target
-    if not 1 <= len(apps) <= 6:
-        raise ValueError("Approve one to six desktop apps.")
+    if not 1 <= len(apps) <= MAX_APPS:
+        raise ValueError(f"Approve between 1 and {MAX_APPS} desktop apps.")
     return apps
 
 
@@ -55,7 +55,7 @@ def filtered_apps(apps, paths):
 
     if (
         not isinstance(paths, list)
-        or not 1 <= len(paths) <= 64
+        or not 1 <= len(paths) <= MAX_APPS
         or not all(isinstance(path, str) for path in paths)
     ):
         raise Stop("Invalid workflow app permissions.")
@@ -79,6 +79,7 @@ class Workspace(InteractiveDesktop):
         super().__init__(driver, lease)
         self.window = None
         self.active = None
+        self.follow_click = False
         if not apps:
             raise Stop("No desktop apps available.")
         self.columns = min(6, len(apps))
@@ -89,8 +90,15 @@ class Workspace(InteractiveDesktop):
         self.bar_height = BAR * (rows + int(self.pages > 1))
 
     def settle_for_capture(self):
-        # Wait only before observing. Never retry input, or adopt another
-        # window when the original has disappeared.
+        # After a click the selected app can open a dialog or switch windows.
+        # Allow a fresh observation only, never infer permission to close it.
+        if self.follow_click:
+            self.follow_click = False
+            self.lease.check()
+            try:
+                self.window = self.driver.current()
+            except AppMissing:
+                pass
         for _ in range(5):
             try:
                 self.check(refresh=True)
@@ -190,7 +198,7 @@ class Workspace(InteractiveDesktop):
                 return False
             return True
 
-        self.wait_for(ready, "Could not verify the selected application in front.", 8)
+        self.wait_for(ready, "Could not verify the selected application in front.")
         self.active = name
         self.remember(before)
 
@@ -200,12 +208,17 @@ class Workspace(InteractiveDesktop):
 
     def clear_focus(self):
         self.window = self.active = None
+        self.follow_click = False
 
     def accept_window(self, current):
         win = self.driver.current()
         if (win.pid, win.handle) != current:
             raise AppMissing("Could not verify approved window.")
         self.window = win
+
+    def click(self, x, y, right, double):
+        super().click(x, y, right, double)
+        self.follow_click = True
 
     def act(self, action):
         self.lease.check()
@@ -254,6 +267,9 @@ class Workspace(InteractiveDesktop):
 def workspace(apps, lease, paths=None):
     if paths is not None:
         apps = filtered_apps(apps, paths)
-    return computer(
-        Workspace(apps, driver_for(""), lease, restricted=paths is not None), lease
-    )
+    driver = driver_for("")
+    try:
+        return computer(Workspace(apps, driver, lease, restricted=paths is not None), lease)
+    finally:
+        if sys.platform == "linux":
+            driver.display.close()

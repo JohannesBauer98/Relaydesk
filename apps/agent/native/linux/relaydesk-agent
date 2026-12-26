@@ -201,7 +201,7 @@ class Window(Gtk.ApplicationWindow):
                 for name in ("Evince", "Okular", "Inkscape", "GIMP")
             ]
             self.render_apps()
-            self.access_status.set_text("2 allowed · Saved locally")
+            self.access_status.set_text("2 of 64 allowed · Saved locally")
             self.tabs.set_current_page(1)
             self.set_focus(None)
             self.resize(496, box.get_preferred_height().natural_height)
@@ -315,6 +315,7 @@ class Window(Gtk.ApplicationWindow):
         matches = [app for app in self.entries if query in app["name"].casefold()]
         if query and not matches:
             self.app_list.add(Gtk.Label(label="No matching apps", xalign=0))
+        at_limit = sum(app["allowed"] for app in self.entries) >= 64
         previous = None
         for app in sorted(matches, key=lambda a: (not a["allowed"], a["name"].casefold())):
             if app["allowed"] != previous:
@@ -326,6 +327,7 @@ class Window(Gtk.ApplicationWindow):
             label.set_tooltip_text(app["path"])
             row.add(label)
             switch = Gtk.Switch(active=app["allowed"])
+            switch.set_sensitive(app["allowed"] or not at_limit)
             switch.get_accessible().set_name(app["name"])
             switch.connect("state-set", self.set_access, app["path"])
             row.pack_end(switch, False, False, 0)
@@ -356,7 +358,7 @@ class Window(Gtk.ApplicationWindow):
             else:
                 self.entries = result.get("apps", []) if success else []
             count = sum(app["allowed"] for app in self.entries)
-            status = f"{count} allowed · Saved locally" if self.entries else "No supported apps found."
+            status = f"{count} of 64 allowed · Saved locally" if self.entries else "No supported apps found."
             self.access_status.set_text(status if success else result.get("status", "Cannot update app access."))
             self.render_apps()
         self.controls()

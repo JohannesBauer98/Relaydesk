@@ -43,7 +43,7 @@ def computer(target, lease):
     direct = getattr(target, "full_desktop", False) is True
     multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
-    focus_changes = 0
+    focus_failures = 0
     budget, threshold = lease.remaining_steps, lease.loop_detection
     if type(budget) is not int or not 1 <= budget <= 200:
         raise Stop("Invalid workflow step limit.")
@@ -56,9 +56,9 @@ def computer(target, lease):
         try:
             image, width, height = target.capture()
         except FocusChanged:
-            if not multi_app or focus_changes >= 2:
+            if not multi_app or focus_failures >= 2:
                 raise
-            focus_changes += 1
+            focus_failures += 1
             history.clear()
             target.clear_focus()
             image, width, height = target.capture()
@@ -116,10 +116,14 @@ def computer(target, lease):
                         lease.check()
                     elif action["type"] != "screenshot":
                         target.act(action)
+                        if not multi_app or modifier:
+                            # A new observation or launcher reselection alone
+                            # does not prove that input can reach the target.
+                            focus_failures = 0
         except FocusChanged:
-            if not (direct or multi_app) or focus_changes >= 2:
+            if not (direct or multi_app) or focus_failures >= 2:
                 raise
-            focus_changes += 1
+            focus_failures += 1
             history.clear()
             if multi_app:
                 target.clear_focus()

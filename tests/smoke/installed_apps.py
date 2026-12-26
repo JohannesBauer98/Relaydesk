@@ -15,7 +15,7 @@ def check():
     with (
         contextlib.redirect_stdout(output),
         patch.object(sys, "argv", ["agent", "--list-desktop-apps"]),
-        patch("agent.__main__.Api") as api,
+        patch("agent.cli.commands.Api") as api,
     ):
         assert main() == 0
         api.assert_not_called()

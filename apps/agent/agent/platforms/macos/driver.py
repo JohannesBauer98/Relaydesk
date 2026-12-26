@@ -161,6 +161,13 @@ class Mac:
         info = self.focused_info(pid)
         return pid, info["kCGWindowNumber"] if info else None
 
+    def app_path(self, focus):
+        app = self.foreground_app()
+        url = app.bundleURL()
+        if app.processIdentifier() == focus[0] and url:
+            return str(Path(url.path()).resolve())
+        return None
+
     def current(self):
         app = self.foreground_app()
         if Path(self.bundle).is_absolute():
@@ -237,7 +244,7 @@ class Mac:
         return {info["kCGWindowNumber"] for info in infos}
 
     def shortcut(self, letter):
-        code = {"a": 0, "l": 37, "n": 45, "r": 15, "w": 13}[letter]
+        code = {"a": 0, "f": 3, "l": 37, "n": 45, "r": 15, "w": 13, "z": 6}[letter]
         for down in (True, False):
             self.post(
                 Q.CGEventCreateKeyboardEvent(None, code, down),

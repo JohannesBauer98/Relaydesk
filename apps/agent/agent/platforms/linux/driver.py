@@ -65,8 +65,9 @@ class Linux:
         handle = int(active.value[0])
         try:
             pid = int(xdo("getwindowpid", handle))
+            self.check_keyboard_focus(self.display.create_resource_object("window", handle))
             return pid, handle
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except (AppMissing, OSError, ValueError, subprocess.SubprocessError):
             return None, handle
 
     def check_apps(self, targets):
@@ -77,14 +78,24 @@ class Linux:
         finally:
             self.display.close()
 
+    def app_path(self, focus):
+        try:
+            path = os.readlink(f"/proc/{focus[0]}/exe")
+        except OSError:
+            return None
+        return path if path.startswith("/") and not path.endswith(" (deleted)") else None
+
     def identity(self, handle):
         pid = int(xdo("getwindowpid", handle))
-        if os.readlink(f"/proc/{pid}/exe") != self.exe:
+        if self.app_path((pid, handle)) != self.exe:
             raise AppMissing("Unexpected foreground application.")
         return pid
 
     def activate(self, exe):
+        self.check_session()
         self.exe = exe
+        if exe in self.windows and self.windows[exe] not in self.handles():
+            del self.windows[exe]
         if exe in self.windows:
             handle = self.windows[exe]
             self.identity(handle)
@@ -98,25 +109,25 @@ class Linux:
                 start_new_session=True,
             )
 
+    def check_keyboard_focus(self, window):
+        focus = self.display.get_input_focus().focus
+        for _ in range(32):
+            if focus == window:
+                return
+            if not hasattr(focus, "query_tree") or focus == self.display.screen().root:
+                raise AppMissing("Unexpected keyboard focus.")
+            focus = focus.query_tree().parent
+        raise AppMissing("Cannot verify keyboard focus.")
+
     def current(self):
+        self.check_session()
         try:
             handle = int(xdo("getactivewindow"))
             pid = self.identity(handle)
             window = self.display.create_resource_object("window", handle)
             rect = window.get_geometry()
             pos = self.display.screen().root.translate_coords(window, 0, 0)
-            focus = self.display.get_input_focus().focus
-            for _ in range(32):
-                if focus == window:
-                    break
-                if (
-                    not hasattr(focus, "query_tree")
-                    or focus == self.display.screen().root
-                ):
-                    raise Stop("Unexpected keyboard focus.")
-                focus = focus.query_tree().parent
-            else:
-                raise Stop("Cannot verify keyboard focus.")
+            self.check_keyboard_focus(window)
             self.windows[self.exe] = handle
             return Window(pid, handle, pos.x, pos.y, rect.width, rect.height)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError):

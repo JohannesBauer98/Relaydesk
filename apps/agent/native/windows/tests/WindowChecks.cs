@@ -219,6 +219,15 @@ public partial class MainWindow
         box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
         while (window.loadingApps) await Task.Delay(10);
         Require(!window.entries.Single().allowed, "Revoke local access");
+        window.entries = Enumerable.Range(1, 65)
+            .Select(i => new LocalApp($"Reader {i}", $"R{i}", i <= 64)).ToArray();
+        window.Search.Text = "Reader 65";
+        Require(!window.AppList.Children.OfType<CheckBox>().Single().IsEnabled,
+            "Keep unapproved apps visible but disabled at the grant limit");
+        window.Search.Text = "";
+        Require(window.AppList.Children.OfType<CheckBox>().Count(item => item.IsEnabled) == 64,
+            "Always allow revocation");
+        await window.Access();
         Require(await window.Execute("checks") && window.Checks.Items.Count == 1, "Diagnostic rows");
         var running = window.Execute("start");
         Require(!await window.Execute("verify"), "Reject overlapping verification");

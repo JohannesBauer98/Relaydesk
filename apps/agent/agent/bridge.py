@@ -85,6 +85,9 @@ def serve(command, send, request, source):
                 return 1
             try:
                 entries = access.apps(saved.revision, request)
+            except access.GrantLimit:
+                send(f"Up to {access.MAX_APPS} apps allowed. Revoke an app first.")
+                return 1
             except ValueError:
                 send("Choose a supported app from the local list.")
                 return 1

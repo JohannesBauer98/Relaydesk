@@ -92,6 +92,8 @@ class PlatformIO(unittest.TestCase):
             driver.verify(10)
         win.close_handle.assert_called_once()
         win.image_name.side_effect = image
+        self.assertEqual(driver.app_path((42, 10)), "editor.exe")
+        self.assertIsNone(driver.app_path((44, 10)))
         self.assertEqual(driver.verify(10), 42)
         win.callback = lambda fn: fn
         win.enumerate_windows.side_effect = lambda visit, data: visit(10, data)
@@ -166,8 +168,10 @@ class PlatformIO(unittest.TestCase):
             [c.args[1] for c in q.CGEventKeyboardSetUnicodeString.call_args_list],
             [3, 3],
         )
-        driver.shortcut("w")
-        self.assertEqual(q.CGEventSetFlags.call_args.args[1], q.kCGEventFlagMaskCommand)
+        for key, code in (("w", 13), ("f", 3), ("z", 6)):
+            driver.shortcut(key)
+            self.assertEqual(q.CGEventCreateKeyboardEvent.call_args.args[1], code)
+            self.assertEqual(q.CGEventSetFlags.call_args.args[1], q.kCGEventFlagMaskCommand)
         driver.key("Enter")
         driver.move(10, 20)
         driver.click(10, 20, False, True)
@@ -294,6 +298,7 @@ class PlatformIO(unittest.TestCase):
         exe = "/bin/editor"
         driver.activate(exe)
         self.assertEqual(launch.call_args.args[0], [exe])
+        driver.handles = Mock(return_value={12})
         driver.windows[exe] = 12
         with patch.object(linux, "xdo", return_value="42") as xdo:
             readlink.return_value = "/bin/other"
@@ -303,6 +308,12 @@ class PlatformIO(unittest.TestCase):
             readlink.return_value = exe
             driver.activate(exe)
             xdo.assert_called_with("windowactivate", 12)
+            driver.handles.return_value = set()
+            driver.activate(exe)
+            self.assertNotIn(exe, driver.windows)
+            self.assertEqual(launch.call_count, 2)
+            readlink.side_effect = OSError()
+            self.assertIsNone(driver.app_path((42, 12)))
             root = driver.display.screen.return_value.root
             root.get_full_property.side_effect = [None, SimpleNamespace(value=[12])]
             self.assertEqual(driver.foreground(), (None, None))
@@ -555,6 +566,7 @@ class PlatformIO(unittest.TestCase):
                 driver.check_apps(["/missing"])
         driver.display.close.assert_called_once()
         driver = linux.Linux("")
+        driver.check_session = Mock()
         driver.identity = Mock(return_value=5)
         driver.exe = "sample"
         focus = driver.display.get_input_focus.return_value.focus

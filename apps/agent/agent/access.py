@@ -4,6 +4,12 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from agent.discovery import MAX_APPS
+
+
+class GrantLimit(ValueError):
+    """The local profile already contains the maximum number of grants."""
+
 
 @contextmanager
 def database():
@@ -78,8 +84,8 @@ def apps(revision, request):
                     "DELETE FROM grants WHERE revision=? AND path=?", (revision, path)
                 )
             selected = grants(db, revision)
-            if len(selected) > 64:
-                raise ValueError()
+            if len(selected) > MAX_APPS:
+                raise GrantLimit()
             return sorted(selected)
 
     inventory = discover(managed=True)

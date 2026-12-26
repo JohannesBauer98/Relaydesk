@@ -12,6 +12,7 @@ class NewWindowTests(unittest.TestCase):
     def setUp(self):
         self.lease = Mock()
         self.driver = Mock()
+        self.driver.app_path.return_value = None
         self.driver.handles.return_value = {7, 8}
         self.old = Window(42, 7, 0, 0, 500, 300)
         self.new = self.old._replace(handle=10)
@@ -49,6 +50,33 @@ class NewWindowTests(unittest.TestCase):
                 self.assertEqual(self.target.owned, {(42, 10)})
                 self.assertEqual(self.target.window, self.new)
 
+    def test_slow_window_in_verified_second_process(self):
+        self.driver.app_path.return_value = "/verified/app"
+        self.driver.foreground.side_effect = [(42, 7), (53, 10), (53, 10)]
+        self.driver.current.side_effect = [self.old, self.new._replace(pid=53)]
+        with patch("agent.desktop.time.monotonic", side_effect=[0, 5, 6]):
+            self.target.shortcut("n")
+        self.assertEqual(self.target.owned, {(53, 10)})
+        self.driver.shortcut.assert_called_once_with("n")
+
+    def test_direct_new_window_requires_same_verified_application(self):
+        for path in (None, "/different/app", "/verified/app"):
+            with self.subTest(path=path):
+                target = FullDesktop(self.driver, self.lease)
+                target.focus = (42, 7)
+                self.driver.app_path.side_effect = ["/verified/app", path, path]
+                self.driver.foreground.side_effect = [(42, 7), (53, 10), (53, 10)]
+                with patch("agent.desktop.time.monotonic", side_effect=[0, 1, 8]):
+                    if path == "/verified/app":
+                        target.shortcut("n")
+                        self.assertEqual(target.owned, {(53, 10)})
+                    else:
+                        with self.assertRaisesRegex(Stop, "another application"):
+                            target.shortcut("n")
+                        self.assertFalse(target.owned)
+                self.driver.shortcut.assert_called_once_with("n")
+                self.driver.reset_mock()
+
     def test_revalidate_managed_window_before_ownership(self):
         self.driver.foreground.return_value = (42, 10)
         self.driver.current.side_effect = [self.old, self.old, AppMissing(), self.new]
@@ -67,7 +95,7 @@ class NewWindowTests(unittest.TestCase):
         ]:
             with (
                 self.subTest(current=current),
-                patch("agent.desktop.time.monotonic", side_effect=[0, 4]),
+                patch("agent.desktop.time.monotonic", side_effect=[0, 8]),
             ):
                 self.driver.reset_mock()
                 self.driver.foreground.return_value = current
@@ -79,6 +107,13 @@ class NewWindowTests(unittest.TestCase):
                 with self.assertRaisesRegex(Stop, "pre-existing"):
                     self.target.shortcut("w")
                 self.driver.shortcut.assert_called_once_with("n")
+
+    def test_last_moment_window_switch_prevents_close(self):
+        self.target.owned.add(self.target.focus)
+        self.driver.foreground.return_value = (42, 8)
+        with self.assertRaisesRegex(FocusChanged, "Close target changed"):
+            self.target.shortcut("w")
+        self.driver.shortcut.assert_not_called()
 
     def test_interruption_aborts_verification(self):
         self.driver.foreground.side_effect = [(42, 10), Locked("locked")]

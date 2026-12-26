@@ -10,6 +10,9 @@ from agent.runtime.execution import computer
 from relaydesk_client.errors import FocusChanged, Stop
 
 
+WINDOW_TIMEOUT = 8
+
+
 class Locked(Stop):
     """The interactive session is inaccessible."""
 
@@ -146,7 +149,7 @@ class InteractiveDesktop(Desktop):
 
     @property
     def shortcut_modifier(self):
-        if self.focus and self.focus[0]:
+        if self.focus and all(self.focus):
             return "cmd" if sys.platform == "darwin" else "ctrl"
         return None
 
@@ -158,7 +161,7 @@ class InteractiveDesktop(Desktop):
         if self.focus and all(self.focus) and self.focus[1] not in before:
             self.owned.add(self.focus)
 
-    def wait_for(self, probe, message, timeout=4):
+    def wait_for(self, probe, message, timeout=WINDOW_TIMEOUT):
         deadline = time.monotonic() + timeout
         while True:
             self.lease.check()
@@ -175,7 +178,9 @@ class InteractiveDesktop(Desktop):
         old = self.focus
         if letter == "w" and not self.can_close:
             raise Stop("Cannot close a pre-existing window.")
-        before = self.driver.handles() if letter == "n" else None
+        if letter == "n":
+            before = self.driver.handles()
+            application = self.driver.app_path(old)
         self.verify_focus()
         if letter == "w" and self.driver.foreground() != old:
             raise FocusChanged("Close target changed.")
@@ -189,9 +194,9 @@ class InteractiveDesktop(Desktop):
             self.owned.discard(old)
             self.clear_focus()
         elif letter == "n":
-            self.wait_for_new_window(old, before)
+            self.wait_for_new_window(old, before, application)
 
-    def wait_for_new_window(self, old, before):
+    def wait_for_new_window(self, old, before, application):
         # The shortcut has already been sent. Observe only, never replay it or
         # report a retryable FocusChanged after input.
         candidate = None
@@ -203,7 +208,9 @@ class InteractiveDesktop(Desktop):
                 current = self.driver.foreground()
                 if not all(current):
                     reason = "no identifiable foreground window"
-                elif current[0] != old[0]:
+                elif current[0] != old[0] and (
+                    not application or self.driver.app_path(current) != application
+                ):
                     reason = "another application is in front"
                 elif current == old:
                     reason = "the original window is still in front"
@@ -251,12 +258,12 @@ class FullDesktop(InteractiveDesktop):
         from PIL import Image
 
         self.check()
-        previous_pid = self.driver.foreground()[0]
+        previous = self.driver.foreground()
         image, self.bounds = self.driver.screen()
         self.focus = self.driver.foreground()
-        if self.focus[0] != previous_pid:
+        if self.focus != previous:
             image, self.bounds = self.driver.screen()
-            if self.driver.foreground()[0] != self.focus[0]:
+            if self.driver.foreground() != self.focus:
                 raise Stop("Desktop changed during capture.")
         self.lease.check()
         if self.pending_click is not None:
@@ -270,18 +277,17 @@ class FullDesktop(InteractiveDesktop):
 
     def verify_focus(self):
         self.lease.check()
-        # A suggestion panel may temporarily own focus inside the same process.
         if (
             not self.focus
-            or not self.focus[0]
-            or self.driver.foreground()[0] != self.focus[0]
+            or not all(self.focus)
+            or self.driver.foreground() != self.focus
         ):
-            raise FocusChanged("Foreground application changed before keyboard input.")
+            raise FocusChanged("Foreground window changed before keyboard input.")
 
     def verify_point(self, x, y):
         self.check()
-        if self.driver.foreground()[0] != self.focus[0]:
-            raise FocusChanged("Foreground application changed before pointer input.")
+        if self.driver.foreground() != self.focus:
+            raise FocusChanged("Foreground window changed before pointer input.")
 
     def click(self, x, y, right, double):
         before = self.driver.handles()
@@ -289,9 +295,12 @@ class FullDesktop(InteractiveDesktop):
         self.pending_click = before
 
     def act(self, action):
-        self.check()
         if action["type"] in ("keypress", "type"):
+            self.check()
             return self.keyboard(action)
+        # Mouse movement itself can change focus. Check both before moving
+        # and immediately before sending a click or scroll.
+        self.verify_point(action["x"], action["y"])
         width, height = self.bounds
         self.point(
             action,

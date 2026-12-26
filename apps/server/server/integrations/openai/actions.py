@@ -24,6 +24,8 @@ def _shortcut(keys, modifier):
         "w",
         "a",
         "r",
+        "f",
+        "z",
     )
 
 
