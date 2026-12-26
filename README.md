@@ -8,7 +8,7 @@ the mouse and keyboard to work in the apps you allow.
 
 The agent reads the PDF, looks up the order in your browser and reports both
 amounts. To mark the invoice as reviewed, configure a separate follow-up task
-that requires another person’s approval. Relaydesk records the decision in the audit log.
+that requires an assigned reviewer’s approval. Relaydesk records the decision in the audit log.
 
 [Try the invoice simulation](https://www.relaydesk.johannes-bauer.dev/en/) with sample data. No installation or API key required.
 

@@ -130,6 +130,11 @@ function workflowWarning(editor, flow, machines) {
 export function workflow(f) {
   if (!admin()) return readOnlyWorkflow(f);
   const editor = draftFor(f);
+  if (editor.data.approval && editor.editable && location.hash !== view.lastRoute &&
+      location.hash === "#workflows/" + f?.id + "/approval") {
+    view.step = editor.data.plan.steps.length + 1;
+    editor.mode = editor.selected = "approval";
+  }
   const { editable, data, mode, dirty, saving } = editor;
   if (editor.creating) f = data;
   // Refresh availability without treating a poll as an edit to the draft.

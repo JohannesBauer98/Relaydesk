@@ -55,9 +55,14 @@ GROUP_KEY = """'group:'||encode(sha256(convert_to(
 def directory(c, w):
     # A mapped group is eligible only through its own active reviewer grant.
     return c.execute(
-        f"""SELECT 'user:'||u.id AS key,u.username AS name FROM workspace_access a
+        f"""SELECT 'user:'||u.id AS key,u.username AS name,true AS available FROM workspace_access a
         JOIN users u ON a.user_id=u.id WHERE a.workspace_id=%s AND a.permissions @> ARRAY['content','review']
-        UNION ALL SELECT {GROUP_KEY}, b.label FROM group_role_bindings b
+        UNION ALL SELECT {GROUP_KEY}, b.label, EXISTS (
+          SELECT FROM identity_group_memberships i JOIN workspace_access a
+            ON a.user_id=i.user_id AND a.workspace_id=b.workspace_id
+          WHERE (i.issuer,i.tenant,i.external_id)=(b.issuer,b.tenant,b.external_id)
+            AND i.expires_at>statement_timestamp() AND a.permissions @> ARRAY['content','review']
+        ) FROM group_role_bindings b
         JOIN workspace_roles r USING(workspace_id) WHERE b.workspace_id=%s AND r.name=b.role
         AND r.permissions @> ARRAY['content','review'] ORDER BY name""",
         (w, w),
@@ -68,6 +73,16 @@ def validate(c, w, rule):
     keys = set(rule.reviewers + rule.recipients + rule.escalators)
     if keys - {p["key"] for p in directory(c, w)}:
         raise HTTPException(422, "Choose eligible workspace reviewers")
+
+
+def can_route(c, workspace, rule):
+    """A later automatic escalation may still reach an active reviewer."""
+    assigned = set(rule["reviewers"])
+    if rule["on_timeout"] == "escalate":
+        assigned.update(rule["recipients"])
+    return any(
+        p["available"] and p["key"] in assigned for p in directory(c, workspace)
+    )
 
 
 def identities(c, w, uid):
@@ -87,9 +102,7 @@ def identities(c, w, uid):
     }
 
 
-def rights(g, uid, keys):
-    if uid == g["requester"]:
-        return []
+def rights(g, keys):
     rule = g["rule"]
     initial = g["stage"] == 1
     actions = []
@@ -300,8 +313,8 @@ def decide(rid, data, u):
         ):
             raise HTTPException(409, "This request has changed or closed")
         keys = identities(c, r["workspace_id"], u["id"])
-        if data.decision not in rights(g, u["id"], keys):
-            raise HTTPException(403, "Independent assigned reviewer required")
+        if data.decision not in rights(g, keys):
+            raise HTTPException(403, "Assignment and review access required")
         if not current_context(c, r):
             raise HTTPException(409, "Context changed. Cancel and prepare a new run.")
         r["instant"] = one(c, "SELECT clock_timestamp() AS t")["t"]
@@ -348,7 +361,7 @@ def resume(c, job):
     g = r["approval"]
     uid = g["approved_by"]
     if not current_context(c, r) or "approve" not in rights(
-        g, uid, identities(c, r["workspace_id"], uid)
+        g, identities(c, r["workspace_id"], uid)
     ):
         stop(c, r, "Approval context or permissions changed.")
         return False
@@ -369,23 +382,40 @@ def resume(c, job):
     return True
 
 
+_REQUEST = """id,workflow_id,actor,approval_until,approval->'rule'->>'action' AS action,
+    (approval->>'stage')::int AS stage,
+    approval->'rule'->(CASE WHEN approval->>'stage'='1' THEN 'reviewers' ELSE 'recipients' END) AS reviewers"""
+
+
 def inbox(c, u):
     if "content" not in u["permissions"]:
         return {}
     keys = identities(c, u["workspace_id"], u["id"])
     rows = (
         c.execute(
-            """SELECT id,workflow_id,actor,approval_until,approval->'rule'->>'action' AS action
+            f"""SELECT {_REQUEST}
         FROM runs WHERE status='awaiting_approval' AND approval_until>clock_timestamp()
-        AND (approval->>'requester')::int IS DISTINCT FROM %s
         AND ((approval->'rule'->(CASE WHEN approval->>'stage'='1' THEN 'reviewers' ELSE 'recipients' END)) ?| %s::text[]
          OR (approval->>'stage'='1' AND approval->'rule'->'escalators' ?| %s::text[]))
         ORDER BY approval_until,id LIMIT 100""",
-            (u["id"], list(keys), list(keys)),
+            (list(keys), list(keys)),
         ).fetchall()
         if keys
         else []
     )
+    mine = c.execute(
+        f"""SELECT {_REQUEST} FROM runs WHERE status='awaiting_approval'
+        AND approval_until>clock_timestamp() AND approval->>'requester'=%s
+        ORDER BY approval_until,id LIMIT 100""",
+        (str(u["id"]),),
+    ).fetchall()
+    recent = c.execute(
+        """SELECT id,workflow_id,status,finished_at FROM runs
+        WHERE approval IS NOT NULL AND finished_at IS NOT NULL AND approval->>'requester'=%s
+        AND (status<>'action_rejected' OR approval->'rule'->>'notify'='true')
+        ORDER BY finished_at DESC,id DESC LIMIT 10""",
+        (str(u["id"]),),
+    ).fetchall()
     notices = c.execute(
         """SELECT id,workflow_id,finished_at FROM runs WHERE status='action_rejected'
       AND approval->'rule'->>'notify'='true' AND approval->>'requester'=%s
@@ -393,5 +423,6 @@ def inbox(c, u):
         (str(u["id"]),),
     ).fetchall()
     return dict(
-        action_requests=rows, approval_keys=sorted(keys), rejection_notices=notices
+        action_requests=rows, my_requests=mine, recent_requests=recent,
+        approval_keys=sorted(keys), rejection_notices=notices,
     )

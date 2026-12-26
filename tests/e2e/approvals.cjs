@@ -119,7 +119,7 @@ module.exports = async function approvals(browser, capture, before) {
       '[data-principal="' + field + '"][value="' + key + '"]',
     );
     const summary = input.locator("..").locator("..").locator("summary");
-    await summary.click();
+    if (!(await input.isVisible())) await summary.click();
     await input.check();
     await summary.click();
   };

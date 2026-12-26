@@ -55,6 +55,12 @@ def state(
             ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id) AS agent_ids,
             (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run"""
         )
+        if content and not privileged:
+            # Reveal routing only. The protected instructions stay out of the launch dialog.
+            flows += """, CASE WHEN approval IS NOT NULL THEN jsonb_build_object(
+                'reviewers',approval->'reviewers','recipients',approval->'recipients',
+                'mode',approval->'mode','minutes',approval->'minutes',
+                'on_timeout',approval->'on_timeout') END AS approval_preview"""
         # Only return IDs for blocked assignments. Members need no app paths.
         flows += """, CASE WHEN workflows.app_paths IS NULL THEN ARRAY[]::integer[]
             ELSE ARRAY(
@@ -99,12 +105,22 @@ def state(
                     ORDER BY runs.id DESC LIMIT 100"""
                 ).fetchall(),
             )
+        workflows = c.execute(
+            f"SELECT {flows} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
+        ).fetchall()
+        directory = approvals.directory(c, u["workspace_id"]) if privileged or content else []
+        if content and not privileged:
+            people = {p["key"]: p for p in directory}
+            for workflow in workflows:
+                if preview := workflow.get("approval_preview"):
+                    preview["contacts"] = [
+                        people[k] for k in preview["reviewers"] + preview["recipients"]
+                        if k in people
+                    ]
         return dict(
             **history,
             **approvals.inbox(c, u),
-            approval_directory=approvals.directory(c, u["workspace_id"])
-            if privileged
-            else [],
+            approval_directory=directory if privileged else [],
             workspaces=workspaces.directory(c, u),
             access=workspaces.overview(c, u["workspace_id"]) if privileged else None,
             agent_packages=downloads.available() if privileged else [],
@@ -123,9 +139,7 @@ def state(
                     f"SELECT {AGENT}{app_fields},agent_version,{availability} FROM agents WHERE NOT deleted ORDER BY id"
                 ).fetchall()
             ],
-            workflows=c.execute(
-                f"SELECT {flows} FROM workflows WHERE deleted_at IS NULL ORDER BY id"
-            ).fetchall(),
+            workflows=workflows,
             pending=c.execute(
                 f"SELECT {fields} FROM runs WHERE status='pending' ORDER BY id LIMIT 100"
             ).fetchall(),

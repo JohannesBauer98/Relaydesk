@@ -60,7 +60,6 @@ module.exports = async function draftValidation(browser) {
   assert.equal(await page.evaluate(() => document.activeElement.id), "settings-name");
   await page.click("#discard");
   await page.click("#add-gate");
-  await page.click(".gate-panel details summary");
   const reviewer = page.locator('[data-principal="reviewers"]');
   await reviewer.check();
   await reviewer.uncheck();

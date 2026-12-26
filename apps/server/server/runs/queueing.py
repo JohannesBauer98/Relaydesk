@@ -10,6 +10,7 @@ from server.core.controls import controls
 from server.core.database import RUN, one
 from server.integrations.openai import settings as openai_settings
 
+from .approvals import can_route
 from .limits import admit
 
 
@@ -46,6 +47,12 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
         ).fetchone():
             raise HTTPException(409, "Workflow changed. Review it before starting a new run.")
     admit(c, wid, flow["workspace_id"], request_id)
+    if flow["approval"] and not can_route(c, flow["workspace_id"], flow["approval"]):
+        # A replay returns the prior run even if its recipients have since lost access.
+        if not request_id or not c.execute(
+            "SELECT FROM runs WHERE workflow_id=%s AND request_id=%s", (wid, request_id)
+        ).fetchone():
+            raise HTTPException(409, "No eligible reviewer. Update the approval assignments before starting a run.")
     settings = openai_settings.summary(c, flow["workspace_id"], False)
     if not settings["openai_configured"]:
         raise HTTPException(409, "Configure OpenAI in Settings")

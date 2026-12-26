@@ -56,10 +56,16 @@ async function test(browser) {
   await page.click("#add-gate");
   await page.fill("#gate-action", "Submit transfer");
   await page.fill("#gate-instructions", "EUR 4,820.00 to Sample Ltd, INV-2048");
-  await page.click(".gate-panel summary");
+  if (!(await page.isVisible('[data-principal="reviewers"][value="user:1"]')))
+    await page.click(".gate-panel summary");
   await page.check('[data-principal="reviewers"][value="user:1"]');
   await page.click("#save-workflow");
   await page.waitForSelector("#toast:text('Workflow saved')");
+  const state = await (await operator.get(TEST_URL + "/api/state")).json();
+  const preview = state.workflows.find(f => f.id === flow.id).approval_preview;
+  assert.deepEqual(state.approval_directory, []);
+  assert.deepEqual(preview.contacts, [{ key: "user:1", name: "admin", available: true }]);
+  assert.ok(!("instructions" in preview));
   const run = await post(operator, "workflows/" + flow.id + "/run", {
     input: "Verify INV-2048",
   });
@@ -89,8 +95,36 @@ async function test(browser) {
   for (const name of ["requested", "approved", "consumed"])
     assert.equal(actions.filter((a) => a === "run.approval_" + name).length, 1);
   assert.equal((await claim()).job, null);
+
+  // The same person can create the workflow, start the run and review the action.
+  await page.goto(TEST_URL + "/#workflows/" + flow.id);
+  await page.click('[data-action="launch:' + flow.id + '"]');
+  await page.getByText("You can approve this run", { exact: true }).waitFor();
+  await page.fill("dialog textarea", "Verify INV-2049");
+  await page.click("dialog [type=submit]");
+  await page.waitForURL(/#runs\/\d+$/);
+  const own = (await claim()).job;
+  assert.ok(page.url().endsWith("#runs/" + own.id));
+  await post(admin, "agent/finish",
+    { id: own.id, lease: own.lease, result: "Verified INV-2049", error: "" },
+    worker.token);
+  await page.goto(TEST_URL + "/#approvals");
+  await page.reload();
+  const entry = page.locator('.action-requests a[href="#runs/' + own.id + '"]');
+  await page.locator('[href="#approvals/review"][aria-current]').waitFor();
+  await entry.filter({ hasText: "Review action" }).waitFor();
+  await page.click('[href="#approvals/mine"]');
+  await entry.filter({ hasText: "View run" }).click();
+  await page.getByText("You can approve your own request").waitFor();
+  await page.click('[data-action="approveAction:' + own.id + '"]');
+  await page.locator("dialog").getByText("Verified INV-2049").waitFor();
+  await page.click("dialog [type=submit]");
+  await page.getByText("Simulation receipt SIM-" + own.id, { exact: true }).waitFor();
+  assert.equal((await claim()).job, null);
+  await page.goto(TEST_URL + "/#approvals/results");
+  await entry.waitFor();
   console.log(
-    "Approval editor, independent operator, inbox, receipt and audit passed.",
+    "Approval editor, separate operator, self-approval, inbox, receipt and audit passed.",
   );
 }
 

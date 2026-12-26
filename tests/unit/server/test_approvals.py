@@ -39,16 +39,15 @@ class ApprovalTests(unittest.TestCase):
             Decision(stage=1, decision="approve", fingerprint="")
 
     def test_stage_specific_rights(self):
-        g = dict(requester=1, stage=1, rule=self.rule)
+        g = dict(requester=2, stage=1, rule=self.rule)
         group = self.rule["recipients"][0]
-        self.assertEqual(rights(g, 1, {"user:2", "user:3", group}), [])
-        self.assertEqual(rights(g, 2, {"user:2"}), ["approve", "reject"])
-        self.assertEqual(rights(g, 3, {"user:3"}), ["escalate"])
-        self.assertEqual(rights(g, 4, {group}), [])
+        self.assertEqual(rights(g, set()), [])
+        self.assertEqual(rights(g, {"user:2"}), ["approve", "reject"])
+        self.assertEqual(rights(g, {"user:3"}), ["escalate"])
+        self.assertEqual(rights(g, {group}), [])
         g["stage"] = 2
-        self.assertEqual(rights(g, 1, {group}), [])
-        self.assertEqual(rights(g, 2, {"user:2", "user:3"}), [])
-        self.assertEqual(rights(g, 4, {group}), ["approve", "reject"])
+        self.assertEqual(rights(g, {"user:2", "user:3"}), [])
+        self.assertEqual(rights(g, {group}), ["approve", "reject"])
 
     def test_binding(self):
         ctx = dict(

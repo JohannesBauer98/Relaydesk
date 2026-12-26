@@ -104,7 +104,8 @@ class Approvals(unittest.TestCase):
         rid = hook()["id"]
         route, body = prepare(rid=rid)
         self.assertEqual(hook(), {"id": rid, "status": "awaiting_approval"})
-        admin(route + "/approval", body, 403)
+        self.assertIn(rid, [r["id"] for r in admin("state")["my_requests"]])
+        admin(route + "/approval", dict(body, decision="escalate"), 403)
         reviewer(route + "/approval", dict(body, decision="escalate"))
         reviewer(
             route + "/approval",
@@ -141,6 +142,23 @@ class Approvals(unittest.TestCase):
         admin(route + "/approval", dict(body, decision="reject", reason="Duplicate"))
         self.assertTrue(reviewer("state")["rejection_notices"])
         self.assertEqual(admin(route)["status"], "action_rejected")
+        # A manual requester assigned to this stage can approve their own run.
+        route, body = prepare(admin)
+        rid = int(route.split("/")[1])
+        state = admin("state")
+        for key in ("my_requests", "action_requests"):
+            item = next(row for row in state[key] if row["id"] == rid)
+            self.assertEqual(item["reviewers"], ["user:1"])
+        self.assertNotIn(rid, [r["id"] for r in reviewer("state")["my_requests"]])
+        admin(route + "/approval", body)
+        self.assertEqual(admin(route)["approval"]["approved_by"], 1)
+        self.assertEqual(admin(route)["approval"]["receipt"], f"SIM-{rid}")
+        admin(route + "/approval", body, 409)
+        admin(route + "/review", dict(approve=True))
+        state = admin("state")
+        self.assertEqual(state["recent_requests"][0]["id"], rid)
+        for key in ("my_requests", "action_requests"):
+            self.assertNotIn(rid, [row["id"] for row in state[key]])
         route, body = prepare(admin)
         reviewer(route + "/approval", dict(body, decision="escalate"))
         reviewer(route + "/approval", body, 409)
@@ -171,7 +189,7 @@ class Approvals(unittest.TestCase):
         admin(route + "/cancel", {})
         rule.update(mode="desktop", instructions="Read the approved report title")
         admin(path, config, method="PUT")
-        route, body = prepare()
+        route, body = prepare(admin)
         admin(route + "/approval", body)
         self.assertEqual(admin(route)["status"], "queued")
         job = claim()
@@ -223,9 +241,14 @@ class Approvals(unittest.TestCase):
         )
         self.assertIsNone(claim())
         self.assertEqual(admin(route)["status"], "approval_expired")
+        # Stage one lost its only member. Automatic escalation still has a reviewer.
         route, body = prepare()
         admin(route + "/approval", body, 403)
         admin(route + "/cancel", {})
+        blocked = dict(rule, on_timeout="stop", recipients=[], escalators=[])
+        admin(path, dict(config, approval=blocked), method="PUT")
+        admin(path + "/run", dict(input="No route"), 409)
+        self.assertIsNone(claim())
         sql(
             f"DELETE FROM group_role_bindings WHERE external_id='{gid}' AND issuer='sample'"
         )
@@ -240,6 +263,9 @@ class Approvals(unittest.TestCase):
         )
         config.update(require_approval=False)
         admin(path, config, method="PUT")
+        route, body = prepare(admin)
+        admin(route + "/approval", dict(body, decision="reject", reason="Wrong title"))
+        self.assertNotIn(int(route.split("/")[1]), [r["id"] for r in admin("state")["recent_requests"]])
         route, body = prepare()
         admin(route + "/approval", body)
         self.assertEqual(admin(route)["status"], "succeeded")

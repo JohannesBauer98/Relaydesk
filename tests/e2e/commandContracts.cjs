@@ -7,14 +7,14 @@ module.exports = async function commandContracts(browser) {
   page.on("pageerror", e => errors.push(e.message));
   const data = {
     ...state,
-    me: { username: "admin", role: "admin", org_admin: true },
+    me: { id: 1, username: "admin", role: "admin", org_admin: true },
     users: [...state.users, { id: 2, username: "viewer", role: "viewer", enabled: true, mfa: true, sso: true }],
     runs: [{
       id: 8, actor: "requester", agent_id: 3, input: "Review", status: "awaiting_approval",
       approval: {
         requester: 7, stage: 1, fingerprint: "fixture", proposal: "Draft", apps: ["Reader"],
         rule: { mode: "desktop", action: "Example", instructions: "Review",
-          reviewers: ["user:2"], escalators: ["user:2"], recipients: ["user:3"] },
+          on_timeout: "escalate", reviewers: ["user:1"], escalators: ["user:1"], recipients: ["user:3"] },
       },
     }],
     agents: [
@@ -75,18 +75,21 @@ module.exports = async function commandContracts(browser) {
   await assert.rejects(action("approveAction", 999), /Refresh this run/);
   const review = await page.evaluate(async () => {
     const { session } = await import("/core/state.js");
-    const { approvalDetail, approvalInbox } = await import("/features/runs/approval.js");
+    const { approvalDetail } = await import("/features/runs/approval.js");
+    const { approvalsPage } = await import("/features/runs/inbox.js");
     const run = session.state.runs[0];
-    session.state.approval_keys = ["user:2"];
+    session.state.approval_keys = ["user:1"];
     session.state.rejection_notices = [{ id: 8, workflow_id: 5 }];
     const allowed = approvalDetail(run);
     const own = approvalDetail({ ...run, approval: { ...run.approval, requester: session.me.id } });
     const final = approvalDetail({ ...run, approval: { ...run.approval, stage: 2 } });
-    return { allowed, own, final, inbox: approvalInbox() };
+    return { allowed, own, final, inbox: approvalsPage() };
   });
   assert.match(review.allowed, /escalateAction:8/);
   assert.match(review.allowed, /approveAction:8/);
-  assert.doesNotMatch(review.own, /approveAction:8/);
+  assert.match(review.own, /approveAction:8/);
+  assert.match(review.own, /You can approve your own request/);
+  assert.match(review.own, /rejectAction:8/);
   assert.doesNotMatch(review.final, /escalateAction:8|approveAction:8/);
   assert.match(review.inbox, /View reason/);
 

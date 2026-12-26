@@ -1,5 +1,6 @@
 import { session } from "../../core/state.js";
 import { esc, icon, tile, note } from "../../components/markup.js";
+import { routeCheck } from "../../components/approval.js";
 
 const directory = () => session.state.approval_directory || [];
 const label = (key) =>
@@ -54,14 +55,23 @@ export function approvalGraph(g, mode, result) {
 
 function picker(g, field, title) {
   const keys = new Set([...directory().map((p) => p.key), ...g[field]]);
-  return `<details><summary><b>${title}</b><small>${esc(names(g[field]) || "Select people or groups")}</small></summary>
-    ${[...keys].map((key) => `<label class="opt"><input type="checkbox" data-principal="${field}" value="${esc(key)}" ${g[field].includes(key) ? "checked" : ""}>${esc(label(key))}<small>${key.startsWith("group:") ? "Group" : "Person"}</small></label>`).join("") || note("No eligible workspace reviewers.")}</details>`;
+  const expanded = field === "reviewers" && keys.size <= 4;
+  return `<details${expanded ? " open" : ""}><summary><b>${title}</b><small>${esc(names(g[field]) || "Select people or groups")}</small></summary>
+    ${[...keys].map((key) => {
+      const group = key.startsWith("group:");
+      const person = directory().find(p => p.key === key);
+      const you = session.state.approval_keys?.includes(key);
+      return `<label class="opt"><span class="avatar">${group ? icon("users") : esc(label(key).slice(0, 2).toUpperCase())}</span>
+        <span>${esc(label(key))}<small>${group ? "Group" : "Person"}${you ? " · You" : ""}${person?.available === false ? " · No active members" : ""}</small></span>
+        <input type="checkbox" data-principal="${field}" value="${esc(key)}" ${g[field].includes(key) ? "checked" : ""}></label>`;
+    }).join("") || note("No eligible workspace reviewers.")}</details>`;
 }
 
 export function approvalPanel(g) {
   return `<div class="gate-panel">
     <small>After preparation</small><h2>Required approval</h2>
     ${picker(g, "reviewers", "Who can approve")}
+    <div id="approval-route" aria-live="polite">${routeCheck(g).html}</div>
     <label>Time to approve (minutes)<input id="gate-minutes" data-rule="minutes" type="number" min="1" max="1440" value="${g.minutes}"></label>
     <div class="outcome ok" id="gate-ok"><div class="title">${icon("check")}Approved</div>
     <label>Action name<input id="gate-action" data-rule="action" maxlength="100" value="${esc(g.action)}"></label>
@@ -151,6 +161,8 @@ export function bindApproval(root, editor, show, update) {
       el.closest("details").querySelector("small").textContent =
         names(g[field]) || "Select people or groups";
     root.querySelector("#gate-delay").textContent = delay(g);
+    if (field || el.dataset.rule === "minutes")
+      root.querySelector("#approval-route").innerHTML = routeCheck(g).html;
     root.querySelector(".gate-flow").innerHTML = approvalGraph(
       g,
       editor.mode,

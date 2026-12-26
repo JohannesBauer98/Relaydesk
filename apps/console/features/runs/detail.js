@@ -1,5 +1,5 @@
 import { retryWorkflow } from "./retry.js";
-import { approvalDetail } from "./approval.js";
+import { approvalDetail, approvalFacts, approvalProgress } from "./approval.js";
 import { permitted, canRun } from "../../core/permissions.js";
 import { btn, link, note, tag, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
@@ -15,7 +15,7 @@ function runDetail(r) {
   const workflowLabel = nameOf("workflows", r.workflow_id) + (r.workflow_version ? " · v" + r.workflow_version : "");
   const active = ["queued", "running", "awaiting_approval"].includes(r.status);
   const result = r.approval
-    ? r.approval.receipt || (["pending", "succeeded", "failed", "approved", "rejected"].includes(r.status) ? r.result : "")
+    ? (["pending", "succeeded", "failed", "approved", "rejected"].includes(r.status) ? r.result : "")
     : r.result;
   const actions =
     active && canRun()
@@ -38,8 +38,8 @@ function runDetail(r) {
   const content = failed
     ? `<div id="run-failure" aria-live="polite"></div>${approvalDetail(r)}
        ${result ? "<hr><h2>Result</h2>" + textBlock(result) : ""}`
-    : `${preparingRun(r)}<div class="between"><h2>Input</h2>${workflow}</div>${textBlock(r.input)}
-       ${approvalDetail(r)}<hr><h2>Result</h2>${result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
+    : `${preparingRun(r)}${approvalDetail(r)}<div class="between"><h2>Input</h2>${workflow}</div>${textBlock(r.input)}
+       ${r.approval && (!result || r.approval.receipt) ? "" : "<hr><h2>Result</h2>" + (result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`)}
        ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
        ${r.status === "pending" ? note(reviewHelp) : ""}
        ${r.status === "uncertain" ? note("Check the target system for changes before you retry. This job will not run again automatically.") : ""}`;
@@ -53,10 +53,11 @@ function runDetail(r) {
         (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : "") + retry,
       failed ? statusTag(r.status) : "",
     ) +
-    `<section class="run run-detail${failed ? " failed-run" : ""}"><article>${content}</article>
+    (r.approval ? approvalProgress(r) : "") +
+    `<section class="run run-detail${failed ? " failed-run" : r.approval ? " with-approval" : ""}"><article>${content}</article>
  <article><h2>Run details</h2>${details([
    ["Source", r.retry_of ? "Retry of #" + r.retry_of : r.source],
-   ["Actor", r.actor],
+   ...(r.approval ? approvalFacts(r) : [["Actor", r.actor]]),
    ["Computer", r.agent_id ? nameOf("agents", r.agent_id) : "Unassigned"],
    ["Created", fmt(r.created_at)],
    ["Started", fmt(r.started_at)],
