@@ -76,6 +76,17 @@
 <a href="#agent">Connect an agent</a>
 <a href="#first">First workflow</a>
 </section>
+<section><h2>Interface guide</h2>
+<a href="#console">Sign in &amp; navigation</a>
+<a href="#workflows">Workflows</a>
+<a href="#runs">Runs &amp; Approvals</a>
+<a href="#computers">Computers</a>
+<a href="#members">Members</a>
+<a href="#users">Users</a>
+<a href="#audit">Audit log</a>
+<a href="#settings">Settings</a>
+<a href="#desktop-agent">Relaydesk Agent</a>
+</section>
 <section><h2>Configuration</h2>
 <a href="#docker">Docker &amp; Configuration</a>
 <a href="#cli">Agent &amp; CLI</a>
@@ -88,7 +99,6 @@
 <a href="#triggers">Triggers</a>
 <a href="#approvals">Approvals</a>
 <a href="#versions">Versions &amp; limits</a>
-<a href="#runs">Runs &amp; audit</a>
 </section>
 <section><h2>Operations</h2>
 <a href="#hosts">Hosts &amp; VMs</a>
@@ -244,15 +254,283 @@ dist/Relaydesk/relaydesk-agent</pre>
 <li><h2>Select a model</h2>
 <p>As a workspace admin open <b>Settings → OpenAI → Edit settings</b>. Enter a dedicated project key, choose Load models and save a model that supports computer use. Even a queue check needs a valid key.</p></li>
 <li><h2>Create a read-only task</h2>
-<p>Open <b>Workflows → New workflow</b>. Name the workflow “Document title” and enter the following instructions in the first step.</p>
+<p>Open <b>Workflows → New workflow</b>. Enter “Document title” as the <b>Workflow name</b>. In the <a href="#workflow-editor">editor</a>, set <b>Step name</b> to “Read title” and paste the following into <b>Instructions</b>.</p>
 <blockquote>Read the title of the visible document in the approved viewer. Stop if none is visible. Do not type, open files or follow links.</blockquote>
 <p>Select Docs 01 under Workflow settings. Enable result review under Completion and choose Create workflow. Leave automatic triggers off.</p></li>
 <li><h2>Test the queue</h2>
-<p>Stop all eligible agents. Choose Run and enter “queue test”. Wait for Queued, cancel the job and check Runs and Audit log to confirm no test work remains queued.</p></li>
+<p>Stop all eligible agents. Choose <b>Run</b>, enter “queue test” and select <b>Start run</b>. Wait for <b>Queued</b>, choose <b>Cancel run</b> and check <a href="#runs">Runs</a> and <a href="#audit">Audit log</a> to confirm no test work remains queued.</p></li>
 <li><h2>Run the test and review the result</h2>
 <p>Open the test document, check local permissions and choose Start agent or start the <a href="#cli">CLI</a>. Confirm that Computers shows the agent online. Run the workflow again and compare the response under Runs → Details with the document.</p>
-<p class="success">With result review enabled the result appears in Approvals. Record your decision and end the test with Stop agent. If the run failed, inspect the app before retrying.</p></li>
+<p class="success">With result review enabled the result appears in <a href="#inbox">Approvals</a>. Record your decision and end the test with Stop agent. If the run failed, inspect the app before retrying.</p></li>
 </ol>
+<a class="next" href="#console">Next · Sign in &amp; navigation</a></article>
+
+<article id="console" data-label="Sign in &amp; navigation">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Find your way around Relaydesk</h1>
+<p>Use the web console to assign work and check results. Open <a href="#desktop-agent">Relaydesk Agent</a> on the target computer to control what it can access.</p>
+<h2>Sign in</h2>
+<p>For a local account, enter <b>Username</b> and <b>Password</b>. After a successful password check, accounts with two-factor authentication need a second step. In <b>Authenticator or recovery code</b>, enter a fresh six-digit code or one unused recovery code. On <b>Verify your identity</b>, choose <b>Verify and sign in</b>. <b>Back to sign in</b> lets you change accounts. Older forms ask for the code alongside the password.</p>
+<p>Forgot your password? Ask an organization admin for a <a href="#users">reset code</a>. Choose <b>Reset password</b>, fill in <b>Reset code</b> and <b>New password</b>, then choose <b>Set password</b> and sign in again. Your second factor stays enabled.</p>
+<p><b>Continue with</b> opens your organization’s sign-in provider. If single sign-on (SSO) is required, the local form is hidden. Successful sign-in alone grants no workspace access.</p>
+<h2>Check the workspace</h2>
+<p><b>Self-hosted</b> refers to your server. Computer use can still send data to <a href="#openai">OpenAI</a>. Check the team name under the logo and the role beside your username before starting work. If you have a selector, open it to see your permissions. <b>Current</b> marks this tab’s workspace. Save edits before choosing <b>Switch</b>, which opens Workflows in the other workspace. Organization admins can use <b>New workspace</b> and become its first admin.</p>
+<h2>Choose a page</h2>
+<p><a href="#workflows">Workflows</a> lists reusable tasks. <a href="#runs">Runs</a> tracks each attempt. <a href="#inbox">Approvals</a> collects decisions. Its badge counts the actions and results waiting in your inbox.</p>
+<p><a href="#computers">Computers</a> shows which agents can take work. <a href="#members">Members</a> manages workspace access. <a href="#users">Users</a> manages accounts across the organization.</p>
+<p><a href="#audit">Audit log</a> traces events. <a href="#settings">Settings</a> shows your account, system versions and connected services. Missing controls often depend on your <a href="#roles">role</a>.</p>
+<p class="note"><b>Connection lost</b> means you see the last update while the console retries. Use <b>Refresh</b> or <b>Try again</b> and check Runs before resubmitting. <b>Sign out</b> ends your browser session. A running agent stays active.</p>
+<a class="next" href="#workflows">Next · Workflows</a></article>
+
+
+<article id="workflows" data-label="Workflows">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Workflows</h1>
+<p>A workflow defines a task, the computers that can perform it and how to review the result. Each start creates a separate <a href="#runs">run</a>.</p>
+<div class="choices">
+<section id="workflow-list" data-tab="Overview">
+<h2>Find a workflow</h2>
+<p>On an empty workspace, admins see shortcuts to <b>Add computer</b>, <b>Configure OpenAI</b> and <b>New workflow</b>. Once configured, use <b>View computers</b> and <b>View settings</b> to check the setup. Follow the <a href="#first">first workflow</a> for a supervised test.</p>
+<p>Combine <b>Search workflows</b> with <b>All</b>, <b>Active</b> or <b>Paused</b>. Admins can also search by step name, trigger or mailbox. <b>Last run</b> shows when the most recent job was created, even if it is still queued. <b>Never</b> means there is no previous run.</p>
+<p>Open the name to see limits and the computer pool. Only workspace admins see the editor, steps and trigger settings. The action count includes a required approval if present. <b>Manual</b> appears when there are no automatic triggers.</p>
+<h2>Start or pause work</h2>
+<p><b>Run</b> opens the <b>Run workflow</b> preview for an active workflow. Check each <a href="#computers">computer’s status</a>. Enter the task-specific value under <b>Input</b> (up to 2,000 characters). <b>Start run</b> submits the job. A ready agent may start immediately. Keep secrets out of the input and <a href="#openai">review what OpenAI receives</a>.</p>
+<p><b>Pause</b> blocks new submissions and cancels queued jobs. Running jobs can still finish. Check open approvals and triggers before choosing <b>Resume</b>. The trash icon opens <b>Delete workflow</b>. Confirming permanently removes its triggers and definition. Past runs and audit events remain.</p>
+</section>
+<section id="workflow-editor" data-tab="Editor">
+<h2>Build the task</h2>
+<p>Choose <b>New workflow</b> or <b>Edit</b>. Give the workflow a name, then select a card on the canvas to open <b>Step</b>. <a href="#workflow-triggers">Triggers</a> determines when work starts. Each <b>Computer Use</b> card needs a <b>Step name</b> for the reader and <b>Instructions</b> for the agent.</p>
+<p>Use <b>+</b> to insert a step, drag it or choose <b>Move up</b> or <b>Move down</b>. <b>Delete step</b> keeps at least one step. <b>Undo deletion</b> restores the last removed step while editing. A workflow supports up to 100 preparation steps.</p>
+<p>Under <b>Completion</b>, describe the <b>Expected result</b> and select <b>Require a reviewer to approve the result</b> for a final check. The instructions and expected result together can use 4,000 characters including separators. The model receives them as one task. Use <a href="#workflow-gate">Required approval</a> to pause before a separate action.</p>
+<h2>Keep or discard changes</h2>
+<p>Choose computers in <a href="#workflow-settings">Workflow settings</a> and select <b>Create workflow</b>. <b>Cancel</b> leaves creation. For an existing workflow, <b>Edit as text</b> lets you edit all instructions together. Keep the separator lines. <b>Apply changes</b> updates the draft. Add an optional <b>Change note</b>, then choose <b>Save workflow</b>.</p>
+<p>If someone else saved first, review your edits before choosing <b>Discard changes</b>. This drops the local draft and loads the saved version. Reapply only the changes still needed.</p>
+</section>
+<section id="workflow-settings" data-tab="Workflow settings">
+<h2>Choose computers and limits</h2>
+<p><b>Computer pool</b> lists eligible choices. Check at least one enabled computer or use <b>Apply saved pool</b> to copy a selection. One available agent claims each job. Under <b>Desktop permissions</b>, check the last report for every computer. Change grants <a href="#agent-access">on the device</a>. Older workflows can retain additional restrictions. <b>Manage computers</b> opens the inventory.</p>
+<p>Under <b>Run limits</b>, <b>Timeout in seconds</b> sets the execution time (30–1,800, default 180). <b>Max steps per run</b> limits model decisions (1–200, default 30), including an approved desktop task. A single instruction can take several decisions. <b>Loop detection</b> stops repeated cycles of identical actions and screens (default 3, maximum 200, 0 turns it off).</p>
+<p>Under <b>On failure</b>, <b>Stop and report</b> ends the run and reports the error. <b>Result review</b> shows whether a person checks the finished result. Change the workspace model in <a href="#settings-services">Settings → OpenAI</a>.</p>
+<h2>Check the saved definition</h2>
+<p><b>Resource access</b> shows the assigned computers, skill (task instructions), enabled service accounts and who can read run content. Save or discard edits before opening <b>Version history</b>. Choose <b>View</b> for the current snapshot or <b>Compare</b> for an older one. Use <b>Show older versions</b> to load more entries. In <b>Compare versions</b>, keep <b>Current</b> on the left and <b>Restore target</b> on the right. Highlights show changes by step position. Expand <b>Unchanged settings and steps</b> to check what stays the same. <a href="#versions">Check what a restore preserves</a>.</p>
+</section>
+<section id="workflow-triggers" data-tab="Triggers">
+<h2>Read the trigger cards</h2>
+<p><b>Manual</b> lets operators start an active workflow. Each automatic trigger works independently. <b>Pending</b> in a draft means activation follows creation. After saving, check each card for <b>Enabled</b>, <b>Off</b> or an error. If creation reports trigger errors, correct the affected cards on the saved workflow. Changes to triggers on a saved workflow take effect through their own dialogs. Removing a trigger leaves queued jobs in place.</p>
+<p><a href="#schedule">Schedule</a> uses a preset under <b>Repeat</b> or your own <b>Cron expression</b> with <b>Custom cron</b>. Set <b>Time zone</b> and a fixed <b>Workflow input</b>, then choose <b>Save schedule</b>. Verify <b>Next run</b> in the schedule’s zone. <b>Remove</b> stops future scheduled starts.</p>
+<p><a href="#email">Email</a> is available in workspace 1. Choose a checked shared mailbox if offered. An organization admin can connect a new one for this workflow. <b>Checking</b> means the first check is pending. For <b>Check rule</b>, read the error and verify the mailbox, <b>Sender address</b> and optional <b>Subject contains</b> filter. Sender matching alone cannot establish identity.</p>
+<p><a href="#webhook">Signed webhook</a> accepts events at the <b>POST endpoint</b>. <b>Rotate secret</b> invalidates the previous signing secret. Store the new value when shown and update the sender. <b>Disable</b> stops webhook submissions.</p>
+</section>
+<section id="workflow-gate" data-tab="Required approval">
+<h2>Define the three paths</h2>
+<p>Choose <b>Add required approval</b> after the preparation steps. Under <b>Who can approve</b>, assign independent reviewers or groups. Give them 1–1,440 minutes in <b>Time to approve</b>. Keep preparation read-only. It runs before anyone decides.</p>
+<p><b>Approved</b> uses the <b>Action name</b> and <b>Execution</b> choice. <b>Simulation only</b> records a local receipt for the <b>Simulated action details</b>. <b>New desktop session</b> uses <b>Approved instructions</b> and the original input for a fresh task on the same computer. The agent must claim it before the approval deadline.</p>
+<p>For <b>On timeout</b>, choose <b>Stop run</b> or <b>Escalate once</b>. Select different recipients under <b>Escalate to</b> and set a <b>Final review</b> window of 1–1,440 minutes. Leave <b>Who can escalate early</b> empty for automatic escalation only. The final deadline stops an unanswered request.</p>
+<p><b>On rejection</b> stops the run. <b>Stop and notify requester</b> also displays the reason in <a href="#inbox">Approvals</a>. No email is sent. <b>Remove approval and action</b> removes both from the draft. <a href="#approvals">Try the invoice example</a>.</p>
+</section>
+</div>
+<a class="next" href="#runs">Next · Runs &amp; Approvals</a></article>
+
+
+<article id="runs" data-label="Runs &amp; Approvals">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Runs and Approvals</h1>
+<p>Open <b>Runs</b> to track a job from submission to result. If it needs a decision, open <a href="#inbox">Approvals</a> and check whether you are authorizing an action or reviewing completed work.</p>
+<div class="choices">
+<section id="run-status" data-tab="Status">
+<h2>What is the run waiting for?</h2>
+<p><b>Queued</b> means the server accepted the job. <b>Unassigned</b> means no computer has claimed it yet. If you see <b>Preparing computer</b>, check <a href="#power">power management</a> and agent readiness. <b>Running</b> means an agent has taken the job.</p>
+<p><b>Awaiting approval</b> means preparation finished and the protected action is waiting. <b>Action rejected</b> means a reviewer blocked it. <b>Approval expired</b> means the deadline passed. Check the timeline before starting again.</p>
+<p><b>Pending approval</b> means the result is ready for review. <b>Approved</b> and <b>Rejected</b> record the reviewer’s decision on that result. <b>Succeeded</b> means the run completed without a separate result review.</p>
+<h2>When work stops</h2>
+<p><b>Failed</b> means the run ended with an error. Read <b>Error</b> in <a href="#run-details">Details</a>. <b>Cancelled</b> means Relaydesk stopped the job. Earlier changes may remain in either case.</p>
+<p class="note"><b>Check outcome</b> means Relaydesk cannot confirm what happened. Check the target system using the original reference, such as the invoice number. The job will not repeat automatically. Wait until you know the outcome before submitting more work.</p>
+</section>
+<section id="run-history" data-tab="History">
+<h2>Find a run</h2>
+<p>Use <b>Search runs</b> to find a run ID (for example <code>#123</code>), workflow, computer or user. Combine status, source and date. Dates use the browser’s time zone and include today. Select a column heading to sort and select it again to reverse the order. Use <b>Rows per page</b> and the page numbers to browse.</p>
+<p><b>Run ID</b> identifies one attempt. <b>Workflow</b> shows the name and version when available. <b>Source</b> tells you how it started. <b>Manual</b> came from a person, <b>Service</b> from a service account. <b>Schedule</b>, <b>Email</b> and <b>Webhook</b> refer to the <a href="#workflow-triggers">trigger</a>.</p>
+<p><b>Computer</b> identifies the assigned desktop. <b>Started</b> shows when execution began. Before that, the table uses the submission time marked <b>Created</b>. Follow <b>Details</b> to see the individual run.</p>
+</section>
+<section id="run-details" data-tab="Details &amp; retry">
+<h2>Check what happened</h2>
+<p>Compare <b>Input</b> and <b>Result</b> with the original request. These fields require content access. Under <b>Run details</b>, <b>Actor</b> identifies who or what submitted the job. Compare <b>Created</b>, <b>Started</b> and <b>Finished</b> to separate queue time from time after dispatch.</p>
+<p>Expand <b>Timeline</b> entries for the exact UTC time and request ID. The summary uses local time. <b>OpenAI requests</b> shows model calls. Switch back to <b>All events</b> for the agent’s execution receipts. Even a confirmed click may leave the business operation unfinished. Use <a href="#audit">Audit log</a> to investigate related events.</p>
+<p><b>Estimated API cost</b> adds reported input and output costs. A dash means a complete estimate is unavailable, for example when a call lacks pricing. Charges may still apply.</p>
+<h2>Cancel or retry</h2>
+<p>With run access, choose <b>Cancel run</b> for queued, running or awaiting-approval work. An in-flight request or click can still finish. Check the target for partial changes.</p>
+<p><b>Retry run</b> appears for a failed run with retained input, run and content access, the same active workflow version and no existing retry. Confirming starts from the beginning with that input. It can repeat actions, requires fresh approvals and may incur new charges. <b>View retry</b> opens the new run. <b>Retry of</b> identifies the original.</p>
+</section>
+<section id="inbox" data-tab="Approvals">
+<h2>Before action</h2>
+<p>Choose <b>Review action</b> or enter the run number under <b>Find by ID</b>. Check <b>Requested by</b> and <b>Stage</b> to see who requested the action and which reviewers can decide. Compare <b>Input</b>, <b>Preparation result</b> and <b>Action details</b> with an independent record. Verify the computer, desktop mode, app restrictions, model and deadline. The <b>Fingerprint</b> identifies the proposal submitted for this decision.</p>
+<p>Only an independent reviewer assigned to the current stage with review and content access can choose <b>Approve action</b> or <b>Reject</b>. Check <a href="#workflow-gate">Execution</a> before approving. A simulation records a receipt. A desktop approval authorizes a separate task. Reject mismatches with a reason. Requesters can see enabled notices under <b>Your recently rejected requests → View reason</b>.</p>
+<p><b>Escalate now</b> lets designated people end stage 1 early. Only the final recipients can decide in stage 2. Requesters cannot approve, reject or escalate their own action.</p>
+<h2>Result reviews</h2>
+<p>Choose <b>Review</b> on a pending result, check the output in the run and choose <b>Approve</b> or <b>Reject</b>. Confirm with <b>Approve result</b> or <b>Reject result</b>. This records a decision after execution. It cannot undo changes. <b>Details</b> alone means you can inspect the run but lack review access.</p>
+</section>
+</div>
+<a class="next" href="#computers">Next · Computers</a></article>
+
+
+<article id="computers" data-label="Computers">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Computers</h1>
+<p>Desktop agents perform tasks, one job per computer at a time. Host agents manage power for linked machines. Workspace admins can edit both. Other members can view desktop status.</p>
+<div class="choices">
+<section id="computer-status" data-tab="Status">
+<h2>Why is an online computer waiting?</h2>
+<p><b>Last seen</b> is the last contact. In a workflow, <b>1/3 ready · 2 online</b> means three computers are assigned, two enabled agents are connected and one can take this job. For example, the other online computer may be busy.</p>
+<p><b>Available</b> means ready. <b>Busy</b> means occupied. <b>Offline</b> means there is no recent connection. <b>Disabled</b> blocks access until an admin enables the computer.</p>
+<p><b>Desktop locked</b> requires a local unlock. For <b>Agent unavailable</b>, check the session and <a href="#agent-checks">Permissions</a>. For <b>App missing</b>, check installation and the target window. For <b>No apps allowed</b>, grant a supported app locally. <b>App restrictions</b> indicates a conflict with the workflow’s saved limits.</p>
+<p><b>Update required</b> or <b>Incompatible</b> calls for a matching build from <a href="#settings">System overview</a>. <b>Version unknown</b> means there is no reported version. <b>Unverified</b> means compatibility is undetermined. Even a <b>Compatible</b> agent may differ in patch version.</p>
+</section>
+<section id="desktop-agents" data-tab="Desktop agents">
+<h2>Register or inspect a computer</h2>
+<p>Choose <b>Add computer</b>, enter a <b>Computer name</b> and check <b>Operating system</b> against the target. <b>Register computer</b> reveals the <b>Agent token</b> once. Save it privately and follow the <a href="#agent">desktop app or CLI instructions</a>. Use <b>View</b> or <b>Edit → More actions → View details</b> to inspect an existing registration.</p>
+<p><b>Desktop mode</b> shows the last report. <b>Selected apps</b> limits access to local grants. In <b>Edit → App access</b>, compare <b>Allowed apps</b> and <b>Last synced</b>. <b>Read only</b> means you change permissions on the device. <b>Full desktop access</b> exposes the entire screen. <b>Local settings</b> uses the worker’s own targets without a managed app list. <b>Not reported</b> means the mode is unknown.</p>
+<h2>Change access</h2>
+<p>Stop work first. Changing the OS interrupts active work and keeps the token for the selected platform. Under <b>More actions</b>, <b>Rotate token</b> replaces the old token immediately. Verify the replacement in the agent. <b>Disable</b> blocks the computer, and <b>Enable</b> lets it claim jobs again.</p>
+<p><b>Delete</b> revokes the token and removes the computer from workflows. Workflows losing their last computer pause and their queued runs are cancelled. Choose a replacement before resuming. Run history remains available.</p>
+</section>
+<section id="host-agents" data-tab="Host agents">
+<h2>Set capacity and inspect targets</h2>
+<p><b>Add host → First provider</b> picks a setup example. <b>Concurrent starts</b> limits simultaneous starts and cannot exceed <b>Running machines</b>, the host’s running capacity. Choose 1–100 starts and 1–1,000 running machines. Begin with one of each. <b>Create host token</b> opens the <a href="#hosts">setup guide</a>. Expand <b>Registration and capacity</b> there to review the setup advice.</p>
+<p>Under <b>Save the host token</b>, store the credential separately from the desktop token. <b>Choose an always-on host</b> explains where to run the service. In <b>Provider</b>, select the <b>Power provider</b>. Read <b>Before you start</b> for prerequisites and <b>Supported actions</b> for available operations. Adapt the example <code>host.json</code> on the host.</p>
+<p>Use <b>Credentials and host security</b> to check how to store provider credentials locally. <b>Multiple targets and action limits</b> explains how to restrict each target. Under <b>Start &amp; link</b>, use the terminal command in <b>Start the host agent</b>. Follow <b>Verify the target</b> to match the key and power state before <b>Link the desktop agent</b>.</p>
+<p>Choose Parallels Desktop, Hyper-V, Proxmox VE, VMware vSphere, Tart or libvirt for the matching virtualization system. Microsoft Azure and AWS EC2 control cloud instances. Redfish and IPMI use hardware management interfaces. Wake-on-LAN sends a wake signal on the local network.</p>
+<p><b>Power control</b> lists reported providers. <b>Desktop mode</b> summarizes linked computers. Open <b>Edit → Approved targets</b> to see each key, provider and power state. Under <b>More actions</b>, reopen <b>Setup guide</b>, inspect <b>View details</b> or rotate the host token. Install the replacement before reconnecting.</p>
+<p><b>Disable host</b> stops new power requests. <b>Enable host</b> allows them again. Unlink all targets before <b>Delete</b> becomes available. Deletion revokes the host token.</p>
+</section>
+<section id="power" data-tab="Power management">
+<h2>Link one desktop to a target</h2>
+<p>Open <b>Desktop agents → Edit → Power management</b>. Choose an enabled <b>Host agent</b> and an unassigned <b>Approved target</b>. Match the provider and target key before saving. <b>Unlink target</b> removes power control and keeps the desktop registration.</p>
+<p>Depending on the provider, enable <b>Resume when a job is waiting</b> for suspended machines, <b>Start if powered off</b> or <b>Send Wake-on-LAN when a job is waiting</b>. <b>Wait for agent readiness</b> sets the deadline in seconds (30–3,600). A machine can be <b>Running</b> while Relaydesk is still <b>Waiting for agent</b>. Wake-on-LAN can show <b>Unknown</b> until you verify the agent separately.</p>
+<p><b>After the last job</b> defaults to <b>Keep running</b>. Automatic idle actions require a start or resume managed by Relaydesk, a successful job and an online agent with no work left. A manual start or failed run can leave the machine running. On dedicated machines only, choose <b>Suspend</b>, <b>Shut down</b>, Azure <b>Deallocate</b> or AWS <b>Stop instance</b> where supported. <b>Idle time</b> is the delay in minutes (1–1,440). Idle actions can interrupt users or lose temporary data.</p>
+<p class="note">For <b>Host offline</b>, check host connectivity. If a power request failed or timed out, check the provider before retrying. An earlier start may still finish and incur charges.</p>
+</section>
+</div>
+<a class="next" href="#members">Next · Members</a></article>
+
+
+<article id="members" data-label="Members">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Members and roles</h1>
+<p>Workspace admins assign access here. To create a login or disable an account across the organization, use <a href="#users">Users</a>.</p>
+<div class="choices">
+<section id="membership" data-tab="Members">
+<h2>Grant or suspend access</h2>
+<p>Choose <b>Add member</b>, fill in <b>Existing username</b> and select a <a href="#roles">Workspace role</a>. <b>Expires after</b> accepts 1–365 days. Leaving it blank grants permanent access, including when you <b>Edit</b> and confirm an existing role. Keep at least one active, permanent direct admin.</p>
+<p>Check the source, expiry and effective permissions on the row. <b>Direct</b> means you assigned the role here. Active direct and verified group permissions add up. <b>Remove</b> deletes only a direct grant. Check group mappings if the person still has access.</p>
+<p><b>Suspend</b> blocks both sources in this workspace. Check the counts of affected jobs and enter a reason. Personal queued jobs are cancelled and active work may have partially completed. Review the target and current grants before choosing <b>Restore</b>, which reinstates all remaining access.</p>
+</section>
+<section id="groups" data-tab="Entra groups">
+<h2>Map a directory group</h2>
+<p><b>Map group</b> connects a <b>Group object ID</b> to a workspace role. Enter the immutable ID from the trusted Entra tenant. The <b>Group label</b> helps you recognize it. Check the verified member count before using <b>Edit</b> or <b>Remove</b>.</p>
+<p>Relaydesk uses group membership from sign-in. Evidence expires with the token or after 15 minutes, whichever comes first. Sign in again to refresh it. Missing group information grants no group access. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/sso.md">Check the provider configuration</a>.</p>
+</section>
+<section id="service-accounts" data-tab="Service accounts">
+<h2>Allow a service to submit jobs</h2>
+<p>Use <b>New account</b> and select one <b>Allowed workflow</b>. Save the bearer token in a secret manager when shown. It expires in 90 days and can only start that workflow. It cannot sign in or read results. Check the owner, expiry and <b>Last used</b> before changing it.</p>
+<p><b>Rotate</b> transfers ownership to you and immediately replaces the token. Coordinate with the caller first. <b>Revoke</b> blocks new requests. Check pending approvals and active runs before transferring ownership or removing an owner’s admin access. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workspaces.md#service-accounts">Service account API</a></p>
+</section>
+<section id="roles" data-tab="Roles">
+<h2>Read the permission list</h2>
+<p><b>Viewer</b> sees metadata such as names, status and times. <b>Operator</b> can read content, start jobs and cancel them. <b>Reviewer</b> can read content and decide on results. Protected actions also require assignment. <b>Auditor</b> can search and export event metadata. <b>Admin</b> manages this workspace and can see full audit details.</p>
+<p><b>Create role</b> combines permissions. Everyone can read metadata. <b>content</b> reveals input and results. Both <b>run</b> and <b>review</b> include content. <b>audit</b> opens event history. Separate running and reviewing if another person must check the result.</p>
+</section>
+<section id="resources" data-tab="Resources">
+<h2>Manage shared resources</h2>
+<p>In <b>Edit budget</b>, enter the team or billing code under <b>Cost center</b>. <b>Budget in USD</b> is an optional monthly amount. <b>Estimated this month</b> sums available token estimates for the UTC month. The budget tracks spending by default. With <a href="#controls">decision reservations</a>, a missing or exhausted budget can block runs.</p>
+<p><b>Create pool</b> saves a selection of enabled computers for Workflow settings. <b>Delete</b> removes the preset. Existing assignments stay in place.</p>
+<p><b>Copy to workspace</b> creates an independent copy of a standalone computer skill. You need admin access in both workspaces. Review the instructions before selecting the destination and new name. Future changes stay separate.</p>
+</section>
+</div>
+<a class="next" href="#users">Next · Users</a></article>
+
+
+<article id="users" data-label="Users">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Users</h1>
+<p>Organization admins manage sign-ins across workspaces. Check <b>Local account</b> or <b>SSO</b>, <b>MFA enabled</b> and account status before changing access.</p>
+<h2>Create or edit an account</h2>
+<p><b>Add user</b> creates a local account. Choose a username (3–64 characters), initial password (12–128 characters) and <b>Account role</b>. <b>Admin</b> grants organization control. Leave <b>Also grant this role in the initial workspace</b> unchecked for users who only need another workspace. Assign them under <a href="#members">Members</a>.</p>
+<p><b>Edit</b> also updates an existing direct role in the initial workspace when the account role changes. Clearing <b>Account enabled</b> revokes sessions across workspaces. Transfer service accounts first and review automatic triggers separately. <b>Directory suspended</b> requires investigation at the identity provider. <b>Emergency admin</b> marks a designated recovery account subject to deployment policy.</p>
+<h2>Restore a local sign-in</h2>
+<p>Verify the person’s identity before choosing <b>Reset password → Issue reset code</b> for another enabled local user. This invalidates their password and signs out all sessions. Deliver the single-use code privately. It expires after 15 minutes. They redeem it at <a href="#console">sign-in</a>. MFA remains enabled.</p>
+<h2>Review sessions and access</h2>
+<p><b>Sessions</b> lists organization sign-ins. Use <b>Revoke</b> to end another session. <b>Access reviews</b> shows grants, scope and review deadlines. Use <b>Confirm access</b> for grants still needed. Remove obsolete access in Users or Members. Ask another admin to review your own grants.</p>
+<a class="next" href="#audit">Next · Audit log</a></article>
+
+
+<article id="audit" data-label="Audit log">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Audit log</h1>
+<p>Use <b>Event history</b> to trace a change across the workspace. Opening Audit log from a run applies its run ID. Audit access allows search and export. Workspace admins also see event details.</p>
+<h2>Find the right event</h2>
+<p>In <b>Search events or IDs</b>, enter an event name or request ID. <b>Actor</b> identifies the user, agent or system. <b>Outcome</b> describes that event. A successful request alone cannot establish that the entire job succeeded.</p>
+<p><b>Custom range</b> includes <b>From</b> and excludes <b>Until</b> in local time. For one day, enter midnight and the following midnight. <b>More filters</b> adds <b>Event prefix</b>, <b>Run ID</b>, <b>Workflow ID</b> and <b>Computer ID</b>. <b>OpenAI requests</b> sets the prefix to <code>openai.</code>. <b>All events</b> removes that prefix. Use × for a single filter or <b>Clear all</b> to start over.</p>
+<h2>Connect events to a run</h2>
+<p>Expand a row. <b>Event ID</b> identifies this record. <b>Request ID</b> links events from one request. <b>Target</b> identifies the affected resource. Compare <b>Recorded (UTC)</b> with server logs. Where available, compare <b>Estimated input cost</b> with <b>Estimated output cost</b> or inspect a redacted request preview. <b>Open run</b> returns to the <a href="#run-details">timeline</a>.</p>
+<h2>Export the displayed page</h2>
+<p>Use <b>Older events</b> to page back and <b>Newest events</b> to return. <b>Export page</b> saves up to 200 displayed events as CSV or JSON. Export each relevant page separately. Restrict access to the files and store them outside the installation.</p>
+<a class="next" href="#settings">Next · Settings</a></article>
+
+
+<article id="settings" data-label="Settings">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Settings</h1>
+<p>Check which workspace and account you are using. Workspace admins manage its name and OpenAI connection. Organization admins configure single sign-on for everyone.</p>
+<div class="choices">
+<section id="settings-system" data-tab="System overview">
+<h2>Workspace and versions</h2>
+<p><b>Workspace → Rename</b> lets you edit <b>Workspace name</b>. <b>Save changes</b> updates the name for all members. Links, IDs and grants remain valid. If the workspace changed while you were editing, cancel and reopen Rename to review the current name.</p>
+<p><b>System overview</b> shows the server version, number of ready desktops and each agent’s version and status. A specific workflow may have a smaller <a href="#computers">ready pool</a> because of its assignments or app restrictions.</p>
+<p>Admins can open <b>Downloads</b>. In <b>Download Relaydesk Agent</b>, choose the package for the target computer. <b>This device</b> highlights the detected platform. <b>Desktop app</b> and <b>Command line</b> identify packaged builds. <b>Source</b> requires the <a href="#agent">build steps</a>. Stop the agent, replace the whole package including its helper and verify the existing registration before restarting.</p>
+</section>
+<section id="settings-account" data-tab="Account">
+<h2>Protect your sign-in</h2>
+<p>Under <b>Account and services</b>, local users can <b>Change password</b> using their current password. <b>Managed by provider</b> means the identity provider handles sign-in. <b>Permissions</b> summarizes common roles. Check <a href="#members">Members</a> with an admin for your effective grants.</p>
+<p>For <b>Two-factor authentication</b>, open <b>Manage MFA</b>. Enter your <b>Current password</b> and choose <b>Start setup</b>. Transfer the <b>Setup key</b> to your authenticator using <b>Copy key</b> on a trusted device. Within ten minutes, enter the new <b>Six-digit code</b> and choose <b>Verify and enable</b>.</p>
+<p>Store the eight single-use recovery codes offline before choosing <b>I saved my codes</b>. They appear once. <b>Disable two-factor authentication</b> requires your current password and an authenticator or unused recovery code. Enabling or disabling MFA signs out other sessions.</p>
+<p><b>Active sessions → View sessions</b> shows start, last activity and expiry. Background refresh does not count as activity. <b>Revoke</b> ends another session. Use <b>Sign out</b> for this one.</p>
+</section>
+<section id="settings-services" data-tab="OpenAI &amp; SSO">
+<h2>OpenAI</h2>
+<p><b>Key missing</b> blocks new jobs. Under <b>Edit settings</b>, enter a dedicated <b>API key</b>. If you see <b>Key configured</b>, verify the displayed suffix. Choose <b>Replace key</b> to enter a new workspace key or <b>Keep current key</b> to discard that replacement. <b>Load models</b> lists models accessible with the key. Choose a <b>Default model</b> that supports computer use. Saving checks access.</p>
+<p>The model applies to new runs. Even existing runs use the latest key for the next decision. Check that the key can access their models before rotating. <a href="#openai">Review data and costs</a>.</p>
+<h2>Single sign-on</h2>
+<p><b>Configure SSO → Local accounts and SSO</b> adds a provider. <b>Provider name</b> appears at sign-in. <b>Issuer URL</b> identifies the provider. <b>Client ID</b> and <b>Client secret</b> identify and authenticate the app. Register the exact <b>Redirect URI</b>. When editing a custom provider, a blank secret keeps the existing one. <b>Required claim</b> and <b>Required value</b> select who may sign in.</p>
+<p><b>Use deployment settings</b> returns to server configuration. <b>Local accounts only</b> turns off SSO. Leaving custom settings removes the stored provider and secret. Saving ends SSO sessions and resets group access. If policy locks these settings, contact the deployment operator. <a href="#access">Test SSO and recovery</a>.</p>
+</section>
+</div>
+<a class="next" href="#desktop-agent">Next · Relaydesk Agent</a></article>
+
+
+<article id="desktop-agent" data-label="Relaydesk Agent">
+<div class="trail">Interface guide<span>v0.2.4</span></div><h1>Relaydesk Agent</h1>
+<p>Open the app on the target computer in an unlocked standard user session. Use one worker per registration. For terminal operation see <a href="#cli">Agent &amp; CLI</a>.</p>
+<div class="choices">
+<section id="agent-general" data-tab="General">
+<h2>Save a connection</h2>
+<p><b>Console URL</b> is the server origin. <b>Computer token</b> comes from <a href="#desktop-agents">Register computer</a>. A blank token reuses a saved token only at the same address. <b>Verify and save</b> checks registration, platform and version without taking a job. The profile uses macOS Keychain, Windows Credential Manager or Linux Secret Service.</p>
+<p><b>Verified and saved</b> means the profile is saved. If the profile changed elsewhere, reopen the app and check the settings before starting. Check <a href="#agent-access">App access</a>, <a href="#agent-checks">Permissions</a> and queued runs first. <b>Start agent</b> begins polling and can take work immediately. <b>Connected · Waiting for work</b> means the agent is polling and idle.</p>
+<p><b>Stop agent</b> requests a stop. Wait for the current operation and check for partial effects. <b>Forget</b> clears this user’s local profile and app grants. Disable the computer or rotate its token in the console to block the old credentials.</p>
+</section>
+<section id="agent-access" data-tab="App access">
+<h2>Choose what the agent can control</h2>
+<p>Stop the agent before changing <b>Desktop mode</b>. In <b>Selected apps</b>, the agent uses a launcher and the selected app window. After verification, search <b>Other apps</b> and turn on only required programs. They move to <b>Allowed apps</b>. Use switches on macOS and Linux, checkboxes on Windows. At 64 grants, remove one before adding another.</p>
+<p>Use <b>Refresh</b> to check the app list. Restart the agent after installing or removing software. Linux also shows <b>Unavailable in Selected apps</b> with reasons. Only granted paths appear in the console after polling. Removing a required app can stop active work. New permissions also affect queued jobs.</p>
+<p>The launcher shown to the model lists up to 48 apps per page, with <b>Next apps</b> and <b>Previous apps</b> for longer lists. Check the exact paths when names look alike. A grant follows the path even if the display name changes.</p>
+<p class="note"><b>Full desktop access</b> permits control and capture of the whole screen. Screenshots go to Relaydesk and OpenAI. Saving a different mode, URL or token clears the local grants. Check them again before restarting. <a href="#permissions">Verify local access</a>.</p>
+</section>
+<section id="agent-checks" data-tab="Permissions">
+<h2>Resolve desktop checks</h2>
+<p>Stop the agent and use <b>Recheck</b> to test desktop readiness locally. <b>Desktop ready</b> means the checks passed. For <b>Check desktop permissions</b>, inspect the failed rows. An unlocked session, screen capture and input access are separate from the app grants.</p>
+<p><b>macOS</b> · <b>Open Settings</b> opens the relevant privacy pane. Check Accessibility for keyboard and mouse control and Screen Recording for capture. Quit and reopen the agent after changes.</p>
+<p><b>Windows</b> · Select <b>How to</b> for the failed check. Use the active interactive session and run both apps without elevation. A disconnected remote desktop may block readiness.</p>
+<p><b>Linux X11</b> · <b>How to</b> explains the local checks. Verify the unlocked logind session, xdotool, XTEST, Composite and an EWMH window manager. Wayland is unsupported. <a href="#agent-linux">Linux setup</a></p>
+</section>
+<section id="agent-background" data-tab="Background activity">
+<h2>Control startup and visibility</h2>
+<p>Enable login startup only after a supervised test. It starts polling with the saved profile. Icon settings control visibility independently. Closing the window or hiding both icons leaves a running agent active.</p>
+<p><b>macOS</b> · <b>Open and run saved settings at login</b> can also resume work when reopening the app. Use <b>Show in Dock</b> or <b>Show in menu bar</b>. Reopen via Spotlight or <b>Show Relaydesk</b>. Use Command-Q to quit.</p>
+<p><b>Windows</b> · <b>Run saved settings at sign-in</b> uses the registered sign-in command. Choose <b>Show on taskbar</b> or <b>Show in notification area</b>. Launch Relaydesk.exe in the same session to reopen and use <b>Quit</b> to exit.</p>
+<p><b>Linux X11</b> · <b>Run saved settings at login</b> can also resume polling when reopened. Taskbar and system tray icons depend on desktop support. Run the same launcher in the same D-Bus session to reopen. <b>Quit</b> exits. Closing an idle window also exits on Linux.</p>
+</section>
+</div>
 <a class="next" href="#docker">Next · Docker &amp; Configuration</a></article>
 
 <article id="docker" data-label="Docker &amp; Configuration">
@@ -408,13 +686,13 @@ python -m agent profile apps</pre>
 
 <article id="permissions" data-label="App access &amp; startup">
 <div class="trail">Configuration<span>v0.2.4</span></div><h1>Local permissions and startup</h1>
-<p>The agent checks permissions on the computer itself. The web console displays the last report. Make changes on the computer.</p>
+<p>The <a href="#desktop-agent">agent</a> checks permissions on the computer itself. The web console displays the last report. Make changes on the computer.</p>
 <ol>
 <li><h2>Limit access</h2>
 <p>Stop the agent. Choose Selected apps under App access → Desktop mode and click Verify and save. Search Other apps and enable the program. It moves to Allowed apps. A profile can have up to 64 grants.</p>
 <p class="note">Full desktop access exposes the entire screen. Saving a different mode, address or token clears local grants. Recheck all paths when returning to Selected apps.</p></li>
 <li><h2>Verify the effect</h2>
-<p>After the next poll check Computers → Desktop agents → Edit → App access. The report can be stale during work or while offline. A new grant also affects queued work. Separate computers with different access needs.</p>
+<p>After the next poll check <a href="#desktop-agents">Computers → Desktop agents → Edit → App access</a>. The report can be stale during work or while offline. A new grant also affects queued work. Separate computers with different access needs.</p>
 <p>Revoking a required app during a job stops it at the next lease check. Inspect any changes already made.</p></li>
 <li><h2>Configure background operation</h2>
 <p>Enable login startup only after a supervised test. On macOS and Linux, reopening the app can also resume polling. On Windows the registered sign-in command starts polling. Background activity icons are independent of this setting.</p>
@@ -517,10 +795,10 @@ python -m agent profile apps</pre>
 <h2>Connect Microsoft 365 or IMAP</h2>
 <ol>
 <li>As an organization admin in the initial workspace (ID 1), select Triggers → Add email rule. Use a dedicated test inbox. Email credentials are independent of SSO sign-in.</li>
-<li>For Microsoft 365 register a dedicated Entra application with read access scoped to this mailbox. Verify denial for an unrelated inbox. Choose Microsoft 365 (Graph) and provide the mailbox, tenant ID, client ID and secret value.</li>
+<li>Use <b>Display name</b> to identify the connection. For Microsoft 365 register a dedicated Entra application with read access scoped to this mailbox. Verify denial for an unrelated inbox. Choose Microsoft 365 (Graph) and enter <b>Mailbox address or object ID</b>, <b>Tenant ID</b>, <b>Client ID</b> and the <b>Client secret</b> value.</li>
 <li>Alternatively choose IMAP over TLS. Enter the host without a URL scheme, port (usually 993), username and password. The container must trust the certificate.</li>
-<li>Narrow the rule by sender and optionally part of the subject. Pass a fixed value or the subject as input. The trigger does not read attachments or bodies. Treat subjects as untrusted input.</li>
-<li>Wait for the first successful synchronization and check a new matching message. The server normally polls once a minute. Each workflow has separate credentials and a cursor. Remove deletes both. Pause the workflow to keep them.</li>
+<li>Narrow the rule by sender and optionally part of the subject. Under <b>Run input</b>, choose a fixed value for every match or pass the matching subject to the workflow. The trigger does not read attachments or bodies. Treat subjects as untrusted input.</li>
+<li>Choose <b>Save email rule</b>. Wait for <b>Last checked</b> and test a new matching message. The first check skips existing messages. The server normally polls once a minute. For a dedicated mailbox, <b>Remove</b> deletes the stored credentials and delivery cursor. Shared mailboxes remain available. To keep a dedicated connection, pause the workflow instead.</li>
 </ol>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/mail.md">Mailbox permissions and recovery</a></p>
 </section>
@@ -546,7 +824,7 @@ python -m agent profile apps</pre>
 <li><h2>Select simulation</h2>
 <p>Under Approved choose Simulation only and specify Sample Ltd., INV-2048, PO-391, €4,820.00 and account ending 7812. Save and run the workflow. The agent releases the computer after preparation.</p></li>
 <li><h2>Check the proposal</h2>
-<p>As the assigned reviewer open Approvals → Before action. Compare the details with the independent purchase order. Reject discrepancies with a reason. Approval here creates only a local receipt. Verify it in the timeline.</p></li>
+<p>As the assigned reviewer open <a href="#inbox">Approvals → Before action</a>. Compare the details with the independent purchase order. Reject discrepancies with a reason. Approval here creates only a local receipt. Verify it in the timeline.</p></li>
 </ol>
 <p class="note">New desktop session dispatches a separate task on the same machine after approval. Completion reviews a finished result. Neither can undo prior clicks. Enforce real business decisions in the destination system as well.</p>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Deadlines and interruptions</a></p>
@@ -558,30 +836,14 @@ python -m agent profile apps</pre>
 <p>Each changed definition gets a version. Restoring creates a new paused version and retains history.</p>
 <ol>
 <li><h2>Edit steps</h2>
-<p>Select a step in the editor. Insert an action with +, reorder with arrows or drag, and review the expected result in Completion. Edit as text edits all instructions together. Keep the separators. Preparation goes to the model as one task. Step names do not create execution checkpoints.</p></li>
+<p>Select a step in the <a href="#workflow-editor">editor</a>. Insert an action with +, reorder with arrows or drag, and review the expected result in Completion. Edit as text edits all instructions together. Keep the separators. Preparation goes to the model as one task. Step names do not create execution checkpoints.</p></li>
 <li><h2>Check limits</h2>
 <p>Check computers, app access, timeout and model in Workflow settings. Each run allows 1 to 200 model decisions, default 30. Preparation and the protected desktop task share this budget. Current agents stop after three identical cycles by default.</p></li>
 <li><h2>Compare and restore</h2>
-<p>Describe edits in Change note. Open Version history → Compare and compare the current definition with the desired version. Check approvals, recipients and limits. Resolve pending work and approvals, choose Restore and enter a reason.</p>
-<p class="success">The new version is paused. Current computer assignments, local permissions, schedules, inboxes and model stay in place. Check them before enabling the workflow.</p></li>
+<p>Describe edits in Change note. Open Version history → Compare and compare the current definition with the desired version. Check approvals, recipients and limits. Resolve pending work and approvals, choose <b>Restore</b> and fill in <b>Reason for restore</b>. This reason appears in history and the audit log.</p>
+<p class="success">The new version is paused. Current computer assignments, local permissions, schedules, inboxes and model stay in place. Check them before choosing <b>Resume workflow</b>.</p></li>
 </ol>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workflow-versions.md">Version history details</a></p>
-<a class="next" href="#runs">Next · Runs &amp; audit</a></article>
-
-
-<article id="runs" data-label="Runs &amp; audit">
-<div class="trail">Workflows<span>v0.2.4</span></div><h1>Inspect runs and trace failures</h1>
-<p>Search Runs by run ID, workflow, user or computer. Combine status, source and date. Date filters use the browser time zone.</p>
-<ol>
-<li><h2>Read the timeline</h2>
-<p>Choose Details. Compare input, computer, duration and result. The timeline shows UTC timestamps. OpenAI requests filters model attempts. A model decision alone does not establish execution. Find the agent receipt and verify the target application.</p></li>
-<li><h2>Cancellation or uncertain outcome</h2>
-<p>The agent stops cooperatively. A pending request or click can still complete. For uncertain results or a lost connection, reconcile the business reference with the destination. Wait until the outcome is known before running again.</p></li>
-<li><h2>Retry a failed run</h2>
-<p>Choose Retry run only after checking the input and the same enabled workflow version. You need run and content permissions and retained input. The new job starts over, needs fresh approvals and may incur new charges. View retry opens the follow-up run.</p></li>
-<li><h2>Export audit history</h2>
-<p>Open Audit log. Filter by actor, event or request ID. More filters reveals additional criteria. Export page saves the current page of up to 200 events as CSV or JSON. Store exports outside the installation with restricted access.</p></li>
-</ol>
 <a class="next" href="#hosts">Next · Hosts &amp; VMs</a></article>
 
 <article id="hosts" data-label="Hosts &amp; VMs">

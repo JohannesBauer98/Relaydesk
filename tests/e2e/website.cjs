@@ -1,6 +1,34 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
+async function checkInterfaceGuide(page) {
+  const { pages } = await import("../../apps/console/core/navigation.js");
+  const { statusColors, statusName } = await import("../../apps/console/components/status.js");
+  const links = await page.locator("#console a").allTextContents();
+  for (const [label] of Object.values(pages)) {
+    assert.ok(links.includes(label), label);
+  }
+  const statuses = await page.locator("#run-status b").allTextContents();
+  for (const status of Object.keys(statusColors)) {
+    assert.ok(statuses.includes(statusName(status)), status);
+  }
+  for (const [term, target] of [
+    ["Check outcome", "#run-status"],
+    ["Escalate now", "#inbox"],
+    ["Concurrent starts", "#host-agents"],
+    ["Copy to workspace", "#resources"],
+    ["Show in Dock", "#agent-background"],
+  ]) {
+    const input = page.getByRole("searchbox");
+    await input.fill(term);
+    await input.press("Enter");
+    assert.ok(await page.locator(target).isVisible(), term);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), term);
+    const translation = await page.locator(".switch a:not([aria-current])").getAttribute("href");
+    assert.ok(translation.endsWith(target), translation);
+  }
+}
+
 module.exports = async function website(chrome) {
   const page = await chrome.newPage();
   const errors = [];
@@ -230,6 +258,7 @@ module.exports = async function website(chrome) {
       await page.goBack();
       await page.goBack();
       assert.ok(await page.locator("#agent-macos").isVisible());
+      await checkInterfaceGuide(page);
     }
     styles.push(...await page.coverage.stopCSSCoverage());
   }
