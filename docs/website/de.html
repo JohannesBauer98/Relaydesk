@@ -1,5 +1,35 @@
 <main>
 <section data-group="Erste Schritte">
+<article id="ai" data-label="Mit KI einrichten">
+<h1>Mit KI einrichten</h1>
+<p>Wähle eine Aufgabe und füge den Prompt in deinen KI-Assistenten ein.</p>
+<div class="choices">
+<section id="ai-setup" data-tab="Alles einrichten" data-prompt="Hilf mir, Relaydesk v{version} mit dieser Anleitung einzurichten."></section>
+<section id="ai-server" data-tab="Nur Server" data-prompt="Installiere nur den Server von Relaydesk v{version} nach dieser Anleitung."></section>
+<section id="ai-desktop" data-tab="Desktop-Agent" data-prompt="Verbinde nur den Desktop-Agenten von Relaydesk v{version} nach dieser Anleitung."></section>
+<div class="handoff">
+<strong>Prompt für deinen KI-Assistenten</strong>
+<p class="prompt">
+<span></span>
+Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangsdaten lokal eingeben. Prüfe zum Schluss das Ergebnis.</p>
+<div class="handoff-actions">
+<button class="btn primary" hidden="hidden">Prompt kopieren</button>
+<button class="btn" hidden="hidden">Link kopieren</button>
+<a href="" target="_blank" rel="noopener">Markdown ansehen ↗</a>
+</div>
+</div>
+</div>
+<p class="ai-safety">Der Link enthält nur öffentliche Anweisungen. Gib niemals Passwörter oder API-Schlüssel im Chat ein.</p>
+<h2>Was die Anleitung abdeckt</h2>
+<details data-scope="server"><summary>Server installieren und prüfen</summary>
+<p>Prüfe Docker und Python, starte die Dienste und teste die API. Ändere das erste Passwort lokal. <a href="#server">Server installieren</a></p></details>
+<details data-scope="desktop"><summary>Desktop-Agent verbinden</summary>
+<p>Registriere den Rechner und wähle das passende Paket für macOS, Windows oder Linux X11. <a href="#agent">Agent verbinden</a></p></details>
+<details data-scope="desktop"><summary>Berechtigungen und Verbindung prüfen</summary>
+<p>Gib nur ausgewählte Apps frei und prüfe die Verbindung ohne Auftragsannahme. <a href="#permissions">App-Zugriff</a></p></details>
+<p class="ai-links"><a href="{agents}configuration.md">Konfiguration</a> · <a href="{agents}troubleshooting.md">Fehlersuche</a> · <a href="/llms.txt">llms.txt</a></p>
+</article>
+
 <article id="server" data-label="Server installieren">
 <h1>Server installieren</h1>
 <p>Starte die Webkonsole und PostgreSQL mit Docker Compose. Für die Installation brauchst du noch keinen OpenAI-Schlüssel.</p>

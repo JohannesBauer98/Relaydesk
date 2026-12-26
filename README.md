@@ -26,6 +26,11 @@ action summaries to OpenAI. API charges may apply.
 
 ## Install the server
 
+For guided setup, copy a task and its versioned guide from
+[Set up with AI](https://www.relaydesk.johannes-bauer.dev/en/docs/#ai)
+or [Mit KI einrichten](https://www.relaydesk.johannes-bauer.dev/docs/#ai).
+Enter credentials locally and keep them out of chat.
+
 For a local installation, use macOS or Linux, Python 3.9+ and Docker Compose
 with `--wait` support. You can explore the console without an OpenAI key.
 For an existing installation, follow the [upgrade guide](docs/operations/operations.md#backup-restore-and-upgrades).

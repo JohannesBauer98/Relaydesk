@@ -1,10 +1,12 @@
 """Build the two operator guides from tracked prose and tested command examples."""
 
 import re
+from copy import deepcopy
 from html import escape
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from . import agent_guides
 from .changelog import REPO, SITE, page_shell
 
 # Release preparation stages new versioned pages in a temporary directory.
@@ -49,12 +51,28 @@ def examples():
 def guide(prefix, version, snippets):
     lang = "en" if prefix else "de"
     source = (ROOT / f"docs/website/{lang}.html").read_text()
+    agents = agent_guides.directory(lang, version)
+    source = source.replace("{agents}", f"{agent_guides.ORIGIN}/{agents}")
+    source = source.replace("{version}", version)
     source = source.replace("{source}", f"{REPO}/blob/v{version}/")
     source = source.replace("{home}", f"/{prefix}")
     source = source.replace(
         "{package}", f"{REPO}/releases/download/v{version}/Relaydesk-v{version}"
     )
     guide = ET.fromstring(source)
+    choices = guide.find(".//article[@id='ai']/div")
+    panel = choices.find("div")
+    choices.remove(panel)
+    for task in choices:
+        name = task.get("id").removeprefix("ai-")
+        url = f"{agent_guides.ORIGIN}/{agents}{name}.md"
+        ET.SubElement(task, "h3").text = task.get("data-tab")
+        card = deepcopy(panel)
+        prompt = card.find("p")
+        prompt.text = task.attrib.pop("data-prompt") + "\n"
+        prompt.find("span").text = url
+        card.find("div/a").set("href", url)
+        task.append(card)
     for term in guide.iter("dt"):
         term.set("id", "ref-" + term.text.split()[0].lstrip("-"))
     chapters = guide.findall("section/article")
@@ -138,10 +156,12 @@ def sync_guides(version, write=False):
     english, translated = guide("en/", version, snippets)
     if structure != translated:
         raise ValueError("Check guide translation, chapter IDs and command examples")
-    for route, html in (("docs", german), ("en/docs", english)):
-        path = SITE / route / "index.html"
+    pages = {"docs/index.html": german, "en/docs/index.html": english}
+    pages.update(agent_guides.documents(version, snippets))
+    for route, html in pages.items():
+        path = SITE / route
         if write:
-            path.parent.mkdir(exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(html)
         elif not path.exists() or path.read_text() != html:
             raise ValueError(f"{path} is stale. Run make sync-release")

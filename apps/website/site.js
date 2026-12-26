@@ -215,28 +215,62 @@ function copyButton(pre) {
   const button = document.createElement("button");
   const label = localize("Kopieren", "Copy");
   button.textContent = label;
-  button.setAttribute("aria-live", "polite");
   bar.append(pre.dataset.shell || "Terminal", button);
   pre.replaceWith(block);
   block.append(bar, pre);
+  enableCopy(button, pre);
+}
+
+function enableCopy(button, source) {
+  const label = button.lastChild;
+  const original = label.textContent;
+  button.hidden = false;
+  button.setAttribute("aria-live", "polite");
   let timer;
   button.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(pre.textContent);
-      button.textContent = localize("Kopiert", "Copied");
+      await navigator.clipboard.writeText(source.textContent);
+      label.textContent = localize("Kopiert", "Copied");
     } catch {
       const selection = getSelection();
-      selection.selectAllChildren(pre);
-      button.textContent = localize(
+      selection.selectAllChildren(source);
+      label.textContent = localize(
         "Markiert · Strg/⌘ + C",
         "Selected · Ctrl/⌘ + C",
       );
     }
     clearTimeout(timer);
     timer = setTimeout(() => {
-      button.textContent = label;
+      label.textContent = original;
     }, 2500);
   });
+}
+
+function setupHandoff(ai) {
+  const icons = {
+    '.tabs a[href="#ai-setup"]': "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+    '.tabs a[href="#ai-server"]': "M2 3h20v7H2z M2 14h20v7H2z M6 6h1 M6 17h1",
+    '.tabs a[href="#ai-desktop"]': "M2 3h20v14H2z M12 17v4 M7 21h10",
+    ".handoff strong": "M8 5H4v17h16V5h-4 M8 2h8v5H8z",
+    ".primary": "M8 8h13v13H8z M4 16H2V2h14v2",
+    ".btn:not(.primary)": "M10 7l3-3a5 5 0 017 7l-3 3 M14 17l-3 3a5 5 0 01-7-7l3-3 M8 16l8-8",
+    ".ai-safety": "M12 2l9 4v5q0 7-9 11Q3 18 3 11V6z M8 12l3 3 5-6",
+  };
+  for (const [selector, path] of Object.entries(icons)) {
+    for (const element of ai.querySelectorAll(selector)) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      const line = document.createElementNS(svg.namespaceURI, "path");
+      line.setAttribute("d", path);
+      svg.append(line);
+      element.prepend(svg);
+    }
+  }
+  for (const panel of ai.querySelectorAll(".handoff")) {
+    enableCopy(panel.querySelector(".primary"), panel.querySelector(".prompt"));
+    enableCopy(panel.querySelector(".btn:not(.primary)"), panel.querySelector(".prompt span"));
+  }
 }
 
 function manual() {
@@ -320,6 +354,9 @@ function manual() {
     }
     group.prepend(tabs);
   }
+  const ai = document.getElementById("ai");
+  setupHandoff(ai);
+
   function show(scroll) {
     const target = document.getElementById(location.hash.slice(1));
     const active = target?.closest(".manual article") || chapters[0];
@@ -333,6 +370,11 @@ function manual() {
       }
       links[i].setAttribute("aria-current", "page");
       const selected = pane || panes[0];
+      if (chapter === ai) {
+        for (const detail of ai.querySelectorAll("[data-scope]")) {
+          detail.hidden = selected.id !== "ai-setup" && selected.id !== "ai-" + detail.dataset.scope;
+        }
+      }
       panes.forEach((section) => {
         section.hidden = section !== selected;
       });
