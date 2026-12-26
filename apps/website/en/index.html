@@ -11,10 +11,10 @@
         location.replace(target.href);
       }
     </script>
-    <title>Relaydesk · Manage computer use agents</title>
+    <title>Relaydesk · Automate desktop work at scale</title>
     <meta
       name="description"
-      content="With Relaydesk, you choose which AI agent runs on which computer and when. The agent reads the screen and uses the mouse and keyboard to work in the apps you allow."
+      content="Describe a task once. Computer Use works across your desktop apps. Relaydesk runs the same workflow on multiple computers in parallel."
     />
     <script type="application/ld+json">
       {
@@ -30,7 +30,7 @@
     </script>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css?v=4" />
-    <link rel="stylesheet" href="/home.css?v=2" />
+    <link rel="stylesheet" href="/home.css?v=3" />
     <script defer src="/site.js?v=4"></script>
     <link
       rel="alternate"
@@ -103,26 +103,155 @@
         <symbol id="icon-mark" viewBox="0 0 28 28"><path fill="currentColor" stroke="none" d="M14 1 27 8 14 15 1 8Zm-13 12 4.2-2.2L14 16l8.8-5.2L27 13l-13 7Zm0 5 4-2L14 21l9-5 4 2-13 8Z"/></symbol>
         </svg>
         <section class="cu-intro">
-          <div class="cu-tag">Open Source <span>·</span> <span>Self-hosted</span></div>
-          <h1><span>Computer use agents</span> in one place.</h1>
-          <p>With Relaydesk, you choose which AI agent runs on which computer and when. The agent reads the screen and uses the mouse and keyboard to work in the apps you allow.</p>
+          <h1>Automate desktop work at scale.</h1>
+          <p>Describe a task once. Computer Use works across your desktop apps. Relaydesk runs the same workflow on multiple computers in parallel.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Play example</span></button>
             <a class="btn" href="/en/docs/">Get started</a>
           </div>
         </section>
-        <section class="cu-work" id="desktop" aria-labelledby="example-title">
-          <div class="cu-top">
-            <svg aria-hidden="true"><use href="#icon-logo"/></svg>
-            <h2 data-field="title" id="example-title">Invoice review</h2>
-            <span class="cu-badge">Simulation</span>
-            <span class="cu-mac"><svg aria-hidden="true"><use href="#icon-screen"/></svg><span>Office Mac</span></span>
+        <section class="examples">
+          <h2>What would you like to automate?</h2>
+          <div class="choices">
+            <button type="button" disabled aria-controls="desktop" aria-pressed="true"
+                data-example="invoice">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v5a2 2 0 0 0 2 2h5m-12 6 2.5 2.5 5.5-5.5"/></svg>
+              <strong>Check invoices</strong>
+            </button>
+            <button type="button" disabled aria-controls="desktop" aria-pressed="false"
+                data-example="address"
+                data-pool="Sales pool"
+                data-task="“Copy the address into the customer form. Wait for me before saving.”"
+                data-read="Read spreadsheet"
+                data-read-note="Find the address and customer ID"
+                data-search="Look up customer"
+                data-search-note="Type K-381 in the browser"
+                data-check="Fill in the form"
+                data-check-note="Copy the street and city"
+                data-review="Wait for approval"
+                data-review-note="You decide whether the agent saves"
+                data-file="Customers.xlsx"
+                data-company="Sample Ltd."
+                data-document="Customers"
+                data-reference="Row 24"
+                data-query="K-381"
+                data-item="Street"
+                data-unit="Lindenweg 12"
+                data-sum="City"
+                data-original="10115 Berlin"
+                data-value="10115 Berlin"
+                data-orders="Customers"
+                data-number="ID"
+                data-supplier="Company"
+                data-amount="City"
+                data-match="1 customer found"
+                data-compare="Customer form"
+                data-source="Street"
+                data-target="City"
+                data-left="Lindenweg 12"
+                data-right="10115 Berlin"
+                data-same="Form filled in"
+                data-status="Save this address?"
+                data-question="The agent filled in the address for K-381 and is waiting for your approval."
+                data-approved="Address saved"
+                data-receipt="Saving was simulated. No customer data changed."
+                data-rejected="Update stopped"
+                data-reason="The address stays unchanged.">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="9" height="12" rx="2"/><path d="M15 5h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3M12 12h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1m6-2h10m-7-3v7"/></svg>
+              <strong>Update customer records</strong>
+            </button>
+            <button type="button" disabled aria-controls="desktop" aria-pressed="false"
+                data-example="report"
+                data-pool="Analytics pool"
+                data-task="“Every Monday, read last week’s revenue and order count from the dashboard.”"
+                data-read="Read revenue"
+                data-read-note="Check last week in the dashboard"
+                data-search="Look up the week"
+                data-search-note="Enter Week 24 in the order history"
+                data-check="Prepare the report"
+                data-check-note="Summarize revenue and orders"
+                data-review="Review the result"
+                data-review-note="You decide whether to accept the report"
+                data-file="Dashboard"
+                data-company="Sample Ltd."
+                data-document="Revenue"
+                data-reference="Online store"
+                data-query="Week 24"
+                data-item="Period"
+                data-unit="7 days"
+                data-sum="Revenue"
+                data-original="€12,680"
+                data-value="€12,680"
+                data-orders="Order history"
+                data-number="Week"
+                data-supplier="Store"
+                data-amount="Revenue"
+                data-match="1 week found · 128 orders"
+                data-compare="Weekly report"
+                data-source="Revenue"
+                data-target="Orders"
+                data-left="€12,680"
+                data-right="128"
+                data-same="Weekly report ready"
+                data-status="Accept the report?"
+                data-question="The store recorded €12,680 in revenue from 128 orders in week 24. Are these figures correct?"
+                data-approved="Report accepted"
+                data-receipt="Relaydesk logs your acceptance in the simulated history."
+                data-rejected="Report rejected"
+                data-reason="Relaydesk logs your rejection in the simulated history.">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8"/></svg>
+              <strong>Collect reports</strong>
+            </button>
+            <button type="button" disabled aria-controls="desktop" aria-pressed="false"
+                data-example="shipment"
+                data-pool="Logistics pool"
+                data-task="“Check the shipment status in the carrier portal. Ask before updating the order.”"
+                data-read="Read the order"
+                data-read-note="Find the tracking number"
+                data-search="Track the shipment"
+                data-search-note="Search for TR-812 in the portal"
+                data-check="Compare statuses"
+                data-check-note="Check the order against the carrier"
+                data-review="Wait for approval"
+                data-review-note="You decide whether to update the order"
+                data-file="Order #812"
+                data-company="Parcel Co."
+                data-document="Shipping details"
+                data-reference="Order #812"
+                data-query="TR-812"
+                data-item="Destination"
+                data-unit="Berlin"
+                data-sum="Status"
+                data-original="In transit"
+                data-value="Delivered"
+                data-orders="Shipment tracking"
+                data-number="Tracking ID"
+                data-supplier="Carrier"
+                data-amount="Status"
+                data-match="1 shipment found"
+                data-compare="Shipment status"
+                data-source="Order"
+                data-target="Carrier"
+                data-left="In transit"
+                data-right="Delivered"
+                data-same="New delivery status found"
+                data-status="Update order #812?"
+                data-question="The carrier marked TR-812 as delivered. Update the order to match?"
+                data-approved="Order updated"
+                data-receipt="The simulated order now shows Delivered."
+                data-rejected="Update stopped"
+                data-reason="The order still shows In transit.">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5M7.5 4.5l9 5"/></svg>
+              <strong>Track shipments</strong>
+            </button>
           </div>
+        </section>
+        <section class="cu-work" id="desktop" aria-labelledby="example-title">
           <div class="cu-grid">
             <div class="cu-control">
               <div class="cu-job">
-                <b>Your task</b>
-                <p data-field="task">“Compare the invoice with the purchase order. Wait for my approval before saving.”</p>
+                <h3 id="example-title">Your instructions</h3>
+                <p data-field="task">“Match each invoice to its order. Ask me before saving.”</p>
               </div>
               <div class="cu-steps">
                 <button type="button" disabled aria-pressed="false" aria-controls="cu-source"><span><svg aria-hidden="true"><use href="#icon-eye"/></svg></span><strong data-field="read">Read the invoice</strong><small data-field="read-note">Find the total and order ID in the PDF</small></button>
@@ -132,25 +261,6 @@
               </div>
             </div>
             <div class="cu-stage" aria-live="polite" aria-atomic="true">
-              <svg class="cu-waves" aria-hidden="true" viewBox="0 0 600 400" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="cu-glass" x1="0" x2=".95" y1=".1" y2=".6">
-                    <stop stop-color="#aca2ff"/><stop offset=".37" stop-color="#efdeff"/><stop offset=".61" stop-color="#a79af5"/><stop offset="1" stop-color="#8076fa"/>
-                  </linearGradient>
-                  <linearGradient id="cu-crest" x1=".2" y1=".32" x2=".65" y2=".7">
-                    <stop stop-color="#c5c6fd"/><stop offset=".65" stop-color="#8f7af0"/><stop offset="1" stop-color="#6553d4"/>
-                  </linearGradient>
-                  <linearGradient id="cu-deep" x1="0" y1=".3" x2=".66" y2=".5">
-                    <stop stop-color="#6258e0"/><stop offset=".42" stop-color="#8a6ced"/><stop offset=".78" stop-color="#c8acf6"/><stop offset="1" stop-color="#dfcffd"/>
-                  </linearGradient>
-                </defs>
-                <path fill="url(#cu-glass)" d="M0 0h600v400H0Z"/>
-                <path fill="url(#cu-deep)" d="M0 0H93C225 182 514 17 600 80V400H0Z"/>
-                <path fill="url(#cu-crest)" d="M0 175C210 330 469 40 600 200V400H0Z"/>
-                <path fill="url(#cu-glass)" d="M0 294C85 347 184 347 312 278C453 201 524 330 600 300V400H0Z"/>
-                <path fill="url(#cu-deep)" d="M0 268C161 419 308 394 600 303V400H0Z"/>
-                <path fill="url(#cu-crest)" d="M0 347C184 435 350 280 600 386V400H0Z"/>
-              </svg>
               <div class="cu-window" id="cu-source" hidden>
                 <div class="cu-chrome"><i></i><i></i><i></i><b><svg aria-hidden="true"><use href="#icon-bill"/></svg><span data-field="file">INV-2048.pdf</span></b></div>
                 <div class="cu-invoice">
@@ -158,7 +268,7 @@
                   <h3 data-field="document">Invoice</h3>
                   <div class="cu-flex"><span data-field="reference">INV-2048</span><span data-field="query" class="cu-focus">PO-391</span></div>
                   <div class="cu-line"><span data-field="item">Office chairs</span><span data-field="unit">4 × €1,205.00</span></div>
-                  <div class="cu-flex"><b data-field="sum">Total</b><strong data-field="value" class="cu-focus">€4,820.00</strong></div>
+                  <div class="cu-flex"><b data-field="sum">Total</b><strong data-field="original" class="cu-focus">€4,820.00</strong></div>
                 </div>
               </div>
               <div class="cu-window" id="cu-browser">
@@ -207,104 +317,16 @@
               </div>
             </div>
           </div>
+          <div class="cu-pool">
+            <strong><svg aria-hidden="true"><use href="#icon-screen"/></svg><span data-field="pool">Finance pool</span></strong>
+            <span class="running">8 running</span>
+            <span class="waiting">3 awaiting approval</span>
+            <span class="completed">42 completed</span>
+            <small>Simulation</small>
+          </div>
         </section>
         <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>What does the agent see and send to OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>On each computer, you decide which apps the agent can use. During a real run your server sends screenshots, instructions, task inputs and recent actions to OpenAI. This simulation uses sample data and makes no model calls. <a href="/en/docs/#openai">Data and costs</a></p></details>
       </div>
-      <section class="wrap examples">
-        <h2>What can Relaydesk do for you?</h2>
-        <div class="choices">
-          <button type="button" disabled aria-controls="desktop" aria-pressed="true"
-              data-example="invoice">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v5a2 2 0 0 0 2 2h5m-12 6 2.5 2.5 5.5-5.5"/></svg>
-            <strong>Check invoices</strong>
-            <span>The agent reads the amount in a PDF and compares it with the order in your browser.</span>
-          </button>
-          <button type="button" disabled aria-controls="desktop" aria-pressed="false"
-              data-example="address"
-              data-title="Address transfer"
-              data-task="“Copy the address into the customer form. Wait for me before saving.”"
-              data-read="Read spreadsheet"
-              data-read-note="Find the address and customer ID"
-              data-search="Look up customer"
-              data-search-note="Type K-381 in the browser"
-              data-check="Fill in the form"
-              data-check-note="Copy the street and city"
-              data-review="Wait for approval"
-              data-review-note="You decide whether the agent saves"
-              data-file="Customers.xlsx"
-              data-company="Sample Ltd."
-              data-document="Customers"
-              data-reference="Row 24"
-              data-query="K-381"
-              data-item="Street"
-              data-unit="Lindenweg 12"
-              data-sum="City"
-              data-value="10115 Berlin"
-              data-orders="Customers"
-              data-number="ID"
-              data-supplier="Company"
-              data-amount="City"
-              data-match="1 customer found"
-              data-compare="Customer form"
-              data-source="Street"
-              data-target="City"
-              data-left="Lindenweg 12"
-              data-right="10115 Berlin"
-              data-same="Form filled in"
-              data-status="Save this address?"
-              data-question="The agent filled in the address for K-381 and is waiting for your approval."
-              data-approved="Address saved"
-              data-receipt="Saving was simulated. No customer data changed."
-              data-rejected="Update stopped"
-              data-reason="The address stays unchanged.">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="9" height="12" rx="2"/><path d="M15 5h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3M12 12h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1m6-2h10m-7-3v7"/></svg>
-            <strong>Transfer data</strong>
-            <span>The agent copies customer details from a spreadsheet into a form and waits before saving.</span>
-          </button>
-          <button type="button" disabled aria-controls="desktop" aria-pressed="false"
-              data-example="report"
-              data-title="Weekly report"
-              data-task="“Every Monday, read last week’s revenue and order count from the dashboard.”"
-              data-read="Read revenue"
-              data-read-note="Check last week in the dashboard"
-              data-search="Look up the week"
-              data-search-note="Enter Week 24 in the order history"
-              data-check="Prepare the report"
-              data-check-note="Summarize revenue and orders"
-              data-review="Review the result"
-              data-review-note="You decide whether to accept the report"
-              data-file="Dashboard"
-              data-company="Sample Ltd."
-              data-document="Revenue"
-              data-reference="Online store"
-              data-query="Week 24"
-              data-item="Period"
-              data-unit="7 days"
-              data-sum="Revenue"
-              data-value="€12,680"
-              data-orders="Order history"
-              data-number="Week"
-              data-supplier="Store"
-              data-amount="Revenue"
-              data-match="1 week found · 128 orders"
-              data-compare="Weekly report"
-              data-source="Revenue"
-              data-target="Orders"
-              data-left="€12,680"
-              data-right="128"
-              data-same="Weekly report ready"
-              data-status="Accept the report?"
-              data-question="The store recorded €12,680 in revenue from 128 orders in week 24. Are these figures correct?"
-              data-approved="Report accepted"
-              data-receipt="Relaydesk logs your acceptance in the simulated history."
-              data-rejected="Report rejected"
-              data-reason="Relaydesk logs your rejection in the simulated history.">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8"/></svg>
-            <strong>Collect reports</strong>
-            <span>Every Monday the agent reads your dashboard and brings you the figures for review.</span>
-          </button>
-        </div>
-      </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
           <div>

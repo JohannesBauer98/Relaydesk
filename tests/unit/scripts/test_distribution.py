@@ -71,8 +71,12 @@ class DistributionTests(unittest.TestCase):
         for language, prefix in (("de", ""), ("en", "en")):
             with self.subTest(language=language):
                 page = Page(root / prefix / "index.html")
-                self.assertEqual(list(page.examples), ["invoice", "address", "report"])
-                self.assertTrue({"task", "status", "receipt"} <= page.fields)
+                self.assertEqual(
+                    list(page.examples), ["invoice", "address", "report", "shipment"]
+                )
+                self.assertTrue(
+                    {"task", "status", "receipt", "pool", "original"} <= page.fields
+                )
                 for name, button in page.examples.items():
                     self.assertIn(button["aria-controls"], page.ids)
                     selected = name == "invoice"

@@ -47,6 +47,10 @@ module.exports = async function website(chrome) {
         assert.equal(columns, width === 1280 ? 4 : width === 390 ? 1 : 2);
         assert.equal(await page.locator(".download .install").count(), 5);
       }
+      if (route === home) {
+        const pool = page.locator(".cu-pool");
+        assert.ok(await pool.evaluate(el => el.scrollWidth <= el.clientWidth), "Pool overflow at " + width);
+      }
       if (route.endsWith("/changelog/")) {
         const releases = page.locator(".history details");
         const older = releases.nth(1);
@@ -103,13 +107,18 @@ module.exports = async function website(chrome) {
       }
       await play.click();
       assert.ok(await page.locator("#cu-source").isVisible());
-      for (const example of ["address", "report", "invoice"]) {
+      for (const example of ["address", "report", "shipment", "invoice"]) {
         const choice = page.locator('[data-example="' + example + '"]');
         await choice.click();
         assert.equal(await choice.getAttribute("aria-pressed"), "true");
         assert.equal(await play.getAttribute("data-mode"), "idle");
         assert.ok(await page.locator("#cu-browser").isVisible());
         assert.equal(await page.locator('[data-field="task"]').textContent(), await choice.getAttribute("data-task"));
+        assert.equal(await page.locator('[data-field="pool"]').textContent(), await choice.getAttribute("data-pool"));
+        if (example === "shipment") {
+          assert.equal(await page.locator('[data-field="original"]').textContent(), english ? "In transit" : "Unterwegs");
+          assert.equal(await page.locator('[data-field="value"]').textContent(), english ? "Delivered" : "Zugestellt");
+        }
         if (example === "invoice") assert.equal(await translate.getAttribute("href"), other);
         for (const stage of [0, 1, 2, 3]) {
           const button = steps.nth(stage);
