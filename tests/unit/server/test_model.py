@@ -89,7 +89,7 @@ class TestModel(unittest.TestCase):
                 model.step(**self.args, multi_app=True, shortcut_modifier="cmd")
 
     def test_approval_disallows_preparation_cleanup_and_resumes_with_a_fresh_image(self):
-        args = dict(self.args, multi_app=True, shortcut_modifier="ctrl", can_close_window=True)
+        args = dict(self.args, multi_app=True, shortcut_modifier="ctrl", window_owned=True, can_close_window=True)
         for reply in [message("RESULT: [close-window] Title"), call({"type": "keypress", "keys": ["ctrl", "W"]})]:
             self.post.return_value = response(reply)
             with self.assertRaises(model.ModelError) as error:
@@ -105,6 +105,44 @@ class TestModel(unittest.TestCase):
         context = json.loads(payload["input"][0]["content"][0]["text"])
         self.assertEqual(context["preparation_result"], "Example Domain")
         self.assertEqual(context["decision_number"], 2)
+        self.assertEqual(context["recent_requests"], [])
+
+    def test_approved_decisions_exclude_actions_before_the_pause(self):
+        self.post.return_value = response(call(CLICK))
+        before = {"type": "keypress", "keys": ["Enter"]}
+        after = {"type": "type", "text": "[redacted]"}
+        history = [{"actions": batch} for batch in ([before], [], [CLICK], [after])]
+        args = dict(self.args, history=history, preparation="Example Domain", multi_app=True)
+        _, records = model.step(**args)
+        payload = self.post.call_args.kwargs["json"]
+        context = json.loads(payload["input"][0]["content"][0]["text"])
+        self.assertEqual(context["recent_requests"], [[CLICK], [after]])
+        self.assertEqual(context["decision_number"], 5)
+        self.assertEqual(records[:-1], history)
+
+    def test_preparation_ownership_uses_the_current_observation_only(self):
+        self.post.return_value = response(call(CLICK))
+        history = [{"actions": [{"type": "keypress", "keys": ["ctrl", "n"]}]}]
+        args = dict(self.args, preparing=True, multi_app=True, history=history)
+        for owned, modifier in ((True, "ctrl"), (False, "ctrl"), (None, "cmd"), (True, None)):
+            with self.subTest(owned=owned, modifier=modifier):
+                model.step(**args, shortcut_modifier=modifier, window_owned=owned)
+                instructions = self.post.call_args.kwargs["json"]["instructions"]
+                self.assertEqual("The agent verified that this run opened" in instructions,
+                                 bool(owned and modifier))
+                self.assertIn("Never close it", instructions)
+                self.assertNotIn("[close-window]", instructions)
+                self.assertNotIn("W may only close", instructions)
+
+    def test_preparation_can_reselect_the_launcher_after_losing_focus(self):
+        self.post.return_value = response(call(CLICK))
+        args = dict(self.args, preparing=True, multi_app=True, history=[{"actions": [CLICK]}],
+                    feedback="Focus changed. Reselect an approved app from the launcher.")
+        model.step(**args)
+        instructions = self.post.call_args.kwargs["json"]["instructions"]
+        self.assertIn("reselect that app", instructions)
+        self.assertIn("No shortcuts available", instructions)
+        self.assertNotIn("The agent verified", instructions)
 
     def test_close_only_with_verified_window_and_result(self):
         self.post.return_value = response(message("RESULT: [close-window] sample"))

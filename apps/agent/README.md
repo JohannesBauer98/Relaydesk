@@ -25,7 +25,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Standard user required | All starts | Required | Required | Required |
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
-| [Required approval](../../docs/features/approvals.md) | Pause on the active lease, verify focus and resume in the same window | Shared worker | Shared worker | Shared worker |
+| [Required approval](../../docs/features/approvals.md) | Report window ownership without allowing closure, pause on the active lease and verify focus on resume | Shared worker | Shared worker | Shared worker |
 | Report version on each poll and stop on incompatibility | Exit 1 with installation guidance | Shared helper | Shared helper | Shared helper |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |

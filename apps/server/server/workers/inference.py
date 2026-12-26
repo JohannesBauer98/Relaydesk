@@ -116,6 +116,7 @@ def decide(data: Step, request: Request):
             multi_app=data.multi_app,
             desktop_platform=agent["platform"] if data.full_desktop else None,
             shortcut_modifier=data.shortcut_modifier or data.browser_modifier,
+            window_owned=data.window_owned if data.shortcut_modifier else None,
             can_close_window=job["phase"] != "preparation" and (
                 data.can_close_window if data.shortcut_modifier else data.can_close_browser
             ),

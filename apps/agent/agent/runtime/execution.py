@@ -9,7 +9,7 @@ from relaydesk_client.errors import (
 )
 from relaydesk_diagnostics import event
 
-from agent.permissions.actions import validate
+from agent.permissions.actions import shortcut_key, validate
 
 
 @contextmanager
@@ -79,7 +79,10 @@ def computer(target, lease):
             getattr(target, "shortcut_modifier", None) if multi_app or direct else None
         )
         preparing = getattr(lease, "pause_for_approval", False) is True
-        can_close = bool(not preparing and modifier and getattr(target, "can_close", False) is True)
+        # Ownership is a fact about this observation, independent of whether
+        # the current phase allows closing the window.
+        owned = bool(modifier and getattr(target, "can_close", False) is True)
+        can_close = owned and not preparing
         if resuming:
             if direct and target.focus != paused_focus:
                 raise Stop("Desktop window changed during approval.")
@@ -93,6 +96,7 @@ def computer(target, lease):
                 **({"multi_app": True} if multi_app else {}),
                 "image": encoded,
                 "feedback": feedback,
+                **({"window_owned": owned} if preparing and modifier else {}),
                 **({"can_close_window": True} if can_close else {}),
                 **(
                     {"shortcut_modifier": modifier}
@@ -131,6 +135,8 @@ def computer(target, lease):
                 raise Stop("Invalid action count.")
             for action in actions:
                 validate(action, width, height, modifier)
+                if preparing and shortcut_key(action.get("keys"), modifier) == "w":
+                    raise Stop("Cannot close a window before approval.")
             if multi_app or direct:
                 actions = actions[:1]
             for index, action in enumerate(actions, 1):

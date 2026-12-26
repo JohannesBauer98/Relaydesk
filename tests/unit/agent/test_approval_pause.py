@@ -50,7 +50,9 @@ class ApprovalPause(unittest.TestCase):
         self.api.pause.assert_called_once_with(self.auth, "Example Domain", "YQ==")
         self.assertEqual(self.api.continuation.call_args_list, [call(self.auth)] * 2)
         first, second = [entry.args[0] for entry in self.api.step.call_args_list]
+        self.assertIs(first["window_owned"], True)
         self.assertNotIn("can_close_window", first)
+        self.assertNotIn("window_owned", second)
         self.assertTrue(second["can_close_window"])
         self.assertEqual(second["image"], "Yg==")
         self.assertEqual(second["lease"], first["lease"])
@@ -84,6 +86,22 @@ class ApprovalPause(unittest.TestCase):
             computer(self.target, self.lease)
         self.api.pause.assert_not_called()
         self.target.shortcut.assert_not_called()
+
+    def test_preparation_reports_current_ownership_after_opening_a_window(self):
+        self.target.can_close = False
+        self.target.act.side_effect = lambda _: setattr(self.target, "can_close", True)
+        self.api.step.side_effect = [
+            {"actions": [{"type": "keypress", "keys": ["ctrl", key]}], "result": None}
+            for key in ("n", "W")
+        ]
+        with self.assertRaisesRegex(Stop, "before approval"):
+            computer(self.target, self.lease)
+        first, second = [entry.args[0] for entry in self.api.step.call_args_list]
+        self.assertIs(first["window_owned"], False)
+        self.assertIs(second["window_owned"], True)
+        self.assertNotIn("can_close_window", second)
+        self.target.act.assert_called_once_with({"type": "keypress", "keys": ["ctrl", "n"]})
+        self.api.pause.assert_not_called()
 
     def test_focus_loss_never_falls_back_to_reselecting_an_app(self):
         self.api.continuation.side_effect = [{"status": "running", "timeout": 8}]

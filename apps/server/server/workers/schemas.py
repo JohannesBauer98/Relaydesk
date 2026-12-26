@@ -44,6 +44,7 @@ class Step(Lease):
     full_desktop: StrictBool = False
     multi_app: bool = False
     shortcut_modifier: Literal["cmd", "ctrl"] | None = None
+    window_owned: StrictBool | None = None
     can_close_window: StrictBool = False
     # Accept legacy workers during rolling upgrades.
     can_close_browser: StrictBool = False
