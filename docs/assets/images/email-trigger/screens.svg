@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="800" viewBox="0 0 1160 800" font-family="Inter, Helvetica Neue, Arial, sans-serif">
+<rect x="0" y="0" width="1160" height="800" rx="0" fill="#f5f6fa" stroke="none"/>
+<text x="40" y="41" font-size="13" fill="#6646ce" font-weight="700">01    /    WORKFLOW SETTINGS</text>
+<rect x="40" y="62" width="480" height="702" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="562" y="41" font-size="13" fill="#6646ce" font-weight="700">02    /    EMAIL TRIGGER</text>
+<rect x="562" y="62" width="558" height="702" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="70" y="110" font-size="24" fill="#20232e" font-weight="700">Process invoices</text>
+<text x="70" y="156" font-size="16" fill="#5f677a" font-weight="400">Settings</text>
+<text x="169" y="156" font-size="16" fill="#6646ce" font-weight="600">Triggers</text>
+<rect x="70" y="172" width="420" height="1" rx="0" fill="#e3e5ec" stroke="#e3e5ec"/>
+<rect x="165" y="170" width="75" height="3" rx="1" fill="#6646ce" stroke="#6646ce"/>
+<text x="70" y="208" font-size="15" fill="#5f677a" font-weight="400">Each trigger can start a run independently.</text>
+<text x="70" y="258" font-size="18" fill="#20232e" font-weight="600">Manual</text>
+<rect x="407" y="239" width="80" height="26" rx="13" fill="#e5f6ed" stroke="none"/>
+<text x="422" y="257" font-size="13" fill="#197346" font-weight="600">Enabled</text>
+<text x="70" y="287" font-size="15" fill="#5f677a" font-weight="400">Select Run to submit a job.</text>
+<text x="70" y="367" font-size="18" fill="#20232e" font-weight="600">Schedule</text>
+<rect x="407" y="348" width="80" height="26" rx="13" fill="#f1f2f6" stroke="none"/>
+<text x="437" y="366" font-size="13" fill="#5f677a" font-weight="600">Off</text>
+<text x="70" y="396" font-size="15" fill="#5f677a" font-weight="400">Start recurring runs in a chosen time zone.</text>
+<text x="70" y="508" font-size="18" fill="#20232e" font-weight="600">Email</text>
+<rect x="407" y="489" width="80" height="26" rx="13" fill="#e5f6ed" stroke="none"/>
+<text x="422" y="507" font-size="13" fill="#197346" font-weight="600">Enabled</text>
+<text x="70" y="537" font-size="15" fill="#5f677a" font-weight="400">finance@example.org   ·   IMAP</text>
+<text x="70" y="681" font-size="18" fill="#20232e" font-weight="600">Signed webhook</text>
+<rect x="407" y="662" width="80" height="26" rx="13" fill="#f1f2f6" stroke="none"/>
+<text x="437" y="680" font-size="13" fill="#5f677a" font-weight="600">Off</text>
+<text x="70" y="710" font-size="15" fill="#5f677a" font-weight="400">Accept signed requests from another system.</text>
+<rect x="70" y="320" width="420" height="1" rx="0" fill="#e3e5ec" stroke="#e3e5ec"/>
+<rect x="70" y="460" width="420" height="1" rx="0" fill="#e3e5ec" stroke="#e3e5ec"/>
+<rect x="70" y="636" width="420" height="1" rx="0" fill="#e3e5ec" stroke="#e3e5ec"/>
+<rect x="70" y="410" width="142" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="85" y="435" font-size="14" fill="#20232e" font-weight="600">＋ Add schedule</text>
+<text x="70" y="562" font-size="14" fill="#5f677a" font-weight="400">From billing@example.org   ·   Subject contains “Invoice”</text>
+<rect x="70" y="578" width="61" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="85" y="603" font-size="14" fill="#20232e" font-weight="600">Edit</text>
+<text x="151" y="603" font-size="14" fill="#5f677a" font-weight="500">Remove</text>
+<rect x="70" y="720" width="154" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="85" y="745" font-size="14" fill="#20232e" font-weight="600">Enable webhook</text>
+<text x="592" y="108" font-size="23" fill="#20232e" font-weight="700">Edit email rule</text>
+<text x="1071" y="109" font-size="24" fill="#5f677a" font-weight="400">×</text>
+<text x="592" y="138" font-size="15" fill="#5f677a" font-weight="400">Process invoices</text>
+<text x="592" y="176" font-size="14" fill="#20232e" font-weight="500">Mailbox</text>
+<rect x="592" y="185" width="244" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="210" font-size="14" fill="#5f677a" font-weight="400">New for this workflow    ⌄</text>
+<text x="850" y="176" font-size="14" fill="#20232e" font-weight="500">Provider</text>
+<rect x="850" y="185" width="238" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="862" y="210" font-size="14" fill="#5f677a" font-weight="400">IMAP over TLS                 ⌄</text>
+<text x="592" y="251" font-size="14" fill="#20232e" font-weight="500">Display name</text>
+<rect x="592" y="260" width="496" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="285" font-size="14" fill="#5f677a" font-weight="400">Finance</text>
+<text x="592" y="326" font-size="14" fill="#20232e" font-weight="500">IMAP host</text>
+<rect x="592" y="335" width="380" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="360" font-size="14" fill="#5f677a" font-weight="400">imap.example.org</text>
+<text x="986" y="326" font-size="14" fill="#20232e" font-weight="500">Port</text>
+<rect x="986" y="335" width="102" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="998" y="360" font-size="14" fill="#5f677a" font-weight="400">993</text>
+<text x="592" y="401" font-size="14" fill="#20232e" font-weight="500">Username</text>
+<rect x="592" y="410" width="244" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="435" font-size="14" fill="#5f677a" font-weight="400">finance@example.org</text>
+<text x="850" y="401" font-size="14" fill="#20232e" font-weight="500">Password</text>
+<rect x="850" y="410" width="238" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="862" y="435" font-size="14" fill="#5f677a" font-weight="400">••••••••••••</text>
+<text x="592" y="475" font-size="14" fill="#5f677a" font-weight="400">Credentials are encrypted on the server.</text>
+<rect x="592" y="496" width="496" height="1" rx="0" fill="#e3e5ec" stroke="#e3e5ec"/>
+<text x="592" y="527" font-size="14" fill="#20232e" font-weight="500">Sender address</text>
+<rect x="592" y="536" width="244" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="561" font-size="14" fill="#5f677a" font-weight="400">billing@example.org</text>
+<text x="850" y="527" font-size="14" fill="#20232e" font-weight="500">Subject contains (optional)</text>
+<rect x="850" y="536" width="238" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="862" y="561" font-size="14" fill="#5f677a" font-weight="400">Invoice</text>
+<text x="592" y="602" font-size="14" fill="#20232e" font-weight="500">Run input</text>
+<rect x="592" y="611" width="496" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="604" y="636" font-size="14" fill="#5f677a" font-weight="400">Use the email subject                                                 ⌄</text>
+<text x="592" y="676" font-size="14" fill="#5f677a" font-weight="400">Treat the subject as untrusted input.</text>
+<rect x="843" y="703" width="80" height="38" rx="9" fill="white" stroke="#e3e5ec"/>
+<text x="858" y="728" font-size="14" fill="#20232e" font-weight="600">Cancel</text>
+<rect x="934" y="703" width="154" height="38" rx="9" fill="#6646ce" stroke="#6646ce"/>
+<text x="949" y="728" font-size="14" fill="white" font-weight="600">Save email rule</text>
+</svg>

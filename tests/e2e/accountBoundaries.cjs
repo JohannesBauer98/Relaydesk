@@ -116,11 +116,9 @@ module.exports = async function accountBoundaries(browser) {
     return results;
   });
   assert.deepEqual(ignored, Array(2).fill(["Load models with your API key", ""]));
-  await open("mailbox", 999);
-  assert.equal(await page.locator("dialog[open]").count(), 0);
   data.me.role = "viewer";
   await page.evaluate(async () => (await import("/sync.js")).sync(true));
-  for (const action of ["resetUser", "sso", "openai", "mailbox", "renameWorkspace"]) {
+  for (const action of ["resetUser", "sso", "openai", "renameWorkspace"]) {
     await open(action, 1);
     assert.equal(await page.locator("dialog[open]").count(), 0, action);
   }

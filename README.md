@@ -287,7 +287,7 @@ After server downtime, Relaydesk queues at most one overdue slot per workflow. I
 
 ### Email
 
-Follow the [Microsoft Graph or IMAP setup guide](docs/integrations/mail.md). As an organization admin with admin access to the initial workspace (ID 1), open **Settings → Mailbox connections → Connect mailbox** there. Connect one or more dedicated inboxes and wait for **Last checked**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
+In the initial workspace (ID 1), open **Workflows → workflow name → Workflow settings → Triggers → Add email rule**. An organization admin can [connect Microsoft 365 or IMAP](docs/integrations/mail.md) here. Enter an exact sender, an optional subject substring and a fixed input or the normalized subject. Save the rule and wait for **Last checked** in the trigger panel. Each workflow keeps its own credentials and delivery cursor. Existing shared mailboxes remain selectable.
 
 For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `Read the title`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 

@@ -396,6 +396,32 @@
       "Email": {
         "additionalProperties": false,
         "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Imap"
+              },
+              {
+                "$ref": "#/components/schemas/Graph"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection"
+          },
+          "connection_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connection Revision"
+          },
           "enabled": {
             "const": true,
             "title": "Enabled",

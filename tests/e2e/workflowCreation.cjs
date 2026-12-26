@@ -8,10 +8,14 @@ module.exports = async function workflowCreation(browser) {
   signIn();
   let attempts = 0;
   await p.route("**/*", (route, req) => {
+    if (req.url().endsWith("/api/workflows"))
+      assert.ok(!req.postData().includes("draft-only-secret"));
     if (req.url().endsWith("/api/workflows") && ++attempts === 1)
       return route.fulfill({ status: 409, json: { detail: "Name already taken" } });
-    if (req.url().endsWith("/1/email"))
+    if (req.url().endsWith("/1/email")) {
+      assert.equal(req.postDataJSON().connection.secret, "draft-only-secret");
       return route.fulfill({ status: 422, json: { detail: "Mailbox unavailable" } });
+    }
     return mock(route, req);
   });
   const start = () => p.click('[data-action="flow"]');
@@ -45,7 +49,11 @@ module.exports = async function workflowCreation(browser) {
   await p.fill("[name=input]", "Daily report");
   await p.click("dialog [type=submit]");
   await p.click('[data-trigger="email"]');
-  await p.selectOption("[name=mailbox]", "finance");
+  await p.fill("[name=label]", "Reports inbox");
+  await p.fill("[name=graph_mailbox]", "reports@example.org");
+  await p.fill("[name=graph_tenant_id]", "11111111-1111-1111-1111-111111111111");
+  await p.fill("[name=graph_client_id]", "22222222-2222-2222-2222-222222222222");
+  await p.fill("[name=secret]", "draft-only-secret");
   await p.fill("[name=sender]", "reports@example.org");
   await p.fill("[name=input]", "Email report");
   await p.click("dialog [type=submit]");

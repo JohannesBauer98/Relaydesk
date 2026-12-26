@@ -102,7 +102,6 @@ module.exports = async function workflowBoundaries(browser) {
 
   const degraded = await page.evaluate(async () => {
     const { session } = await import("/core/state.js");
-    const { mailSummary, mailboxStatus } = await import("/features/workflows/mail.js");
     const { triggerPanel } = await import("/features/workflows/triggers.js");
     const { appName, appSummary } = await import("/features/workflows/applications.js");
     const { accessLabel } = await import("/features/workflows/creation.js");
@@ -116,7 +115,9 @@ module.exports = async function workflowBoundaries(browser) {
       { id: "broken", label: "Broken", error: "Sync failed" }];
     const flow = { id: 8, name: "Sample", enabled: true, email: { mailbox: "removed", sender: "demo@example.org" },
       schedule: { cron: "0 * * * *", timezone: "Invalid/Zone", next_at: "2026-03-01T10:00:00Z" } };
-    const pending = mailSummary(), status = mailboxStatus(), fallback = triggerPanel(flow);
+    const pending = triggerPanel({ ...flow, email: { mailbox: "missing" } });
+    const status = triggerPanel({ ...flow, email: { mailbox: "broken" } });
+    const fallback = triggerPanel(flow);
     session.me.role = "viewer";
     const readOnly = appSummary(flow, session.state.agents);
     const paused = triggerPanel({ ...flow, enabled: false });
@@ -129,14 +130,13 @@ module.exports = async function workflowBoundaries(browser) {
       path: appName("/folder/"), label: accessLabel([{ poll_mode: "managed", approved_apps: ["a", "b"] }]) };
   });
   assert.equal(degraded.readOnly, "");
-  assert.match(degraded.pending, /Waiting for a successful inbox check/);
-  assert.match(degraded.status, /Connecting…/);
+  assert.match(degraded.pending, /Connecting…/);
   assert.match(degraded.status, /Sync failed/);
-  assert.match(degraded.status, /tag red/);
+  assert.match(degraded.status, /class="error"/);
   assert.match(degraded.fallback, /browser time/);
   assert.match(degraded.fallback, /Mailbox unavailable/);
   assert.match(degraded.fallback, /Select a configured mailbox/);
-  assert.doesNotMatch(degraded.fallback, /data-action="email:8"/);
+  assert.match(degraded.fallback, /data-action="email:8"/);
   assert.match(degraded.paused, /Paused/);
   assert.match(degraded.waiting, /No reported allowlist/);
   assert.doesNotMatch(degraded.waiting, /Hidden until done|Approve action|Audit log/);

@@ -45,6 +45,10 @@ def verify_connections(c):
     for encrypted in (mail, sso):
         if encrypted is not None:
             cipher().decrypt(encrypted)
+    for (connection,) in c.execute(
+        "SELECT encrypted_connection FROM mail_feed WHERE workflow_id IS NOT NULL"
+    ):
+        cipher().decrypt(connection)
 
 
 def migrate():
@@ -102,6 +106,7 @@ def migrate():
             "012_identity.sql",
             "013_workflow_versions.sql",
             "014_access_windows.sql",
+            "015_workflow_mail.sql",
         )
         verify_connections(c)
         audit(c, "system", "schema.applied", "database")

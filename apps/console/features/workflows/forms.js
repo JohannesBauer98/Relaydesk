@@ -3,7 +3,7 @@ import { form } from "../../components/modal.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
 import { $, dlg } from "../../components/dom.js";
-import { providerName, readyBoxes } from "./mail.js";
+import { bindMailbox, mailboxFields, mailboxFor } from "./mail.js";
 import { secret } from "../../components/secret.js";
 
 function triggerInput(value = "") {
@@ -81,21 +81,11 @@ function scheduleForm(f, stage) {
   };
 }
 function emailForm(f, stage) {
-  const boxes = readyBoxes();
   const rule = f.email;
   form(
     rule ? "Edit email rule" : "Add email rule",
     `<p>${esc(f.name)}</p>` +
-      select(
-        "mailbox",
-        "Mailbox",
-        [
-          ["", "Choose a mailbox"],
-          ...boxes.map((m) => [m.id, m.label + " · " + providerName(m)]),
-        ],
-        rule?.mailbox || (boxes.length === 1 ? boxes[0].id : ""),
-      ) +
-      `
+      mailboxFields(f) + `
     <label>Sender address<input name="sender" type="email" placeholder="reports@example.org" required maxlength="254" value="${esc(rule?.sender)}"></label>
     <small>Use one exact address. Sender matching alone cannot verify identity.</small>
     <label>Subject contains (optional)<input name="subject" maxlength="180" placeholder="Any subject" value="${esc(rule?.subject)}"></label>` +
@@ -118,7 +108,7 @@ function emailForm(f, stage) {
         throw new Error("Provide a fixed input for matching emails.");
       const payload = {
         enabled: true,
-        mailbox: d.mailbox,
+        ...readMailbox(d),
         sender: d.sender.trim(),
         subject: d.subject.trim(),
         input_mode: d.input_mode,
@@ -129,6 +119,7 @@ function emailForm(f, stage) {
       done("Email rule saved");
     },
   );
+  const readMailbox = bindMailbox(f);
   const mode = dlg.querySelector("[name=input_mode]");
   mode.onchange = () => {
     const fixed = mode.value === "fixed";
@@ -142,7 +133,8 @@ function removeTrigger(f, kind) {
   const label = kind === "schedule" ? "schedule" : "email rule";
   form(
     "Remove " + label + "?",
-    `<p>New runs will no longer start from this ${label} for ${esc(f.name)}.</p>`,
+    `<p>New runs will no longer start from this ${label} for ${esc(f.name)}.</p>` +
+      (kind === "email" && mailboxFor(f)?.workflow_id ? note("This also deletes the mailbox credentials and delivery cursor for this workflow.") : ""),
     "Remove " + label,
     async () => {
       await api(`/workflows/${f.id}/${kind}`, { enabled: false });

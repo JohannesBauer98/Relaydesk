@@ -57,7 +57,8 @@ module.exports = async function triggerBoundaries(browser) {
   await close();
 
   await open("email");
-  assert.equal(await field("mailbox").inputValue(), "finance");
+  assert.equal(await field("mailbox").inputValue(), "private");
+  await field("mailbox").selectOption("finance");
   await field("sender").fill("demo@example.org");
   await field("input").fill(" ");
   await submit();

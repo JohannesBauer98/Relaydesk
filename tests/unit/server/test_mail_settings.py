@@ -1,6 +1,6 @@
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
 
@@ -9,6 +9,13 @@ from tests.unit.server.test_mail import GRAPH, IMAP
 
 
 class MailSettings(unittest.TestCase):
+    def test_workflow_admin_cannot_set_provider_credentials(self):
+        c = Mock()
+        c.execute.return_value.fetchone.return_value = None
+        with self.assertRaises(HTTPException) as denied:
+            mail_settings.workflow_connection(c, 9, Mock(), {"org_admin": False})
+        self.assertEqual(denied.exception.status_code, 403)
+
     def test_graph_rotation_and_identity(self):
         with mail.account(GRAPH):
             original = mail.identity()

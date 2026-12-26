@@ -86,22 +86,6 @@ async function api(route, req) {
     else assert.equal(body.api_key, "sample-secret-1234");
     return ok({ models: ["dynamic-model", "gpt-6-luna"] });
   }
-  if (url === "settings/mail") {
-    assert.equal(me.role, "admin");
-    assert.equal(req.method(), "PUT");
-    assert.equal(body.revision, state.mail_revision++);
-    if (body.connection) {
-      const { secret, label, provider, ...connection } = body.connection;
-      assert.equal(provider, "imap");
-      assert.equal(connection.imap_port, "993");
-      assert.equal(secret, body.id ? undefined : "sample-mail");
-      state.mailboxes = [{ id: "sample", label, provider, connection: { label, ...connection } }];
-    } else {
-      assert.equal(body.id, "sample");
-      state.mailboxes = [];
-    }
-    return ok({});
-  }
   if (url === "settings/openai") {
     assert.equal(me.role, "admin");
     assert.equal(req.method(), "PUT");
@@ -185,6 +169,18 @@ async function api(route, req) {
     assert.equal(me.role, "admin");
     const key = url.split("/")[2];
     const value = { ...body, error: null };
+    if (key === "email" && value.connection) {
+      const { secret, label, provider, ...connection } = value.connection;
+      assert.equal(provider, "imap");
+      assert.equal(connection.imap_port, "993");
+      assert.equal(secret, value.mailbox ? undefined : "sample-mail");
+      delete value.connection;
+      value.mailbox = "sample";
+      state.mailboxes = [{ id: "sample", workflow_id: 1, connection_revision: 0,
+        label, provider, connection: { label, ...connection } }];
+    }
+    if (key === "email" && !body.enabled)
+      state.mailboxes = state.mailboxes.filter(m => m.workflow_id !== 1);
     if (key === "schedule") value.next_at = "2026-02-02T08:00:00Z";
     state.workflows[0][key] = body.enabled ? value : null;
     return ok(value);

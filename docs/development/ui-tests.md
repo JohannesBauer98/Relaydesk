@@ -47,3 +47,7 @@ after signing back in.
 Run `RELAYDESK_REVIEW_IMAGE=/tmp/relaydesk-review.png make test-ui` with
 a fresh output path to capture the synthetic history page. Use separate
 paths for each revision and verify both images before posting.
+
+## Workflow email triggers
+
+Compare the [design](../assets/images/email-trigger/screens.svg) with the synthetic workflow at 1290 × 815 pixels [before](../assets/images/email-trigger/before.png) and [after](../assets/images/email-trigger/after.png). The [workflow settings](../assets/images/email-trigger/settings.png) and [email rule dialog](../assets/images/email-trigger/rule.png) show an example invoice workflow. The mobile smoke test adds, edits and removes an IMAP connection without a preconfigured inbox.

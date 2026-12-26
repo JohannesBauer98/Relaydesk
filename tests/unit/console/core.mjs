@@ -178,17 +178,17 @@ test("workflow summaries reflect access, available setup steps and saved approva
 });
 
 test("email setup follows the initial workspace ID across renames", async () => {
-  const { mailSummary, mailboxStatus } = await import("../../../apps/console/features/workflows/mail.js");
+  const { mailSummary } = await import("../../../apps/console/features/workflows/mail.js");
   const { triggerPanel } = await import("../../../apps/console/features/workflows/triggers.js");
   session.me = { role: "admin", org_admin: true, workspace_id: 1 };
   session.state = { mailboxes: [], mail_revision: 0, workspaces: [{ id: 1, name: "Invoices" }] };
-  assert.match(mailSummary(), /Connect a mailbox in Settings/);
-  assert.match(mailboxStatus(), /Connect mailbox/);
+  assert.match(mailSummary(), /Connect a mailbox for this workflow/);
+  assert.match(triggerPanel({}), /Add email rule/);
   session.me.org_admin = false;
   assert.match(mailSummary(), /Ask an organization administrator/);
   session.me.workspace_id = 2;
   session.me.org_admin = true;
-  assert.match(mailboxStatus(), /only in the initial workspace/);
-  assert.doesNotMatch(mailboxStatus(), /Connect mailbox|Default/);
+  assert.match(mailSummary(), /only in the initial workspace/);
+  assert.doesNotMatch(mailSummary(), /Connect mailbox|Default/);
   assert.doesNotMatch(triggerPanel({}), /View settings|Add email rule/);
 });
