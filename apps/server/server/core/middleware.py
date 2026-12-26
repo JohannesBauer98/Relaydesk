@@ -122,9 +122,14 @@ async def trace(request: Request, call_next):
             response = error(500, "Request failed. Check the server logs.")
             response.headers["Cache-Control"] = "no-store"
         status = response.status_code
-        failed = status >= 400
+        challenge = (
+            phase == "login"
+            and status == 401
+            and response.headers.get("X-Relaydesk-MFA") == "required"
+        )
+        failed = status >= 400 and not challenge
         level = "INFO" if phase != "api" else "DEBUG"
-        denied = status in (401, 403) or (
+        denied = (failed and status in (401, 403)) or (
             phase == "sso" and status == 303 and response.headers.get("location") == "/?sso_error=1"
         )
         if failed or denied:

@@ -8,6 +8,8 @@ export function endpoint(path) {
   return "/api" + (local ? "/workspaces/" + ws : "") + path;
 }
 
+export class MfaRequired extends Error {}
+
 async function api(path, body, method = body ? "POST" : "GET") {
   const epoch = session.epoch;
   const started = performance.now();
@@ -25,6 +27,8 @@ async function api(path, body, method = body ? "POST" : "GET") {
     throw error;
   });
   if (epoch !== session.epoch) throw new Error("Session changed.");
+  if (path === "/login" && res.status === 401 && res.headers.get("X-Relaydesk-MFA") === "required")
+    throw new MfaRequired("Verification required");
   if (!res.ok) record([401, 403].includes(res.status) ? "AUTH_DENIED" : "REQUEST_FAILED",
     res.status, res.headers.get("X-Request-ID"), performance.now() - started);
   if (res.status === 401 && path !== "/login" && path !== "/sso/config") {

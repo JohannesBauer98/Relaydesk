@@ -112,6 +112,10 @@ from an API response or the `request_id` from a technical event. For background
 work, use the run ID and UTC time. Organization administrators can find
 unscoped events such as failed sign-ins in the original workspace.
 
+During local sign-in, `REQUEST_OK` with status 401 and phase `login` means
+the server requested a second factor. This intermediate response creates
+no session or denial record. Invalid passwords and codes produce `AUTH_DENIED`.
+
 A failed audit insert aborts the associated database transaction. This cannot
 undo an external action already taken. Failure reporting uses a separate
 transaction. During a database outage it can leave an `AUDIT_FAILED` record

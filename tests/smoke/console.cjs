@@ -29,6 +29,7 @@ const smoke = require("../e2e/smoke.cjs");
     await require("../e2e/accessDenials.cjs")(browser);
     await require("../e2e/hostGuide.cjs")(browser);
     await require("../e2e/sso.cjs")(browser);
+    await require("../e2e/mfaLogin.cjs")(browser);
     await require("../e2e/identity.cjs")(browser);
     await require("../e2e/versions.cjs")(browser);
     await require("../e2e/readiness.cjs")(browser);
