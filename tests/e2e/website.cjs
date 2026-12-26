@@ -51,32 +51,55 @@ module.exports = async function website(chrome) {
     }
     if (route === home) {
       assert.equal(await page.locator("#workflow, #downloads").count(), 0);
-      assert.equal(await page.locator(".actions a.primary").getAttribute("href"), home + "demo/");
+      assert.equal(await page.locator("#setup .links a[href$='/demo/']").getAttribute("href"), home + "demo/");
       assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "docs/");
       await page.locator(".menu").click();
       await page.locator("#navigation").waitFor();
       await page.keyboard.press("Escape");
       assert.ok(await page.locator("#navigation").isHidden());
+      const translate = page.locator(".switch a:not([aria-current])");
+      const other = english ? "/" : "/en/";
+      const play = page.locator("#cu-play");
+      const steps = page.locator(".cu-steps button");
+      assert.ok(await page.locator("#cu-browser").isVisible());
+      await play.click();
+      assert.ok(await page.locator("#cu-source").isVisible());
+      await play.click();
+      assert.equal(await play.getAttribute("data-mode"), "paused");
+      assert.equal(await translate.getAttribute("href"), other + "?step=0");
+      await play.click();
+      assert.equal(await play.getAttribute("data-mode"), "playing");
+      await page.locator("#pending").waitFor({ timeout: 15000 });
+      assert.equal(await play.getAttribute("data-mode"), "finished");
       for (const result of ["approved", "rejected"]) {
         await page.locator('[data-show="' + result + '"]').click();
         assert.ok(await page.locator("#" + result).isVisible());
         await page.locator('[data-show="pending"]').click();
         assert.ok(await page.locator("#pending").isVisible());
       }
-      const translate = page.locator(".switch a:not([aria-current])");
-      const other = english ? "/" : "/en/";
+      await play.click();
+      assert.ok(await page.locator("#cu-source").isVisible());
       for (const example of ["address", "report", "invoice"]) {
         const choice = page.locator('[data-example="' + example + '"]');
         await choice.click();
         assert.equal(await choice.getAttribute("aria-pressed"), "true");
-        assert.ok(await page.locator("#pending").isVisible());
+        assert.equal(await play.getAttribute("data-mode"), "idle");
+        assert.ok(await page.locator("#cu-browser").isVisible());
         assert.equal(await page.locator('[data-field="task"]').textContent(), await choice.getAttribute("data-task"));
+        if (example === "invoice") assert.equal(await translate.getAttribute("href"), other);
+        for (const stage of [0, 1, 2, 3]) {
+          const button = steps.nth(stage);
+          await button.click();
+          assert.equal(await button.getAttribute("aria-pressed"), "true");
+          assert.equal(await page.locator(".cu-window:visible").count(), 1);
+          assert.ok(await page.locator("#" + await button.getAttribute("aria-controls")).isVisible());
+        }
+        assert.ok(await page.locator("#pending").isVisible());
         assert.equal(await page.locator('[data-field="status"]').textContent(), await choice.getAttribute("data-status"));
-        if (example === "invoice") break;
         await page.locator('[data-show="approved"]').click();
-        assert.equal(await translate.getAttribute("href"), other + "?example=" + example + "&decision=approved");
+        const prefix = example === "invoice" ? "?" : "?example=" + example + "&";
+        assert.equal(await translate.getAttribute("href"), other + prefix + "decision=approved");
       }
-      assert.equal(await translate.getAttribute("href"), other);
       await page.locator(".privacy summary").click();
       assert.ok(await page.locator('.privacy a[href="' + home + 'docs/#openai"]').isVisible());
       const art = page.locator('#setup img[src="/network.svg"]');
