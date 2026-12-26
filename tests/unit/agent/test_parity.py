@@ -66,6 +66,50 @@ class InterfaceParity(unittest.TestCase):
         self.assertNotIn(self.secret, repr(events))
         return events[-1]
 
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_linux_package_grant_matches_preview_and_expires_on_removal(self):
+        from agent.access import AccessGuard, allowed
+
+        self.vault.get_password.return_value = json.dumps(
+            dict(url=self.url, token=self.secret, mode="managed", revision="fixture")
+        )
+        self.addCleanup(os.umask, os.umask(0o077))
+        root = Path.home().resolve()
+        binary = root / "usr/lib/reader/reader"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"\x7fELF")
+        binary.chmod(0o755)
+        entry = root / "usr/share/applications/reader.desktop"
+        entry.parent.mkdir(parents=True)
+        entry.write_text(
+            "[Desktop Entry]\nType=Application\nName=Reader\nCategories=Viewer;\n"
+            f'Exec="{binary}" %U\n'
+        )
+        path = str(binary)
+        with patch.multiple(
+            "agent.discovery", _LINUX_ROOT=root, _LINUX_UID=root.stat().st_uid
+        ):
+            preview = self.cli("--managed-apps", "--list-desktop-apps")
+            self.assertIn(f"Reader = {path}", preview)
+            self.assertEqual(
+                self.helper("apps", revision="fixture")[1]["apps"],
+                [dict(name="Reader", path=path, allowed=False)],
+            )
+            self.cli("profile", "apps", "--allow", str(binary.parent), expected=1)
+            self.cli("profile", "apps", "--allow", path)
+            self.assertEqual(
+                self.helper("apps", revision="fixture")[1]["apps"],
+                [dict(name="Reader", path=path, allowed=True)],
+            )
+            guard = AccessGuard(root / "stop", "fixture", [path])
+            self.assertFalse(guard.exists())
+            entry.unlink()
+            self.assertEqual(self.helper("apps", revision="fixture")[1]["apps"], [])
+            self.assertTrue(guard.exists())
+            self.assertEqual(allowed("fixture"), set())
+            self.post.assert_not_called()
+
     def test_inventory_growth_does_not_remove_existing_grants(self):
         from agent.access import allowed, reconcile
         from agent.discovery import discover

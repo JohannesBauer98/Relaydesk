@@ -73,6 +73,28 @@ class GtkTests(unittest.TestCase):
             switch = next(item for item in row.get_children() if isinstance(item, Gtk.Switch))
             self.assertEqual(switch.get_sensitive(), editable)
 
+    def test_search_and_switch_keep_the_package_executable_path(self):
+        window = self.window()
+        path = "/usr/lib/firefox-esr/firefox-esr"
+        window.received_apps(window.revision, True, {"apps": [
+            dict(name="Firefox ESR", path=path, allowed=False),
+            dict(name="Web", path="/usr/bin/epiphany", allowed=False),
+        ]})
+        window.search.set_text("firefox")
+        window.render_apps()
+        header, row = window.app_list.get_children()
+        self.assertEqual(header.get_text(), "Other apps")
+        label, switch = row.get_children()
+        self.assertEqual(label.get_text(), "Firefox ESR")
+        self.assertEqual(label.get_tooltip_text(), path)
+        with patch.object(window, "access") as access:
+            switch.emit("state-set", True)
+            access.assert_called_once_with(path=path, allow=True)
+        window.received_apps(window.revision, True, {"allowed": [path]})
+        header, row = window.app_list.get_children()
+        self.assertEqual(header.get_text(), "Allowed apps")
+        self.assertTrue(row.get_children()[1].get_active())
+
     def test_icon_and_login_failures_restore_previous_values(self):
         icon_path = self.folder / "relaydesk/icons.json"
         icon_path.parent.mkdir()

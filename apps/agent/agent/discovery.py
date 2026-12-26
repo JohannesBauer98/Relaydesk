@@ -5,6 +5,7 @@ import os
 import plistlib
 import re
 import shlex
+import stat
 import subprocess
 import sys
 from functools import lru_cache
@@ -153,10 +154,95 @@ def mac_apps(folder, system=False, *, managed=False, target=None):
             continue
 
 
-def linux_apps(entries, binaries):
-    for desktop in sorted(entries.glob("*.desktop")):
+_LINUX_ROOT = Path("/")
+_LINUX_UID = 0
+_LINUX_BINS = ("usr/bin", "usr/local/bin", "usr/games", "usr/local/games")
+_LINUX_PACKAGES = ("opt",) + tuple(
+    f"{prefix}/{name}"
+    for prefix in ("usr", "usr/local")
+    for name in ("lib", "lib32", "lib64", "libexec")
+)
+_LINUX_LAUNCHERS = {
+    "bash", "busybox", "dash", "env", "fish", "flatpak", "gtk-launch",
+    "ksh", "node", "perl", "pkexec", "ruby", "sh", "snap", "xdg-open", "zsh",
+}
+
+
+def _linux_protected(path):
+    # Check ancestors first. In particular /opt and /usr/local can contain
+    # user-maintained trees, even when the final file belongs to root.
+    current = _LINUX_ROOT
+    for part in path.relative_to(_LINUX_ROOT).parts:
+        current /= part
+        info = current.lstat()
+        if (
+            info.st_uid != _LINUX_UID
+            or info.st_mode & 0o022
+            or stat.S_ISLNK(info.st_mode)
+        ):
+            return False
+    return True
+
+
+def _linux_entries():
+    seen = set()
+    for directory in ("usr/local/share/applications", "usr/share/applications"):
+        entries = _LINUX_ROOT / directory
         try:
-            if desktop.is_symlink() or desktop.stat().st_size > 256 * 1024:
+            if not _linux_protected(entries):
+                continue
+            for desktop in sorted(entries.glob("*.desktop")):
+                # The higher-priority system entry can hide a packaged app.
+                if desktop.name not in seen:
+                    seen.add(desktop.name)
+                    yield desktop
+        except OSError:
+            continue
+
+
+def _linux_executable(program):
+    # Never search the environment's PATH or guess a binary inside a package.
+    path = Path(program)
+    if path.name in _LINUX_LAUNCHERS or re.search(r"\.so(?:\.\d+)*$", path.name):
+        return None
+    if path.is_absolute():
+        relative = path.relative_to(_LINUX_ROOT)
+        if ".." in relative.parts or not (
+            str(relative.parent) in _LINUX_BINS
+            or any(relative.is_relative_to(folder) for folder in _LINUX_PACKAGES)
+        ):
+            return None
+        candidates = (path,)
+    elif re.fullmatch(r"[a-zA-Z0-9_.+-]+", program) and program not in (".", ".."):
+        candidates = (_LINUX_ROOT / folder / program for folder in _LINUX_BINS)
+    else:
+        return None
+
+    for candidate in candidates:
+        try:
+            if not _linux_protected(candidate):
+                return None
+        except FileNotFoundError:
+            continue
+        # A blocked registration must not fall through to a different app.
+        if (
+            not _UNSAFE.search(str(candidate.relative_to(_LINUX_ROOT)))
+            and not candidate.stat().st_mode & (stat.S_ISUID | stat.S_ISGID)
+            and installed(candidate)
+        ):
+            return candidate
+        return None
+    return None
+
+
+def linux_apps():
+    for desktop in _linux_entries():
+        try:
+            if (
+                not _linux_protected(desktop)
+                or not desktop.is_file()
+                or desktop.stat().st_size > 256 * 1024
+            ):
                 continue
             config = configparser.ConfigParser(interpolation=None, strict=False)
             config.read(desktop, encoding="utf-8")
@@ -209,13 +295,8 @@ def linux_apps(entries, binaries):
             program, *args = shlex.split(item["Exec"])
             if any(arg not in ("%f", "%F", "%u", "%U") for arg in args):
                 continue
-            if (
-                not re.fullmatch(r"[a-zA-Z0-9_.+-]+", program)
-                and not Path(program).is_absolute()
-            ):
-                continue
-            path = binaries / program
-            if path.parent == binaries and installed(path):
+            path = _linux_executable(program)
+            if path is not None:
                 yield item["Name"], path
         except (OSError, ValueError, KeyError, RuntimeError, configparser.Error):
             continue
@@ -282,7 +363,7 @@ def discover(*, managed=False, target=None):
     elif sys.platform == "win32":
         candidates = windows_apps()
     elif sys.platform == "linux":
-        candidates = linux_apps(Path("/usr/share/applications"), Path("/usr/bin"))
+        candidates = linux_apps()
     else:
         return {}
     apps = {}

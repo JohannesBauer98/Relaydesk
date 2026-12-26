@@ -17,6 +17,13 @@ class DiscoveryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
+        # Model protected system directories even on a group-writable checkout.
+        self.addCleanup(os.umask, os.umask(0o077))
+        system = patch.multiple(
+            discovery, _LINUX_ROOT=self.root, _LINUX_UID=self.root.stat().st_uid
+        )
+        system.start()
+        self.addCleanup(system.stop)
 
     def binary(self, name, data):
         file = self.root / name
@@ -25,13 +32,22 @@ class DiscoveryTests(unittest.TestCase):
         file.chmod(0o755)
         return file
 
+    def desktop(self, name, command, *, category="Viewer", flags="", prefix="usr"):
+        return self.binary(
+            f"{prefix}/share/applications/{name}.desktop",
+            (
+                f"[Desktop Entry]\nType=Application\nName={name}\n"
+                f"Categories={category};\nExec={command}\n{flags}"
+            ).encode(),
+        )
+
     @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
     @patch("sys.platform", "linux")
     def test_registered_apps_only(self):
-        app = self.binary("sample-viewer", b"\x7fELF")
-        self.binary("sample-terminal", b"\x7fELF")
-        self.binary("script", b"#!/bin/sh")
-        (self.root / "link").symlink_to(app)
+        app = self.binary("usr/bin/sample-viewer", b"\x7fELF")
+        self.binary("usr/bin/sample-terminal", b"\x7fELF")
+        self.binary("usr/bin/script", b"#!/bin/sh")
+        (self.root / "usr/bin/link").symlink_to(app)
         for label, command in [
             ("New Viewer", "sample-viewer %U"),
             ("Arg", "sample-viewer --eval hi"),
@@ -40,18 +56,107 @@ class DiscoveryTests(unittest.TestCase):
             ("Link", "link"),
             ("Invalid", ""),
         ]:
-            self.binary(
-                label + ".desktop",
-                (
-                    f"[Desktop Entry]\nType=Application\nName={label}\nCategories=Viewer;\nExec={command}\n"
-                ).encode(),
-            )
-        with patch.object(
-            discovery,
-            "linux_apps",
-            return_value=discovery.linux_apps(self.root, self.root),
+            self.desktop(label, command)
+        self.assertEqual(discovery.discover(), {"New Viewer": str(app)})
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_linux_desktop_entries_select_exact_native_package_paths(self):
+        expected = {}
+        for label, relative in (
+            ("Firefox ESR", "usr/lib/firefox-esr/firefox-esr"),
+            ("Editor", "usr/bin/editor"),
+            ("Multiarch", "usr/lib/aarch64-linux-gnu/reader/viewer"),
+            ("Viewer", "usr/lib64/viewer/bin/viewer"),
+            ("Player", "usr/lib32/player/run"),
+            ("Mail", "usr/libexec/mail"),
+            ("Vendor", "opt/Example Suite/bin/editor"),
+            ("Local", "usr/local/lib/reader/reader"),
+            ("Local Helper", "usr/local/libexec/viewer"),
         ):
-            self.assertEqual(discovery.discover(), {"New Viewer": str(app)})
+            path = self.binary(relative, b"\x7fELF")
+            self.desktop(label, f'"{path}" %u', category="Network;WebBrowser")
+            expected[label] = str(path)
+        self.binary("usr/lib/firefox-esr/unregistered", b"\x7fELF")
+        self.desktop("Unregistered", "unregistered")
+        self.desktop("Missing", "missing")
+        self.desktop("Z Alias", expected["Viewer"])
+        with patch.object(discovery.subprocess, "run") as run:
+            self.assertEqual(discovery.discover(), expected)
+            self.assertEqual(discovery.discover(managed=True), expected)
+            self.assertEqual(
+                discovery.discover(managed=True, target=expected["Viewer"]),
+                {"Viewer": expected["Viewer"]},
+            )
+            run.assert_not_called()
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_linux_fixed_search_order_and_desktop_overrides(self):
+        app = self.binary("usr/bin/viewer", b"\x7fELF")
+        self.binary("usr/local/bin/viewer", b"\x7fELF")
+        local = self.binary("usr/local/bin/editor", b"\x7fELF")
+        game = self.binary("usr/games/puzzle", b"\x7fELF")
+        self.desktop("Viewer", "viewer %F")
+        self.desktop("Editor", "editor", prefix="usr/local")
+        self.desktop("Puzzle", "puzzle", category="Game")
+        self.desktop("Hidden", "viewer")
+        self.desktop("Hidden", "viewer", prefix="usr/local", flags="Hidden=true")
+        self.desktop("Spoof", "viewer", prefix="home/user/.local")
+        self.binary("usr/bin/blocked", b"#!/bin/sh")
+        self.binary("usr/local/bin/blocked", b"\x7fELF")
+        self.desktop("Blocked", "blocked")
+        with patch.dict(
+            os.environ, PATH=str(local.parent),
+            XDG_DATA_DIRS=str(self.root / "home/user/.local/share"),
+        ):
+            self.assertEqual(
+                discovery.discover(managed=True),
+                {"Viewer": str(app), "Editor": str(local), "Puzzle": str(game)},
+            )
+        (self.root / "usr/local/share/applications").chmod(0o777)
+        self.assertEqual(dict(discovery.linux_apps())["Hidden"], app)
+        self.assertNotIn("Editor", dict(discovery.linux_apps()))
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_linux_rejects_untrusted_paths_wrappers_and_unsafe_packages(self):
+        app = self.binary("opt/reader/bin/viewer", b"\x7fELF")
+        (app.parent / "alias").symlink_to(app)
+        (self.root / "opt/linked").symlink_to(app.parent, target_is_directory=True)
+        self.binary("opt/reader/bin/wrapper", b"#!/bin/sh")
+        self.binary("opt/terminal/bin/viewer", b"\x7fELF")
+        self.binary("usr/lib-other/viewer", b"\x7fELF")
+        self.binary("home/user/viewer", b"\x7fELF")
+        self.binary("usr/lib/privileged", b"\x7fELF").chmod(0o4755)
+        for name in ("flatpak", "snap", "bash", "libviewer.so.1"):
+            self.desktop(name, self.binary(f"usr/lib/{name}", b"\x7fELF"))
+        rejected = (
+            "opt/linked/viewer",
+            "opt/reader/bin/alias",
+            "opt/reader/bin/wrapper",
+            "opt/reader/bin/../bin/viewer",
+            "opt/terminal/bin/viewer",
+            "usr/lib-other/viewer",
+            "home/user/viewer",
+            "usr/lib/privileged",
+        )
+        for i, program in enumerate(rejected):
+            self.desktop(f"Rejected{i}", self.root / program)
+        self.desktop("Extra options", f"{app} --private-window %u")
+        self.desktop("Settings", app, category="Viewer;Settings")
+        self.desktop("Flatpak launcher", "/usr/bin/flatpak run example.Reader")
+        self.desktop("Relative", "opt/reader/bin/viewer")
+        self.desktop("Writable", app).chmod(0o666)
+        self.assertEqual(discovery.discover(managed=True), {})
+        self.desktop("Reader", app)
+        with patch.object(discovery, "_LINUX_UID", -1):
+            self.assertEqual(discovery.discover(managed=True), {})
+        for part in (app, app.parent, app.parent.parent):
+            part.chmod(0o775)
+            self.assertEqual(discovery.discover(managed=True), {})
+            part.chmod(0o755)
+        self.assertEqual(discovery.discover(managed=True), {"Reader": str(app)})
 
     @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
     @patch("sys.platform", "darwin")
@@ -218,7 +323,7 @@ class DiscoveryTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
     @patch("sys.platform", "linux")
     def test_hidden_and_non_gui_registrations_do_not_enter_launcher(self):
-        self.binary("reader", b"\x7fELF")
+        self.binary("usr/bin/reader", b"\x7fELF")
         for index, (category, command, flags) in enumerate([
             ("Viewer", "reader", "NoDisplay=true"),
             ("Viewer", "reader", "Terminal=true"),
@@ -226,11 +331,8 @@ class DiscoveryTests(unittest.TestCase):
             ("Other", "reader", ""),
             ("Viewer", "../reader", ""),
         ]):
-            self.binary(
-                f"entry{index}.desktop",
-                f"[Desktop Entry]\nType=Application\nName=Reader\nCategories={category};\nExec={command}\n{flags}".encode(),
-            )
-        self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [])
+            self.desktop(f"entry{index}", command, category=category, flags=flags)
+        self.assertEqual(list(discovery.linux_apps()), [])
 
     @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
     @patch("sys.platform", "darwin")
@@ -272,8 +374,8 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(discovery.discover(), {})
         with patch("sys.platform", "linux"):
             self.assertFalse(discovery.installed(self.root))
-            self.binary("large.desktop", b"x" * (256 * 1024 + 1))
-            self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [])
+            self.binary("usr/share/applications/large.desktop", b"x" * (256 * 1024 + 1))
+            self.assertEqual(list(discovery.linux_apps()), [])
         with patch("sys.platform", "darwin"):
             path = self.root / "Example.app"
             self.assertFalse(discovery.trusted_bundle(path))
@@ -320,13 +422,10 @@ class DiscoveryTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
     @patch("sys.platform", "linux")
     def test_additional_categories_preserve_explicit_denials(self):
-        app = self.binary("reader", b"\x7fELF")
+        app = self.binary("usr/bin/reader", b"\x7fELF")
         for category in ("Science", "Science;RemoteAccess", "Science;IDE"):
-            self.binary(
-                category + ".desktop",
-                f"[Desktop Entry]\nType=Application\nName={category}\nCategories={category};\nExec=reader\n".encode(),
-            )
-        self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [("Science", app)])
+            self.desktop(category, "reader", category=category)
+        self.assertEqual(list(discovery.linux_apps()), [("Science", app)])
 
     def test_registry_entry_removed_during_enumeration(self):
         registry = MagicMock()
