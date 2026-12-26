@@ -9,7 +9,7 @@
 <details><summary>Already running Relaydesk?</summary>
 <p>Start with <a href="#updates">backups and upgrades</a>. For a separate evaluation, use a different directory, a distinct Compose project name and an unused port.</p></details></li>
 <li><h2>Initialize and start the services</h2>
-<p>The initializer writes credentials to <code>.relaydesk/</code> and preserves existing values. Keep that folder private. Docker downloads base images and Python dependencies on the first build.</p>
+<p>The initializer creates <a href="#docker">three files in .relaydesk/</a> and preserves existing values. You do not need a separate <code>.env</code> file. Keep that folder private. Docker downloads base images and Python dependencies on the first build.</p>
 <pre data-example="setup"></pre></li>
 <li><h2>Check the services</h2>
 <pre data-example="check"></pre>
@@ -83,36 +83,71 @@
 </section>
 
 <section data-group="Configuration">
-<article id="docker" data-label="Docker &amp; .env">
-<h1>Docker &amp; .env</h1>
-<p>The default installation needs no root .env file. Docker Compose reads optional overrides in the project directory. The initializer creates credentials separately.</p>
+<article id="docker" data-label="Docker &amp; Configuration">
+<h1>Docker &amp; Configuration</h1>
+<p>A standard installation works without a <code>.env</code> file next to <code>compose.yaml</code>. The first time you run <code>python3 scripts/init.py</code>, it creates three files in <code>.relaydesk/</code>.</p>
 <div class="choices">
-<section id="docker-env" data-tab="Variables">
-<h2>Variables and defaults</h2>
-<dl>
-<dt>RELAYDESK_PORT</dt><dd><b>8787</b> · Local port on 127.0.0.1. The internal port stays at 8787. Update your browser, agent and external health check URLs.</dd>
-<dt>RELAYDESK_CONFIG</dt><dd><b>.relaydesk</b> · Directory for the three protected files. Export a custom path in the shell before initialization and startup. init.py does not read .env itself.</dd>
-<dt>COOKIE_SECURE</dt><dd><b>false</b> · For <a href="#access">HTTPS</a> set this to true for every deployment command.</dd>
-<dt>RELAYDESK_DIAGNOSTICS</dt><dd><b>on</b> · debug adds timings for 15 minutes. Remove the setting afterwards. off disables the Python event writer. Audit history is independent.</dd>
-<dt>RELAYDESK_DB_POOL_SIZE</dt><dd><b>16</b> · Maximum database connections per application process. Include all processes when sizing the database.</dd>
-<dt>RELAYDESK_INFERENCE_LIMIT</dt><dd><b>8</b> · Concurrent model requests per process. For long waits, check model quotas and computer utilization first.</dd>
-</dl>
-<h3>Example port change</h3>
-<p>Add the following line to the existing .env beside compose.yaml after draining active work.</p>
-<pre data-shell=".env">RELAYDESK_PORT=8888</pre>
-<pre>docker compose up -d --wait
-curl -fsS http://127.0.0.1:8888/api/health</pre>
-<p>Expect <code>{"ok":true}</code>. To revert, remove the override, recreate the services and check port 8787.</p>
-</section>
 <section id="docker-files" data-tab="Files">
-<h2>Where settings belong</h2>
+<h2>Files in .relaydesk/</h2>
 <dl>
-<dt>database.env</dt><dd>Credentials for PostgreSQL and migrations. Only the migration service needs schema ownership.</dd>
-<dt>app.env</dt><dd>Contains HOOK_MASTER and BOOTSTRAP_PASSWORD. Changing the bootstrap value does not reset an existing password. Add RELAYDESK_CONTROLS here if needed.</dd>
-<dt>runtime.env</dt><dd>Contains APP_DB_PASSWORD and OPENAI_STORAGE_KEY. Back up the original key separately from the database. Losing it prevents recovery of stored credentials.</dd>
-<dt>OPENAI_API_KEY / OPENAI_MODEL</dt><dd>Legacy first import for the initial workspace only. Manage keys and models in Settings → OpenAI afterwards. Verify the values and remove legacy variables from the deployment.</dd>
+<dt>database.env</dt><dd>Contains the PostgreSQL credentials. The <code>db</code> and <code>migrate</code> services read this file.</dd>
+<dt>app.env</dt><dd>Contains the password for your <a href="#server">first sign-in</a> and the master key for webhooks. The <code>app</code> and <code>migrate</code> services read this file.</dd>
+<dt>runtime.env</dt><dd>Contains the app’s database password and the encryption key for stored credentials. Both <code>app</code> and <code>migrate</code> read this file.</dd>
 </dl>
-<p class="note">Distribute only clean source packages. Keep credentials, resolved Compose configuration, database backups and local profiles private.</p>
+<p class="note"><b>Before an upgrade</b>, back up all three files together and store the backup separately from the database. You need the original <code>OPENAI_STORAGE_KEY</code> to decrypt stored keys.</p>
+<h3>Which values does the initializer create?</h3>
+<p>The script preserves existing values and generates unique passwords and keys for each installation. Keep these files and the resolved Compose configuration private.</p>
+<dl>
+<dt>POSTGRES_USER</dt><dd><b>relaydesk</b> · <code>database.env</code> · Database user for setup and migrations.</dd>
+<dt>POSTGRES_DB</dt><dd><b>relaydesk</b> · <code>database.env</code> · Database name.</dd>
+<dt>POSTGRES_PASSWORD</dt><dd><b>Randomly generated</b> · <code>database.env</code> · Password for this database user.</dd>
+<dt>HOOK_MASTER</dt><dd><b>Randomly generated</b> · <code>app.env</code> · Used to derive webhook signing keys.</dd>
+<dt>BOOTSTRAP_PASSWORD</dt><dd><b>Randomly generated</b> · <code>app.env</code> · Used only when creating the <code>admin</code> account. Editing this value will not reset an existing password.</dd>
+<dt>APP_DB_PASSWORD</dt><dd><b>Randomly generated</b> · <code>runtime.env</code> · Password for the app’s separate database account.</dd>
+<dt>OPENAI_STORAGE_KEY</dt><dd><b>Randomly generated</b> · <code>runtime.env</code> · Encrypts stored credentials. Enter your API key under <a href="#openai">Settings → OpenAI</a>.</dd>
+</dl>
+<h3>Optional entries in app.env</h3>
+<dl>
+<dt>RELAYDESK_CONTROLS</dt><dd><b>{}</b> · <code>app.env</code> · JSON object for <a href="#controls">server policies</a>. Omit it to use the default policies.</dd>
+<dt>SSO_TRUSTED_ISSUERS</dt><dd><b>Empty</b> · <code>app.env</code> · Additional issuers trusted for <a href="#access">SSO setup in the console</a>. Separate the exact issuer URLs with spaces.</dd>
+</dl>
+</section>
+<section id="docker-env" data-tab="Variables">
+<h2>Where do I change the defaults?</h2>
+<p>Docker Compose reads these values before starting the containers. Set them in the shell or the <a href="#docker-overrides">optional .env file</a> next to <code>compose.yaml</code>. The three files in <code>.relaydesk/</code> supply values to the containers themselves.</p>
+<dl>
+<dt>RELAYDESK_PORT</dt><dd><b>8787</b> · Shell or <code>.env</code> · Port on 127.0.0.1. The container still listens on 8787. <a href="#docker-overrides">Change and test the port</a></dd>
+<dt>RELAYDESK_CONFIG</dt><dd><b>.relaydesk</b> · Shell · Directory containing the three files. Export the path before running <code>init.py</code> and use it for every Compose command. The script does not read <code>.env</code>.</dd>
+<dt>COOKIE_SECURE</dt><dd><b>false</b> · Shell or <code>.env</code> · For <a href="#access">HTTPS</a>, keep this set to <code>true</code> across deployments.</dd>
+<dt>RELAYDESK_DIAGNOSTICS</dt><dd><b>on</b> · Shell or <code>.env</code> · <code>debug</code> adds timings for 15 minutes. Remove the setting afterwards. <code>off</code> disables Python diagnostic logs. Audit history stays active.</dd>
+<dt>RELAYDESK_DB_POOL_SIZE</dt><dd><b>16</b> · Shell or <code>.env</code> · Maximum database connections per app process.</dd>
+<dt>RELAYDESK_INFERENCE_LIMIT</dt><dd><b>8</b> · Shell or <code>.env</code> · Each running job reserves one model slot. Use the same value for every app instance sharing a database.</dd>
+</dl>
+<h3>First startup only</h3>
+<p>On a fresh installation, <code>migrate</code> imports these settings for the first workspace. Manage the model and key in <a href="#openai">Settings → OpenAI</a> afterwards. Verify the import, remove the legacy values from the environment and recreate the migration container.</p>
+<dl>
+<dt>OPENAI_API_KEY</dt><dd><b>Empty</b> · Protected Compose environment · Optional API key for the initial import.</dd>
+<dt>OPENAI_MODEL</dt><dd><b>gpt-6.2-sol</b> · Shell or <code>.env</code> · Model for the initial import.</dd>
+</dl>
+</section>
+<section id="docker-overrides" data-tab="Optional .env">
+<h2>Change the port from 8787 to 8888</h2>
+<dl>
+<dt>.env</dt><dd><b>Optional</b> · Next to <code>compose.yaml</code> · Docker Compose reads local settings here. Shell variables take precedence. Relaydesk does not create this file.</dd>
+</dl>
+<ol>
+<li><h3>Choose a port</h3>
+<p>Check that port 8888 is available. Open <code>.env</code> in the project directory or create it there. Add the following line or update the existing entry. Keep all other settings intact.</p>
+<pre data-shell=".env">RELAYDESK_PORT=8888</pre></li>
+<li><h3>Apply the change</h3>
+<p>Wait for active jobs to finish. Run these commands from the directory containing <code>compose.yaml</code>.</p>
+<pre>docker compose up -d --wait
+docker compose port app 8787
+curl -fsS http://127.0.0.1:8888/api/health</pre>
+<p class="success">Expect <code>127.0.0.1:8888</code> and <code>{"ok":true}</code>. Update browser, agent, reverse proxy and monitoring URLs as needed.</p></li>
+<li><h3>Restore the default</h3>
+<p>Remove only the <code>RELAYDESK_PORT</code> entry. If the shell also sets this variable, run <code>unset RELAYDESK_PORT</code>. Run <code>docker compose up -d --wait</code> again and check the service on port 8787. Restore the original URLs as well.</p></li>
+</ol>
 </section>
 <section id="docker-services" data-tab="Services &amp; volumes">
 <h2>Startup order and storage</h2>
@@ -125,18 +160,18 @@ curl -fsS http://127.0.0.1:8888/api/health</pre>
 </section>
 <section id="docker-sso" data-tab="SSO">
 <h2>OpenID Connect through Compose</h2>
-<p>Select Use deployment settings in the console. Supply the values in the protected server environment and recreate the app container.</p>
+<p>These settings apply when you select <b>Use deployment settings</b> under Settings → Configure SSO. Supply the values in the protected Docker Compose environment. Switching from console settings removes the provider and secret saved in the console. <a href="#access">Prepare for the switch</a>.</p>
 <dl>
-<dt>SSO_ISSUER</dt><dd>Exact tenant issuer URL. Empty until a provider is configured.</dd>
-<dt>SSO_CLIENT_ID</dt><dd>Client ID of the registered web application.</dd>
-<dt>SSO_CLIENT_SECRET</dt><dd>Client secret value. Track expiration and keep it on the server only.</dd>
-<dt>SSO_REDIRECT_URI</dt><dd>Registered HTTPS origin followed by <code>/api/sso/callback</code>.</dd>
-<dt>SSO_LABEL</dt><dd>Display name, default Microsoft Entra ID.</dd>
-<dt>SSO_REQUIRED_CLAIM</dt><dd>Attribute to check, default roles.</dd>
-<dt>SSO_REQUIRED_VALUE</dt><dd>Required value, default Relaydesk.User.</dd>
-<dt>SSO_ALLOW_ALL</dt><dd><b>false</b> · Keep the assigned role check enabled.</dd>
+<dt>SSO_ISSUER</dt><dd><b>Empty</b> · Compose · Exact tenant issuer URL. Leave empty to keep the deployment provider disabled.</dd>
+<dt>SSO_CLIENT_ID</dt><dd><b>Empty</b> · Compose · Application ID of the registered web application.</dd>
+<dt>SSO_CLIENT_SECRET</dt><dd><b>Empty</b> · Protected Compose environment · Web application secret. Track its expiration date.</dd>
+<dt>SSO_REDIRECT_URI</dt><dd><b>Empty</b> · Compose · Registered HTTPS origin followed by <code>/api/sso/callback</code>.</dd>
+<dt>SSO_LABEL</dt><dd><b>Microsoft Entra ID</b> · Compose · Provider name on the sign-in page.</dd>
+<dt>SSO_REQUIRED_CLAIM</dt><dd><b>roles</b> · Compose · Attribute to check in the ID token.</dd>
+<dt>SSO_REQUIRED_VALUE</dt><dd><b>Relaydesk.User</b> · Compose · Required value of that attribute.</dd>
+<dt>SSO_ALLOW_ALL</dt><dd><b>false</b> · Compose · Setting this to <code>true</code> skips the claim and value check.</dd>
 </dl>
-<p><a href="#access">Test sign-in and plan recovery</a></p>
+<p>After a change, recreate the app container and <a href="#access">test sign-in</a>.</p>
 </section>
 </div>
 <p><a href="{source}compose.yaml">compose.yaml on GitHub</a></p>
@@ -404,7 +439,7 @@ python -m agent profile apps</pre>
 <li><h2>Back up the database and keys</h2>
 <p>Set BACKUP_DIR to a fresh restricted directory outside the project. Use the existing Compose project and correct Docker context.</p>
 <pre data-example="backup"></pre>
-<p>Verify the file is nonempty. Back up skill exports, .relaydesk/ and overrides including .env. Keep configuration encrypted separately. Without the original OPENAI_STORAGE_KEY the migration cannot read stored keys.</p></li>
+<p>Verify the file is nonempty. Back up skill exports, the full configuration directory (default <code>.relaydesk/</code>) and local overrides. Include the <a href="#docker-overrides">optional .env file</a> if present. Keep configuration encrypted separately. Without the original OPENAI_STORAGE_KEY the migration cannot read stored keys.</p></li>
 <li><h2>Rehearse recovery</h2>
 <p>Use a fresh deployment of the same version with an empty database volume and matching configuration. Disconnect agents, mail providers and external access. Follow the <a href="{source}docs/operations/operations.md#backup-restore-and-upgrades">restore procedure</a>. Check accounts and history. Starting the app can process overdue schedules and unread events.</p></li>
 <li><h2>Upgrade to 0.2.4</h2>

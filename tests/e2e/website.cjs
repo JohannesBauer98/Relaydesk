@@ -65,7 +65,16 @@ module.exports = async function website(chrome) {
       assert.ok(await art.isVisible());
     }
     if (route.endsWith("/docs/")) {
+      await page.locator('#server a[href="#docker"]').click();
+      assert.ok(await page.locator("#docker-files").isVisible());
+      assert.deepEqual(await page.locator("#docker-files dl").first().locator("dt").allTextContents(),
+        ["database.env", "app.env", "runtime.env"]);
+      assert.ok(await page.locator("#docker-overrides").isHidden());
       const input = page.getByRole("searchbox");
+      await input.fill(".env");
+      await input.press("Enter");
+      assert.ok(await page.locator("#docker-overrides").isVisible());
+      assert.equal(await page.locator('#docker-overrides pre[data-shell=".env"]').textContent(), "RELAYDESK_PORT=8888");
       await input.fill("no_such_variable");
       assert.ok(await page.locator("#chapters [role=status]").isVisible());
       await input.fill("RELAYDESK_PORT");
