@@ -13,6 +13,7 @@ from zipfile import ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build.package_agents import NATIVE, build  # noqa: E402
 from release.changelog import sync_changelog  # noqa: E402
+from release.guides import sync_guides  # noqa: E402
 
 VERSION = Path("VERSION").read_text().strip()
 TAG = f"v{VERSION}"
@@ -87,6 +88,7 @@ def website(write=False):
             "Keep release notes in CHANGELOG.md and link it from README.md"
         )
     sync_changelog(VERSION, write)
+    sync_guides(VERSION, write)
 
 
 def compare(actual, expected):

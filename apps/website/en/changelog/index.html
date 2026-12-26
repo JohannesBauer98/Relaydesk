@@ -18,6 +18,7 @@
     />
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/site.js"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -37,9 +38,11 @@
   <body>
     <header class="wrap">
       <a class="brand" href="/en/"><img src="/logo.png" alt="" />Relaydesk</a>
-      <nav>
-        <a href="/en/#workflow">Workflow</a><a href="/en/#downloads">Downloads</a
-        ><a href="/en/#setup">Installation</a><a href="/en/#faq">FAQ</a>
+      <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menu</button>
+      <nav id="navigation">
+        <a href="/en/#workflow">Demo</a>
+        <a href="/en/docs/">Documentation</a>
+        <a href="/en/#downloads">Downloads</a>
         <a href="/en/changelog/" aria-current="page">Changelog</a>
       </nav>
       <div class="row">

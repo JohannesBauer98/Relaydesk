@@ -30,6 +30,7 @@
     </script>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/site.js"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -49,9 +50,11 @@
   <body>
     <header class="wrap">
       <a class="brand" href="/en/"><img src="/logo.png" alt="" />Relaydesk</a>
-      <nav>
-        <a href="#workflow">Workflow</a><a href="#downloads">Downloads</a
-        ><a href="#setup">Installation</a><a href="#faq">FAQ</a>
+      <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menu</button>
+      <nav id="navigation">
+        <a href="/en/#workflow">Demo</a>
+        <a href="/en/docs/">Documentation</a>
+        <a href="/en/#downloads">Downloads</a>
         <a href="/en/changelog/">Changelog</a>
       </nav>
       <div class="row">
@@ -72,77 +75,108 @@
       </div>
     </header>
     <main>
-      <div class="hero">
-        <div class="wrap grid">
-          <div>
-            <a
-              class="badge"
-              href="/en/changelog/#v0.2.4"
-              >v0.2.4 · Latest release</a
-            >
-            <h1>Automate tasks<br /><em>on your desktop.</em></h1>
-            <p class="intro">
-              Choose which computers can run a workflow. Start it manually,
-              on a schedule, by email or by webhook. Review each run in
-              your own web console.
-            </p>
-            <div class="row actions">
-              <a class="btn primary" href="#downloads"
-                ><svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                >
-                  <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg
-                >Downloads</a
-              ><a class="btn" href="#workflow">How it works</a>
+      <section class="wrap intro-grid">
+        <div>
+          <div class="eyebrow">Open Source &nbsp; · &nbsp; Self-hosted</div>
+          <h1>Automate tasks <br>in your desktop <br>apps.</h1>
+          <p class="intro">Describe the task in the web console. An agent on your computer uses OpenAI to operate the apps you allow.</p>
+          <div class="actions">
+            <a class="btn primary" href="/en/docs/">Set up Relaydesk</a>
+            <a class="btn" href="#downloads">Downloads</a>
+          </div>
+        </div>
+        <div class="scene">
+          <div class="invoice" aria-hidden="true">
+            <div class="company"><svg viewBox="0 0 36 30"><path d="M2 28 16 2h7L9 28Zm11 0L25 6l4 7-8 15Zm11 0 7-12 4 7-3 5Z"/></svg>Sample Ltd.</div>
+            <strong>Invoice</strong>INV-2048
+            <div class="order">Order <b>PO-391</b></div>
+            <div class="lines"></div>
+            <b class="amount">€4,820.00</b>
+            <div class="barcode"></div>
+          </div>
+          <div class="review">
+            <p class="simulation">Simulation · No payment</p>
+            <div aria-live="polite">
+              <div id="pending">
+                <h2>Review invoice</h2>
+                <dl>
+                  <dt>Invoice</dt><dd>INV-2048</dd>
+                  <dt>Order</dt><dd>PO-391</dd>
+                  <dt>Amount</dt><dd>€4,820.00</dd>
+                </dl>
+              </div>
+              <div id="approved" hidden>
+                <h2>Approved</h2>
+                <p>Receipt SIM-1 records your decision in this demo. No money changed hands.</p>
+              </div>
+              <div id="rejected" hidden>
+                <h2>Rejected</h2>
+                <p>The simulation ends here. No approval receipt was created.</p>
+              </div>
             </div>
-            <p class="meta">Open source   ·   Apache 2.0   ·   Self-hosted</p>
+            <div class="decision" hidden>
+              <button class="btn" data-show="rejected">Reject</button>
+              <button class="btn primary" data-show="approved">Approve</button>
+              <button class="btn" data-show="pending" hidden>Try again</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <ol class="wrap sequence">
+        <li><h2><a href="/en/docs/#triggers">Start a task</a></h2>
+          <p>Start an invoice review with a click, on a schedule, by email or from a webhook.</p></li>
+        <li><h2><a href="/en/docs/#agent">Read the invoice</a></h2>
+          <p>The agent reads the invoice in the app you allowed and returns the amount and purchase order number.</p></li>
+        <li><h2><a href="/en/docs/#approvals">Check the amount</a></h2>
+          <p>Compare the amount with the original order. Relaydesk records who approved or rejected the request.</p></li>
+      </ol>
+      <div class="tint privacy">
+        <p class="wrap"><b>What goes to OpenAI?</b>
+          For desktop tasks, your server sends screenshots, instructions, input and recent actions to OpenAI. API charges may apply.
+          <a href="/en/docs/#openai">Data and costs</a></p>
+      </div>
+      <section id="workflow" class="wrap block">
+        <div class="eyebrow">Workflow editor demo</div>
+        <h2>Your first desktop workflow</h2>
+        <p>In this example, the agent reads the time in Berlin from Safari. This tour uses sample editor data and starts no real jobs.</p>
+        <div class="tour">
+          <div class="stages">
+            <section><h3>Choose a trigger</h3><p>Start the lookup by hand or schedule it for every weekday.</p></section>
+            <section><h3>Describe the task</h3><p>Ask the agent to check the time zone, return the time in 24-hour format and report any uncertainty.</p></section>
+            <section><h3>Choose a computer</h3><p>Select the Mac mini. On that Mac, grant the agent access to Safari.</p></section>
+          </div>
+          <div>
+            <div class="shot"><img src="/workflow.png" alt="Workflow editor for a manual Berlin time lookup" width="1440" height="950" /></div>
+            <button class="expand" hidden>View full editor</button>
+          </div>
+        </div>
+        <dialog>
+          <form method="dialog"><button class="btn">Close ×</button></form>
+          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        <a class="btn" href="/en/docs/#first">Create your first workflow</a>
+      </section>
+      <section class="tint" id="setup">
+        <div class="wrap setup-grid">
+          <div>
+            <div class="eyebrow">Installation</div>
+            <h2>Server and agent</h2>
+            <p>The server runs in Docker. It accepts jobs from email, schedules, webhooks or the web console and stores them in a queue.</p>
+            <p>An agent on each target computer connects to the server, picks up jobs and reports results. For a first test, both can run on the same Mac.</p>
+            <div class="links">
+              <a href="/en/docs/">Install the server</a>
+              <a href="/en/docs/#agent">Connect an agent</a>
+              <a href="/en/docs/#first">First workflow</a>
+            </div>
           </div>
           <div class="art">
-            <img src="/network.svg" alt="" width="640" height="490" />
+            <img src="/network.svg" alt="Relaydesk connects email, schedules and webhooks to the desktop agent." width="640" height="490" loading="lazy" />
           </div>
         </div>
-      </div>
-      <section class="wrap block demo" id="workflow">
-        <div>
-          <div class="label">How it works</div>
-          <h2>Your first workflow</h2>
-          <h3>Describe the task</h3>
-          <p>
-            Try a read-only task. Ask the agent to look up the time in Berlin
-            and return it as text.
-          </p>
-          <h3>Choose a computer</h3>
-          <p>
-            Allow the browser locally. Start the task manually or schedule it
-            for every weekday morning.
-          </p>
-          <h3>Review the result</h3>
-          <p>
-            Follow the actions in the timeline. Check the answer and review
-            errors or estimated API costs when available.
-          </p>
-        </div>
-        <button
-          class="shot"
-          aria-label="Enlarge workflow editor"
-          onclick="document.querySelector('dialog').showModal()"
-        >
-          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
-        </button>
       </section>
-      <dialog>
-        <button onclick="this.parentNode.close()">Close ×</button
-        ><img src="/workflow.png" alt="Relaydesk Workflow Editor" />
-      </dialog>
-      <section id="downloads" class="tint">
+      <section id="downloads">
         <div class="wrap block">
-          <div class="label">Relaydesk v0.2.4</div>
+          <a class="eyebrow" href="/en/changelog/#v0.2.4">v0.2.4 · Latest release</a>
           <h2>Downloads</h2>
           <p>
             Install one server per organization and one agent per execution
@@ -150,16 +184,14 @@
             locally on each target platform.
           </p>
           <div class="links">
+            <a href="/en/docs/#updates">Backups and updates</a>
             <a
               href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS"
               >Server checksum</a
             ><a
               href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS-agents"
               >Agent checksums</a
-            ><a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/apps/agent/native/README.md"
-              >Agent build guide</a
-            ><a
+            ><a href="/en/docs/#agent">Set up your agent</a><a
               href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4"
               >Release Notes</a>
             <a href="/en/changelog/">Changelog</a
@@ -167,7 +199,7 @@
           </div>
           <div class="download">
             <div>
-              <h3>Docker Compose</h3>
+              <h3><a href="/en/docs/#server">Docker Compose</a></h3>
               <small>Server · Docker Compose</small>
             </div>
             <p>
@@ -182,7 +214,7 @@
           </div>
           <div class="download">
             <div>
-              <h3>macOS</h3>
+              <h3><a href="/en/docs/#agent-macos">macOS</a></h3>
               <small>Agent · SwiftUI</small>
             </div>
             <p>
@@ -197,7 +229,7 @@
           </div>
           <div class="download">
             <div>
-              <h3>Windows</h3>
+              <h3><a href="/en/docs/#agent-windows">Windows</a></h3>
               <small>Agent · WPF</small>
             </div>
             <p>
@@ -212,7 +244,7 @@
           </div>
           <div class="download">
             <div>
-              <h3>Linux</h3>
+              <h3><a href="/en/docs/#agent-linux">Linux</a></h3>
               <small>Agent · GTK 3</small>
             </div>
             <p>
@@ -227,7 +259,7 @@
           </div>
           <div class="download">
             <div>
-              <h3>CLI</h3>
+              <h3><a href="/en/docs/#agent-cli">CLI</a></h3>
               <small>Agent · Python</small>
             </div>
             <p>
@@ -242,145 +274,25 @@
           </div>
         </div>
       </section>
-      <section class="wrap block" id="setup">
-        <div class="label">Installation</div>
-        <h2>Start a local pilot</h2>
-        <p>
-          Use a dedicated test environment with sample data. On macOS or Linux,
-          install Python 3.9+ and Docker Compose with --wait support. Extract
-          the server ZIP including hidden files. Run these commands next to
-          compose.yaml.
-        </p>
-        <pre>
-docker compose version
-python3 scripts/init.py
-docker compose up --build -d --wait
-docker compose ps -a
-curl -fsS http://127.0.0.1:8787/api/health</pre
-        >
-        <details open>
-          <summary>Sign in to the console</summary>
-          <p>
-            When the health check returns {"ok":true}, open
-            http://127.0.0.1:8787 on the host. Sign in as admin with
-            BOOTSTRAP_PASSWORD from .relaydesk/app.env and change it under
-            Settings. Keep the configuration private. Set up HTTPS for remote
-            access.
-          </p>
-        </details>
-        <details>
-          <summary>Connect an agent and test a run</summary>
-          <p>
-            Under Settings › OpenAI, add a separate API key for this workspace
-            and choose a model that supports computer use. Each run can send
-            screenshots to OpenAI and incur charges.
-          </p>
-          <p>
-            Build the agent with Python 3.12. Register the computer under
-            Computers › Add computer. In the agent, enter the console address
-            and token. Choose Selected apps, then Verify and save. Allow only
-            the apps you need. For the CLI, follow the Connect guide for
-            --managed-apps and --allow-app.
-          </p>
-          <p>
-            Check the queue before choosing Start agent. In Settings › System overview,
-            check that the agent is ready. If versions are incompatible, install
-            the matching build from Downloads. Try a read-only task with sample data.
-          </p>
-        </details>
-        <div class="links">
-          <a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/README.md#install-the-server"
-            >Installation guide</a
-          ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/apps/agent/README.md"
-            >CLI</a
-          ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/demo.md"
-            >Demo</a
-          ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/operations.md"
-            >Operations and upgrades</a
-          >
-        </div>
-      </section>
-      <section class="tint" id="faq">
-        <div class="wrap block">
-          <div class="label">FAQ</div>
-          <h2>Before you start</h2>
-          <details open>
-            <summary>What goes to OpenAI?</summary>
-            <p>
-              For Computer Use, your server sends screenshots, instructions,
-              input and recent actions to OpenAI. The API key stays on your
-              server. PostgreSQL stores inputs and results. Keep sensitive
-              content out of view, including notifications. API usage can incur
-              charges.
-            </p>
-            <a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/openai.md"
-              >Data and costs</a
-            >
+      <section class="wrap block" id="faq">
+        <h2>Frequently asked questions</h2>
+          <details>
+            <summary>How do I allow specific apps?</summary>
+            <p>Choose Selected apps in the agent, then Verify and save. Allow only the apps you need under App access. The CLI uses --managed-apps and --allow-app.</p>
           </details>
           <details>
-            <summary>Who controls access?</summary>
-            <p>
-              Use workspace roles, local accounts or OpenID Connect, including
-              Microsoft Entra ID. Agents connect outbound and check permissions
-              locally. Full desktop access also exposes other windows. You can
-              require approval before dispatching a separate task or review the
-              result afterwards. Neither option undoes clicks. Administrators
-              can export audit events.
-            </p>
+            <summary>When can the agent take work?</summary>
+            <p>Check the queue first. After Start agent, the agent can immediately pick up jobs. Check version and status under Settings › System overview.</p>
           </details>
           <details>
-            <summary>What’s the difference between a host and a computer?</summary>
-            <p>
-              A <strong>computer</strong> is a physical machine or virtual machine
-              (VM) where the desktop agent runs your jobs. If the computer is
-              already available, that’s all you need.
-            </p>
-            <p>
-              Add a <strong>host</strong> if you want Relaydesk to start a VM
-              or wake a physical computer on demand. For example, a host agent
-              on a Mac mini can start a Windows VM in Parallels.
-            </p>
-            <div class="agent-flow">
-              <span>
-                <strong>Host · Mac mini</strong>
-                Starts the VM
-              </span>
-              <span aria-hidden="true">→</span>
-              <span>
-                <strong>Computer · Windows VM</strong>
-                Runs the job
-              </span>
-            </div>
-          </details>
-          <details>
-            <summary>What if a computer is offline?</summary>
-            <p>
-              Keep the server running for schedules, signed webhooks and email
-              via Microsoft 365 or IMAP. PostgreSQL queues jobs until an
-              eligible agent is available. An optional host agent can wake
-              configured machines or resume VMs. Check for partial changes after
-              interruptions.
-            </p>
+            <summary>What if my computer is off?</summary>
+            <p>The server keeps jobs in the queue. An optional host agent can wake a computer or start a VM. You still need to unlock the desktop session.
+              <a href="/en/docs/#hosts">Hosts and VMs</a></p>
           </details>
           <details>
             <summary>Which platforms have been tested?</summary>
-            <p>
-              The pilot ran on Apple Silicon with Docker Desktop. A live Safari
-              workflow was tested on macOS. Windows and Linux have automated
-              checks, but live model control remains unverified there. Test
-              Relaydesk with a dedicated low-privilege account.
-            </p>
-            <a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/development/validation.md"
-              >Validation report</a
-            >
+            <p>The pilot used Docker Desktop on Apple Silicon and a Safari workflow on macOS. Windows and Linux have automated checks. Live model control remains unverified on those systems.</p>
           </details>
-        </div>
       </section>
     </main>
     <footer class="wrap">

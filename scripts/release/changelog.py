@@ -73,25 +73,12 @@ def article(version, url, day, beta, latest, changes, notes, de):
         </article>'''
 
 
-def page(prefix, articles):
+def page_shell(prefix, route, title, description):
     # Reuse the site's navigation, language switch, canonical URLs and legal links.
     home = (SITE / prefix / "index.html").read_text()
     head, body = home.split("    <main>")
     footer = body[body.index("    <footer") :]
     # Replace the home page metadata, including its software structured data.
-    title, description = (
-        (
-            "Relaydesk changelog · Release notes and upgrades",
-            "Explore Relaydesk releases by version, review new features and fixes, "
-            "and find upgrade instructions and links to GitHub releases.",
-        )
-        if prefix
-        else (
-            "Relaydesk Changelog · Versionen und Updates",
-            "Entdecke neue Funktionen und Fehlerbehebungen in jeder Relaydesk-Version "
-            "mit Hinweisen zum Upgrade und Links zu den Releases auf GitHub.",
-        )
-    )
     start = head.index("    <title>")
     end = head.index('    <link rel="icon"', start)
     head = (
@@ -106,13 +93,31 @@ def page(prefix, articles):
     )
     head = re.sub(
         r'(href="https://www.relaydesk.johannes-bauer.dev/(?:en/)?)"',
-        r'\1changelog/"',
+        rf'\1{route}/"',
         head,
     )
-    head = re.sub(r'(<a lang="\w+" href="/(?:en/)?)"', r'\1changelog/"', head)
+    head = re.sub(r'(<a lang="\w+" href="/(?:en/)?)"', rf'\1{route}/"', head)
     head = head.replace('href="#', f'href="/{prefix}#').replace(
-        ">Changelog</a>", ' aria-current="page">Changelog</a>'
+        f'<a href="/{prefix}{route}/"', f'<a href="/{prefix}{route}/" aria-current="page"'
     )
+    return head, footer
+
+
+def page(prefix, articles):
+    title, description = (
+        (
+            "Relaydesk changelog · Release notes and upgrades",
+            "Explore Relaydesk releases by version, review new features and fixes, "
+            "and find upgrade instructions and links to GitHub releases.",
+        )
+        if prefix
+        else (
+            "Relaydesk Changelog · Versionen und Updates",
+            "Entdecke neue Funktionen und Fehlerbehebungen in jeder Relaydesk-Version "
+            "mit Hinweisen zum Upgrade und Links zu den Releases auf GitHub.",
+        )
+    )
+    head, footer = page_shell(prefix, "changelog", title, description)
     intro = (
         "Relaydesk releases, changes and upgrade instructions."
         if prefix

@@ -4,7 +4,7 @@
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Latest tag](https://img.shields.io/github/v/tag/JohannesBauer98/Relaydesk?label=latest%20tag)](https://github.com/JohannesBauer98/Relaydesk/tags)
 
-[Latest release](https://github.com/JohannesBauer98/Relaydesk/releases/latest) · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [Documentation](docs/README.md) · [One-minute demo](docs/features/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
+[Latest release](https://github.com/JohannesBauer98/Relaydesk/releases/latest) · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [Setup guide](https://www.relaydesk.johannes-bauer.dev/en/docs/) · [Anleitung](https://www.relaydesk.johannes-bauer.dev/docs/) · [Documentation](docs/README.md) · [One-minute demo](docs/features/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
 
 Relaydesk runs desktop workflows on computers you select. Start a run from the self-hosted web console, a signed webhook, an email or a schedule. The agent sends screenshots through your server to OpenAI. Operators can follow the run and review the result in a browser.
 
