@@ -174,6 +174,34 @@ module.exports = async function website(chrome) {
       await page.locator("#workflow").waitFor();
     }
     if (route.endsWith("/docs/")) {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", { value: {
+          writeText: async text => { window.copied = text; },
+        } });
+      });
+      const ai = page.locator("#ai");
+      assert.ok(await ai.isVisible());
+      for (const [task, count] of [["setup", 3], ["desktop", 2], ["server", 1]]) {
+        await ai.locator(`.tabs a[href="#ai-${task}"]`).click();
+        const panel = page.locator("#ai-" + task);
+        const url = await panel.locator("a").getAttribute("href");
+        assert.ok(url.includes(english ? "/agents/v" : "/agents/de/v"));
+        assert.ok(url.endsWith("/" + task + ".md"));
+        assert.equal(await ai.locator("details:visible").count(), count);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await panel.locator(".primary").click();
+        assert.equal(await page.evaluate(() => window.copied), await panel.locator(".prompt").textContent());
+        await panel.locator(".btn:not(.primary)").click();
+        assert.equal(await page.evaluate(() => window.copied), url);
+        assert.ok((await page.locator(".switch a:not([aria-current])").getAttribute("href")).endsWith("#ai-" + task));
+      }
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async () => { throw new Error("Denied"); };
+      });
+      await ai.locator(".btn.primary:visible").click();
+      assert.equal(await page.evaluate(() => getSelection().toString()), await ai.locator(".prompt:visible").textContent());
+      await ai.locator("details:visible summary").click();
+      await ai.locator('details:visible a[href="#server"]').click();
       await page.locator('#server a[href="#docker"]').click();
       assert.ok(await page.locator("#docker-files").isVisible());
       assert.deepEqual(await page.locator("#docker-files dl").first().locator("dt").allTextContents(),

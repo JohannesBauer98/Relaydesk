@@ -88,7 +88,15 @@ class Identity(unittest.TestCase):
         ]
         self.assertEqual(len(codes), 8)
         self.assertEqual(other.get("/api/me").status_code, 401)
-        for code in ("", otp):
+        denied = other.post("/api/login", json=dict(self.creds, password="wrong"))
+        self.assertEqual(denied.status_code, 401)
+        self.assertNotIn("X-Relaydesk-MFA", denied.headers)
+        challenge = other.post("/api/login", json=self.creds)
+        self.assertEqual(challenge.status_code, 401)
+        self.assertEqual(challenge.headers["X-Relaydesk-MFA"], "required")
+        self.assertNotIn("set-cookie", challenge.headers)
+        self.assertEqual(other.get("/api/me").status_code, 401)
+        for code in ("invalid", otp):
             self.assertEqual(
                 other.post(
                     "/api/login", json=dict(**self.creds, code=code)

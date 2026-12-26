@@ -17,8 +17,8 @@
       content="Richte Docker Compose ein, verbinde Desktop-Agenten, konfiguriere Workflows und behebe Fehler in Relaydesk."
     />
     <link rel="icon" href="/logo.png" />
-    <link rel="stylesheet" href="/style.css?v=5" />
-    <script defer src="/site.js?v=5"></script>
+    <link rel="stylesheet" href="/style.css?v=6" />
+    <script defer src="/site.js?v=6"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -71,6 +71,7 @@
         </div>
         <nav id="chapters" aria-label="Kapitel">
 <section><h2>Erste Schritte</h2>
+<a href="#ai">Mit KI einrichten</a>
 <a href="#server">Server installieren</a>
 <a href="#agent">Agent verbinden</a>
 <a href="#first">Erster Workflow</a>
@@ -99,6 +100,59 @@
         </nav>
       </aside>
       <div class="manual">
+<article id="ai" data-label="Mit KI einrichten">
+<div class="trail">Erste Schritte<span>v0.2.4</span></div><h1>Mit KI einrichten</h1>
+<p>Wähle eine Aufgabe und füge den Prompt in deinen KI-Assistenten ein.</p>
+<div class="choices">
+<section id="ai-setup" data-tab="Alles einrichten"><h3>Alles einrichten</h3><div class="handoff">
+<strong>Prompt für deinen KI-Assistenten</strong>
+<p class="prompt">Hilf mir, Relaydesk v0.2.4 mit dieser Anleitung einzurichten.
+<span>https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/setup.md</span>
+Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangsdaten lokal eingeben. Prüfe zum Schluss das Ergebnis.</p>
+<div class="handoff-actions">
+<button class="btn primary" hidden="hidden">Prompt kopieren</button>
+<button class="btn" hidden="hidden">Link kopieren</button>
+<a href="https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/setup.md" target="_blank" rel="noopener">Markdown ansehen ↗</a>
+</div>
+</div>
+</section>
+<section id="ai-server" data-tab="Nur Server"><h3>Nur Server</h3><div class="handoff">
+<strong>Prompt für deinen KI-Assistenten</strong>
+<p class="prompt">Installiere nur den Server von Relaydesk v0.2.4 nach dieser Anleitung.
+<span>https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/server.md</span>
+Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangsdaten lokal eingeben. Prüfe zum Schluss das Ergebnis.</p>
+<div class="handoff-actions">
+<button class="btn primary" hidden="hidden">Prompt kopieren</button>
+<button class="btn" hidden="hidden">Link kopieren</button>
+<a href="https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/server.md" target="_blank" rel="noopener">Markdown ansehen ↗</a>
+</div>
+</div>
+</section>
+<section id="ai-desktop" data-tab="Desktop-Agent"><h3>Desktop-Agent</h3><div class="handoff">
+<strong>Prompt für deinen KI-Assistenten</strong>
+<p class="prompt">Verbinde nur den Desktop-Agenten von Relaydesk v0.2.4 nach dieser Anleitung.
+<span>https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/desktop.md</span>
+Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangsdaten lokal eingeben. Prüfe zum Schluss das Ergebnis.</p>
+<div class="handoff-actions">
+<button class="btn primary" hidden="hidden">Prompt kopieren</button>
+<button class="btn" hidden="hidden">Link kopieren</button>
+<a href="https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/desktop.md" target="_blank" rel="noopener">Markdown ansehen ↗</a>
+</div>
+</div>
+</section>
+</div>
+<p class="ai-safety">Der Link enthält nur öffentliche Anweisungen. Gib niemals Passwörter oder API-Schlüssel im Chat ein.</p>
+<h2>Was die Anleitung abdeckt</h2>
+<details data-scope="server"><summary>Server installieren und prüfen</summary>
+<p>Prüfe Docker und Python, starte die Dienste und teste die API. Ändere das erste Passwort lokal. <a href="#server">Server installieren</a></p></details>
+<details data-scope="desktop"><summary>Desktop-Agent verbinden</summary>
+<p>Registriere den Rechner und wähle das passende Paket für macOS, Windows oder Linux X11. <a href="#agent">Agent verbinden</a></p></details>
+<details data-scope="desktop"><summary>Berechtigungen und Verbindung prüfen</summary>
+<p>Gib nur ausgewählte Apps frei und prüfe die Verbindung ohne Auftragsannahme. <a href="#permissions">App-Zugriff</a></p></details>
+<p class="ai-links"><a href="https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/configuration.md">Konfiguration</a> · <a href="https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/troubleshooting.md">Fehlersuche</a> · <a href="/llms.txt">llms.txt</a></p>
+<a class="next" href="#server">Weiter · Server installieren</a></article>
+
+
 <article id="server" data-label="Server installieren">
 <div class="trail">Erste Schritte<span>v0.2.4</span></div><h1>Server installieren</h1>
 <p>Starte die Webkonsole und PostgreSQL mit Docker Compose. Für die Installation brauchst du noch keinen OpenAI-Schlüssel.</p>

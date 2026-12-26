@@ -51,6 +51,33 @@ class GuideTests(unittest.TestCase):
             self.assertNotIn("{package}", html)
             self.assertNotIn("{home}", html)
 
+    def test_agent_links_pin_translated_guides_and_keep_previous_versions(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(guides, "SITE", Path(folder)),
+        ):
+            root = Path(folder)
+            guides.sync_guides("1.0.0", write=True)
+            guides.sync_guides("2.0.0", write=True)
+            index = (root / "llms.txt").read_text()
+            for lang, page in (("", "en/docs"), ("de/", "docs")):
+                html = (root / page / "index.html").read_text()
+                for topic in guides.agent_guides.TOPICS:
+                    name = f"{topic}.md"
+                    base = root / "agents" / lang
+                    pinned = f"agents/{lang}v2.0.0/{name}"
+                    self.assertIn(pinned, index)
+                    self.assertIn(pinned, html)
+                    content = (root / pinned).read_text()
+                    self.assertEqual(content, (base / name).read_text())
+                    self.assertIn("v2.0.0", content)
+                    self.assertIn("v1.0.0", (base / "v1.0.0" / name).read_text())
+                    for link in re.findall(r"/agents/([^)]*)", content):
+                        self.assertTrue((root / "agents" / link).is_file(), link)
+            (root / "agents/server.md").write_text("stale")
+            with self.assertRaisesRegex(ValueError, "stale"):
+                guides.sync_guides("2.0.0")
+
     def test_missing_stale_and_untranslated_guides(self):
         with (
             tempfile.TemporaryDirectory() as folder,

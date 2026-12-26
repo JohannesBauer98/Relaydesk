@@ -1,5 +1,5 @@
 import { record } from "../../core/diagnostics.js";
-import { api } from "../../core/api.js";
+import { api, MfaRequired } from "../../core/api.js";
 import { esc, icon, password, primary, username } from "../../components/markup.js";
 import { resetEvents } from "../audit/events.js";
 import { session, resetView } from "../../core/state.js";
@@ -42,14 +42,44 @@ function signIn(hint = "") {
   }
   document.title = "Sign in · Relaydesk";
   $("#app").innerHTML =
-    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><div id="sso"></div>${username}${password()}<p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
   void showSSO($("#sso"));
   lucide.createIcons();
   $("input").focus();
-  bindForm($(".login"), async (data) => {
-    session.me = await api("/login", data);
-    session.epoch++;
-    await sync(true);
+  bindForm($(".login"), async (credentials) => {
+    try {
+      await authenticate(credentials);
+    } catch (error) {
+      if (!(error instanceof MfaRequired)) throw error;
+      verifyIdentity(credentials);
+    }
+  });
+}
+
+async function authenticate(data) {
+  session.me = await api("/login", data);
+  session.epoch++;
+  await sync(true);
+}
+
+function verifyIdentity(credentials) {
+  document.title = "Verify your identity · Relaydesk";
+  $("#app").innerHTML = `<main class="welcome"><form class="login">
+    ${logo()}<h1>Verify your identity</h1>
+    <p>Enter the code from your authenticator app or use a recovery code.</p>
+    <label>Authenticator or recovery code<input type="password" name="code" required maxlength="80" autocomplete="one-time-code"></label>
+    <p role="alert"></p>
+    ${primary("Verify and sign in")}
+    <button class="bare" type="button">${icon("arrow-left")}Back to sign in</button>
+  </form></main>`;
+  lucide.createIcons();
+  $(".login .bare").onclick = () => signIn();
+  const input = $(".login input");
+  input.focus();
+  bindForm($(".login"), async ({ code }) => {
+    input.value = "";
+    input.focus();
+    await authenticate({ ...credentials, code });
   });
 }
 
