@@ -53,6 +53,10 @@ Set the numeric release version in `VERSION` before building. Python package met
 
 The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAPI validation error schema. Relaydesk still returns a redacted 422 response through its custom handler. Worker schemas and payloads are unchanged.
 
+### Signed desktop applications
+
+For a release with prebuilt applications, follow the [local signing workflow](signed-releases.md). Run `make release-native` on each platform, then `make release-sign` and `make release-verify` on the signing host. The signed release includes the seven source assets.
+
 ### Release parity
 
 Start a stable release in local Codex with [relaydesk-local-release](../../.agents/skills/relaydesk-local-release/SKILL.md). For example, ask Codex to “Publish Relaydesk X.Y.Z locally and update the website.” A preparation-only request stops before tagging or publication. The skill runs in the local session. Releases created independently on GitHub do not start a local session.

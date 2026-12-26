@@ -95,6 +95,17 @@ def compare(actual, expected):
 def assets(folder, create):
     if create:
         folder.mkdir(parents=True, exist_ok=False)
+    else:
+        source = {SERVER, *AGENTS, *GROUPS}
+        signed = {
+            "linux.zip.asc",
+            *(f"{t}.zip{ext}" for t in NATIVE for ext in ("", ".sig")),
+        }
+        files = {path.name for path in folder.iterdir()}
+        if files not in (source, source | signed) or any(
+            path.is_symlink() or not path.is_file() for path in folder.iterdir()
+        ):
+            raise ValueError("Unexpected release inventory")
     with TemporaryDirectory() as temp:
         reference = Path(temp)
         tracked = (
