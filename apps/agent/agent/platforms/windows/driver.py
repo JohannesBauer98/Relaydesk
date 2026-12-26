@@ -204,6 +204,10 @@ class Windows:
         finally:
             close_handle(process)
 
+    def app_path(self, focus):
+        pid, path = self.identity(focus[1])
+        return path.casefold() if pid == focus[0] else None
+
     def verify(self, hwnd):
         pid, path = self.identity(hwnd)
         actual = path if Path(self.exe).is_absolute() else Path(path).name

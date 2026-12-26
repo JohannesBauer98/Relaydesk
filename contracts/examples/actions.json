@@ -6,5 +6,13 @@
   [false, {"type":"move","x":false,"y":1}],
   [true, {"type":"scroll","x":0,"y":1,"scroll_x":4000,"scroll_y":-4000}],
   [false, {"type":"scroll","x":0,"y":1,"scroll_x":4001,"scroll_y":0}],
-  [false, {"type":"keypress","keys":["ctrl","x"]}]
+  [false, {"type":"keypress","keys":["ctrl","x"]}],
+  [true, {"type":"keypress","keys":["ctrl","f"]}, "ctrl"],
+  [true, {"type":"keypress","keys":["Command","Z"]}, "cmd"],
+  [true, {"type":"keypress","keys":["cmd","f"]}, "cmd"],
+  [true, {"type":"keypress","keys":["Control","z"]}, "ctrl"],
+  [false, {"type":"keypress","keys":["ctrl","f"]}, "cmd"],
+  [false, {"type":"keypress","keys":["cmd","z"]}],
+  [false, {"type":"keypress","keys":["ctrl","shift","z"]}, "ctrl"],
+  [false, {"type":"keypress","keys":["cmd","q"]}, "cmd"]
 ]

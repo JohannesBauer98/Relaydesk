@@ -2,6 +2,7 @@
 
 import subprocess
 import tempfile
+from functools import cache
 from pathlib import Path
 
 import ApplicationServices as AX
@@ -27,6 +28,31 @@ KEY_CODES = {
     "PageDown": 121,
     "Space": 49,
 }
+
+
+@cache
+def _window_id_reader():
+    # Optional macOS SPI: AXError (AXUIElementRef, CGWindowID *out).
+    # Cache only the function, never the focused element or its window ID.
+    import objc
+
+    functions = {}
+    objc.loadBundleFunctions(
+        AX.__bundle__, functions, [("_AXUIElementGetWindow", b"i^{__AXUIElement=}o^I")]
+    )
+    return functions.get("_AXUIElementGetWindow")
+
+
+def _attribute(element, name):
+    error, value = AX.AXUIElementCopyAttributeValue(element, name, None)
+    if error or value is None:
+        raise AppMissing("Cannot confirm macOS window focus.")
+    return value
+
+
+def _bounds(info):
+    rect = info["kCGWindowBounds"]
+    return rect["X"], rect["Y"], rect["Width"], rect["Height"]
 
 
 class Mac:
@@ -95,19 +121,9 @@ class Mac:
         return app
 
     @staticmethod
-    def focused_bounds(pid):
-        # A suggestion panel can be above the keyboard window at layer zero.
-        # Read geometry only. Do not fetch titles, field contents or URLs.
-        def attribute(element, name):
-            error, value = AX.AXUIElementCopyAttributeValue(element, name, None)
-            if error or value is None:
-                raise AppMissing("Cannot confirm macOS window focus.")
-            return value
-
-        app = AX.AXUIElementCreateApplication(pid)
-        focused = attribute(app, AX.kAXFocusedWindowAttribute)
-        position = attribute(focused, AX.kAXPositionAttribute)
-        size = attribute(focused, AX.kAXSizeAttribute)
+    def focused_bounds(focused):
+        position = _attribute(focused, AX.kAXPositionAttribute)
+        size = _attribute(focused, AX.kAXSizeAttribute)
         ok_pos, point = AX.AXValueGetValue(position, AX.kAXValueCGPointType, None)
         ok_size, extent = AX.AXValueGetValue(size, AX.kAXValueCGSizeType, None)
         if not ok_pos or not ok_size:
@@ -122,15 +138,20 @@ class Mac:
         ]
         if len(windows) < 2:
             return windows[0] if windows else None
-        bounds = self.focused_bounds(pid)
-        matches = [
-            info
-            for info in windows
-            if tuple(
-                info["kCGWindowBounds"][key] for key in ("X", "Y", "Width", "Height")
-            )
-            == bounds
-        ]
+        # A panel can be first in Quartz order and two windows can share bounds.
+        app = AX.AXUIElementCreateApplication(pid)
+        focused = _attribute(app, AX.kAXFocusedWindowAttribute)
+        read_id = _window_id_reader()
+        if read_id is not None:
+            error, handle = read_id(focused, None)
+            if error or not handle:
+                raise AppMissing("Cannot confirm the focused macOS window ID.")
+            matches = [info for info in windows if info["kCGWindowNumber"] == handle]
+        else:
+            # Only use geometry when the OS lacks the ID lookup. Never override
+            # a conflicting ID or a failed read with a guess.
+            bounds = self.focused_bounds(focused)
+            matches = [info for info in windows if _bounds(info) == bounds]
         if len(matches) != 1:
             raise AppMissing("Cannot uniquely identify the focused macOS window.")
         return matches[0]
@@ -139,6 +160,13 @@ class Mac:
         pid = self.foreground_app().processIdentifier()
         info = self.focused_info(pid)
         return pid, info["kCGWindowNumber"] if info else None
+
+    def app_path(self, focus):
+        app = self.foreground_app()
+        url = app.bundleURL()
+        if app.processIdentifier() == focus[0] and url:
+            return str(Path(url.path()).resolve())
+        return None
 
     def current(self):
         app = self.foreground_app()
@@ -152,12 +180,7 @@ class Mac:
         info = self.focused_info(pid)
         if not info:
             raise AppMissing("No approved window visible.")
-        rect = info["kCGWindowBounds"]
-        return Window(
-            pid,
-            info["kCGWindowNumber"],
-            *(int(rect[k]) for k in ("X", "Y", "Width", "Height")),
-        )
+        return Window(pid, info["kCGWindowNumber"], *map(int, _bounds(info)))
 
     def check_point(self, x, y, win):
         for info in self.windows():
@@ -221,7 +244,7 @@ class Mac:
         return {info["kCGWindowNumber"] for info in infos}
 
     def shortcut(self, letter):
-        code = {"a": 0, "l": 37, "n": 45, "r": 15, "w": 13}[letter]
+        code = {"a": 0, "f": 3, "l": 37, "n": 45, "r": 15, "w": 13, "z": 6}[letter]
         for down in (True, False):
             self.post(
                 Q.CGEventCreateKeyboardEvent(None, code, down),

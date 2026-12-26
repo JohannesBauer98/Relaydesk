@@ -32,6 +32,37 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 approved_apps(args)
 
+    @patch("sys.platform", "darwin")
+    def test_explicit_selection_uses_the_same_64_app_limit(self):
+        entries = [f"App{i}=org.example.App{i}" for i in range(65)]
+        self.assertEqual(len(approved_apps(entries[:-1])), 64)
+        with self.assertRaisesRegex(ValueError, "64"):
+            approved_apps(entries)
+
+    def test_click_can_reveal_a_verified_sibling_without_granting_close(self):
+        self.target.restricted = True
+        self.target.window = self.driver.current.return_value
+        self.target.active = "Test"
+        self.target.size = self.target.bounds = (500, 300)
+        self.target.act(dict(self.click, y=BAR + 50))
+        self.driver.current.return_value = self.target.window._replace(handle=99)
+        self.target.settle_for_capture()
+        self.assertEqual(self.target.focus, (42, 99))
+        self.assertFalse(self.target.can_close)
+        self.driver.click.assert_called_once()
+
+    def test_click_cannot_transfer_focus_to_an_unapproved_app(self):
+        from agent.desktop import AppMissing
+        from relaydesk_client.errors import FocusChanged
+
+        self.target.window = self.driver.current.return_value
+        self.target.follow_click = True
+        self.driver.current.side_effect = AppMissing()
+        with self.assertRaises(FocusChanged):
+            self.target.settle_for_capture()
+        self.driver.capture.assert_not_called()
+        self.assertFalse(self.target.follow_click)
+
     def test_application_window_ownership(self):
         self.driver.handles.return_value = {7}
         self.target.act(self.click)

@@ -40,6 +40,18 @@ class WorkflowLimits(unittest.TestCase):
         self.assertEqual(self.lease.api.step.call_count, 6)
         self.assertEqual(self.target.act.call_count, 6)
 
+    def test_launcher_reselection_does_not_reset_consecutive_focus_failures(self):
+        self.target.multi_app = True
+        self.target.shortcut_modifier = None
+        screen = (b"png", 20, 20)
+        self.target.capture.side_effect = [
+            FocusChanged(), screen, FocusChanged(), screen, FocusChanged(),
+        ]
+        with self.assertRaises(FocusChanged):
+            computer(self.target, self.lease)
+        self.assertEqual(self.target.clear_focus.call_count, 2)
+        self.assertEqual(self.target.act.call_count, 2)
+
     def test_progress_and_different_clicks_break_repetition(self):
         self.target.capture.side_effect = [(s, 20, 20) for s in [b"a"] * 3 + [b"b"] * 4]
         changed = {"result": None, "actions": [dict(self.click, x=2)]}
@@ -264,8 +276,8 @@ class DirectDesktopTests(unittest.TestCase):
         with self.assertRaisesRegex(Stop, "timeout"):
             self.target.wait_for(lambda: False, "timeout", timeout=0)
 
-    def test_suggestions_do_not_break_input(self):
-        self.driver.foreground.return_value = (7, 3)
+    def test_same_keyboard_window_permits_input_through_suggestions(self):
+        self.driver.foreground.return_value = (7, 2)
         self.target.act({"type": "type", "text": "https://example.org"})
         self.target.act({"type": "keypress", "keys": ["enter"]})
         self.driver.key.assert_called_once_with("Enter")
@@ -274,6 +286,39 @@ class DirectDesktopTests(unittest.TestCase):
         with self.assertRaises(Stop):
             self.target.act({"type": "keypress", "keys": ["enter"]})
         self.driver.key.assert_called_once()
+
+    def test_same_process_window_change_blocks_stale_input(self):
+        self.driver.foreground.return_value = (7, 3)
+        for action in [
+            dict(type="type", text="sample"), dict(type="keypress", keys=["Enter"]),
+            dict(type="move", x=1, y=2), dict(type="click", x=1, y=2, button="left"),
+            dict(type="scroll", x=1, y=2, scroll_y=1, scroll_x=0),
+        ]:
+            with self.subTest(action=action), self.assertRaises(FocusChanged):
+                self.target.act(action)
+        self.driver.key.assert_not_called()
+        self.driver.type_text.assert_not_called()
+        self.driver.move.assert_not_called()
+        self.driver.click.assert_not_called()
+        self.driver.scroll.assert_not_called()
+
+    def test_separate_focus_changes_recover_after_successful_input(self):
+        self.target.capture = Mock(return_value=(b"png", 30, 20))
+        self.driver.foreground.side_effect = [(7, 3), (7, 3), (7, 2), (7, 3), (7, 2)]
+        key = {"actions": [{"type": "keypress", "keys": ["Enter"]}], "result": None}
+        self.lease.api.step.side_effect = [key] * 5 + [{"result": "ok"}]
+        self.assertEqual(computer(self.target, self.lease), "ok")
+        self.assertEqual(self.driver.key.call_count, 2)
+
+    def test_same_process_switch_during_capture_discards_the_first_frame(self):
+        with patch.dict("sys.modules", {"PIL": Mock()}):
+            self.driver.foreground.side_effect = [(7, 2), (7, 3), (7, 3)]
+            self.driver.screen.side_effect = [
+                (Mock(), (10, 10)), (Mock(size=(20, 20)), (20, 20))
+            ]
+            self.target.capture()
+            self.assertEqual(self.target.focus, (7, 3))
+            self.assertEqual(self.driver.screen.call_count, 2)
 
     def test_screen_coordinates_and_cancellation(self):
         self.driver.handles.return_value = {2}

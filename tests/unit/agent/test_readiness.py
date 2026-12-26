@@ -164,6 +164,8 @@ class ReadinessTests(unittest.TestCase):
             ])
             self.assertEqual(driver.foreground(), (41, 17))
             app.bundleURL.assert_not_called()
+            app.bundleURL.return_value.path.return_value = "/Applications/Editor.app"
+            self.assertIsNone(driver.app_path((42, 17)))
             quartz.CGEventPost.assert_not_called()
 
             # An existing sibling can appear before the new window on macOS.
@@ -180,10 +182,12 @@ class ReadinessTests(unittest.TestCase):
             driver.shortcut.assert_called_once_with("n")
             quartz.CGEventPost.assert_not_called()
 
-    def test_mac_suggestion_panel_is_not_the_keyboard_window(self):
+    def test_mac_without_window_id_requires_unique_focused_bounds(self):
         kit, quartz, ax = Mock(), Mock(), Mock()
+        ax.__bundle__ = Mock()
         with patch.dict(sys.modules, {
-            "Quartz": quartz, "ApplicationServices": ax, "AppKit": kit, "PIL": Mock()
+            "Quartz": quartz, "ApplicationServices": ax, "AppKit": kit, "PIL": Mock(),
+            "objc": Mock(),
         }):
             from agent.platforms.macos.driver import Mac
 
@@ -301,8 +305,6 @@ class ReadinessTests(unittest.TestCase):
             active = Linux("")
             root = active.display.screen().root
             root.get_full_property.return_value.value = [17]
-            with patch("agent.platforms.linux.driver.xdo", return_value="41"):
-                self.assertEqual(active.foreground(), (41, 17))
             active.exe = "/fixture"
             active.identity = Mock(return_value=41)
             window = active.display.create_resource_object.return_value
@@ -310,8 +312,19 @@ class ReadinessTests(unittest.TestCase):
             child.query_tree.return_value.parent = window
             focus = active.display.get_input_focus.return_value
             focus.focus = child
+            with patch("agent.platforms.linux.driver.xdo", return_value="41"):
+                self.assertEqual(active.foreground(), (41, 17))
+                focus.focus = root
+                self.assertEqual(active.foreground(), (None, 17))
+                focus.focus = child
             with patch("agent.platforms.linux.driver.xdo", return_value="17"):
                 self.assertEqual(active.current().handle, 17)
+                run.return_value.stdout = "Active=yes\nLockedHint=yes"
+                with self.assertRaises(Locked):
+                    active.current()
+                with self.assertRaises(Locked):
+                    active.activate("/fixture")
+                run.return_value.stdout = "Active=yes\nLockedHint=no"
                 # A popup outside the active window tree cannot receive input.
                 child.query_tree.return_value.parent = root
                 with self.assertRaisesRegex(Stop, "Unexpected keyboard focus"):

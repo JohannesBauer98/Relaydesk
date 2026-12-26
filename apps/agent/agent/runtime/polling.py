@@ -45,9 +45,12 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     if any(Path(target).is_absolute() for target in apps.values()):
         poll["path_filter"] = True
     if opts.mode is ExecutionMode.MANAGED_APPS:
-        from agent.discovery import discover
+        from agent.discovery import MAX_APPS, discover
 
         inventory = discover(managed=True)
+        if len(set(opts.allowed_paths)) > MAX_APPS:
+            print(f"Allow at most {MAX_APPS} desktop apps.", file=sys.stderr)
+            return 1
         if set(opts.allowed_paths).difference(inventory.values()):
             print(
                 "Use exact supported paths from --managed-apps --list-desktop-apps.",
@@ -110,7 +113,8 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                     # Revalidate installations at dispatch. Never trust a path from a job.
                     inventory = discover(managed=True)
                     reconcile(opts.revision, inventory)
-                    apps = {k: v for k, v in apps.items() if inventory.get(k) == v}
+                    offered = set(apps.values())
+                    apps = {k: v for k, v in inventory.items() if v in offered}
                 status = handle(api, opts, job, apps)
                 if opts.once:
                     return status

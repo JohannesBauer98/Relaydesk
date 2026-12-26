@@ -12,29 +12,38 @@ from itertools import chain
 from pathlib import Path
 
 
+MAX_APPS = 64
+
+
+def _local(path):
+    return (
+        path.is_absolute()
+        and path.exists()
+        and not path.is_symlink()
+        and path.resolve(strict=True) == path
+    )
+
+
+def _bundle_info(path):
+    if not _local(path):
+        return None
+    with (path / "Contents/Info.plist").open("rb") as source:
+        info = plistlib.load(source)
+    if not isinstance(info, dict) or info.get("CFBundlePackageType") != "APPL":
+        return None
+    name = info.get("CFBundleExecutable")
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        return None
+    exe = path / "Contents/MacOS" / name
+    if not exe.is_file() or exe.resolve() != exe or not os.access(exe, os.X_OK):
+        return None
+    return info
+
+
 def installed(path):
-    if (
-        not path.is_absolute()
-        or not path.exists()
-        or path.resolve(strict=True) != path
-        or path.is_symlink()
-    ):
-        return False
     if sys.platform == "darwin":
-        with (path / "Contents/Info.plist").open("rb") as source:
-            info = plistlib.load(source)
-        name = info.get("CFBundleExecutable", "")
-        return (
-            info.get("CFBundlePackageType") == "APPL"
-            and isinstance(name, str)
-            and bool(name)
-            and Path(name).name == name
-            and (path / "Contents/MacOS" / name).is_file()
-            and (path / "Contents/MacOS" / name).resolve()
-            == path / "Contents/MacOS" / name
-            and os.access(path / "Contents/MacOS" / name, os.X_OK)
-        )
-    if not path.is_file() or not os.access(path, os.X_OK):
+        return _bundle_info(path) is not None
+    if not _local(path) or not path.is_file() or not os.access(path, os.X_OK):
         return False
     with path.open("rb") as source:
         return source.read(4).startswith(
@@ -42,51 +51,45 @@ def installed(path):
         )
 
 
-def trusted_bundle(path):
-    if not installed(path) or not path.stem.isprintable():
-        return False
-    info_file = path / "Contents/Info.plist"
-    with info_file.open("rb") as source:
-        info = plistlib.load(source)
-    executable = path / "Contents/MacOS" / info["CFBundleExecutable"]
-    if executable.resolve(strict=True) != executable or not executable.is_file():
+_MAC_CATEGORIES = {
+    "public.app-category." + name
+    for name in (
+        "books", "business", "education", "entertainment", "finance", "food-drink",
+        "games", "graphics-design", "healthcare-fitness", "lifestyle", "medical",
+        "music", "navigation", "news", "photography", "productivity", "reference",
+        "shopping", "social-networking", "sports", "travel", "video", "weather",
+    )
+}
+
+
+def trusted_bundle(path, *, system=False, managed=True):
+    info = _bundle_info(path)
+    if not info or info.get("LSBackgroundOnly") or info.get("LSUIElement"):
         return False
     category = info.get("LSApplicationCategoryType", "")
-    if not isinstance(category, str) or category not in {
-        "public.app-category." + name
-        for name in (
-            "business",
-            "education",
-            "entertainment",
-            "finance",
-            "graphics-design",
-            "lifestyle",
-            "music",
-            "news",
-            "photography",
-            "productivity",
-            "reference",
-            "social-networking",
-            "sports",
-            "travel",
-            "video",
-            "weather",
-        )
-    }:
+    if not isinstance(category, str) or category in (
+        "public.app-category.developer-tools",
+        "public.app-category.utilities",
+    ):
+        return False
+    if managed and not system and category not in _MAC_CATEGORIES:
         return False
     identifier = info.get("CFBundleIdentifier")
     if not isinstance(identifier, str) or not identifier:
         return False
-    identity = " ".join((path.stem, identifier, info["CFBundleExecutable"])).casefold()
-    if _UNSAFE.search(identity):
+    executable = path / "Contents/MacOS" / info["CFBundleExecutable"]
+    if _UNSAFE.search(f"{path.stem} {identifier} {executable.name}"):
         return False
+    if system:
+        return True
     stamps = tuple(
-        (f.stat().st_ino, f.stat().st_ctime_ns) for f in (path, info_file, executable)
+        (f.stat().st_ino, f.stat().st_ctime_ns)
+        for f in (path, path / "Contents/Info.plist", executable)
     )
     return signed_bundle(path, stamps)
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=512)
 def signed_bundle(path, stamps):
     # Recheck when the bundle, metadata or executable changes.
     try:
@@ -111,12 +114,14 @@ def signed_bundle(path, stamps):
 
 # Never offer general command surfaces, privileged settings or credential managers.
 _UNSAFE = re.compile(
-    r"terminal|console|shell|commandprompt|cmd\.exe|powershell|wt\.exe|iterm|"
+    r"terminal|console|shell|commandprompt|powershell|iterm|"
     r"password|keychain|wallet|bitwarden|keepass|lastpass|dashlane|"
-    r"script|automator|shortcuts|launcher|settings|systempreferences|"
+    r"(?<![a-z0-9])(?:[wc])?script|applescript|osascript|scripteditor|"
+    r"automator|shortcuts|launcher|settings|systempreferences|"
     r"remote desktop|teamviewer|anydesk|screencontinuity|relaydesk|"
-    r"python|node\.exe|wsl\.exe|regedit|rundll32|explorer\.exe|"
-    r"visual studio|vscode|xcode|sublime|emacs|vim|xterm|konsole|"
+    r"python|regedit|rundll32|explorer\.exe|"
+    r"visual studio|vscode|xcode|sublime|emacs|xterm|konsole|"
+    r"(?<![a-z0-9])(?:(?:cmd|wt|node|wsl)\.exe|(?:mac|neo|[gmnrv])?vim(?:r|\d+)?\b)|"
     r"filemanager|nautilus|dolphin|thunar|installer|uninstall|debugger",
     re.IGNORECASE,
 )
@@ -136,39 +141,8 @@ def mac_apps(folder, system=False, *, managed=False, target=None):
                     continue
             if target is not None and str(path) != target:
                 continue
-            if not installed(path):
-                continue
-            with (path / "Contents/Info.plist").open("rb") as source:
-                info = plistlib.load(source)
-            identity = info.get("CFBundleIdentifier")
-            exe = path / "Contents/MacOS" / info["CFBundleExecutable"]
-            if (
-                not identity
-                or not isinstance(identity, str)
-                or exe.resolve(strict=True) != exe
-                or not exe.is_file()
-            ):
-                continue
-            if info.get("LSBackgroundOnly") or info.get("LSUIElement"):
-                continue
-            if info.get("LSApplicationCategoryType") in (
-                "public.app-category.developer-tools",
-                "public.app-category.utilities",
-            ):
-                continue
-            if _UNSAFE.search(f"{entry.stem} {identity} {exe.name}"):
-                continue
-            if managed and not system:
-                if not trusted_bundle(path):
-                    continue
-            elif not system:
-                stamps = tuple(
-                    (f.stat().st_ino, f.stat().st_ctime_ns)
-                    for f in (path, path / "Contents/Info.plist", exe)
-                )
-                if not signed_bundle(path, stamps):
-                    continue
-            yield entry.stem, path
+            if trusted_bundle(path, system=system, managed=managed):
+                yield entry.stem, path
         except (
             OSError,
             RuntimeError,
@@ -198,6 +172,11 @@ def linux_apps(entries, binaries):
                 "System",
                 "Settings",
                 "TerminalEmulator",
+                "Shell",
+                "IDE",
+                "Debugger",
+                "FileTools",
+                "RemoteAccess",
                 "FileManager",
             }:
                 continue
@@ -205,6 +184,17 @@ def linux_apps(entries, binaries):
                 "Office",
                 "Graphics",
                 "AudioVideo",
+                "Audio",
+                "Video",
+                "Science",
+                "Math",
+                "Photography",
+                "Publishing",
+                "WordProcessor",
+                "Spreadsheet",
+                "Presentation",
+                "Email",
+                "Maps",
                 "Education",
                 "Game",
                 "TextEditor",
@@ -311,11 +301,13 @@ def discover(*, managed=False, target=None):
             continue
         if target is not None and str(path) != target:
             continue
-        if label not in apps:
-            apps[label] = str(path)
-            seen.add(path)
-    return dict(
-        sorted(apps.items(), key=lambda pair: pair[0].casefold())[
-            : 64 if managed else None
-        ]
-    )
+        # Labels are presentation only. Two registrations can share a name.
+        base = label
+        number = 2
+        while label in apps:
+            suffix = f" ({number})"
+            label = base[: 255 - len(suffix)] + suffix
+            number += 1
+        apps[label] = str(path)
+        seen.add(path)
+    return dict(sorted(apps.items(), key=lambda pair: pair[0].casefold()))

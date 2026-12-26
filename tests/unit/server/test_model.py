@@ -74,7 +74,7 @@ class TestModel(unittest.TestCase):
 
     def test_application_shortcuts_require_matching_worker(self):
         for modifier, alias in [("cmd", "Command"), ("ctrl", "Control")]:
-            for key in "LNWAR":
+            for key in "LNWARFZ":
                 action = {"type": "keypress", "keys": [alias, key]}
                 self.post.return_value = response(call(action))
                 decision, _ = model.step(

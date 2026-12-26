@@ -47,8 +47,9 @@ def step(
     modifier = shortcut_modifier if multi_app or direct else None
     controls = (
         f"Shortcuts use keypress with keys [{modifier}, letter]. "
-        "Only use L, N, A, R or W when their effect is known in the active app "
-        "and required by the skill. N requires a new window. W may only close a "
+        "Only use L, N, A, R, F, Z or W when their effect is known in the active app "
+        "and required by the skill. F is for Find. Use Z only to undo your own "
+        "last edit in this run. N requires a new window. W may only close a "
         "window opened by this run. Use lowercase letters."
         if modifier
         else "No shortcuts available on this screen. Use visible controls."

@@ -390,6 +390,11 @@ struct Tests {
     let sample = ["Calculator", "Notes", "Preview", "Safari", "TextEdit"].map {
       LocalApp(name: $0, path: ($0 == "Safari" ? "/Applications/" : "/System/Applications/") + $0 + ".app", allowed: $0 == "Safari")
     }
+    let inventory = (1...65).map {
+      LocalApp(name: "Reader \($0)", path: "/Reader\($0).app", allowed: $0 <= 64)
+    }
+    let last = SettingsPanel.appGroups(inventory, search: "Reader 65")
+    assert(last.count == 1 && !last[0].allowed && last[0].apps[0].path == "/Reader65.app")
     let groups = SettingsPanel.appGroups(sample.reversed(), search: "")
     assert(groups.map(\.allowed) == [true, false])
     assert(groups[0].apps.map(\.name) == ["Safari"])

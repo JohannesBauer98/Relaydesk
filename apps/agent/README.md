@@ -27,12 +27,12 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
 | Background visibility | No GUI icons, use a process supervisor | Dock and menu bar | Taskbar and notification area | Taskbar and optional X11 tray |
-| Application shortcuts | Direct or launcher | Command | Control | Control |
-| Managed window focus | Platform driver | Accessibility focus matched to Quartz geometry when multiple windows compete | Foreground HWND | X11 active window and keyboard focus ancestry |
-| New window verification | Two matching observations within four seconds | Shared worker | Shared worker | Shared worker |
-| Focus recovery | Up to two fresh observations | Shared worker | Shared worker | Shared worker |
+| Application shortcuts | L, N, W, A, R, F and Z | Command | Control | Control |
+| Managed window focus | Platform driver | Focused window ID, with a unique geometry match on systems without ID lookup | Foreground HWND | X11 active window and keyboard focus ancestry |
+| New window verification | Two matching observations within eight seconds | Shared worker | Shared worker | Shared worker |
+| Focus recovery | Up to two consecutive recoveries | Shared worker | Shared worker | Shared worker |
 | Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
-| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | Selected apps | Selected apps | Selected apps |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` | All supported apps, up to 64 grants | All supported apps, up to 64 grants | All supported apps, up to 64 grants |
 | Review managed apps | `profile apps` lists checked entries first | Allowed apps, then Other apps | Allowed apps, then Other apps | Allowed apps, then Other apps |
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | First idle wait after start or recovery | 1–3 s, then 3 s | Shared worker | Shared worker | Shared worker |
@@ -42,11 +42,13 @@ Verification checks the version before replacing credentials or clearing app per
 
 ### Verifying a new window
 
-The worker sends Command-N on macOS or Control-N on Windows and Linux X11 once. It observes the foreground without sending input for up to four seconds. Two consecutive samples must identify the same new window of the original process. The selected-app mode also rechecks the approved app and window. Existing windows, including windows in the same process, cannot acquire ownership through this shortcut. The closer still requires ownership and verifies that the window disappeared.
+The worker sends Command-N on macOS or Control-N on Windows and Linux X11 once. It observes the foreground without sending input for up to eight seconds. Two consecutive samples must identify the same new window. A different process qualifies only if the driver can verify the same application path for both processes. The selected-app mode also rechecks the approved app and window. Existing windows, including windows in the same process, cannot acquire ownership through this shortcut. The closer still requires ownership and verifies that the window disappeared.
 
-If the transition times out, the error describes the last observed condition without window titles or URLs. A temporary focus change before capture can settle for half a second, but only the original window can be captured. Cancellation, locking and permission failures still stop input. Keep the desktop dedicated to the run. Apps that reuse an existing window or open a separate process cannot satisfy this shortcut.
+If the transition times out, the error describes the last observed condition without window titles or URLs. Before capture the selected window has half a second to regain focus. After a click inside the selected app, the worker can observe a different window of that verified app, such as a dialog. This observation alone never grants permission to close it. Cancellation, locking and permission failures still stop input. Keep the desktop dedicated to the run. Apps that reuse an existing window cannot satisfy this shortcut.
 
-On macOS, several surfaces from one application can share Quartz layer zero. When there is more than one candidate, the driver requires a unique match to the position and size of the Accessibility focused window. Ambiguous or missing matches block selection. Pointer checks still reject obscured targets. On Windows a non-activating popup leaves the foreground HWND unchanged. On X11 the keyboard focus must stay within the active window tree. A genuine change of active window requires reassessment on all platforms.
+On macOS, the same focus check applies to every application, including windows with identical sizes and positions. When multiple windows compete, the driver matches the ID of the focused Accessibility window to a visible Quartz window on layer zero belonging to the foreground process. The lookup uses the optional, undocumented macOS function `_AXUIElementGetWindow`. If the function is unavailable, the driver requires a unique match by position and size. A failed lookup, conflicting ID or ambiguous match blocks selection. Pointer checks still reject obscured targets.
+
+On Windows a non-activating popup leaves the foreground HWND unchanged. On X11 the keyboard focus must stay within the active window tree. Direct desktop control checks both process and window identity during capture and before input. Switching between windows of one process also requires a fresh observation.
 
 ### Use the app profile from the CLI
 
@@ -169,15 +171,15 @@ In managed mode, restart the agent after installing or removing apps. The launch
 
 - macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed external bundles also require a supported application category.
 - Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
-- Linux reads system application entries under `/usr/share/applications`. Only plain native GUI binaries under `/usr/bin` in supported categories are launched. Entry arguments and shell commands never run.
+- Linux reads system application entries under `/usr/share/applications`. Only plain native GUI binaries under `/usr/bin` in supported categories are launched. A generic `Utility` category alone is insufficient. Use an explicit `--desktop-app` for a trusted app such as Galculator if needed. Entry arguments and shell commands never run.
 
-Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Managed inventories are limited to the first 64 entries sorted by name. Review and allow required apps locally after upgrading. On rollback restart the previous worker and review its reported paths and approvals again.
+Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Discovery lists all supported apps. Duplicate names receive numbered labels. Approvals follow local paths, even when the sort order or label changes. The worker reports up to 64 locally approved paths. Review existing approvals before rolling back. Older workers can discard grants outside the first 64 entries or for newly supported categories.
 
 Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 ### Optional explicit selection
 
-To limit the worker to specific apps or use a trusted installation outside automatic discovery, declare one to six allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
+To limit the worker to specific apps or use a trusted installation outside automatic discovery, declare up to 64 allowed apps locally using `--desktop-app NAME=TARGET`. Names are unique short ASCII labels up to 18 characters. No paths or arguments come from skill text. Examples require the listed programs to be installed. Adapt them to your machine.
 
 For macOS use absolute bundle paths with workflow permissions, for example `--desktop-app Editor=/System/Applications/TextEdit.app`. Legacy local settings also accept bundle IDs.
 
@@ -205,7 +207,7 @@ The older `--app` option on macOS and Windows still confines input and capture t
 - Windows needs an unlocked interactive user session at the same privilege level as the target. Do not run as a Windows service or use an elevated session.
 - Keep its position, size and focus stable. No human should share this desktop during execution. Changing windows or a dialog taking focus can stop the run. The operating system handles global input; focus checks cannot eliminate races.
 - Set **Max steps per run** and **Loop detection** in Workflow settings. No new CLI flags are needed. The worker stops before requesting another decision when the same sequence of actions and exact screens returns to its starting screen three times by default. Zero disables detection. Screen changes such as a blinking cursor can prevent a match. Review partial effects before retrying.
-- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. The workflow allows 1–200 decisions (default 30) per run across both approval phases, 8 actions per decision, and 1,000 printable characters per type action. In direct and launcher modes, the agent permits Command (macOS) or Control (Windows and Linux) with L, N, W, A and R independently of the app name. Shortcuts can mean different things in each app. Use N only for a new window. W requires a window the agent observed opening during this run. If focus changes before input, the worker can discard the action and ask for a new decision twice per run. Managed workers return to the approved launcher. Partial text entry, unverified closure and cancellation stop the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
+- Each step submits one desktop, window or page PNG to the control plane for OpenAI processing. Results can contain information from this image. Keep unrelated records out of view. The workflow allows 1–200 decisions (default 30) per run across both approval phases, 8 actions per decision, and 1,000 printable characters per type action. In direct and launcher modes, the agent permits Command (macOS) or Control (Windows and Linux) with L, N, W, A, R, F and Z independently of the app name. Use F for Find and Z only to undo the worker's own last edit. Shortcuts can mean different things in each app. Use N only for a new window. W requires a window the agent observed opening during this run. If focus changes before input, the worker can discard the action and ask for a new decision up to twice in a row. A successful input in the app resets the count. Managed workers return to the approved launcher. Partial text entry, unverified closure and cancellation stop the run. The server instructs the model to use HTTP or HTTPS addresses specified in the skill. Clipboard, drag, scripts and unrestricted shell execution are unsupported.
 
 ## Readiness after a wake or resume
 

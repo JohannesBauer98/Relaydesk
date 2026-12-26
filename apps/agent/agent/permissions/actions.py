@@ -29,7 +29,7 @@ KEYS.update(
 )
 
 
-SHORTCUTS = frozenset({"l", "n", "w", "a", "r"})
+SHORTCUTS = frozenset({"l", "n", "w", "a", "r", "f", "z"})
 
 
 def shortcut_key(keys, modifier):
