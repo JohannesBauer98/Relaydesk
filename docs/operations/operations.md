@@ -133,7 +133,7 @@ docker compose up --build -d --wait
 | Screen capture or input unavailable | Check permissions of the actual worker host, unlocked active session, app identifier and foreground window. |
 | HTTP 401 on a webhook | Check clock skew, signature input bytes, event key and the active signing secret. |
 | HTTP 409 when starting a task | Check workflow state and model configuration. |
-| OpenAI failure or repeated screenshots | Check the model, rate limits, focus and target screen. Inspect the result before deciding whether a new run is appropriate. |
+| OpenAI failure or detected loop | Check the model, rate limits, focus and target screen. Inspect the result before deciding whether a new run is appropriate. |
 | API unavailable | Inspect `docker compose ps -a` and `docker compose logs --tail=80 migrate app` locally. Keep diagnostic material private. |
 
 ## Workflow steps
@@ -198,6 +198,6 @@ From v0.2.3, schedule downtime for the server and workers. Migrations 008–014 
 
 ## Workflow run limits
 
-In **Workflow settings**, set the timeout, maximum model decisions per run (1–200, default 30) and consecutive repeated cycles (0–200, default 3). Zero disables loop detection. Higher limits can increase provider costs. A low threshold may interrupt intentional repeats. Animated screens may evade exact matching.
+In **Workflow settings**, set the timeout, maximum model decisions per run (1–200, default 30) and consecutive repeated cycles (0–200, default 3). Consecutive screenshot requests count toward the step limit. The agent applies the same loop detection to screenshots as to other actions, comparing both the action sequence and the screen contents. Zero disables loop detection. Higher limits can increase provider costs. A low threshold may interrupt intentional repeats. Animated screens may evade exact matching.
 
 Drain active jobs before upgrading. Run the normal migration job, then update the server, console and all workers. Migration 008 adds two constrained columns with defaults to existing workflows and can be reapplied. Older workers still stop at 30 decisions and ignore loop detection. New workers with an older server use 30 decisions and no detector. The limit columns alone are additive. For a full downgrade, follow the [v0.2.4 rollback procedure](#upgrade-to-v024).

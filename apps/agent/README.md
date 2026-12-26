@@ -12,7 +12,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
-| Workflow step limit and loop detection | Automatic on claim | Automatic on claim | Automatic on claim | Automatic on claim |
+| Workflow step limit and loop detection, including consecutive screenshots | Automatic on claim | Automatic on claim | Automatic on claim | Automatic on claim |
 | Validate console origin before connecting | All modes, including standalone | Shared helper | Shared helper | Shared helper |
 | Verify registration and version before saving | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |

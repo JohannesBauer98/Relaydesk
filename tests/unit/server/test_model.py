@@ -183,11 +183,28 @@ class TestModel(unittest.TestCase):
             json.loads(second["input"][0]["content"][0]["text"])["recent_requests"][0],
         )
 
-    def test_repeated_screen_request_has_a_hard_stop(self):
-        self.post.return_value = response(call({"type": "screenshot"}))
-        _, history = model.step(**self.args)
-        with self.assertRaisesRegex(model.ModelError, "Repeated screenshot"):
-            model.step(**dict(self.args, history=history))
+    def test_consecutive_screenshots_can_lead_to_completion(self):
+        screenshot = {"type": "screenshot"}
+        modes = [
+            {},
+            {"multi_app": True, "shortcut_modifier": "cmd"},
+            {"multi_app": True, "shortcut_modifier": "ctrl"},
+            *({"desktop_platform": platform} for platform in ("macos", "windows", "linux")),
+        ]
+        for mode in modes:
+            with self.subTest(mode=mode):
+                self.post.side_effect = [
+                    response(call(screenshot)),
+                    response(dict(call(screenshot), call_id="call_03")),
+                    response(message("RESULT: Ready")),
+                ]
+                _, history = model.step(**self.args, **mode)
+                decision, history = model.step(**dict(self.args, history=history), **mode)
+                self.assertEqual(decision["actions"], [screenshot])
+                final, _ = model.step(**dict(self.args, history=history), **mode)
+                self.assertEqual(final["result"], "Ready")
+                latest = self.post.call_args.kwargs["json"]["input"][-1]
+                self.assertEqual(latest["call_id"], "call_03")
 
     def test_allowed(self):
         actions = [
