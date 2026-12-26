@@ -76,5 +76,6 @@ SQL
     SELECT count(*) FROM workflow_versions v JOIN runs r USING(workflow_id)
     WHERE r.actor='upgrade' AND r.workflow_version IS NULL AND v.version=1
     AND v.definition#>>'{plan,steps,0,instructions}'='Read the sample'")" = 1
+  compose exec -T db psql -v ON_ERROR_STOP=1 -U relaydesk -d recovery < tests/integration/audit_scope.sql
   compose exec -T db dropdb -U relaydesk recovery
 )

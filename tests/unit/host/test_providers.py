@@ -159,6 +159,14 @@ class Providers(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             vm.perform("start")
         launch.assert_called_once()
+        run.return_value = '{"State":"running"}'
+        vm.perform("suspend")
+        run.assert_called_with("tart", "suspend", "test-vm")
+        run.return_value = '{"State":"suspended"}'
+        launch.return_value.poll.return_value = 0
+        launch.return_value.wait.side_effect = None
+        with self.assertRaisesRegex(RuntimeError, "exited during startup"):
+            vm.perform("resume")
 
     @patch("host.providers.base.run")
     def test_cloud(self, run):
@@ -238,3 +246,47 @@ class Providers(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["timeout"], 20)
             self.assertNotIn("shell", run.call_args.kwargs)
             self.assertEqual(run.call_args.args[0][2], "describe-instances")
+
+    @patch("host.providers.base.run")
+    def test_unknown_inventory_never_dispatches_start(self, run):
+        for config, output in [
+            (dict(provider="parallels", uuid=UUID), "other stopped\ninvalid"),
+            (dict(provider="azure", subscription=UUID, group="billing", name="vm1"),
+             '{"instanceView":{"statuses":[{"code":"ProvisioningState/succeeded"}]}}'),
+        ]:
+            run.reset_mock()
+            run.return_value = output
+            with self.assertRaisesRegex(RuntimeError, "state changed"):
+                build(config).perform("start")
+            run.assert_called_once()
+
+    def test_missing_implementation_or_password_cannot_dispatch(self):
+        from host.providers.base import Machine
+
+        with self.assertRaises(NotImplementedError):
+            Machine().perform("start")
+        with self.assertRaises(NotImplementedError):
+            Machine()._perform("start")
+        machine = build(
+            dict(
+                provider="ipmi",
+                host="machine",
+                username="test",
+                password_env="BMC_PASSWORD",
+            )
+        )
+        with (
+            patch.dict(os.environ, BMC_PASSWORD=""),
+            patch("host.providers.base.run") as run,
+            self.assertRaisesRegex(ValueError, "password"),
+        ):
+            machine.status()
+        run.assert_not_called()
+
+    def test_proxmox_lock_overrides_stale_status(self):
+        machine = build(PVE)
+        for lock, expected in [("suspended", "suspended"), ("backup", "transitioning")]:
+            with patch.object(
+                machine, "_call", return_value=dict(lock=lock, status="running")
+            ):
+                self.assertEqual(machine.status(), expected)

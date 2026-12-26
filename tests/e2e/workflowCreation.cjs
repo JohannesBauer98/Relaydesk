@@ -29,6 +29,9 @@ module.exports = async function workflowCreation(browser) {
   await p.click("#cancel-workflow");
   await start();
   assert.equal(await p.inputValue("#workflow-name"), "");
+  await p.click("#save-workflow");
+  await p.getByText("Enter a workflow name.").waitFor();
+  assert.ok(await p.locator("#workflow-name").evaluate(input => input === document.activeElement));
   await p.fill("#workflow-name", "Reports");
   await p.fill("#step-name", "Read");
   await p.fill("#instructions", "Read the title.");

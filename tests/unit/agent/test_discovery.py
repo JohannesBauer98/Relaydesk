@@ -186,3 +186,118 @@ class DiscoveryTests(unittest.TestCase):
         ):
             main()
         api.assert_not_called()
+
+    def test_signature_cache_invalidates_when_bundle_changes(self):
+        path = self.root / "Fixture.app"
+        self.addCleanup(discovery.signed_bundle.cache_clear)
+        with patch.object(discovery.subprocess, "run") as verify:
+            verify.return_value.returncode = 0
+            self.assertTrue(discovery.signed_bundle(path, (1,)))
+            self.assertTrue(discovery.signed_bundle(path, (1,)))
+            verify.assert_called_once()
+            verify.return_value.returncode = 1
+            self.assertFalse(discovery.signed_bundle(path, (2,)))
+            verify.side_effect = OSError()
+            self.assertFalse(discovery.signed_bundle(path, (3,)))
+
+    @patch("sys.platform", "darwin")
+    def test_system_and_local_inventory_filters_target_and_duplicates(self):
+        first = self.root / "Viewer.app"
+        second = self.root / "Other.app"
+        with patch.object(discovery, "mac_apps") as apps:
+            apps.side_effect = [
+                [("Viewer", first)], [("Alias", first), ("Viewer", second)],
+                [], [("Viewer", first), ("Other", second)],
+            ]
+            self.assertEqual(discovery.discover(), {"Viewer": str(first)})
+            self.assertEqual(discovery.discover(target=str(second)), {"Other": str(second)})
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_hidden_and_non_gui_registrations_do_not_enter_launcher(self):
+        self.binary("reader", b"\x7fELF")
+        for index, (category, command, flags) in enumerate([
+            ("Viewer", "reader", "NoDisplay=true"),
+            ("Viewer", "reader", "Terminal=true"),
+            ("System;Viewer", "reader", ""),
+            ("Other", "reader", ""),
+            ("Viewer", "../reader", ""),
+        ]):
+            self.binary(
+                f"entry{index}.desktop",
+                f"[Desktop Entry]\nType=Application\nName=Reader\nCategories={category};\nExec={command}\n{flags}".encode(),
+            )
+        self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [])
+
+    @unittest.skipIf(os.name == "nt", "POSIX bundle fixture")
+    @patch("sys.platform", "darwin")
+    def test_managed_inventory_ignores_invalid_and_background_bundles(self):
+        info = dict(CFBundlePackageType="APPL", CFBundleExecutable="Reader",
+                    CFBundleIdentifier="example.Reader")
+        file = self.binary("Reader.app/Contents/Info.plist", b"invalid")
+        self.binary("Reader.app/Contents/MacOS/Reader", b"fixture")
+        self.binary(".Hidden.app/Contents/Info.plist", b"invalid")
+        self.assertEqual(list(discovery.mac_apps(self.root, managed=True)), [])
+        for change in [
+            dict(CFBundleIdentifier=""), dict(LSBackgroundOnly=True),
+            dict(LSUIElement=True), dict(CFBundleIdentifier="example.Terminal"),
+            dict(LSApplicationCategoryType="public.app-category.utilities"),
+            dict(LSApplicationCategoryType="unknown"),
+        ]:
+            file.write_bytes(plistlib.dumps(dict(info, **change)))
+            with self.subTest(change=change), patch.object(discovery, "signed_bundle") as verify:
+                self.assertEqual(list(discovery.mac_apps(self.root, managed=True)), [])
+                verify.assert_not_called()
+        file.write_bytes(plistlib.dumps(info))
+        self.assertEqual(list(discovery.mac_apps(self.root, system=True)), [
+            ("Reader", self.root / "Reader.app")
+        ])
+
+    def test_malformed_windows_binaries_and_missing_registry(self):
+        path = self.binary("Reader.exe", b"bad")
+        with patch("sys.platform", "win32"):
+            self.assertFalse(discovery.windows_gui(path, [self.root]))
+            path.write_bytes(b"MZ" + bytes(100))
+            self.assertFalse(discovery.windows_gui(path, [self.root]))
+            registry = MagicMock()
+            registry.OpenKey.side_effect = OSError()
+            with patch.dict(sys.modules, {"winreg": registry}):
+                self.assertEqual(discovery.discover(), {})
+
+    def test_incomplete_registration_cannot_be_trusted(self):
+        with patch("sys.platform", "unsupported"):
+            self.assertEqual(discovery.discover(), {})
+        with patch("sys.platform", "linux"):
+            self.assertFalse(discovery.installed(self.root))
+            self.binary("large.desktop", b"x" * (256 * 1024 + 1))
+            self.assertEqual(list(discovery.linux_apps(self.root, self.root)), [])
+        with patch("sys.platform", "darwin"):
+            path = self.root / "Example.app"
+            self.assertFalse(discovery.trusted_bundle(path))
+            info = dict(
+                CFBundleExecutable="Reader",
+                LSApplicationCategoryType="public.app-category.business",
+            )
+            self.binary("Example.app/Contents/Info.plist", plistlib.dumps(info))
+            # The executable can disappear between the two inventory reads.
+            with patch.object(discovery, "installed", return_value=True):
+                with (
+                    patch.object(Path, "is_file", return_value=False),
+                    patch.object(
+                        Path,
+                        "resolve",
+                        autospec=True,
+                        side_effect=lambda path, **kw: path,
+                    ),
+                ):
+                    self.assertFalse(discovery.trusted_bundle(path))
+                self.binary("Example.app/Contents/MacOS/Reader", b"fixture")
+                self.assertFalse(discovery.trusted_bundle(path))
+
+    def test_registry_entry_removed_during_enumeration(self):
+        registry = MagicMock()
+        registry.QueryInfoKey.return_value = (1, 0, 0)
+        registry.EnumKey.side_effect = OSError()
+        with patch.dict(sys.modules, {"winreg": registry}):
+            self.assertEqual(list(discovery.windows_apps()), [])
+        self.assertEqual(registry.EnumKey.call_count, 2)

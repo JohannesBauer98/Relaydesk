@@ -4,6 +4,15 @@ using System.Linq;
 using System.Text.Json;
 using Relaydesk;
 
+#if WINDOWS
+if (args.Length != 0 && args is not ["--screenshot", _])
+{
+    System.Environment.ExitCode = WindowChecks.Worker(args);
+    return;
+}
+WindowChecks.Run(args.Length != 0);
+#endif
+
 var mismatch = Reply.Parse("""{"status":"Incompatible agent version. Install the agent from this console."}""");
 if (!mismatch.status.StartsWith("Incompatible agent version") || mismatch.profile != null || mismatch.revision != null)
     throw new Exception("A version mismatch must retain the helper message.");
@@ -70,3 +79,13 @@ if (!groups.Select(g => g.Key).SequenceEqual(new[] { true, false }) ||
     !groups[1].Select(a => a.name).SequenceEqual(new[] { "Editor", "Writer" }) ||
     LocalApp.Groups(sample, "EDIT").Single().Key || LocalApp.Groups(sample, "missing").Any())
     throw new Exception("Show allowed apps first and hide empty groups after filtering.");
+
+if (diagnostics[0].Status != "⚠ Check" || diagnostics[1].Status != "✓ Ready")
+    throw new Exception("The displayed status must follow each check's result.");
+if (mismatch.Rows.Any())
+    throw new Exception("A status-only reply must have no permission rows.");
+
+#if WINDOWS
+if (args is ["--screenshot", var previewPath])
+    File.WriteAllText(previewPath + ".passed", "Protocol and WPF checks completed");
+#endif

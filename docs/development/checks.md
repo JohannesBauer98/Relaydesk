@@ -19,7 +19,9 @@ profile changes are needed.
 
 | Command | Scope |
 | --- | --- |
-| make check | Host, desktop, browser syntax and containerized server tests |
+| make test-coverage | Combine Python unit and Compose integration coverage and require 100% of statements and branches in the Python modules and operator scripts |
+| make check | Host, desktop, scripts, console logic and syntax, and containerized server and contract tests |
+| make test-scripts | Configuration, monitoring, webhook client, website links and source downloads using local fixtures |
 | make test-agent / make test-host | Local Python suites with mocked OS and provider I/O |
 | make test-server / make test-contracts | Full server suite or reviewed snapshots in a network-disabled container |
 | make check-ui / make test-ui | Syntax or Chrome with intercepted sample responses |
@@ -56,3 +58,53 @@ The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAP
 After changing VERSION, update the README, upgrade instructions and changelog. Run `make sync-release` to rewrite the version labels and URLs in both languages and both legal pages. Run `make test-parity` to check the static links and agent status and setup text. Commit the reviewed result.
 
 From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
+
+## Reading coverage reports
+
+Run `make test-coverage` with Docker Compose and access to PyPI. The target
+installs coverage.py and Pillow in a temporary directory, instruments the
+isolated app and migration processes, then runs the unit suite without
+network access. The 100% threshold includes the Python agent, host,
+server, shared packages, checkout launchers, Linux login module and
+Python scripts. Test files are outside the denominator. Set
+`COVERAGE_JSON=/absolute/path/report.json` to retain per-file and branch
+results. The extensionless GTK launcher requires a separate Linux run.
+
+The native CI jobs print file-level results. On Linux, run the GTK tests
+under Xvfb and D-Bus with the system Python and coverage.py as shown in
+`.github/workflows/native.yml`. On macOS, use
+`RELAYDESK_COVERAGE=1 apps/agent/native/macos/check.sh` to profile the Swift
+fixtures with LLVM. Check the line and region columns separately. The
+fixture intercepts activation, the application event loop and login
+services. It constructs offscreen controls and invokes the actions passed
+to SwiftUI. The tests use a private directory for the launch lock.
+
+On Windows the protocol project also links the WPF window, uses an
+in-memory registry and builds a temporary worker from its own test binary.
+Run the Windows job commands in a clean test output directory. Coverlet
+measures the application files linked into the fixture executable, including
+the screenshot startup path, elevated launch refusal and single-instance
+signaling. The test assembly supplies a synthetic identity, isolates named
+objects and intercepts window presentation and shutdown requests. The
+production WPF build runs separately.
+The cross-platform .NET target still tests the protocol without WPF.
+
+`make test-ui` reports per-file Chrome usage across mocked console
+scenarios and local website fixtures. The collector saves coverage before
+full reloads and unions nested V8 ranges across scenarios. It measures
+UTF-16 source units, including unloaded first-party files in the console
+denominator. CSS ranges show used rules. Import directives, comments and
+whitespace may be outside all rule ranges. The responsive controls test
+also checks the import list against the styles directory and verifies that
+each child stylesheet exposes parsed rules. The website stylesheet is
+reported separately. No third-party scripts are counted.
+
+`make check-ui` tests website redirects and the module checker in Node.
+To collect their V8 profiles, set `NODE_V8_COVERAGE` to an empty temporary
+directory when running `node tests/unit/console/modules.cjs`. Each child
+writes a profile. Merge hits by source path and offset, including nested
+zero-count ranges, before computing a percentage.
+
+Do not average statement, branch, LLVM line, Chrome range and file
+execution percentages. They describe different units. An exercised line
+does not guarantee that its effects were asserted.

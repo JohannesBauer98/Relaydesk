@@ -60,3 +60,37 @@ class ApprovalTests(unittest.TestCase):
             self.assertNotEqual(original, fingerprint({**ctx, key: None}))
         self.rule["instructions"] = "EUR 4,821"
         self.assertNotEqual(original, fingerprint(ctx))
+
+    def test_preparation_fails_when_requester_is_gone(self):
+        from unittest.mock import Mock, patch
+        from server.runs import approvals
+
+        c = Mock()
+        with (
+            patch.object(approvals, "context", return_value={"requester": None}),
+            patch.object(approvals, "audit") as audit,
+        ):
+            self.assertEqual(approvals.prepare(c, 9, 1), {"status": "failed"})
+            audit.assert_called_once_with(c, "system", "run.failed", 9, reason="Preparation context changed")
+
+    def test_approval_exhaustion_and_expiry_do_not_release_instructions(self):
+        from unittest.mock import Mock, patch
+        from server.runs import approvals
+
+        c = Mock()
+        c.execute.return_value.rowcount = 0
+        row = dict(id=9, workspace_id=1, approval=dict(approved_by=2, rule=self.rule))
+        with (
+            patch.object(approvals, "one", return_value=row),
+            patch.object(approvals, "current_context", return_value=True),
+            patch.object(approvals, "identities", return_value={"user:2"}),
+            patch.object(approvals, "rights", return_value={"approve"}),
+            patch.object(approvals, "stop") as stop,
+            patch.object(approvals, "event") as event,
+        ):
+            for remaining, reason in [(0, "Decision budget exhausted"), (1, "Approval expired")]:
+                job = dict(id=9, remaining_steps=remaining)
+                self.assertFalse(approvals.resume(c, job))
+                self.assertIn(reason, stop.call_args.args[2])
+                self.assertNotIn("instructions", job)
+            event.assert_not_called()

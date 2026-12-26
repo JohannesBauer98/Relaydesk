@@ -24,11 +24,11 @@ private struct Card: GroupBoxStyle {
 struct SettingsTabs: NSViewRepresentable {
   @Binding var selection: String
   let tint: Color
-  private let labels = ["General", "App access", "Permissions"]
+  private static let labels = ["General", "App access", "Permissions"]
 
   func makeNSView(context: Context) -> NSSegmentedControl {
     let control = NSSegmentedControl(
-      labels: labels, trackingMode: .selectOne, target: context.coordinator,
+      labels: Self.labels, trackingMode: .selectOne, target: context.coordinator,
       action: #selector(Coordinator.selectTab))
     control.segmentDistribution = .fillEqually
     control.selectedSegmentBezelColor = NSColor(tint)
@@ -38,7 +38,7 @@ struct SettingsTabs: NSViewRepresentable {
   }
 
   func updateNSView(_ control: NSSegmentedControl, context: Context) {
-    control.selectedSegment = labels.firstIndex(of: selection) ?? 0
+    control.selectedSegment = Self.labels.firstIndex(of: selection) ?? 0
   }
 
   func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
@@ -57,12 +57,20 @@ struct SettingsTabs: NSViewRepresentable {
 
 struct SettingsPanel: View {
   @ObservedObject var model: Model
-  @State private var settingsError = false
-  @State var tab = "General"
-  @State private var search = ""
-  @State private var confirmForget = false
+  @State private var settingsError: Bool
+  @State private(set) var tab: String
+  @State private var search: String
+  @State private var confirmForget: Bool
   @Environment(\.colorScheme) private var scheme
-  private let purple = Color(red: 102 / 255, green: 70 / 255, blue: 206 / 255)
+  private static let purple = Color(red: 102 / 255, green: 70 / 255, blue: 206 / 255)
+
+  init(model: Model, tab: String = "General") {
+    self.model = model
+    _tab = State(initialValue: tab)
+    _search = State(initialValue: "")
+    _settingsError = State(initialValue: false)
+    _confirmForget = State(initialValue: false)
+  }
 
   static func appGroups(_ apps: [LocalApp], search: String) -> [(allowed: Bool, apps: [LocalApp])] {
     let matches = apps.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
@@ -122,7 +130,7 @@ struct SettingsPanel: View {
               ForEach(groups, id: \.allowed) { group in
                 Text(group.allowed ? "Allowed apps" : "Other apps")
                   .font(.subheadline.weight(.semibold))
-                  .foregroundStyle(group.allowed && scheme == .light ? purple : Color.secondary)
+                  .foregroundStyle(group.allowed && scheme == .light ? Self.purple : Color.secondary)
                   .padding(.top, 4).accessibilityAddTraits(.isHeader)
                 ForEach(group.apps) { app in
                   HStack {
@@ -158,12 +166,12 @@ struct SettingsPanel: View {
       Text(verbatim: model.status)
         .fixedSize(horizontal: false, vertical: true)
         .fontWeight(.medium)
-        .foregroundStyle(scheme == .dark ? Color.primary : purple)
+        .foregroundStyle(scheme == .dark ? Color.primary : Self.purple)
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(
-          scheme == .dark ? purple.opacity(0.3) : Color(red: 240 / 255, green: 236 / 255, blue: 1),
+          scheme == .dark ? Self.purple.opacity(0.3) : Color(red: 240 / 255, green: 236 / 255, blue: 1),
           in: RoundedRectangle(cornerRadius: 8))
-      SettingsTabs(selection: $tab, tint: purple)
+      SettingsTabs(selection: $tab, tint: Self.purple)
       if tab == "General" {
         GroupBox {
           Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
@@ -311,6 +319,6 @@ struct SettingsPanel: View {
         : Color(red: 248 / 255, green: 249 / 255, blue: 251 / 255)
     )
     .groupBoxStyle(Card())
-    .tint(purple)
+    .tint(Self.purple)
   }
 }

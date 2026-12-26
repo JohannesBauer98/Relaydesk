@@ -90,6 +90,25 @@ module.exports = async function workspaces(browser) {
     await page.goto(origin + "/#members");
     await page.click('[data-action="suspend:7"]');
     await page.fill('dialog input[name="name"]', "Transfer");
+    const busy = await page.evaluate(async () => {
+      const dialog = document.querySelector("dialog");
+      const form = dialog.querySelector("form");
+      const fetch = window.fetch;
+      let finish, submitted = 0;
+      try {
+        window.fetch = () => {
+          submitted++;
+          return new Promise(resolve => { finish = resolve; });
+        };
+        const first = form.onsubmit(new Event("submit"));
+        form.requestSubmit();
+        const prevented = !dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+        finish(Response.json({ detail: "Retry" }, { status: 409 }));
+        await first;
+        return { prevented, submitted, enabled: !form.querySelector("[type=submit]").disabled };
+      } finally { window.fetch = fetch; }
+    });
+    assert.deepEqual(busy, { prevented: true, submitted: 1, enabled: true });
     await page.click('dialog button[type="submit"]');
     await page.waitForSelector('[data-action="restore:7"]');
     await page.click('nav [href="#settings"]');
@@ -112,6 +131,30 @@ module.exports = async function workspaces(browser) {
     assert.ok(await save.isDisabled());
     await page.click('[data-action="cancelRename"]');
     await rename.click();
+    await input.fill("Unconfirmed");
+    const failure = await page.evaluate(async () => {
+      const { view } = await import("/core/state.js");
+      const { render } = await import("/router.js");
+      const { cancelRename } = await import("/features/settings/workspace.js");
+      const fetch = window.fetch;
+      let resume;
+      try {
+        window.fetch = () => new Promise(resolve => { resume = resolve; });
+        const form = document.querySelector("#workspace-rename");
+        const save = form.onsubmit(new Event("submit"));
+        form.requestSubmit();
+        cancelRename(render);
+        const pending = view.rename?.saving;
+        view.lastMarkup = "";
+        render();
+        resume(Response.json({ detail: "Not available" }, { status: 409 }));
+        await save;
+        return [pending, form.isConnected, document.activeElement.id];
+      } finally { window.fetch = fetch; }
+    });
+    assert.deepEqual(failure, [true, false, "workspace-name"]);
+    assert.equal(await input.inputValue(), "Unconfirmed");
+    await page.getByText("Not available", { exact: true }).waitFor();
     await input.fill("HR");
     await save.click();
     await page.waitForSelector('#workspace-rename [role="alert"]:text("Name already in use")');
@@ -130,6 +173,7 @@ module.exports = async function workspaces(browser) {
     await page.waitForSelector("text=Key configured");
     await page.click('[data-action="spaces"]');
     assert.equal(await page.locator("dialog h3").first().innerText(), "Budget <b>Team</b>");
+    await page.checkpointCoverage?.();
     await page.click('[data-action="switchSpace:2"]');
     await page.waitForURL(origin + "/?workspace=2#workflows");
     await page.waitForSelector('button:text-is("HR")');

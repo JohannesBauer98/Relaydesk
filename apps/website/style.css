@@ -135,6 +135,7 @@ header .btn {
   margin-right: -7%;
 }
 .art:before {
+  pointer-events: none;
   content: "";
   position: absolute;
   inset: -25%;

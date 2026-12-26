@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: apps/agent/native/macos/check.sh
+      - run: RELAYDESK_COVERAGE=1 apps/agent/native/macos/check.sh
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -17,12 +17,36 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet run --project apps/agent/native/windows/tests/ProtocolTests.csproj
+      - name: Check protocol and offscreen WPF behavior
+        working-directory: apps/agent/native/windows/tests
+        run: |
+          Remove-Item preview.png.passed -ErrorAction SilentlyContinue
+          dotnet build ProtocolTests.csproj
+          dotnet tool install --tool-path "$env:RUNNER_TEMP/tools" coverlet.console --version 6.0.4
+          & "$env:RUNNER_TEMP/tools/coverlet.exe" bin/Debug/net8.0-windows --target dotnet --targetargs "bin/Debug/net8.0-windows/ProtocolTests.dll --screenshot preview.png" --include "[ProtocolTests]*" --include-test-assembly --format cobertura --output coverage.xml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path preview.png.passed)) { throw "Protocol and WPF checks did not finish" }
+          [xml]$report = Get-Content coverage.xml -Raw
+          $files = $report.coverage.packages.package.classes.class | Group-Object filename
+          $sources = (Get-ChildItem ../*.cs).Name
+          foreach ($source in $sources) {
+            if ($source -notin $files.Name) { throw "Missing coverage for $source" }
+          }
+          $files | ForEach-Object {
+            $lines = $_.Group.lines.line | Group-Object number
+            $used = @($lines | Where-Object { $_.Group.hits -gt 0 }).Count
+            Write-Output "Windows coverage $($_.Name) $used/$($lines.Count)"
+            $missed = @($lines | Where-Object { -not ($_.Group.hits -gt 0) } | ForEach-Object Name)
+            if ($missed.Count) { Write-Output "Uncovered Windows lines $($_.Name) $($missed -join ',')" }
+            if ($_.Name -in $sources -and $missed.Count) { throw "Incomplete production coverage for $($_.Name)" }
+          }
       - run: dotnet build apps/agent/native/windows/Relaydesk.csproj -c Release
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
-      - run: xvfb-run -a dbus-run-session -- /usr/bin/python3 apps/agent/native/linux/test_gtk.py
+      - run: sudo apt-get update && sudo apt-get install -y python3-coverage python3-gi gir1.2-gtk-3.0 xvfb xauth dbus-x11
+      - run: |
+          xvfb-run -a dbus-run-session -- /usr/bin/python3 -m coverage run --branch --include='*/linux/relaydesk-agent' apps/agent/native/linux/test_gtk.py
+          /usr/bin/python3 -m coverage report -m

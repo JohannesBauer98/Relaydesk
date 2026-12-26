@@ -54,10 +54,15 @@ final class Worker {
   private let input = Pipe()
   private let process = Process()
 
-  init(_ action: Action) { self.action = action }
+  private let failureDirectory: URL
+
+  init(_ action: Action, failureDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    self.action = action
+    self.failureDirectory = failureDirectory
+  }
 
   private func recordFailure(_ code: Int32) {
-    let path = FileManager.default.homeDirectoryForCurrentUser
+    let path = failureDirectory
       .appendingPathComponent(".relaydesk-helper-failure")
     try? String(code).write(to: path, atomically: true, encoding: .utf8)
   }

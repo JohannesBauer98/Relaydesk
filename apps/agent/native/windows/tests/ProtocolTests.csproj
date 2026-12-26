@@ -4,6 +4,18 @@
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' Or '$(TestWpf)' == 'true'">
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+    <Page Include="../MainWindow.xaml" Link="MainWindow.xaml"/>
+    <Compile Include="../MainWindow.xaml.cs"/>
+    <Compile Include="../App.xaml.cs"/>
+    <Resource Include="../../branding/waypoints.png" Link="waypoints.png"/>
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="../IconSettings.cs"/>
     <Compile Include="../Protocol.cs"/>

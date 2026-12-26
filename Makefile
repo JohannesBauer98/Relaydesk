@@ -1,4 +1,4 @@
-.PHONY: init up down setup doctor check test-host test-agent check-ui test-server test-contracts contracts integration test-ui check-image
+.PHONY: init up down setup doctor check test-scripts test-host test-agent check-ui test-server test-contracts contracts integration test-ui check-image
 PYTHON ?= python3
 export PYTHONPATH := $(CURDIR)/apps/agent:$(CURDIR)/apps/host:$(CURDIR)/apps/server:$(CURDIR)/packages$(if $(PYTHONPATH),:$(PYTHONPATH))
 CHECK_IMAGE ?= relaydesk-check
@@ -21,7 +21,9 @@ doctor:
 	node --version
 	docker compose version
 	docker info --format '{{.ServerVersion}}'
-check: test-parity test-host test-agent check-ui test-server
+check: test-parity test-scripts test-host test-agent check-ui test-server
+test-scripts:
+	$(PYTHON) -m unittest discover -s tests/unit/scripts -t .
 test-host:
 	$(PYTHON) -m unittest discover -s tests/unit/host -t . -p 'test_*.py'
 test-agent:
@@ -29,6 +31,8 @@ test-agent:
 	$(PYTHON) -m unittest discover -s tests/unit/native -t .
 check-ui:
 	node tests/unit/console/logging.mjs
+	node tests/unit/console/core.mjs
+	node tests/unit/console/modules.cjs
 	@set -e; for file in $$(find apps/console tests -type f \( -name "*.js" -o -name "*.cjs" \)); do node --check "$$file"; done
 test-ui:
 	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/smoke/console.cjs
@@ -73,3 +77,7 @@ sync-release:
 test-parity:
 	$(PYTHON) scripts/release/sync.py
 	node tests/unit/console/agent-parity.mjs
+
+.PHONY: test-coverage
+test-coverage: check-image
+	CHECK_IMAGE="$(CHECK_IMAGE)" bash scripts/checks/coverage.sh
