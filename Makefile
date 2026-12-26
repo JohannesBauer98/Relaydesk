@@ -81,3 +81,10 @@ test-parity:
 .PHONY: test-coverage
 test-coverage: check-image
 	CHECK_IMAGE="$(CHECK_IMAGE)" bash scripts/checks/coverage.sh
+
+.PHONY: release-prepare release-site-check
+release-prepare:
+	$(PYTHON) -m scripts.release.local prepare
+	$(MAKE) test-parity
+release-site-check: test-parity
+	$(PYTHON) -m scripts.release.local verify-live

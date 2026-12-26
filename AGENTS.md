@@ -17,6 +17,10 @@ Relaydesk is a self-hosted control plane for audited, trigger-driven desktop wor
 5. For releases verify the documented fresh-install path. Distinguish tested platforms from unverified ports. Never claim enterprise certification.
 6. Include clearly labeled before-and-after screenshots in the description of every pull request that changes the UI so reviewers can verify the changes directly in the PR. Use sample data and keep sensitive information out of screenshots.
 
+## Local releases
+
+Use [relaydesk-local-release](.agents/skills/relaydesk-local-release/SKILL.md) for every Relaydesk release, including resuming a release after its PR merges. Prepare English and German notes before tagging. For an authorized stable release, verify the published downloads locally and then publish the matching website through Sites. Keep preparation-only tasks, drafts and prereleases unpublished on the stable site. Never delegate publication to GitHub Actions.
+
 ## Logging and audit
 
 - For each new operation, review the success, denial, interruption and rollback paths. Record sensitive reads, permission changes and business transitions in PostgreSQL with the verified actor, workspace, target and outcome. Keep mutations and their audit records in the same transaction. Commit export access before streaming data.
