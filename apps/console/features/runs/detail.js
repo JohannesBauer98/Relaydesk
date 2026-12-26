@@ -38,7 +38,7 @@ function runDetail(r) {
         actions +
         (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : "") + retry,
     ) +
-    `<section class="run"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
+    `<section class="run run-detail"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
  ${approvalDetail(r)}<hr><h2>Result</h2>${result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
  ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
  ${r.status === "pending" ? note(reviewHelp) : ""}
