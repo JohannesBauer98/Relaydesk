@@ -86,18 +86,24 @@ def valid_archive(path, target):
         return False
 
 
+def package_path(target: Target) -> Path:
+    # The optional read-only release mount follows server upgrades and rollbacks.
+    if target == "macos" and (PACKAGES / "macos-releases").is_dir():
+        return PACKAGES / "macos-releases" / VERSION / "arm64" / "macos.zip"
+    return PACKAGES / f"{target}.zip"
+
+
 def available():
     return [
         target
         for target in get_args(Target)
-        if matching_package(PACKAGES / f"{target}.zip", target)
+        if matching_package(package_path(target), target)
     ]
 
 
 def download(target: Target, source: bool):
-    folder = SOURCES if source else PACKAGES
     name = f"{target}-source.zip" if source else f"{target}.zip"
-    path = folder / name
+    path = SOURCES / name if source else package_path(target)
     if not path.is_file() or (
         not source and not controls.signing_key and not matching_package(path, target)
     ):

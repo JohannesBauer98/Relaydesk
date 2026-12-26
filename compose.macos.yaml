@@ -1,0 +1,10 @@
+# Opt in on the Apple Silicon release host after the first verified build.
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ./dist/releases
+        target: /app/packages/macos-releases
+        read_only: true
+        bind:
+          create_host_path: false
