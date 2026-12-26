@@ -12,6 +12,32 @@ producer, consumers, contract examples and upgrade notes together. Run
 `make test-contracts` to compare against the reviewed snapshots. Regenerate
 with `make contracts` only for intentional changes and inspect the diff.
 
+## How a computer-use run works
+
+```mermaid
+sequenceDiagram
+    participant R as Relaydesk
+    participant A as Agent
+    participant T as Target app
+    participant M as OpenAI
+    A->>R: Poll for work
+    R-->>A: Job, input and temporary lease
+    loop Until a result, stop or timeout
+        A->>T: Capture the configured window or desktop
+        A->>R: Send screenshot and feedback
+        R->>M: Request the next decision
+        M-->>R: Proposed actions or final answer
+        R-->>A: Return validated decision
+        opt Action requested and locally permitted
+            A->>T: Perform the action
+        end
+    end
+    A->>R: Report result or error
+    R->>R: Record outcome and optional review
+```
+
+**When does approval happen?** [Required approval](../features/approvals.md) pauses the run after preparation, before a separate desktop task or simulation. **Completion review** records acceptance or rejection of the final result after execution. Neither can undo clicks. Use a read-only account for preparation and enforce consequential decisions in the target application.
+
 ## Find a change
 
 - [Repository map](repository-map.md) pairs features with test entry points.
