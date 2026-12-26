@@ -71,20 +71,101 @@ def activity(u=Depends(identity)):
     return {}
 
 
-class Factor(BaseModel, extra="forbid"):
-    action: Literal["begin", "confirm", "disable"]
+class FactorCredentials(BaseModel, extra="forbid"):
     password: SecretStr = Field(default=SecretStr(""), max_length=128)
     code: SecretStr = Field(default=SecretStr(""), max_length=80)
+
+
+class Factor(FactorCredentials):
+    action: Literal["begin", "confirm", "disable"]
+
+
+class FactorSettings(FactorCredentials):
+    enabled: StrictBool
+    revision: int = Field(strict=True, ge=0, le=2**63 - 1)
+
+
+def factor_user(c, uid):
+    attempts = one(
+        c,
+        """INSERT INTO login_limits VALUES(%s,1,now()) ON CONFLICT(username)
+           DO UPDATE SET attempts=login_limits.attempts+1 RETURNING attempts""",
+        f"factor:{uid}",
+    )["attempts"]
+    if attempts > 10:
+        raise HTTPException(429, "Try again in five minutes.")
+    return one(
+        c,
+        """SELECT id,totp,last_counter,recovery_codes,password_hash,
+                  (SELECT enabled FROM mfa_settings) AS available
+           FROM users WHERE id=%s FOR UPDATE""",
+        uid,
+    )
+
+
+def apply_factor_settings(c, data, actor):
+    updated = one(
+        c,
+        """UPDATE mfa_settings SET enabled=%s,revision=revision+1
+           WHERE revision=%s AND enabled<>%s RETURNING enabled,revision""",
+        data.enabled, data.revision, data.enabled,
+        code=409, detail="Settings changed. Refresh and try again.",
+    )
+    revoked = cancelled = 0
+    sign_in_required = False
+    if data.enabled:
+        result = one(
+            c,
+            """WITH revoked AS (
+                   DELETE FROM sessions WHERE mfa_skipped RETURNING digest
+               ) SELECT count(*) AS total,coalesce(bool_or(digest=%s),false) AS own
+                 FROM revoked""",
+            current.get().session,
+        )
+        revoked, sign_in_required = result["total"], result["own"]
+    else:
+        cancelled = c.execute(
+            """UPDATE sessions SET enrollment=NULL,enroll_until=NULL
+               WHERE enrollment IS NOT NULL"""
+        ).rowcount
+    audit(
+        c, actor, "mfa.settings_updated", "organization",
+        sessions_revoked=revoked, setups_cancelled=cancelled, **updated,
+    )
+    return {**updated, "sign_in_required": sign_in_required}
+
+
+@router.put("/mfa/settings")
+def update_factor_settings(data: FactorSettings, u=Depends(organization)):
+    # Identity writes hold the exclusive access lock, including enrollment
+    # and concurrent changes made by another organization administrator.
+    with pool.connection() as c:
+        if u["sso"]:
+            return apply_factor_settings(c, data, u["username"])
+        row = factor_user(c, u["id"])
+        if check(row["password_hash"], data.password.get_secret_value()) and (
+            data.enabled or consume(c, row, data.code.get_secret_value().strip())
+        ):
+            updated = apply_factor_settings(c, data, u["username"])
+            c.execute("DELETE FROM login_limits WHERE username=%s", (f"factor:{u['id']}",))
+            return updated
+        # Commit the failed verification attempt before returning a denial.
+        audit(c, u["username"], "mfa.settings_failed", "organization", outcome="failed")
+    raise HTTPException(403, "Check your credentials or use a fresh code.")
 
 
 @router.get("/mfa")
 def status(u=Depends(identity)):
     with pool.connection() as c:
-        return one(
+        result = one(
             c,
-            "SELECT totp IS NOT NULL AS enabled,cardinality(recovery_codes) AS remaining FROM users WHERE id=%s",
+            """SELECT totp IS NOT NULL AS enabled,cardinality(recovery_codes) AS remaining,
+                      m.enabled AS available
+               FROM users u CROSS JOIN mfa_settings m WHERE u.id=%s""",
             u["id"],
         )
+        audit(c, u["username"], "access.mfa", u["id"])
+        return result
 
 
 @router.post("/mfa")
@@ -96,20 +177,9 @@ def factor(data: Factor, u=Depends(identity)):
     sid = current.get().session
     code = data.code.get_secret_value().strip()
     with pool.connection() as c:
-        attempts = one(
-            c,
-            """INSERT INTO login_limits VALUES(%s,1,now()) ON CONFLICT(username)
-         DO UPDATE SET attempts=login_limits.attempts+1 RETURNING attempts""",
-            key,
-        )["attempts"]
-        if attempts > 10:
-            raise HTTPException(429, "Try again in five minutes.")
-        row = one(
-            c,
-            """SELECT id,totp,last_counter,recovery_codes,password_hash
-                    FROM users WHERE id=%s FOR UPDATE""",
-            uid,
-        )
+        row = factor_user(c, uid)
+        if not row["available"]:
+            raise HTTPException(403, "Your organization has paused two-factor authentication.")
         if data.action == "confirm":
             pending = one(
                 c,

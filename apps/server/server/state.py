@@ -6,7 +6,7 @@ from server.agents.release import VERSION, compatible
 from server.auth import COOKIE, member
 from server.core.audit import audit_access
 from server.core.controls import controls
-from server.core.database import AGENT, FLOW, RUN_DETAIL, USER, digest, pool
+from server.core.database import AGENT, FLOW, RUN_DETAIL, USER, digest, one, pool
 from server.integrations import sso
 from server.integrations.openai import settings as openai_settings
 from server.runs import approvals
@@ -68,6 +68,12 @@ def state(
                 ORDER BY a.id
             ) END AS restricted_agent_ids"""
         audit_access(c, u, digest(request.cookies[COOKIE]), "state")
+        mfa = one(
+            c,
+            """SELECT m.enabled,m.revision,u.totp IS NOT NULL AS enrolled
+               FROM mfa_settings m CROSS JOIN users u WHERE u.id=%s""",
+            u["id"],
+        )
         # Only expose an aggregate availability label outside the admin role.
         availability = """CASE
             WHEN poll_mode='managed' AND approved_apps='[]' THEN 'no_apps'
@@ -103,6 +109,8 @@ def state(
             access=workspaces.overview(c, u["workspace_id"]) if privileged else None,
             agent_packages=downloads.available() if privileged else [],
             idle_minutes=controls.idle_minutes,
+            mfa_enrolled=mfa["enrolled"],
+            mfa_policy={"enabled": mfa["enabled"], "revision": mfa["revision"]},
             users=c.execute(f"""SELECT {USER},totp IS NOT NULL AS mfa,directory_blocked,
                 username=ANY(%s::text[]) AND NOT sso AS emergency FROM users ORDER BY id""",
                 (controls.emergency_admins,)).fetchall()

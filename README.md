@@ -51,7 +51,7 @@ returns `{"ok":true}`.
 
 1. Open `http://127.0.0.1:8787` on the Docker host.
 2. Sign in as `admin` with the `BOOTSTRAP_PASSWORD` from `.relaydesk/app.env`.
-3. Change the password under **Settings → Change password**.
+3. Select **admin** at the bottom of the sidebar (next to the logo on small screens) and choose **Change password**. In versions without an account menu, use **Settings → Change password**.
 
 Keep the generated `.relaydesk/` directory private. The default setup needs
 no root `.env` file. To stop the server and keep the data, run `docker compose down`.

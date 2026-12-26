@@ -50,7 +50,7 @@ Set `COOKIE_SECURE=true` in the deployment environment for every Compose invocat
 
 - Use a separate OpenAI project and restrict access and usage. Review screenshot transmission and data retention with the data owner. A self-hosted control plane still sends computer-use requests to OpenAI.
 - Protect `.relaydesk/` and any optional `.env` file with OS access controls. Docker administrators can inspect environment variables. The short-lived migration service holds database owner credentials. The app uses a separate role without schema ownership or permission to edit audit events.
-- Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. Individual user passwords can be changed under Settings. Keep a second authorized administrator available.
+- Server sessions use a random HttpOnly SameSite cookie with an eight-hour lifetime. Passwords are hashed with Argon2id. Ten failed login attempts on a name may block that account until the five-minute window expires. To change your local password, select your username and choose **Change password**. Keep a second authorized administrator available.
 - Rotate device tokens from Computers after stopping that worker. Revoke lost devices by disabling them. Changing the signing secret invalidates the previous one. Rotate the OpenAI key in [Settings](#openai-settings).
 - Apply network egress controls at the OS or VM level. The foreground window checks reduce mistakes but are not a security sandbox. Never use a privileged session or authorize a general-purpose shell. Treat web content and model responses as untrusted. Keep a human at the point of any consequential decision in the target application.
 
@@ -91,7 +91,9 @@ For capacity planning divide peak jobs/hour × mean occupied seconds by 3600 × 
 
 ## Audit history
 
-Local sign-in asks for an authenticator or recovery code only after a correct password for an account with MFA enabled. The prompt leaves the failed-attempt count unchanged. A wrong password or invalid code records `login.failed`. Only completed sign-ins record `login` and create a session.
+When organization MFA is available, local sign-in asks for an authenticator or recovery code only after a correct password for an enrolled account. The prompt leaves the failed-attempt count unchanged. A wrong password or invalid code records `login.failed`. Only completed sign-ins record `login` and create a session. The `mfa_skipped` flag identifies local sessions that skipped an enrolled factor during a pause.
+
+Personal status reads record `access.mfa`. Organization policy changes record `mfa.settings_updated` with the administrator, enabled state, revision and counts of cancelled setups and revoked sessions. Failed administrator verification records `mfa.settings_failed`. Denied and conflicting requests also follow the standard request audit path. See [policy changes and rollback](../features/identity.md#organization-wide-two-factor-authentication).
 
 For workflow email changes, `email.saved` records the workflow ID, input mode and whether the connection or secret changed. `email.removed` and `workflow.deleted` also cover removal of the associated private feed. Credentials and message contents stay out of these records.
 

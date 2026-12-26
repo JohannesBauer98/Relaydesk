@@ -64,7 +64,32 @@ module.exports = async function accountBoundaries(browser) {
   assert.match(summaries.workflows, /2 actions/);
   assert.match(summaries.approvals, /Unassigned/);
   assert.match(summaries.approvals, /Details/);
-  await open("sessions");
+  const account = page.locator(".account summary");
+  const menu = page.locator(".account-menu");
+  assert.ok(await menu.isHidden());
+  await account.press("Enter");
+  await page.keyboard.press("Tab");
+  assert.ok(await menu.locator('[data-action="password"]:focus').isVisible());
+  // A routine refresh can replace the shell while someone uses the menu.
+  data.server_version = "1.0";
+  await page.evaluate(async () => (await import("/sync.js")).sync(true));
+  assert.ok(await menu.locator('[data-action="password"]:focus').isVisible());
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Current password").waitFor();
+  assert.ok(await menu.isHidden());
+  await close();
+  await page.locator(".account summary:focus").waitFor();
+  await account.press("Space");
+  await close();
+  assert.ok(await menu.isHidden());
+  await account.press("Enter");
+  await menu.getByRole("button", { name: "Sign out" }).press("Tab");
+  assert.ok(await menu.isHidden());
+  await account.click();
+  await page.click("h1");
+  assert.ok(await menu.isHidden());
+  await account.click();
+  await menu.getByRole("button", { name: "Active sessions" }).click();
   await page.getByText("This session").waitFor();
   await page.getByText(/Only the absolute session lifetime/).waitFor();
   await page.click('[data-action="revoke:2"]');
@@ -116,8 +141,19 @@ module.exports = async function accountBoundaries(browser) {
     return results;
   });
   assert.deepEqual(ignored, Array(2).fill(["Load models with your API key", ""]));
-  data.me.role = "viewer";
+  await account.click();
+  data.me = { username: "<b>alex</b>" + "x".repeat(48), role: "viewer", sso: true };
   await page.evaluate(async () => (await import("/sync.js")).sync(true));
+  assert.ok(await menu.isHidden());
+  assert.equal(await account.locator("strong").innerText(), data.me.username);
+  for (const width of [940, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await account.click();
+    const box = await menu.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 640);
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await close();
+  }
   for (const action of ["resetUser", "sso", "openai", "renameWorkspace"]) {
     await open(action, 1);
     assert.equal(await page.locator("dialog[open]").count(), 0, action);

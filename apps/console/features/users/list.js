@@ -7,7 +7,7 @@ function userRow(user) {
   const details = [
     user.role,
     user.sso ? "SSO" : "Local account",
-    user.mfa && "MFA enabled",
+    user.mfa && (session.state.mfa_policy?.enabled === false ? "MFA paused" : "MFA enabled"),
     user.emergency && "Emergency admin",
     user.directory_blocked && "Directory suspended",
   ];

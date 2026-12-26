@@ -157,8 +157,28 @@ class IdentityFailures(unittest.TestCase):
             protect.assert_called_once_with(self.c)
             log.assert_any_call(self.c, "admin", "emergency.changed", "backup")
 
+    def test_sso_admin_manages_policy_without_local_credentials(self):
+        admin = dict(self.admin, sso=True, org_admin=True)
+        change = identity.FactorSettings(enabled=False, revision=2)
+        with (
+            patch.object(identity, "factor_user") as account,
+            patch.object(identity, "one", return_value=dict(enabled=False, revision=3)),
+            patch.object(identity, "audit") as log,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                auth.organization(dict(admin, org_admin=False))
+            self.assertEqual(error.exception.status_code, 403)
+            self.c.execute.return_value.rowcount = 0
+            result = identity.update_factor_settings(change, auth.organization(admin))
+            account.assert_not_called()
+            self.assertEqual(result, dict(enabled=False, revision=3, sign_in_required=False))
+            log.assert_called_once_with(
+                self.c, "admin", "mfa.settings_updated", "organization",
+                enabled=False, revision=3, sessions_revoked=0, setups_cancelled=0,
+            )
+
     def test_factor_rate_limit_failed_code_and_successful_disable(self):
-        row = dict(password_hash="hash", totp=b"fixture")
+        row = dict(password_hash="hash", totp=b"fixture", available=True)
         data = identity.Factor(action="disable")
         with (
             patch.object(

@@ -112,7 +112,7 @@ class Identity(unittest.TestCase):
 
         with ThreadPoolExecutor(2) as executor:
             self.assertEqual(sorted(executor.map(use_code, clients)), [200, 401])
-        self.assertEqual(self.user.get(mfa).json(), {"enabled": True, "remaining": 7})
+        self.assertEqual(self.user.get(mfa).json(), {"enabled": True, "remaining": 7, "available": True})
         with pool.connection() as c:
             stored = c.execute(
                 "SELECT totp,recovery_codes FROM users WHERE id=%s", (self.uid,)
@@ -135,6 +135,73 @@ class Identity(unittest.TestCase):
             json=dict(action="disable", password=changed["password"], code=codes[2]),
         ).raise_for_status()
         self.assertFalse(self.user.get(mfa).json()["enabled"])
+
+    def test_organization_mfa_pause_and_resume(self):
+        mfa = self.url + "mfa"
+        settings = mfa + "/settings"
+        state = "/api/workspaces/1/state"
+        policy = self.user.get(state).json()["mfa_policy"]
+        self.assertTrue(policy["enabled"])
+        pause = dict(enabled=False, revision=policy["revision"], password=self.password)
+        self.assertEqual(self.user.put(settings, json=pause).status_code, 403)
+        self.assertEqual(self.admin.put(settings, json=dict(pause, enabled="false")).status_code, 422)
+
+        # A local administrator with a factor must verify it before pausing.
+        self.admin.patch(f"/api/users/{self.uid}", json=dict(role="admin", enabled=True)).raise_for_status()
+        self.user.post("/api/login", json=self.creds).raise_for_status()
+        begin = dict(action="begin", password=self.password)
+        key = self.user.post(mfa, json=begin).json()["seed"]
+        codes = self.user.post(mfa, json=dict(action="confirm", code=pyotp.TOTP(key).now())).json()["codes"]
+        self.assertEqual(self.user.put(settings, json=pause).status_code, 403)
+        self.assertEqual(self.admin.put(settings, json=dict(pause, password="invalid")).status_code, 403)
+        self.admin.post(mfa, json=begin).raise_for_status()
+        verified = dict(pause, code=codes[0])
+        # Even a consumed recovery code and a cancelled setup roll back if audit fails.
+        with patch("server.identity.audit", side_effect=RuntimeError("test-only")):
+            self.assertEqual(self.user.put(settings, json=verified).status_code, 500)
+        self.assertEqual(self.user.get(state).json()["mfa_policy"], policy)
+        paused = self.user.put(settings, json=verified)
+        paused.raise_for_status()
+        self.assertFalse(paused.json()["sign_in_required"])
+        self.assertEqual(self.admin.put(settings, json=pause).status_code, 409)
+        snapshot = self.user.get(state).json()
+        self.assertTrue(snapshot["mfa_enrolled"])
+        self.assertFalse(snapshot["mfa_policy"]["enabled"])
+        for action in (begin, dict(action="confirm", code="123456"),
+                       dict(action="disable", password=self.password, code=codes[1])):
+            self.assertEqual(self.user.post(mfa, json=action).status_code, 403)
+        with patch.object(controls, "emergency_admins", [self.creds["username"]]):
+            with pool.connection() as c:
+                self.assertEqual(metrics(c)["emergency_unavailable"], 1)
+
+        during = self.client()
+        during.post("/api/login", json=self.creds).raise_for_status()
+        another = self.client()
+        another.post("/api/login", json=dict(self.creds, code=codes[1])).raise_for_status()
+        self.assertEqual(during.get(mfa).json(), dict(enabled=True, available=False, remaining=7))
+        resume = dict(enabled=True, revision=paused.json()["revision"], password=self.password)
+        resumed = during.put(settings, json=resume)
+        resumed.raise_for_status()
+        self.assertTrue(resumed.json()["sign_in_required"])
+        for client in (during, another):
+            self.assertEqual(client.get("/api/me").status_code, 401)
+        self.user.get("/api/me").raise_for_status()
+        self.assertEqual(self.admin.post(mfa, json=dict(action="confirm", code="123456")).status_code, 409)
+        self.assertEqual(during.post("/api/login", json=self.creds).headers["X-Relaydesk-MFA"], "required")
+        during.post("/api/login", json=dict(self.creds, code=codes[1])).raise_for_status()
+        self.assertFalse(self.admin.get(state).json()["mfa_enrolled"])
+        with pool.connection() as c:
+            changes = c.execute(
+                """SELECT actor,target,details FROM audit WHERE action='mfa.settings_updated'
+                   AND request_id=ANY(%s) ORDER BY id""",
+                ([r.headers["X-Request-ID"] for r in (paused, resumed)],),
+            ).fetchall()
+        self.assertEqual(changes, [
+            dict(actor=self.creds["username"], target="organization", details=dict(
+                enabled=False, revision=policy["revision"] + 1, setups_cancelled=1, sessions_revoked=0)),
+            dict(actor=self.creds["username"], target="organization", details=dict(
+                enabled=True, revision=policy["revision"] + 2, setups_cancelled=0, sessions_revoked=2)),
+        ])
 
     def test_session_and_reset(self):
         sessions = self.url + "sessions"

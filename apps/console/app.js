@@ -19,6 +19,8 @@ window.addEventListener("relaydesk:unauthorized", () => {
 window.addEventListener("relaydesk:refresh", () => void sync(true));
 
 document.addEventListener("click", async (e) => {
+  const account = $(".account[open]");
+  if (account && !account.contains(e.target)) account.open = false;
   const more = $(".more-actions[open]");
   if (more && !e.target.closest(".more-actions")) more.open = false;
   const menu = $("#audit-export[open]");

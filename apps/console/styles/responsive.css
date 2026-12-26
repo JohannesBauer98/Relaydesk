@@ -2,9 +2,6 @@
   .workspace {
     grid-template-columns: 178px minmax(0, 1fr);
   }
-  .bottom h3 {
-    max-width: 98px;
-  }
   .run {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -18,18 +15,63 @@
     font-size: 18px;
   }
 }
+@media (min-width: 881px) and (max-width: 1060px) {
+  .account-name small span {
+    display: none;
+  }
+  .account-name small {
+    text-transform: capitalize;
+  }
+  .account-menu {
+    width: 186px;
+    padding: 5px;
+    font-size: 13px;
+  }
+  .account-menu .between {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+}
 @media (max-width: 880px) {
   .workspace {
     display: block;
   }
   aside {
     position: static;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     height: auto;
     padding: 10px;
     gap: 8px;
     border-bottom: 1px solid var(--line);
   }
-  aside .bottom,
+  aside > :is(nav, .space-switch, .tag) {
+    grid-column: 1 / -1;
+  }
+  .account {
+    grid-area: 1 / 2;
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    z-index: 2;
+  }
+  .account summary {
+    padding: 4px;
+    gap: 6px;
+  }
+  .account summary > svg {
+    transform: rotate(180deg);
+  }
+  .account[open] summary > svg {
+    transform: none;
+  }
+  .account-menu {
+    inset: calc(100% + 6px) 0 auto auto;
+    width: min(244px, 100vw - 24px);
+  }
+  .account-name small,
   aside .over {
     display: none;
   }

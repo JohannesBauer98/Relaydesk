@@ -78,6 +78,7 @@ async function expired(page) {
     window.oldRequest = api("/slow").catch(() => {});
   });
   await pending;
+  await page.click(".account summary");
   await page.click('[data-action="logout"]');
   await page.fill("[name=username]", "admin");
   await page.fill("[name=password]", password);

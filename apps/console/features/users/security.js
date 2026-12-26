@@ -6,11 +6,44 @@ import { form, modal, closeModal, toast } from "../../components/modal.js";
 import { btn, esc, note, password, row, tag, textBlock } from "../../components/markup.js";
 import { secret } from "../../components/secret.js";
 import { done } from "../../commands.js";
+import { signIn } from "../auth/session.js";
 
 const code = '<label>Authenticator or recovery code<input type="password" name="code" required autocomplete="one-time-code" maxlength="80"></label>';
 
+function organizationFactor() {
+  const policy = session.state.mfa_policy;
+  if (!orgAdmin() || !policy) return;
+  const pause = policy.enabled;
+  const confirm = session.me.sso ? "" : password("Current password") +
+    (pause && session.state.mfa_enrolled ? code : "");
+  form(
+    pause ? "Pause 2FA for the organization?" : "Enable optional 2FA?",
+    note(pause
+      ? "All local accounts, including administrators, will sign in with just a password. Pending setups will be cancelled. Saved authenticators and recovery codes will be kept."
+      : "Local users can choose 2FA again. Existing authenticators will work as before. Anyone who skipped a second factor during the pause must sign in again.") +
+      "<p>Single sign-on is unaffected.</p>" + confirm,
+    pause ? "Pause 2FA" : "Enable 2FA",
+    async values => {
+      const result = await api("/identity/mfa/settings", {
+        enabled: !pause, revision: policy.revision, ...values,
+      }, "PUT");
+      if (result.sign_in_required)
+        return signIn("Two-factor authentication is available again. Please sign in again.");
+      done(pause ? "Two-factor authentication paused" : "Optional two-factor authentication enabled");
+    },
+  );
+}
+
 async function manageFactor() {
+  if (session.me.sso) return;
   const state = await api("/identity/mfa");
+  if (state.available === false) {
+    modal("Two-factor authentication", note("Your organization has paused 2FA for all local accounts.") +
+      `<p>${state.enabled
+        ? "Keep your authenticator and recovery codes. You’ll need them again when 2FA resumes."
+        : "You can set up an authenticator when your organization enables 2FA again."}</p>`);
+    return;
+  }
   if (state.enabled) {
     form("Two-factor authentication",
       note(`Enabled. You have ${state.remaining} recovery codes left. Disabling removes them and signs out your other sessions.`) +
@@ -81,6 +114,7 @@ async function reviews() {
 
 export const securityActions = {
   mfa: manageFactor,
+  mfaSettings: organizationFactor,
   sessions: () => sessions(),
   allSessions: () => orgAdmin() && sessions(true),
   reviews: () => orgAdmin() && reviews(),
@@ -89,7 +123,7 @@ export const securityActions = {
   resetUser(id) {
     if (!orgAdmin()) return;
     const user = find("users",id);
-    form("Reset password", note(`Invalidate the current password for ${user.username}, sign out all sessions and issue a single-use code for 15 minutes. Two-factor authentication stays enabled.`),
+    form("Reset password", note(`Invalidate the current password for ${user.username}, sign out all sessions and issue a single-use code for 15 minutes. Saved two-factor settings stay unchanged.`),
       "Issue reset code", async () => {
         const {token} = await api("/identity/reset/"+id, {});
         secret("Password reset", "One-time reset code", token,

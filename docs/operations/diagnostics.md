@@ -37,6 +37,8 @@ OS you use. Do not send your entire home or configuration directory.
 
 ## If you operate the server
 
+For an unexpected change to two-factor authentication, check **Settings → Organization** and match the request ID to `mfa.settings_updated` or `mfa.settings_failed` in the audit log. During a pause, `emergency_unavailable` counts all configured emergency accounts because local sign-in uses only a password. Keep passwords, setup keys and recovery codes out of support reports.
+
 For a `BACKGROUND_FAILED` event during `poll_mail`, check **Workflows → Triggers → Email** for the affected inbox. Review `mail.failed` and `mail.recovered` in the audit log. Do not include mailbox credentials or messages in a support report.
 
 From the checkout used for your deployment, use the same Compose project,
