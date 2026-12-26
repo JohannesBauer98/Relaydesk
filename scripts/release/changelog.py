@@ -78,7 +78,32 @@ def page(prefix, articles):
     home = (SITE / prefix / "index.html").read_text()
     head, body = home.split("    <main>")
     footer = body[body.index("    <footer") :]
-    head = re.sub("<title>.*?</title>", "<title>Changelog · Relaydesk</title>", head)
+    # Replace the home page metadata, including its software structured data.
+    title, description = (
+        (
+            "Relaydesk changelog · Release notes and upgrades",
+            "Explore Relaydesk releases by version, review new features and fixes, "
+            "and find upgrade instructions and links to GitHub releases.",
+        )
+        if prefix
+        else (
+            "Relaydesk Changelog · Versionen und Updates",
+            "Entdecke neue Funktionen und Fehlerbehebungen in jeder Relaydesk-Version "
+            "mit Hinweisen zum Upgrade und Links zu den Releases auf GitHub.",
+        )
+    )
+    start = head.index("    <title>")
+    end = head.index('    <link rel="icon"', start)
+    head = (
+        head[:start]
+        + f'''    <title>{escape(title)}</title>
+    <meta
+      name="description"
+      content="{escape(description)}"
+    />
+'''
+        + head[end:]
+    )
     head = re.sub(
         r'(href="https://www.relaydesk.johannes-bauer.dev/(?:en/)?)"',
         r'\1changelog/"',
