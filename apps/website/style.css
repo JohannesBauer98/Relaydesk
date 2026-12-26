@@ -569,13 +569,6 @@ nav [aria-current="page"] {
 #workflow {
   padding-block: clamp(28px, 4vw, 52px);
 }
-.tour-links {
-  border-top: 1px solid var(--line);
-  padding-top: 28px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 .tour {
   display: grid;
   grid-template-columns: 32fr 68fr;
@@ -583,7 +576,7 @@ nav [aria-current="page"] {
   gap: 4%;
   margin-bottom: 24px;
 }
-.stages h2 {
+.stages h3 {
   font-size: 1.15rem;
   line-height: 1.4;
   margin: 0;

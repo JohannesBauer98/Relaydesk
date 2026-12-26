@@ -7,7 +7,7 @@ module.exports = async function website(chrome) {
   page.on("pageerror", error => errors.push(error.message));
   const root = path.resolve(__dirname, "../../apps/website");
   const origin = "https://website.example.test";
-  const sections = ["", "demo/", "docs/", "downloads/", "changelog/"];
+  const sections = ["", "docs/", "downloads/", "changelog/"];
   const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
   routes.push("/rechtliches/", "/en/legal/");
   const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/downloads.svg", "/logo.png", "/workflow.png"];
@@ -15,7 +15,7 @@ module.exports = async function website(chrome) {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
     if (assets.includes(url.pathname)) return route.fulfill({ path: path.join(root, url.pathname) });
-    if (routes.includes(url.pathname)) {
+    if (routes.includes(url.pathname) || ["/demo/", "/en/demo/"].includes(url.pathname)) {
       return route.fulfill({ path: path.join(root, url.pathname, "index.html") });
     }
     return route.fulfill({ status: 204 });
@@ -30,11 +30,13 @@ module.exports = async function website(chrome) {
     const nav = page.locator("#navigation a");
     assert.deepEqual(await nav.evaluateAll(links => links.map(link => link.getAttribute("href"))),
       sections.map(section => home + section));
+    assert.equal(await nav.first().textContent(), "Home");
     if (sections.some(section => route === home + section)) {
       assert.equal(await page.locator("#navigation [aria-current=page]").getAttribute("href"), route);
     }
     for (const width of [1280, 900, 801, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      if (width > 800) assert.ok(await nav.first().isVisible());
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + " at " + width);
@@ -78,8 +80,8 @@ module.exports = async function website(chrome) {
       await older.locator("ul").waitFor();
     }
     if (route === home) {
-      assert.equal(await page.locator("#workflow, #downloads").count(), 0);
-      assert.equal(await page.locator("#setup .links a[href$='/demo/']").getAttribute("href"), home + "demo/");
+      assert.equal(await page.locator("#downloads").count(), 0);
+      assert.equal(await page.locator(".actions a[href='#workflow']").count(), 1);
       assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "docs/");
       await page.locator(".menu").click();
       await page.locator("#navigation").waitFor();
@@ -124,7 +126,7 @@ module.exports = async function website(chrome) {
           const button = steps.nth(stage);
           await button.click();
           assert.equal(await button.getAttribute("aria-pressed"), "true");
-          assert.equal(await page.locator(".cu-window:visible").count(), 1);
+          assert.equal(await page.locator("#desktop .cu-window:visible").count(), 1);
           assert.ok(await page.locator("#" + await button.getAttribute("aria-controls")).isVisible());
         }
         assert.ok(await page.locator("#pending").isVisible());
@@ -139,8 +141,21 @@ module.exports = async function website(chrome) {
       await art.scrollIntoViewIfNeeded();
       await art.evaluate(img => img.decode());
       assert.ok(await art.isVisible());
-    }
-    if (route === home + "demo/") {
+      const demo = page.locator(".ticket-demo");
+      const next = demo.locator(".primary");
+      const team = demo.locator(".ticket-team strong");
+      const initial = await team.textContent();
+      for (const result of ["saved", "declined"]) {
+        await next.click();
+        assert.equal(await demo.getAttribute("data-state"), "review");
+        assert.equal(await team.textContent(), english ? "Billing" : "Buchhaltung");
+        await (result === "saved" ? next : demo.locator("button:not(.primary)")).click();
+        assert.equal(await demo.getAttribute("data-state"), result);
+        assert.equal((await team.textContent()) === initial, result === "declined");
+        await next.click();
+        assert.equal(await team.textContent(), initial);
+      }
+      await page.locator("#editor summary").click();
       for (const step of [1, 2, 0]) {
         await page.locator(".stages button").nth(step).click();
         assert.equal(await page.locator(".shot").getAttribute("data-view"), String(step));
@@ -155,8 +170,8 @@ module.exports = async function website(chrome) {
       assert.equal(await page.locator('.download a[href$=".zip"]').count(), 5);
       assert.equal(await page.locator('.package-heading a[href*="SHA256SUMS"]').count(), 2);
       await page.locator(".menu").click();
-      await page.locator('#navigation a[href="' + home + 'demo/"]').click();
-      await page.locator(".stages button").first().waitFor();
+      await page.locator('#navigation a[href="' + home + '"]').click();
+      await page.locator("#workflow").waitFor();
     }
     if (route.endsWith("/docs/")) {
       await page.locator('#server a[href="#docker"]').click();
@@ -191,11 +206,11 @@ module.exports = async function website(chrome) {
     styles.push(...await page.coverage.stopCSSCoverage());
   }
   for (const home of ["/", "/en/"]) {
-    for (const [hash, route] of [["#workflow", "demo/"], ["#downloads", "downloads/"]]) {
-      await page.goto(origin + home + "?from=bookmark" + hash, { waitUntil: "commit" });
-      await page.waitForURL(origin + home + route + "?from=bookmark");
-      assert.ok(await page.locator("main h1").isVisible());
-    }
+    await page.goto(origin + home + "demo/?from=bookmark", { waitUntil: "commit" });
+    await page.waitForURL(origin + home + "?from=bookmark#workflow");
+    assert.ok(await page.locator("#ticket").isVisible());
+    await page.goto(origin + home + "?from=bookmark#downloads", { waitUntil: "commit" });
+    await page.waitForURL(origin + home + "downloads/?from=bookmark");
   }
   assert.deepEqual(errors, []);
   const sheet = styles.find(entry => entry.url.split("?")[0] === origin + "/style.css");
