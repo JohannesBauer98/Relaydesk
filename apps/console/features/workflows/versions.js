@@ -2,6 +2,7 @@ import { api } from "../../core/api.js";
 import { view } from "../../core/state.js";
 import { fmt } from "../../core/selectors.js";
 import { esc, icon, tag, note } from "../../components/markup.js";
+import { runSummary } from "./editor.js";
 import { titlebar } from "../../components/list.js";
 import { closeModal, form, modal, toast } from "../../components/modal.js";
 
@@ -30,17 +31,13 @@ export function historyPanel(editor) {
     ${visible.at(-1)?.version > 1 ? button("older","Show older versions","chevron-down") : ""}</section>`;
 }
 
-function fields(definition) {
-  const d = definition;
+function fields(d) {
   const rows = new Map([["Workflow name", d.name]]);
   d.plan.steps.forEach((s, i) => {
     rows.set("Step " + (i + 1), s.name + "\n" + s.instructions);
   });
   rows.set("Expected result", d.plan.result || "");
-  rows.set("Timeout", d.timeout + " seconds");
-  rows.set("Max steps per run", String(d.max_steps));
-  rows.set("Loop detection", d.loop_detection ? d.loop_detection + " cycles" : "Off");
-  rows.set("Result review", d.require_approval ? "Admin approval" : "Automatic");
+  for (const [label, value] of runSummary(d)) rows.set(label, value);
   for (const [key, value] of Object.entries(d.approval || {})) {
     rows.set("Required approval · " + key.replaceAll("_"," "), Array.isArray(value) ? value.join(", ") : String(value));
   }

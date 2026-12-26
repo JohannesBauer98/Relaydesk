@@ -3,15 +3,14 @@
 import argparse
 import hashlib
 import json
-import os
 import re
-import stat
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from relaydesk_client.api import Api
 from relaydesk_client.errors import ApiError, Unauthorized
+from relaydesk_client.transport import token_from_file, valid_token
 from relaydesk_diagnostics import event, start
 
 from .providers import build
@@ -130,10 +129,11 @@ def main():
     args = parser.parse_args()
     start("host")
     try:
-        if os.name == "posix" and stat.S_IMODE(args.token_file.stat().st_mode) & 0o077:
-            parser.error("Use chmod 600 on the token file.")
-        token = args.token_file.read_text().strip()
-        if not token or not token.isascii() or not token.isprintable():
+        try:
+            token = token_from_file(args.token_file)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not valid_token(token):
             parser.error("Invalid host token.")
         api = Api(args.url, token)
         targets = load(args.config)

@@ -1,6 +1,9 @@
 import json
+import os
+import stat
 import time
 from http.client import HTTPException
+from pathlib import Path
 from urllib import error, parse, request
 
 from relaydesk_diagnostics import event
@@ -13,14 +16,31 @@ class RefuseRedirects(request.HTTPRedirectHandler):
         return None
 
 
-def origin(url):
+def token_from_file(path: Path) -> str:
+    if os.name == "posix" and stat.S_IMODE(path.stat().st_mode) & 0o077:
+        raise ValueError("Use chmod 600 on the token file.")
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except UnicodeError:
+        raise ValueError("Cannot read the UTF-8 token file.") from None
+
+
+def valid_token(token: str) -> bool:
+    return bool(token) and token.isascii() and token.isprintable()
+
+
+def origin(url: str) -> str:
+    # urlsplit strips some whitespace. Reject it before parsing the address
+    # so a saved profile and a standalone client always target the same origin.
+    if not url.isprintable() or any(c.isspace() or c in "\\%?#" for c in url):
+        raise ValueError("Invalid server address.")
     p = parse.urlsplit(url)
     if (
         not p.hostname
         or p.username is not None
         or p.path not in ("", "/")
-        or p.query
-        or p.fragment
+        or p.port == 0
+        or p.netloc.endswith(":")
     ):
         raise ValueError("Provide the console origin without a path or credentials.")
     if p.scheme != "https" and not (

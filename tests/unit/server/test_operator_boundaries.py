@@ -28,7 +28,7 @@ class OperatorBoundaries(unittest.TestCase):
             maintenance.cleanup()
             audit.assert_called_once_with(c, "system", "session.expired", 8)
 
-    def test_migration_must_read_existing_mailbox_before_success(self):
+    def test_migration_must_read_saved_connections_before_success(self):
         with (
             patch.dict(
                 os.environ,
@@ -43,12 +43,14 @@ class OperatorBoundaries(unittest.TestCase):
         ):
             c = connect.return_value.__enter__.return_value
             c.execute.return_value.fetchall.return_value = []
-            c.execute.return_value.fetchone.side_effect = [(1,), (1,), (b"existing",)]
             box.return_value.decrypt.side_effect = ValueError("old key")
-            with self.assertRaisesRegex(ValueError, "old key"):
-                migrate.migrate()
-            box.return_value.decrypt.assert_called_once_with(b"existing")
-            audit.assert_not_called()
+            for connections in [(b"existing", None), (None, b"existing")]:
+                box.return_value.decrypt.reset_mock()
+                c.execute.return_value.fetchone.side_effect = [(1,), (1,), connections]
+                with self.assertRaisesRegex(ValueError, "old key"):
+                    migrate.migrate()
+                box.return_value.decrypt.assert_called_once_with(b"existing")
+                audit.assert_not_called()
 
     def test_migration_entrypoint_redacts_database_error(self):
         with (

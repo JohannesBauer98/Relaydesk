@@ -43,10 +43,9 @@ module.exports = async function responsiveControls(browser) {
   }
   data.me.role = "viewer";
   await page.evaluate(async () => (await import("/sync.js")).sync(true));
-  await page.click("#settings-tab");
-  const second = page.locator(".panel .row + .row");
+  const second = page.locator(".workflow-pool .row + .row");
   assert.equal(await second.evaluate(el => getComputedStyle(el).paddingTop), "14px");
-  assert.equal(await page.locator(".panel .app-entry").count(), 0);
+  assert.equal(await page.locator(".app-entry, .editor").count(), 0);
   data.me.role = "admin";
   await page.evaluate(async () => (await import("/sync.js")).sync(true));
   await page.setViewportSize({ width: 300, height: 700 });

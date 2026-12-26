@@ -66,14 +66,19 @@ class ReleaseTests(unittest.TestCase):
             home.write_text(original.replace(old, new))
             with self.assertRaisesRegex(ValueError, error):
                 website()
-        home.write_text(original + "\n/blob/v" + self.version + "/src/agent/README.md")
+        home.write_text(original.replace("v" + self.version, "v999.999.999"))
         Path("README.md").write_text("wrong")
-        with (
-            patch.dict(website.__globals__, VERSION="99.0.0"),
-            self.assertRaisesRegex(ValueError, "README title"),
-        ):
+        with self.assertRaisesRegex(ValueError, "README title"):
             website(write=True)
-        self.assertIn("/apps/agent/README.md", home.read_text())
+        self.assertEqual(home.read_text(), original)
+
+    def test_website_preserves_paths_for_published_layouts(self):
+        update = self.sync["versioned_links"]
+        old = "/blob/v0.2.3/src/agent/README.md"
+        self.assertEqual(update(old, "0.2.3"), old)
+        new = "/blob/v0.2.4/apps/agent/README.md"
+        self.assertEqual(update(old, "0.2.4"), new)
+        self.assertEqual(update(new, "0.2.4"), new)
 
     def test_changelog_release_rollover_and_drift(self):
         for name in ("CHANGELOG.md", "CHANGELOG.de.md", "README.md"):

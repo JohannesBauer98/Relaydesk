@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -52,6 +53,9 @@ class BrokerTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 broker.main()
             self.token.write_text("fixture-secret")
+            with patch("sys.argv", [*sys.argv, "--url", "https://console.example:0"]):
+                with self.assertRaises(SystemExit):
+                    broker.main()
             for targets in [{}, {"bad key": EC2}]:
                 self.config.write_text(json.dumps({"targets": targets}))
                 with self.assertRaises(SystemExit):

@@ -5,7 +5,7 @@ import { reviewHelp } from "../../core/navigation.js";
 import { modal } from "../../components/modal.js";
 import { done } from "../../commands.js";
 import { appSummary, appName } from "./applications.js";
-import { poolSummary } from "../../core/computers.js";
+import { desktopMode, poolSummary } from "../../core/computers.js";
 import { poolOptions, runLimits } from "./editor.js";
 import { emailForm, scheduleForm, showHook } from "./forms.js";
 
@@ -31,8 +31,7 @@ export function creationBar({ data, saving }) {
 export function accessLabel(machines) {
   if (machines.length !== 1) return machines.length ? "Per computer" : "No computers";
   const [a] = machines;
-  if (a.poll_mode === "full") return "Full desktop access";
-  if (a.poll_mode !== "managed") return a.poll_mode === "desktop" ? "Local settings" : "Not reported";
+  if (a.poll_mode !== "managed") return desktopMode(a.poll_mode).label;
   const apps = a.approved_apps || [];
   return apps.length === 1 ? appName(apps[0]) + " only" : apps.length ? apps.length + " selected apps" : "No apps allowed";
 }
@@ -45,7 +44,7 @@ export function editableSettings(data, machines, creating) {
     <fieldset id="app-policy"><legend>${icon("shield-check")} Desktop permissions</legend>
       ${appSummary(data, machines)}</fieldset>
     ${creating ? "" : link("agents", "Manage computers", "arrow-right")}
-    ${check("require_approval", "Request admin approval of the result", data.require_approval)}
+    ${check("require_approval", "Require a reviewer to approve the result", data.require_approval)}
     ${note(reviewHelp)}`;
 }
 

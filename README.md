@@ -1,4 +1,4 @@
-# Relaydesk 0.2.3
+# Relaydesk 0.2.4
 
 [![Checks](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/JohannesBauer98/Relaydesk/actions/workflows/checks.yml)
 [![License Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
@@ -6,7 +6,7 @@
 
 [Latest release](https://github.com/JohannesBauer98/Relaydesk/releases/latest) · [Website](https://www.relaydesk.johannes-bauer.dev/en/) · [Deutsch](https://www.relaydesk.johannes-bauer.dev/) · [Downloads](https://www.relaydesk.johannes-bauer.dev/en/#downloads) · [Documentation](docs/README.md) · [One-minute demo](docs/features/demo.md) · [Changelog](CHANGELOG.md) · [Report a security issue](SECURITY.md)
 
-**Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
+Relaydesk runs desktop workflows on computers you select. Start a run from the self-hosted web console, a signed webhook, an email or a schedule. The agent sends screenshots through your server to OpenAI. Operators can follow the run and review the result in a browser.
 
 [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations) · [Logs and troubleshooting](docs/operations/diagnostics.md)
 
@@ -22,7 +22,7 @@
 
 | Area | What you can do |
 | --- | --- |
-| Workflows | Write instructions and select a pool of eligible computers. Set a 30–1,800 second execution timeout, require result review, pause or resume the workflow. |
+| Workflows | Choose computers, set run limits and require result review. Compare saved definitions and [restore an earlier version](docs/features/workflow-versions.md). |
 | Manual runs | Enter a task parameter, start a run, watch its status and request cancellation. |
 | Signed webhooks | Trigger a workflow from another service. Verify the signature and timestamp, deduplicate events by ID, and rotate or disable the signing secret. |
 | Schedules | Choose an hourly, daily, weekday or weekly preset, or enter a five-field cron expression and time zone. Inspect the next occurrence. |
@@ -33,7 +33,7 @@
 | Queue and recovery | Store jobs in PostgreSQL, assign one running job per worker, renew leases and identify interrupted runs that need investigation. |
 | [Required approval](docs/features/approvals.md) | Gate a separate action after preparation. Choose reviewers, escalation and deadlines in the workflow. Desktop approval controls task dispatch only. |
 | Results and approvals | Inspect the input, trigger, actor, computer, timing, result and errors. Search, filter and sort the full run history across pages. Workspace reviewers can approve or reject submitted results. |
-| Identity and access | Manage local accounts, change passwords, connect Microsoft Entra ID or another OpenID Connect issuer, assign roles and disable access. |
+| Identity and access | Set up [authenticator codes, session controls and access reviews](docs/features/identity.md). Connect Microsoft Entra ID or another OpenID Connect issuer. |
 | Audit and administration | Review sign-ins, configuration changes, run events and decisions. Open a run timeline or filter **Audit log** by **OpenAI requests**. Expand a request for its redacted JSON preview and match the response by request ID. See [audit operations](docs/operations/operations.md#audit-history). Check integration status in Settings. |
 
 ## Architecture
@@ -85,6 +85,8 @@ sequenceDiagram
 
 ## Install the server
 
+Already running Relaydesk? Follow the [upgrade and rollback instructions](docs/operations/operations.md#upgrade-to-v024) before replacing the server or agents.
+
 ### Choose a deployment
 
 | | Local evaluation | Shared enterprise pilot |
@@ -105,7 +107,7 @@ git clone https://github.com/JohannesBauer98/Relaydesk.git
 cd Relaydesk
 ```
 
-For [v0.2.3](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3), extract the server source ZIP or run `git switch --detach v0.2.3` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
+For [v0.2.4](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4), extract the server source ZIP or run `git switch --detach v0.2.4` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
 
 Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration. The default installation needs no root `.env` file.
 
@@ -162,7 +164,7 @@ the app. Other platforms continue to use flat packages.
 
 ### Operator-provided packages
 
-To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Each prebuilt ZIP must contain a root `relaydesk.json` with the exact version and target, for example `{"version":"0.2.3","target":"windows"}`. The console falls back to source for missing or incompatible metadata. This check does not authenticate the publisher. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
+To offer prebuilt ZIPs, mount a trusted directory read-only on the app service, for example `./packages:/app/packages:ro` under `services.app.volumes` in a Compose override. Supply any of `windows.zip`, `macos.zip`, `linux.zip` and `cli.zip`. Each prebuilt ZIP must contain a root `relaydesk.json` with the exact version and target, for example `{"version":"0.2.4","target":"windows"}`. The console falls back to source for missing or incompatible metadata. This check does not authenticate the publisher. Only distribute verified builds for your deployment's architectures and server revision. Include setup instructions and follow the platform signing requirements. Keep credentials and profiles out of the archives. Reopen the dialog after adding or removing files to refresh the labels. Removing a ZIP restores its source option.
 
 ## Create your first workflow
 
@@ -220,7 +222,7 @@ Under **Host agents**, **Desktop mode** summarizes linked workers and **Power co
 
 In **Relaydesk Agent → App access**, search for supported apps and allow only those needed. In **Computers → Desktop agents → Edit → App access**, administrators can review the latest report. The console cannot grant access or change the mode.
 
-**Upgrade:** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](apps/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
+**Upgrading from central app permissions?** Stop workers and back up the database before upgrading both sides. Central grants expire. Reapprove apps locally before resuming work. For token-file or environment-based automation, add one `--allow-app` per path. See [managed CLI examples](apps/agent/README.md#managed-desktop-apps) and [migration and rollback](docs/contract.md#managed-workers).
 
 In the workflow editor, select a computer pool and review **Desktop permissions**. Every new workflow uses the selected computer's local permissions when it claims a job. Adding an app makes it available to all such workflows, including queued jobs. Use separate computers for different access needs. Existing workflow limits remain in effect and cannot be edited in the console. See [isolation limits](apps/agent/README.md#workflow-app-permissions).
 
@@ -285,7 +287,7 @@ After server downtime, Relaydesk queues at most one overdue slot per workflow. I
 
 ### Email
 
-Follow the [Microsoft Graph or IMAP setup guide](docs/integrations/mail.md). As an organization admin, open **Default → Settings → Mailbox connections → Connect mailbox**. Connect one or more dedicated inboxes and wait for **Last checked**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
+Follow the [Microsoft Graph or IMAP setup guide](docs/integrations/mail.md). As an organization admin with admin access to the initial workspace (ID 1), open **Settings → Mailbox connections → Connect mailbox** there. Connect one or more dedicated inboxes and wait for **Last checked**. Choose **Add email rule**, select an inbox, enter an exact sender and an optional subject substring, then select a fixed input or the normalized subject.
 
 For a first test, configure an authorized test sender, the subject filter `[Docs]` and fixed input `Read the title`. After saving the rule, deliver a matching test message and verify the input of the resulting run under **Runs**. A message without `[Docs]` should produce no run.
 

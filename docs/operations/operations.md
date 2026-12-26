@@ -95,13 +95,11 @@ Rehearse the upgrade on an isolated copy first. The steps below cover the entire
 
 Back up PostgreSQL and the protected configuration before upgrading. Drain jobs, stop the app and run `python3 scripts/init.py` before `docker compose up --build -d --wait` (or use `make up`). The initializer adds a random `OPENAI_STORAGE_KEY` to the protected runtime.env once. Back up the updated file separately from the database in encrypted storage. Restore the matching original file before starting a restored database. A different key cannot decrypt existing ciphertext and stops migration.
 
-Migration 009 assigns the existing encrypted key, model and revision to **Default** (ID 1) only. All other workspaces start with the standard model and no key. Reload open console tabs after upgrading. A workspace admin must set a distinct key in each workspace before enabling triggers or starting runs. A missing key blocks new runs and prevents existing runs from calling OpenAI. A unique keyed fingerprint prevents simultaneous reuse across workspaces. To roll back, stop the app and restore the pre-upgrade database and matching configuration with the previous release. Never run the old server against the new schema.
+Migration 009 assigns the existing encrypted key, model and revision to the initial workspace (ID 1) only. Other workspaces start without a model or key. Reload open console tabs after upgrading. A workspace admin must set a distinct key in each workspace before enabling triggers or starting runs. A missing key blocks new runs and prevents existing runs from calling OpenAI. A unique keyed fingerprint prevents simultaneous reuse across workspaces. To roll back, stop the app and restore the pre-upgrade database and matching configuration with the previous release. Never run the old server against the new schema.
 
-On a fresh installation only Default imports legacy `OPENAI_MODEL` and `OPENAI_API_KEY` without contacting OpenAI. Subsequent migrations preserve database values. Confirm the model and key suffix in Settings, remove the legacy variables from the deployment and recreate the migration container to clear its old environment. The app stores the key as [Fernet ciphertext](https://cryptography.io/en/latest/fernet/) in PostgreSQL. Protect the host and Docker daemon as well as backups. Anyone with both secrets and database access can decrypt the key.
+On a fresh installation only the initial workspace imports legacy `OPENAI_MODEL` and `OPENAI_API_KEY` without contacting OpenAI. Subsequent migrations preserve database values. Confirm the model and key suffix in Settings, remove the legacy variables from the deployment and recreate the migration container to clear its old environment. The app stores the key as [Fernet ciphertext](https://cryptography.io/en/latest/fernet/) in PostgreSQL. Protect the host and Docker daemon as well as backups. Anyone with both secrets and database access can decrypt the key.
 
 Use **Settings → OpenAI → Edit settings → Replace key** to save a new project key before revoking the previous one. Model changes apply to newly queued computer runs. Each decision uses the latest key saved in the run’s workspace, including for previously queued runs. Ensure the new key can access their models or drain jobs first. No app restart is required. Audit events record model changes and whether the key changed.
-
-For rollback, drain jobs, restore the previous code and provide a valid model and key through its protected environment. The extra table and run column may remain. On a subsequent upgrade the stored settings still take precedence, so check the credential before resuming jobs.
 
 ## Backup, restore and upgrades
 
@@ -123,7 +121,7 @@ docker compose up --build -d --wait
 ```
 
 4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
-5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [v0.2.0 upgrade procedure](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [current upgrade procedure](#upgrade-to-v024) or the [v0.2.0 migration](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting
 
@@ -184,9 +182,20 @@ From v0.2.2, drain active runs, stop agents and back up PostgreSQL and configura
 
 Rebuild the native apps with their matching helpers or reinstall the CLI. Recheck macOS Accessibility and Screen Recording after replacing a local build. Verify the agent versions and availability in Settings → System overview, then run `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"` from the release checkout to compare the bundled downloads. To roll back, drain work and restore the v0.2.2 images, configuration and agents together.
 
+## Upgrade to v0.2.4
+
+From v0.2.3, schedule downtime for the server and workers. Migrations 008–014 change how Relaydesk stores credentials, sessions and workflow history.
+
+1. Pause triggers, drain jobs and resolve outstanding action approvals. Stop agents, host brokers and app replicas. Back up PostgreSQL, skill exports and protected configuration, including the original `runtime.env`. Keep the key separately from the database. Record mailbox identities and retain credentials for reconnection.
+2. Keep the existing Compose project and volumes. Update custom paths from `src/` using the [repository map](../architecture/repository-map.md). Run `python3 scripts/init.py`, then `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and a healthy app. If a stored connection cannot be decrypted, restore the matching `OPENAI_STORAGE_KEY` before retrying.
+3. Reload the console. The initial workspace keeps its [OpenAI settings](#openai-settings). Configure a separate key and model for each other workspace. **Reconnect mailboxes** in the initial workspace. The server ignores old `MAIL_*` variables. Reusing the same identity can deliver mail from the gap. Review [inbox recovery](../integrations/mail.md) before resuming triggers.
+4. Verify [sign-in and recovery](../features/identity.md). Existing SSO configuration remains in effect from the environment. The default idle timeout is 30 minutes. Review [workflow limits](#workflow-run-limits) and [version history](../features/workflow-versions.md). Existing workflows start at v1. Earlier runs have no version number.
+5. Rebuild or reinstall the agents and broker from the same revision. Check desktop modes and local app permissions before starting. Confirm versions in **Settings → System overview** and compare the four bundled downloads with `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"`. Review the queue before resuming work.
+
+**Rollback to v0.2.3** requires the pre-upgrade backup. Stop traffic and workers, preserve newer audit records and exports, then restore the matching database, configuration, exports, images and agents in isolation. Invalidate sessions and reconcile disabled accounts, rotated credentials, missed triggers and work completed since the backup. The old server ignores local MFA and directory blocks and uses shared OpenAI settings. Verify equivalent access controls before reopening the service.
 
 ## Workflow run limits
 
 In **Workflow settings**, set the timeout, maximum model decisions per run (1–200, default 30) and consecutive repeated cycles (0–200, default 3). Zero disables loop detection. Higher limits can increase provider costs. A low threshold may interrupt intentional repeats. Animated screens may evade exact matching.
 
-Drain active jobs before upgrading. Run the normal migration job, then update the server, console and all workers. Migration 008 adds two constrained columns with defaults to existing workflows and can be reapplied. Older workers still stop at 30 decisions and ignore loop detection. New workers with an older server use 30 decisions and no detector. To roll back, drain jobs, restore the previous application and workers together and leave the additive columns in place to preserve configuration.
+Drain active jobs before upgrading. Run the normal migration job, then update the server, console and all workers. Migration 008 adds two constrained columns with defaults to existing workflows and can be reapplied. Older workers still stop at 30 decisions and ignore loop detection. New workers with an older server use 30 decisions and no detector. The limit columns alone are additive. For a full downgrade, follow the [v0.2.4 rollback procedure](#upgrade-to-v024).

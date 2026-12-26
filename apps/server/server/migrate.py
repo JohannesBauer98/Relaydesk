@@ -31,6 +31,22 @@ def retire_skills(c):
 MIGRATIONS = Path(__file__).with_name("migrations")
 
 
+def apply(c, *files):
+    for name in files:
+        c.execute((MIGRATIONS / name).read_text())
+
+
+def verify_connections(c):
+    # Both singleton rows use the deployment key, even if no workspace has
+    # configured OpenAI. Fail the transaction before starting a broken login.
+    mail, sso = c.execute(
+        "SELECT encrypted_accounts, encrypted FROM mail_settings CROSS JOIN sso_settings"
+    ).fetchone()
+    for encrypted in (mail, sso):
+        if encrypted is not None:
+            cipher().decrypt(encrypted)
+
+
 def migrate():
     if len(os.environ["HOOK_MASTER"]) < 32:
         raise RuntimeError("Missing webhook master secret")
@@ -41,7 +57,7 @@ def migrate():
         password=os.environ["POSTGRES_PASSWORD"],
     ) as c:
         c.execute("SELECT pg_advisory_xact_lock(481231)")
-        c.execute((MIGRATIONS / "001_schema.sql").read_text())
+        apply(c, "001_schema.sql")
         retire_skills(c)
         if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='rd_app'").fetchone():
             c.execute("CREATE ROLE rd_app LOGIN")
@@ -60,8 +76,7 @@ def migrate():
             GRANT SELECT, INSERT, UPDATE ON users,agents,workflows,runs TO rd_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON sessions,login_limits,skills TO rd_app;
         """)
-        for name in ("002_sso.sql", "003_triggers.sql", "004_power.sql"):
-            c.execute((MIGRATIONS / name).read_text())
+        apply(c, "002_sso.sql", "003_triggers.sql", "004_power.sql")
         if not c.execute("SELECT id FROM users LIMIT 1").fetchone():
             password = os.environ["BOOTSTRAP_PASSWORD"]
             if len(password) < 12:
@@ -71,22 +86,24 @@ def migrate():
                 (hasher.hash(password),),
             )
             audit(c, "system", "bootstrap", "admin")
-        c.execute((MIGRATIONS / "005_workspaces.sql").read_text())
-        c.execute((MIGRATIONS / "006_approvals.sql").read_text())
-        c.execute((MIGRATIONS / "007_agent_version.sql").read_text())
-        c.execute((MIGRATIONS / "008_workflow_limits.sql").read_text())
-        c.execute((MIGRATIONS / "009_workspace_openai.sql").read_text())
+        apply(
+            c,
+            "005_workspaces.sql",
+            "006_approvals.sql",
+            "007_agent_version.sql",
+            "008_workflow_limits.sql",
+            "009_workspace_openai.sql",
+        )
         initialize(c)
-        c.execute((MIGRATIONS / "010_mail_settings.sql").read_text())
-        encrypted = c.execute(
-            "SELECT encrypted_accounts FROM mail_settings"
-        ).fetchone()[0]
-        if encrypted:
-            cipher().decrypt(encrypted)
-        c.execute((MIGRATIONS / "011_sso_settings.sql").read_text())
-        c.execute((MIGRATIONS / "012_identity.sql").read_text())
-        c.execute((MIGRATIONS / "013_workflow_versions.sql").read_text())
-        c.execute((MIGRATIONS / "014_access_windows.sql").read_text())
+        apply(
+            c,
+            "010_mail_settings.sql",
+            "011_sso_settings.sql",
+            "012_identity.sql",
+            "013_workflow_versions.sql",
+            "014_access_windows.sql",
+        )
+        verify_connections(c)
         audit(c, "system", "schema.applied", "database")
 
 

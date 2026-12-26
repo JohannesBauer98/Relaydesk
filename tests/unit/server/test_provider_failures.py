@@ -197,7 +197,7 @@ class ProviderFailures(unittest.TestCase):
             patch.object(mail_settings, "load") as load,
         ):
             load.side_effect = mail.MailError("unavailable")
-            self.assertEqual(inbox.mail_status(Mock())["mail_error"], "unavailable")
+            self.assertEqual(inbox.mail_status(Mock(), visible=True)["mail_error"], "unavailable")
             with self.assertRaises(HTTPException) as error:
                 mail_settings.update_mail(change)
             self.assertEqual(error.exception.status_code, 409)
@@ -212,12 +212,27 @@ class ProviderFailures(unittest.TestCase):
                 IMAP_USERNAME="reader",
                 IMAP_PASSWORD="fixture",
             )
-            load.return_value = (2, "inbox", {"inbox": box})
+            load.return_value = (2, "inbox", {"new": box, "inbox": box})
             c = Mock()
-            c.execute.return_value.fetchone.return_value = None
-            public = inbox.mail_status(c)
+            c.execute.return_value = [dict(mailbox="inbox", checked_at="today", error="offline")]
+            public = inbox.mail_status(c, visible=True)
+            c.execute.assert_called_once()
+            self.assertEqual(public["mail_checked_at"], "today")
+            self.assertEqual(public["mail_error"], "offline")
+            self.assertEqual([b["id"] for b in public["mailboxes"]], ["new", "inbox"])
+            self.assertIsNone(public["mailboxes"][0]["checked_at"])
             self.assertNotIn("mail_revision", public)
             self.assertNotIn("connection", public["mailboxes"][0])
+            self.assertNotIn("fixture", repr(public))
+            load.reset_mock()
+            c.reset_mock()
+            hidden = inbox.mail_status(c, org=True, visible=False)
+            load.assert_not_called()
+            self.assertEqual(hidden["mailboxes"], [])
+            self.assertNotIn("mail_revision", hidden)
+            load.return_value = (3, "", {})
+            self.assertEqual(inbox.mail_status(c, org=True, visible=True)["mail_revision"], 3)
+            c.execute.assert_not_called()
 
     def test_stale_mail_revision_and_repeated_failure(self):
         with (

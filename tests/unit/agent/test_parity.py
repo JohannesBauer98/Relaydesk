@@ -361,6 +361,19 @@ class InterfaceParity(unittest.TestCase):
         self.cli("profile", "start", "--url", self.url, expected=2)
         self.assertEqual(self.post.call_count, 1)
 
+    def test_invalid_origins_stop_all_clients_before_network_or_profile_write(self):
+        for suffix in (":0", ":", ":invalid", ":65536", "?", "#", "%20", "\\", "\tbad"):
+            with self.subTest(suffix=suffix):
+                url = self.url + suffix
+                os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+                self.cli("--desktop", "--url", url, expected=2)
+                os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+                self.cli("profile", "verify", "--url", url, expected=1)
+                source = io.BytesIO(json.dumps(dict(url=url, token=self.secret)).encode() + b"\n")
+                self.assertEqual(bridge.main(["verify"], source, Mock()), 1)
+        self.post.assert_not_called()
+        self.vault.set_password.assert_not_called()
+
     def test_token_file_and_legacy_auth_remain_independent(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "token"
@@ -371,6 +384,9 @@ class InterfaceParity(unittest.TestCase):
                 self.cli(*args, expected=2)
                 self.post.assert_not_called()
             path.chmod(0o600)
+            path.write_bytes(b"\xff")
+            self.assertIn("UTF-8", self.cli(*args, expected=2))
+            path.write_text(self.secret, encoding="utf-8")
             self.post.return_value = {"verified": True}
             self.cli(*args)
             self.vault.reset_mock()

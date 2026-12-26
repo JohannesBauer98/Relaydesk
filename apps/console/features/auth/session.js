@@ -42,7 +42,7 @@ function signIn(hint = "") {
   }
   document.title = "Sign in · Relaydesk";
   $("#app").innerHTML =
-    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><p>Manage your self-hosted workspace.</p><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
+    `<main class="welcome"><form class="login">${logo()}<h1>Sign in</h1><div id="sso"></div>${username}${password()}<label>Authenticator or recovery code <small>(if enabled)</small><input type="password" name="code" maxlength="80" autocomplete="one-time-code"></label><p role="alert">${esc(hint)}</p>${primary("Sign in")}<button class="bare" type="button" data-action="redeemReset">Reset password</button></form></main>`;
   void showSSO($("#sso"));
   lucide.createIcons();
   $("input").focus();

@@ -81,6 +81,7 @@ function scheduleForm(f, stage) {
   };
 }
 function emailForm(f, stage) {
+  const boxes = readyBoxes();
   const rule = f.email;
   form(
     rule ? "Edit email rule" : "Add email rule",
@@ -90,9 +91,9 @@ function emailForm(f, stage) {
         "Mailbox",
         [
           ["", "Choose a mailbox"],
-          ...readyBoxes().map((m) => [m.id, m.label + " · " + providerName(m)]),
+          ...boxes.map((m) => [m.id, m.label + " · " + providerName(m)]),
         ],
-        rule?.mailbox || (readyBoxes().length === 1 ? readyBoxes()[0].id : ""),
+        rule?.mailbox || (boxes.length === 1 ? boxes[0].id : ""),
       ) +
       `
     <label>Sender address<input name="sender" type="email" placeholder="reports@example.org" required maxlength="254" value="${esc(rule?.sender)}"></label>

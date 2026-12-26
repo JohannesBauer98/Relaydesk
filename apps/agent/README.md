@@ -13,6 +13,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Capability | CLI | macOS | Windows | Linux X11 |
 | --- | --- | --- | --- | --- |
 | Workflow step limit and loop detection | Automatic on claim | Automatic on claim | Automatic on claim | Automatic on claim |
+| Validate console origin before connecting | All modes, including standalone | Shared helper | Shared helper | Shared helper |
 | Verify registration and version before saving | `profile verify` | Verify and save | Verify and save | Verify and save |
 | Select or change desktop mode | `profile verify --url URL --mode managed` or `--mode desktop` | App access → Desktop mode | App access → Desktop mode | App access → Desktop mode |
 | Read the saved address and mode | `profile load` | On open | On open | On open |
@@ -86,12 +87,12 @@ Only use the worker for applications you have permission to automate. Foreground
 
 ## Install from the repository root
 
-Use Python 3.12 for new installations. Python 3.9 and 3.10 compatibility pins use older Pillow versions with known advisories. Upgrade the interpreter before handling real data. The release dependency audit targets Python 3.12 on Linux.
+Use Python 3.12 for new installations. On macOS, the system Python 3.9 cannot install the pinned PyObjC packages. The older Pillow versions for Python 3.9 and 3.10 have known advisories. Upgrade the interpreter before handling real data. The release dependency audit targets Python 3.12 on Linux.
 
 macOS or Linux:
 
 ```sh
-python3 -m venv .venv-agent
+python3.12 -m venv .venv-agent
 .venv-agent/bin/python -m pip install -r apps/agent/requirements/desktop.txt
 mkdir -p .relaydesk
 chmod 700 .relaydesk
