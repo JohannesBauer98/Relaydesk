@@ -330,15 +330,15 @@ dist/Relaydesk/relaydesk-agent</pre>
 </section>
 <section id="workflow-gate" data-tab="Required approval">
 <h2>Drei mögliche Wege festlegen</h2>
-<p>Wähle nach den Vorbereitungsschritten <b>Add required approval</b>. Weise unter <b>Who can approve</b> unabhängige Prüfpersonen oder Gruppen zu. Lege unter <b>Time to approve</b> 1–1.440 Minuten fest. Begrenze die Vorbereitung auf Lesezugriff. Sie läuft vor jeder Entscheidung.</p>
+<p>Wähle nach der Vorbereitung <b>Add required approval</b>. Weise unter <b>Who can approve</b> dich selbst, andere Prüfpersonen oder Gruppen zu. Lege unter <b>Time to approve</b> 1–1.440 Minuten fest. Begrenze die Vorbereitung auf Lesezugriff und lass das Fenster im Vordergrund.</p>
 <p>Wähle im Diagramm einen der drei Wege, um die zugehörigen Einstellungen zu öffnen.</p>
 <figure>
-<img src="/screenshots/approval-paths.jpg" width="702" height="406" loading="lazy" alt="Die Freigabe verzweigt zu Simulation bei Zustimmung, einmaliger Eskalation bei Fristablauf oder Abbruch bei Ablehnung.">
-<figcaption>Im mittleren Pfad geht die Anfrage nach 15 Minuten ohne Entscheidung an <b>Team leads</b>. Bleibt sie dort weitere 10 Minuten offen, endet der Lauf ohne die Aktion.</figcaption>
+<img src="/screenshots/approval-paths.jpg" width="800" height="858" loading="lazy" alt="Bei Freigabe geht es im selben Tab weiter. Fristablauf und Ablehnung beenden den Lauf.">
+<figcaption>Nach der Freigabe öffnet der Agent Wikipedia im selben Tab und liest den Titel. Ohne Entscheidung endet der Lauf nach 30 Minuten.</figcaption>
 </figure>
-<p>Für <b>Approved</b> legst du <b>Action name</b> und <b>Execution</b> fest. <b>Simulation only</b> erzeugt einen lokalen Beleg für die Angaben unter <b>Simulated action details</b>. <b>New desktop session</b> sendet <b>Approved instructions</b> und die ursprüngliche Eingabe als neue Aufgabe an denselben Rechner. Er muss sie vor Ablauf der Freigabefrist übernehmen.</p>
+<p>Trage unter <b>Continue workflow</b> Namen und Anweisungen für den ersten Schritt ein. Mit <b>Add step</b> ergänzt du weitere. Der Agent reserviert den Desktop und wartet ohne neue Bildschirmaufnahmen oder Modellaufrufe. Der Lauf behält seine übrige Zeit und die verbleibenden Schritte.</p>
 <p>Wähle unter <b>On timeout</b> den Abbruch mit <b>Stop run</b> oder die einmalige Eskalation mit <b>Escalate once</b>. Wähle unter <b>Escalate to</b> andere Empfänger und gib ihnen unter <b>Final review</b> 1–1.440 Minuten. Lass <b>Who can escalate early</b> leer, wenn nur automatisch eskaliert werden soll. Nach der letzten Frist endet der Lauf ohne Entscheidung.</p>
-<p><b>On rejection</b> beendet den Lauf. <b>Stop and notify requester</b> zeigt der anfragenden Person zusätzlich den Grund in <a href="#inbox">Approvals</a>. Es wird keine E-Mail verschickt. <b>Remove approval and action</b> entfernt beides aus dem Entwurf. <a href="#approvals">Zum Rechnungsbeispiel</a></p>
+<p><b>On rejection</b> beendet den Lauf. <b>Stop and notify requester</b> zeigt der anfragenden Person zusätzlich den Grund in <a href="#inbox">Approvals</a>. Es wird keine E-Mail verschickt. <b>Remove approval and following steps</b> entfernt beides aus dem Entwurf. <a href="#approvals">Zum Firefox-Beispiel</a></p>
 </section>
 </div>
 <a class="next" href="#runs">Weiter · Runs &amp; Approvals</a></article>
@@ -374,15 +374,15 @@ dist/Relaydesk/relaydesk-agent</pre>
 </section>
 <section id="inbox" data-tab="Approvals">
 <h2>Welche Entscheidung steht an?</h2>
-<p>Öffne <b>Approvals</b>. Wenn sowohl Aktionen als auch Ergebnisse auf dich warten, prüfe die Überschrift über dem jeweiligen Lauf.</p>
+<p>Öffne <b>Approvals</b>. Unter <b>To review</b> findest du deine Prüfaufträge, unter <b>My requests</b> deine Anfragen und unter <b>Result reviews</b> abgeschlossene Arbeiten zur Prüfung.</p>
 <figure>
-<img src="/screenshots/approval-inbox.jpg" width="788" height="299" loading="lazy" alt="Unter Before action steht Review action für Lauf #42. Unter Result reviews steht Review für Lauf #41.">
-<figcaption>Bei <b>#42</b> entscheidest du, ob die nächste Aktion stattfinden darf. Bei <b>#41</b> hat der Agent den Titel bereits gelesen. Du bewertest das Ergebnis.</figcaption>
+<img src="/screenshots/approval-inbox.jpg" width="1196" height="278" loading="lazy" alt="Lauf #42 wartet auf deine Entscheidung und erscheint auch unter My requests.">
+<figcaption>Wähle <b>Review action</b>, um Lauf #42 vor der Fortsetzung zu prüfen.</figcaption>
 </figure>
-<h2>Before action</h2>
-<p>Wähle <b>Review action</b> oder gib unter <b>Find by ID</b> die Laufnummer ein. <b>Requested by</b> nennt den Auslöser der Anfrage. <b>Stage</b> zeigt, welche Prüfstufe an der Reihe ist. Vergleiche <b>Input</b>, <b>Preparation result</b> und <b>Action details</b> mit einer unabhängigen Quelle. Prüfe Rechner, Desktop-Modus, App-Einschränkungen, Modell und Frist. Der <b>Fingerprint</b> kennzeichnet den zur Entscheidung vorgelegten Vorschlag.</p>
-<p>Nur eine unabhängige, der aktuellen Stufe zugewiesene Person mit Prüf- und Inhaltsrecht kann <b>Approve action</b> oder <b>Reject</b> wählen. Prüfe vor der Freigabe <a href="#workflow-gate">Execution</a>. Eine Simulation erzeugt einen Beleg. Eine Desktop-Freigabe erlaubt eine separate Aufgabe. Lehne Abweichungen mit Begründung ab. Ist die Benachrichtigung aktiviert, sieht die anfragende Person den Grund unter <b>Your recently rejected requests → View reason</b>.</p>
-<p><b>Escalate now</b> erlaubt berechtigten Personen, Stufe 1 vorzeitig zu beenden. In Stufe 2 entscheiden nur die letzten Empfänger. Wer die Aktion angefordert hat, darf sie weder freigeben noch ablehnen oder eskalieren.</p>
+<h2>To review</h2>
+<p>Wähle <b>Review action</b> oder gib unter <b>Find by ID</b> die Laufnummer ein. Vergleiche Eingabe, Vorbereitungsergebnis und Schritte unter <b>After approval</b>. Prüfe Rechner, App-Zugriff, Modell und Frist.</p>
+<p>Zugewiesene Prüfpersonen mit Prüf- und Inhaltszugriff können auch bei eigenen Anfragen <b>Approve &amp; continue</b> oder <b>Reject</b> wählen. Bestätige die nächsten Schritte oder begründe die Ablehnung.</p>
+<p>Mit <b>Escalate now</b> können berechtigte Personen die erste Stufe vorzeitig beenden. In Stufe 2 entscheiden nur die neuen Empfänger.</p>
 <h2>Result reviews</h2>
 <p>Wähle bei einem ausstehenden Ergebnis <b>Review</b>, prüfe die Ausgabe im Lauf und wähle <b>Approve</b> oder <b>Reject</b>. Bestätige mit <b>Approve result</b> oder <b>Reject result</b>. Das hält die Entscheidung nach der Ausführung fest. Änderungen bleiben bestehen. Siehst du nur <b>Details</b>, kannst du den Lauf ansehen, hast jedoch kein Prüfrecht.</p>
 </section>
@@ -843,23 +843,23 @@ python -m agent profile apps</pre>
 
 <article id="approvals" data-label="Freigaben">
 <div class="trail">Workflows<span>v0.2.4</span></div><h1>Eine Freigabe vor einer Aktion einholen</h1>
-<p>Die Startseite zeigt eine vereinfachte Simulation. So bildest du das Beispiel in der Konsole nach. Die Vorbereitung läuft dort mit einem echten Agenten und kann Kosten verursachen.</p>
+<p>Verwende einen eigenen Testdesktop mit Firefox. Modellaufrufe können Kosten verursachen.</p>
 <ol>
 <li><h2>Vorbereitung begrenzen</h2>
-<p>Nutze ein Konto mit reinen Leserechten und die Beispielrechnung INV-2048. Lass den Agenten Betrag und Bestellung ablesen. Halte die spätere Aktion aus Eingabe, Vorbereitung und erwartetem Ergebnis heraus.</p></li>
+<p>Lass den Agenten den aktiven Tab-Titel auf example.com lesen. Der Tab soll im Vordergrund offen bleiben. Halte die späteren Schritte aus Eingabe, Vorbereitung und erwartetem Ergebnis heraus.</p></li>
 <li><h2>Prüfer und Frist bestimmen</h2>
-<p>Wähle Add required approval. Weise unter Who can approve eine unabhängige Person mit Lese- und Prüfrecht zu. Der Antragsteller darf nicht selbst entscheiden. Wähle bei Fristablauf einen Stopp oder eine einmalige Eskalation an andere Prüfer mit eigener Frist.</p></li>
-<li><h2>Simulation auswählen</h2>
-<p>Wähle unter Approved die Option Simulation only und beschreibe den Vorschlag mit Sample Ltd., INV-2048, PO-391, 4.820,00 € und Kontoendung 7812. Speichere und starte den Workflow. Nach der Vorbereitung gibt der Agent den Rechner frei.</p></li>
+<p>Wähle Add required approval. Weise unter Who can approve eine Person oder Gruppe mit Lese- und Prüfrecht zu. Du kannst dich selbst zuweisen und eigene Anfragen freigeben. Wähle bei Fristablauf einen Stopp oder eine einmalige Eskalation an andere Prüfer mit eigener Frist.</p></li>
+<li><h2>Im selben Tab fortfahren</h2>
+<p>Lass den Agenten unter <b>Continue workflow</b> die ursprüngliche Adresse und den Titel prüfen, Wikipedia im selben Tab aufrufen und den neuen Titel lesen. Speichere und starte den Workflow.</p></li>
 <li><h2>Vorschlag abgleichen</h2>
-<p>Öffne als zugewiesene Prüfperson <a href="#inbox">Approvals → Before action → Review action</a>. Prüfe, dass unter <b>Execution</b> die Option <b>Simulation only</b> steht. Vergleiche <b>Action details</b> und <b>Preparation result</b> mit der ursprünglichen Bestellung.</p>
+<p>Öffne <a href="#inbox">Approvals → To review → Review action</a>. Vergleiche den Vorschlag mit <b>View last screenshot</b>. Während der Prüfung können die anfragende Person und zugewiesene Entscheider mit Inhaltszugriff das Bild sehen. Bei einem Neustart kann es verloren gehen.</p>
 <figure>
-<img src="/screenshots/approval-details.jpg" width="475" height="295" loading="lazy" alt="Über Reject und Approve action stehen die vorgeschlagene Aktion und das Ergebnis der Vorbereitung für INV-2048.">
-<figcaption>Beide Felder nennen die Bestellung <b>PO-391</b> und die Kontoendung <b>7812</b>. Prüfe auch Empfänger und Betrag anhand der unabhängigen Quelle.</figcaption>
+<img src="/screenshots/approval-details.jpg" width="718" height="628" loading="lazy" alt="Der pausierte Desktop, die verbleibende Prüfzeit, der Titel und zwei weitere Schritte.">
+<figcaption>Prüfe, ob der Titel <b>Example Domain</b> lautet und der nächste Schritt in diesem Tab bleibt.</figcaption>
 </figure>
-<p>Lehne Abweichungen mit <b>Reject</b> und einer Begründung ab. Stimmen die Angaben, wähle <b>Approve action</b> und prüfe den lokalen Simulationsbeleg in der Zeitleiste.</p></li>
+<p>Lehne Abweichungen mit Begründung ab. Andernfalls wähle <b>Approve &amp; continue</b> und bestätige. Prüfe den Wikipedia-Titel im selben Lauf.</p></li>
 </ol>
-<p class="note">New desktop session startet nach Freigabe eine getrennte Aufgabe auf demselben Rechner. Completion prüft erst ein fertiges Ergebnis. Beides kann ausgeführte Klicks nicht rückgängig machen. Sichere reale Geschäftsvorgänge zusätzlich im Zielsystem ab.</p>
+<p class="note">Lass den Desktop entsperrt und das Fenster im Vordergrund. Prüfe nach einem Verbindungsverlust das Ziel vor einem Neustart. Completion prüft ein fertiges Ergebnis und kann keine Klicks rückgängig machen.</p>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Fristen und Abbruchfälle</a></p>
 <a class="next" href="#versions">Weiter · Versionen &amp; Limits</a></article>
 
@@ -908,9 +908,9 @@ python -m agent profile apps</pre>
 <pre data-shell="app.env" data-example="controls">RELAYDESK_CONTROLS='{"session_minutes":30,"managed_only":true,"exact_version":true,"workflows":[],"simulation_only":true,"power_enabled":false,"queue_seconds":600,"queue_limit":20,"parallel":2,"decision_cents":25}'</pre>
 <dl>
 <dt id="ref-managed_only">managed_only / exact_version</dt><dd>Verlange verwaltete App-Freigaben und exakt übereinstimmende Versionen einschließlich Patch. Teste zuerst alle Agenten.</dd>
-<dt id="ref-workflows">workflows / simulation_only</dt><dd>Eine fehlende Liste schränkt IDs nicht ein. simulation_only verlangt eine simulierte geschützte Aktion. Die Vorbereitung greift weiterhin auf den Desktop zu.</dd>
+<dt id="ref-workflows">workflows / simulation_only</dt><dd>Ohne Liste sind alle IDs erlaubt. Die frühere Einstellung simulation_only blockiert bei Aktivierung die reale Ausführung.</dd>
 <dt id="ref-power_enabled">power_enabled</dt><dd>false unterbindet neue Host-Befehle. Bereits ausgelöste Aktionen können noch abschließen.</dd>
-<dt id="ref-queue_limit">queue_limit / queue_seconds / parallel</dt><dd>Begrenze neue Einreichungen, Wartezeit in Sekunden und parallele Läufe je Arbeitsbereich. Null deaktiviert das jeweilige Limit. Für freigegebene Fortsetzungen gelten eigene Fristen.</dd>
+<dt id="ref-queue_limit">queue_limit / queue_seconds / parallel</dt><dd>Begrenze neue Einreichungen, Wartezeit in Sekunden und parallele Läufe je Arbeitsbereich. Null deaktiviert das jeweilige Limit. Pausierte Desktops zählen zum Limit paralleler Läufe.</dd>
 <dt id="ref-decision_cents">decision_cents</dt><dd>Reserviert einen festen Centbetrag pro Modellentscheidung. Ohne ausreichendes Monatsbudget stoppt der Lauf vor der Anfrage. Auch bei Fehlern bleibt die Reservierung bis zum nächsten UTC-Monat bestehen.</dd>
 <dt id="ref-session_minutes">session_minutes / idle_minutes / review_days</dt><dd>Sitzungsdauer in Minuten (1–480), Inaktivität (0–480, Standard 30) und Prüffrist (1–365 Tage, Standard 90). Null deaktiviert die Inaktivitätsgrenze.</dd>
 <dt id="ref-sso_only">sso_only / emergency_admins</dt><dd>SSO-Pflicht sperrt lokale Anmeldungen und Sitzungen. Die Liste der Notfallkonten gewährt keine Rechte und umgeht diese Richtlinie nicht.</dd>

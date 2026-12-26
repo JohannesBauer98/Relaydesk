@@ -48,7 +48,7 @@ class ExternalFlows(unittest.TestCase):
         )
 
     @patch("server.workers.inference.model.step", return_value=({"actions": [], "result": "ok"}, [{"phase": "first"}]))
-    def test_approval_isolates_inference(self, model_step):
+    def test_approval_continues_same_session(self, model_step):
         self.configure()
         operator = TestClient(app, headers=HEADERS)
         self.addCleanup(operator.close)
@@ -69,11 +69,11 @@ class ExternalFlows(unittest.TestCase):
         flow = post("workflows", dict(
             name="Two tasks", max_steps=32, loop_detection=4, plan={"steps": [{"name": "Read", "instructions": "Prepare only"}]},
             agent_ids=[first["id"], other["id"]], require_approval=False, timeout=60,
-            approval=dict(action="Submit", instructions="Submit only", mode="desktop",
+            approval=dict(action="Submit", instructions="Submit only", mode="continue",
                           reviewers=["user:1"], minutes=14, on_timeout="stop"),
         ))
         def claim(agent):
-            return post("agent/claim", {"platform": "linux"}, agent)["job"]
+            return post("agent/claim", {"platform": "linux", "approval_pause": True}, agent)["job"]
 
         def step(job):
             return dict(id=job["id"], lease=job["lease"], image="sample", feedback="")
@@ -96,7 +96,8 @@ class ExternalFlows(unittest.TestCase):
                     post("agent/step", step(prep), first)
                 self.assertEqual(model_step.call_args.kwargs["instructions"], "Prepare only")
                 self.assertEqual(model_step.call_args_list[0].kwargs["history"], [])
-                outcome = finish(prep, "Proposal")
+                lease = dict(id=rid, lease=prep["lease"])
+                outcome = post("agent/pause", dict(**lease, result="Proposal", image="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="), first)
                 self.assertIsNone(claim(first))
                 gate = self.admin.get("/api/" + path).json()["approval"]
                 if case == "exhausted":
@@ -109,11 +110,16 @@ class ExternalFlows(unittest.TestCase):
                     continue
                 decision = dict(stage=1, decision="approve", fingerprint=gate["fingerprint"])
                 self.assertEqual(operator.post("/api/" + path + "/approval", json=decision).status_code, 403)
+                preview = "/api/" + path + "/approval/preview"
+                self.assertEqual(self.admin.get(preview).headers["content-type"], "image/png")
+                self.assertEqual(operator.get(preview).status_code, 200)
+                self.assertEqual(post("agent/continuation", lease, other)["status"], "stopped")
                 post(path + "/approval", decision)
+                self.assertEqual(self.admin.get(preview).status_code, 404)
                 self.assertIsNone(claim(other))
-                action = claim(first)
-                self.assertEqual(action["remaining_steps"], 32 - count)
-                self.assertNotEqual(action["lease"], prep["lease"])
+                self.assertIsNone(claim(first))
+                self.assertEqual(post("agent/continuation", lease, first)["status"], "running")
+                action = prep
                 running = self.admin.get("/api/" + path).json()
                 self.assertEqual(running["result"], "")
                 self.assertEqual(running["approval"]["proposal"], "Proposal")
@@ -129,10 +135,10 @@ class ExternalFlows(unittest.TestCase):
                     self.assertEqual((details["phase"], details["step"]), ("approved", 2))
                 elif case == "last step":
                     batch = [{"type": "wait"}]
-                    model_step.return_value = (dict(actions=batch, result=None), [dict(actions=batch)])
+                    model_step.return_value = (dict(actions=batch, result=None), [dict(actions=[])] * count + [dict(actions=batch)])
                     post("agent/step", step(action), first)
                     for phase in ("started", "completed"):
-                        post("agent/action", dict(id=rid, lease=action["lease"], step=1,
+                        post("agent/action", dict(id=rid, lease=action["lease"], step=32,
                                                   index=1, phase=phase), first)
                     response = self.admin.post("/api/agent/step", json=step(action), headers=headers)
                     self.assertEqual(response.status_code, 409)
@@ -152,7 +158,8 @@ class ExternalFlows(unittest.TestCase):
                     self.assertEqual(done["status"], "succeeded")
                     self.assertEqual(done["result"], "Executed")
                 self.assertEqual(model_step.call_args.kwargs["instructions"], "Submit only")
-                self.assertEqual(model_step.call_args.kwargs["history"], [])
+                self.assertEqual(len(model_step.call_args.kwargs["history"]), count)
+                self.assertEqual(model_step.call_args.kwargs["preparation"], "Proposal")
                 self.assertEqual(model_step.call_count, count + 1)
                 self.assertIsNone(claim(first))
 

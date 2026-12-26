@@ -3,7 +3,7 @@
 [Install the server](../../README.md#install-the-server) and sign in to the
 console. In this example you will queue a task, check that it reaches the
 right computer and ask an agent to read the title of a sample document.
-You can also [walk through a simulated approval](demo.md) without a key or a desktop.
+You can also [walk through a sample approval](demo.md) without a key or a desktop.
 
 ## Configure OpenAI and test the queue
 
@@ -73,7 +73,7 @@ In the workflow editor, select a computer pool and review **Desktop permissions*
 
 Search by workflow, step name, trigger or mailbox and filter by active or paused status. Open a workflow and select a node on the left. Admins can edit its instructions on the right, insert actions with **+**, reorder by dragging or using the arrows, and undo the last deletion. At least one action must remain. **Edit as text** updates all actions together. Keep the separator lines between actions.
 
-**Completion** sets the expected result and optional result review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered preparation instructions and expected result as a single task. [Required approval](../features/approvals.md) optionally gates one additional task or simulation. Step names organize the editor. They do not execute actions or create separate checkpoints.
+**Completion** sets the expected result and optional result review. **Workflow settings** shows the pool, app permissions, server model and timeout. Select **Save workflow** to apply changes. Trigger changes use their own confirmation dialogs. Computer Use receives the ordered preparation instructions and expected result as a single task. [Required approval](../features/approvals.md) can pause the same run before one or more following steps. Step names organize the editor. They do not execute actions or create separate checkpoints.
 
 The trash button opens a confirmation dialog. Deletion disables the webhook and removes the schedule, email rule and computer assignments. Past runs and audit records remain available. Finish or cancel queued and running jobs before editing or deleting.
 

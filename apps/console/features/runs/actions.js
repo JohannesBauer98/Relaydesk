@@ -1,6 +1,6 @@
 import { decideApproval } from "./approval.js";
-import { form } from "../../components/modal.js";
-import { api } from "../../core/api.js";
+import { form, modal } from "../../components/modal.js";
+import { api, endpoint } from "../../core/api.js";
 import { note, textBlock } from "../../components/markup.js";
 import { done } from "../../commands.js";
 import { view } from "../../core/state.js";
@@ -37,6 +37,14 @@ function decideRun(a, k) {
 }
 
 export const runsActions = {
+  approvalPreview(id) {
+    const path = endpoint("/runs/" + id + "/approval/preview");
+    modal("Last screenshot · Run #" + id, `<p>Captured before the pause. The live desktop may have changed.</p>
+      <img class="approval-preview" alt="Last screenshot before approval">`);
+    const image = document.querySelector(".approval-preview");
+    image.onerror = () => image.replaceWith("This preview is no longer available.");
+    image.src = path;
+  },
   approveAction: k => decideApproval(k, "approve"),
   rejectAction: k => decideApproval(k, "reject"),
   escalateAction: k => decideApproval(k, "escalate"),

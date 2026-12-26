@@ -1,5 +1,5 @@
 import { admin, canRun } from "../../core/permissions.js";
-import { btn, esc, note } from "../../components/markup.js";
+import { btn, esc, link, note } from "../../components/markup.js";
 import { session } from "../../core/state.js";
 import { form, modal } from "../../components/modal.js";
 import { online, poolSummary, readyCount } from "../../core/computers.js";
@@ -7,6 +7,7 @@ import { find } from "../../core/selectors.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
 import { dlg } from "../../components/dom.js";
+import { routeCheck } from "../../components/approval.js";
 
 const launch = (f) =>
   canRun() && f.enabled ? btn("launch:" + f.id, "Run", "play", "primary") : "";
@@ -23,6 +24,23 @@ export function refreshRunPool() {
   const workflow = find("workflows", Number(panel.dataset.id));
   const html = workflow ? poolReport(workflow) : note("Workflow no longer available.");
   if (panel.innerHTML !== html) panel.innerHTML = html;
+  const editRoute = "workflows/" + panel.dataset.id + "/approval";
+  const edit = admin() && location.hash !== "#" + editRoute
+    ? link(editRoute, "Edit reviewers", "users") : "";
+  const check = routeCheck(workflow?.approval || workflow?.approval_preview, edit);
+  const assigned = workflow?.agent_ids.map(id => find("agents", id)).filter(Boolean);
+  if (!check.blocked && check.html && assigned?.length && assigned.every(a => a.approval_pause === false)) {
+    check.blocked = true;
+    check.html = note("Update an assigned agent to support pausing in the same desktop session.");
+  }
+  const status = dlg.querySelector("#run-approval");
+  if (status.dataset.report !== check.html) {
+    status.dataset.report = check.html;
+    status.innerHTML = check.html;
+    lucide.createIcons();
+  }
+  if (!dlg.querySelector('form[aria-busy="true"]'))
+    dlg.querySelector('[type="submit"]').disabled = check.blocked || !workflow?.enabled;
 }
 
 function launchForm(f) {
@@ -35,11 +53,12 @@ function launchForm(f) {
       admin() ? btn("openai", "Configure OpenAI", "settings-2", "primary") : "",
     );
   }
-  const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";
+  const caution = "This job can act in a live session. OpenAI receives screenshots and input and may charge for API use. Do not provide secrets.";
   form(
     "Run workflow",
     `<div id="run-pool" data-id="${f.id}">${poolReport(f)}</div>
- <label>Input<textarea name="input" required maxlength="2000"></textarea></label>` +
+ <label>Input<textarea name="input" required maxlength="2000"></textarea></label>
+ <div id="run-approval" aria-live="polite"></div>` +
       note(caution + " Members with content access can see the input and result."),
     "Start run",
     async (d) => {
@@ -58,6 +77,7 @@ function launchForm(f) {
       done(`Run #${run.id} submitted`, "runs/" + run.id);
     },
   );
+  refreshRunPool();
   dlg.querySelector("textarea").focus();
 }
 

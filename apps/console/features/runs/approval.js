@@ -1,160 +1,187 @@
 import { session, view } from "../../core/state.js";
 import { find, fmt, nameOf } from "../../core/selectors.js";
-import {
-  btn,
-  esc,
-  link,
-  note,
-  row,
-  textBlock,
-} from "../../components/markup.js";
-import { details, list } from "../../components/list.js";
+import { approvalNotice, assignments } from "../../components/approval.js";
+import { btn, esc, icon, note, tag, textBlock, tile } from "../../components/markup.js";
+import { details } from "../../components/list.js";
 import { form } from "../../components/modal.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
 
-export function approvalInbox() {
-  const { action_requests: requests = [], rejection_notices: notices = [] } =
-    session.state;
-  const section = (title, rows) =>
-    rows.length
-      ? `<section class="action-requests"><h2>${title}</h2>` +
-        list(rows.join("")) +
-        "</section>"
-      : "";
-  const pending = section(
-    "Before action",
-    requests.map((r) =>
-      row(
-        "shield-check",
-        `#${r.id} · ${r.action}`,
-        `${nameOf("workflows", r.workflow_id)} · ${r.actor} · Due ${fmt(r.approval_until)}`,
-        link("runs/" + r.id, "Review action"),
-      ),
-    ),
-  );
-  const rejected = section(
-    "Your recently rejected requests",
-    notices.map((r) =>
-      row(
-        "ban",
-        `#${r.id} · ${nameOf("workflows", r.workflow_id)}`,
-        fmt(r.finished_at),
-        link("runs/" + r.id, "View reason"),
-      ),
-    ),
-  );
-  return (
-    pending +
-    rejected +
-    (pending || rejected
-      ? '<h2 class="action-requests">Result reviews</h2>'
-      : "")
-  );
+function reviewers(r) {
+  const { stage, rule } = r.approval;
+  const keys = stage === 1 ? rule.reviewers : rule.recipients;
+  return assignments(keys, find("workflows", r.workflow_id)?.approval_preview);
 }
 
-function snapshot(r) {
-  const g = r.approval,
-    rule = g.rule;
-  return (
-    `<h3>${esc(rule.action)}</h3>` +
-    details([
-      [
-        "Execution",
-        rule.mode === "desktop" ? "Desktop task" : "Simulation only",
-      ],
-      ["Requested by", r.actor],
-      ["Computer", nameOf("agents", r.agent_id)],
-      ["Request", `#${r.id} · Stage ${g.stage}`],
-      ["Deadline", fmt(r.approval_until)],
-      [
-        "On timeout",
-        g.stage === 1 && rule.on_timeout === "escalate"
-          ? "Escalate once · " + rule.final_minutes + " min"
-          : "Stop run",
-      ],
-      ["Model", g.model],
-      ["Desktop mode", [g.platform, g.mode].join(" · ")],
-      [
-        "App restrictions",
-        g.apps?.length ? g.apps.join(", ") : "No reported allowlist",
-      ],
-      ...(g.approved_by ? [["Approved by", g.approver]] : []),
-      ["Fingerprint", g.fingerprint],
-    ]) +
-    "<h3>Action details</h3>" +
-    textBlock(rule.instructions) +
-    "<h3>Preparation result</h3>" +
-    textBlock(g.proposal)
-  );
+function execution(rule) {
+  return rule.mode === "simulate" ? "Past simulation" : rule.mode === "desktop" ? "Past desktop task" : "Same desktop";
+}
+
+export function approvalFacts(r) {
+  const g = r.approval;
+  const manual = r.source === "manual";
+  const requester = g.requester === session.me.id
+    ? session.me.username + " (you)"
+    : manual ? r.actor : "User #" + g.requester;
+  return [
+    ["Requested by", requester],
+    ...(!manual && r.actor ? [["Triggered by", r.actor]] : []),
+    [g.stage === 1 ? "Assigned reviewers" : "Escalated to", reviewers(r).names],
+    ["Deadline", fmt(r.approval_until)],
+    ["On timeout", g.stage === 1 && g.rule.on_timeout === "escalate"
+      ? "Escalate once · " + g.rule.final_minutes + " min" : "Stop run"],
+    ...(g.approved_by ? [["Approved by", g.approver]] : []),
+  ];
+}
+
+function context(r) {
+  const g = r.approval;
+  return [
+    ["Request", `#${r.id} · Stage ${g.stage}`],
+    ["Model", g.model],
+    ["Desktop mode", [g.platform, g.mode].join(" · ")],
+    ["App restrictions", g.apps?.length ? g.apps.join(", ") : "No reported allowlist"],
+    ["Fingerprint", g.fingerprint],
+  ];
+}
+
+export function approvalProgress(r) {
+  const g = r.approval;
+  const waiting = r.status === "awaiting_approval";
+  const simulated = !!g.receipt;
+  const finished = g.receipt || ["succeeded", "pending", "approved", "rejected"].includes(r.status);
+  const errors = {
+    action_rejected: "Rejected", approval_expired: "Expired", cancelled: "Cancelled",
+    uncertain: "Check outcome", failed: "Failed",
+  };
+  const error = errors[r.status];
+  const phase = (symbol, tone, name, state) =>
+    `<li>${tile(symbol, tone)}<div><strong>${name}</strong><small>${esc(state)}</small></div></li>`;
+  const decision = g.approved_by ? "Approved" : waiting
+    ? reviewers(r).mine ? "Your decision" : g.stage === 2 ? "Escalated" : "Waiting"
+    : error || "Closed";
+  const end = finished ? simulated ? "Recorded" : "Completed"
+    : waiting ? g.approved_by ? "Resuming" : "Paused" : !g.approved_by ? "Not started"
+      : error || (r.status === "running" ? "Running" : "Queued");
+  return `<ol class="approval-progress" aria-label="Run progress">
+    ${phase("check", "green", "Preparation", "Completed")}
+    ${phase(g.approved_by ? "check" : waiting ? "clock-3" : "x",
+      g.approved_by ? "green" : waiting ? "gold" : "red", "Approval", decision)}
+    ${phase(finished ? "check" : waiting ? "lock-keyhole" : error ? "ban" : "monitor",
+      finished ? "green" : waiting ? "idle" : error ? "red" : "blue", simulated ? "Receipt" : "Continue workflow", end)}
+  </ol>`;
+}
+
+function proposal(g) {
+  const steps = [{ name: g.rule.action, instructions: g.rule.instructions }, ...(g.rule.steps || [])];
+  return `<h3>Preparation result</h3>${textBlock(g.proposal)}
+    <h3>After approval</h3><ol class="approved-steps">${steps.map(step =>
+      `<li><strong>${esc(step.name)}</strong>${textBlock(step.instructions)}</li>`).join("")}</ol>`;
+}
+
+function sessionSummary(r) {
+  const agent = find("agents", r.agent_id);
+  const connected = agent?.online && agent?.enabled;
+  const rows = [
+    ["Desktop session", connected ? "Connected" : "Disconnected"],
+    ["Execution", r.approval.approved_by ? "Resuming" : "Paused"],
+    ["Time remaining", "—", "approval-clock"],
+  ];
+  return `<div class="approval-session" data-until="${esc(r.approval_until)}">${details(rows)}</div>`;
+}
+
+let clock;
+export function bindApprovalClock() {
+  clearInterval(clock);
+  const target = document.getElementById("approval-clock");
+  if (!target) return;
+  const until = Date.parse(target.closest("[data-until]").dataset.until);
+  if (!Number.isFinite(until)) return;
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const pad = n => String(n).padStart(2, "0");
+    target.textContent = pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
+    if (!seconds || !target.isConnected) clearInterval(clock);
+  };
+  clock = setInterval(tick, 1000);
+  tick();
 }
 
 export function approvalDetail(r) {
   const g = r.approval;
   if (!g) return "";
   const actions = [];
-  const keys = session.state.approval_keys || [];
-  const matches = (ids) => ids.some((k) => keys.includes(k));
-  const initial = g.stage === 1;
-  const waiting = r.status === "awaiting_approval";
-  if (waiting && session.me.id !== g.requester) {
-    if (matches(initial ? g.rule.reviewers : g.rule.recipients)) {
+  let message = "";
+  const paused = r.status === "awaiting_approval";
+  const assigned = reviewers(r);
+  const canPreview = paused && !g.approved_by && (assigned.mine || g.requester === session.me.id ||
+    (g.stage === 1 && g.rule.escalators?.some(k => session.state.approval_keys?.includes(k))));
+  if (paused && g.approved_by) {
+    message = approvalNotice("Approved", "Waiting for the original agent to resume.", "green");
+  } else if (paused) {
+    if (assigned.mine) {
       actions.push(
-        btn("rejectAction:" + r.id, "Reject", "x"),
-        btn("approveAction:" + r.id, "Approve action", "check", "primary"),
+        btn("rejectAction:" + r.id, "Reject", "x", "danger"),
+        btn("approveAction:" + r.id, "Approve & continue", "check", "primary"),
       );
+      if (g.requester === session.me.id)
+        message = approvalNotice("You can approve your own request",
+          "Check the preparation result and the steps that will run in this window.", "green");
+    } else if (assigned.available) {
+      message = approvalNotice("Waiting for " + assigned.names,
+        "Only assigned reviewers can approve or reject at this stage.");
+    } else {
+      message = approvalNotice("No active reviewer at this stage",
+        g.stage === 1 && g.rule.on_timeout === "escalate"
+          ? "This request will escalate at the deadline."
+          : "The run will stop at the deadline. Check reviewer access before starting another run.", "gold");
     }
-    if (initial && matches(g.rule.escalators))
-      actions.push(
-        btn("escalateAction:" + r.id, "Escalate now", "arrow-up-right"),
-      );
+    if (g.stage === 1 && g.rule.on_timeout === "escalate" &&
+        g.rule.escalators.some(k => session.state.approval_keys?.includes(k)))
+      actions.unshift(btn("escalateAction:" + r.id, "Escalate now", "arrow-up-right"));
+  } else if (g.receipt) {
+    message = approvalNotice("Simulation receipt " + g.receipt, "No external action was sent.", "green");
   }
-  return (
-    "<hr><h2>Required approval</h2>" +
-    snapshot(r) +
-    (g.receipt
-      ? note(
-          "Simulation receipt " + g.receipt + " · No external action was sent.",
-        )
-      : "") +
-    (waiting && !actions.length
-      ? note("Waiting for an independent assigned reviewer.")
-      : "") +
-    `<div class="buttons">${actions.join("")}</div>`
-  );
+  return `<section class="approval-card">
+    <div class="between"><h2>${icon("shield-check")}Required approval</h2>
+      ${tag(execution(g.rule), "approval-mode", g.rule.mode === "simulate" ? "flask-conical" : "monitor")}</div>
+    ${paused ? sessionSummary(r) : ""}${message}
+    ${canPreview ? btn("approvalPreview:" + r.id, "View last screenshot", "image") : ""}
+    ${proposal(g)}
+    <details><summary>Execution details</summary>${details(context(r))}</details>
+    ${actions.length ? `<div class="buttons">${actions.join("")}</div>` : ""}
+  </section>`;
 }
 
 export function decideApproval(id, decision) {
   const r = find("runs", id) || view.outsideRun;
-  if (!r?.approval || r.id !== id || r.status !== "awaiting_approval")
+  if (!r?.approval || r.approval.approved_by || r.id !== id || r.status !== "awaiting_approval")
     throw new Error("Refresh this run.");
   const { fingerprint, stage, rule } = r.approval;
   const label = {
-    approve: "Approve action",
+    approve: "Approve & continue",
     reject: "Reject action",
     escalate: "Escalate now",
   }[decision];
   form(
     label,
-    snapshot(r) +
-      "<h3>Input</h3>" +
-      textBlock(r.input) +
+    proposal(r.approval) +
+      "<h3>Input</h3>" + textBlock(r.input) +
+      details([
+        ["Execution", execution(rule)], ...approvalFacts(r),
+        ["Computer", nameOf("agents", r.agent_id)], ...context(r),
+      ]) +
       (decision === "reject"
-        ? '<label>Reason<textarea name="reason" required maxlength="500"></textarea></label>'
+        ? '<label>Reason for rejection<textarea name="reason" required maxlength="500"></textarea></label>'
         : note(
             decision === "escalate"
               ? "Close this request and start final review now."
-              : rule.mode === "desktop"
-                ? "This authorizes a desktop task, not individual clicks. Check the target before approving."
-                : "This will record a simulated receipt only.",
+              : "The agent will continue in this window. Check the target and all following steps before approving.",
           )),
-    label,
+    decision === "approve" ? "Confirm approval" : label,
     async (values) => {
       await api("/runs/" + id + "/approval", {
-        decision,
-        stage,
-        fingerprint,
-        reason: values.reason || "",
+        decision, stage, fingerprint, reason: values.reason || "",
       });
       done("Decision recorded");
     },

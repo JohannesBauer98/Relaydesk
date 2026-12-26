@@ -24,7 +24,7 @@ def snapshots():
         ref["$ref"] = f"#/components/schemas/{name}"
     schemas.update(polls)
     yield ROOT / "api/openapi.json", api
-    for action in ("claim", "heartbeat", "step", "finish", "action", "verify"):
+    for action in ("claim", "heartbeat", "step", "pause", "continuation", "finish", "action", "verify"):
         yield (
             ROOT / f"agent/{action}.schema.json",
             app_model(action).model_json_schema(),

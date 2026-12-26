@@ -210,7 +210,7 @@ def configure(aid: int, data: Policy | Unlink, u=Depends(admin)):
         ):
             raise HTTPException(409, "Power operation in progress")
         if c.execute(
-            "SELECT 1 FROM runs WHERE agent_id=%s AND status='running'", (aid,)
+            "SELECT 1 FROM runs WHERE agent_id=%s AND status IN ('running','awaiting_approval')", (aid,)
         ).fetchone():
             raise HTTPException(409, "Computer is busy")
         c.execute("DELETE FROM power WHERE agent_id=%s", (aid,))

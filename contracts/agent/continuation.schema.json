@@ -1,0 +1,19 @@
+{
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "integer"
+    },
+    "lease": {
+      "maxLength": 100,
+      "title": "Lease",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "lease"
+  ],
+  "title": "Lease",
+  "type": "object"
+}

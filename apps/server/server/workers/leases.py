@@ -16,7 +16,7 @@ def authenticate(c, request, poll=None):
     agent = one(
         c,
         """SELECT id,workspace_id,platform,connected,approved_apps,poll_mode,
-                  readiness,desktop_readiness,agent_version,path_filter,
+                  readiness,desktop_readiness,agent_version,path_filter,approval_pause,
                   last_seen > now()-interval '9 seconds' AS recent,
                   apps_reported_at > now()-interval '9 seconds' AS reported
            FROM agents WHERE digest=%s AND enabled FOR UPDATE""",
@@ -39,7 +39,7 @@ def authenticate(c, request, poll=None):
             validate_paths({poll.platform: paths}, {poll.platform})
         elif poll.allowed_apps is not None:
             raise HTTPException(422, "App access requires managed mode.")
-        fields = ("path_filter", "agent_version", "readiness", "desktop_readiness")
+        fields = ("approval_pause", "path_filter", "agent_version", "readiness", "desktop_readiness")
         changes = {key: getattr(poll, key) for key in fields if agent[key] != getattr(poll, key)}
         if agent["approved_apps"] != paths or agent["poll_mode"] != poll.mode:
             audit(
@@ -61,9 +61,10 @@ def authenticate(c, request, poll=None):
             )
         agent["approved_apps"] = paths
         c.execute(
-            """UPDATE agents SET last_seen=now(),connected=true,path_filter=%s,agent_version=%s,readiness=%s,poll_mode=%s,
+            """UPDATE agents SET last_seen=now(),connected=true,approval_pause=%s,path_filter=%s,agent_version=%s,readiness=%s,poll_mode=%s,
                approved_apps=%s,desktop_readiness=%s,apps_reported_at=now() WHERE id=%s""",
             (
+                poll.approval_pause,
                 poll.path_filter,
                 poll.agent_version,
                 poll.readiness,

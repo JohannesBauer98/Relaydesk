@@ -6,7 +6,7 @@ from pydantic import AwareDatetime
 from server.auth import member, operator, require, reviewer
 from server.runs.queueing import Run
 
-from . import approvals, lifecycle, service
+from . import approvals, lifecycle, previews, service
 from .schemas import Review
 
 router = APIRouter()
@@ -64,6 +64,11 @@ def retry(rid: int, u=Depends(operator)):
 @router.post("/runs/{rid}/cancel")
 def cancel(rid: int, u=Depends(operator)):
     return lifecycle.cancel(rid, u)
+
+
+@router.get("/runs/{rid}/approval/preview")
+def preview(rid: int, u=Depends(require("content"))):
+    return previews.read(rid, u)
 
 
 @router.post("/runs/{rid}/approval")

@@ -9,6 +9,7 @@ from server.core.controls import controls
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
+from server.runs.approvals import continuation_text
 from server.runs.lifecycle import ACTIVE, RUN_PHASE, active, interrupt
 from server.runs.limits import reserve
 
@@ -44,13 +45,7 @@ def decide(data: Step, request: Request):
             )
         elif (
             (controls.exact_version and not compatible(agent["agent_version"]))
-            or (
-                controls.simulation_only
-                and not c.execute(
-                    "SELECT FROM workflows WHERE id=%s AND approval->>'mode'='simulate'",
-                    (job["workflow_id"],),
-                ).fetchone()
-            )
+            or controls.simulation_only
             or (
                 controls.managed_only
                 and (data.full_desktop or agent["poll_mode"] != "managed")
@@ -110,21 +105,28 @@ def decide(data: Step, request: Request):
         decision, history = model.step(
             api_key=api_key,
             model=job["openai_model"],
-            instructions=job["approval"]["rule"]["instructions"]
+            instructions=continuation_text(job["approval"]["rule"])
             if job["approval"]
             else spec["instructions"],
             user_input=job["input"],
+            preparing=job["phase"] == "preparation",
+            preparation=job["approval"]["proposal"] if job["approval"] else None,
             image=data.image,
             feedback=data.feedback,
             multi_app=data.multi_app,
             desktop_platform=agent["platform"] if data.full_desktop else None,
             shortcut_modifier=data.shortcut_modifier or data.browser_modifier,
-            can_close_window=data.can_close_window
-            if data.shortcut_modifier
-            else data.can_close_browser,
+            window_owned=data.window_owned if data.shortcut_modifier else None,
+            can_close_window=job["phase"] != "preparation" and (
+                data.can_close_window if data.shortcut_modifier else data.can_close_browser
+            ),
             history=job["history"],
             trace=trace,
         )
+        if job["phase"] == "preparation" and decision["result"] is not None:
+            # Preserve validated, redacted actions. The terminal observation is
+            # one decision without a pending tool call or any replayable action.
+            history = [*job["history"], {"actions": []}]
     except model.ModelError as exc:
         with pool.connection() as c:
             if c.execute(

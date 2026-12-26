@@ -1,7 +1,7 @@
 from relaydesk_client.errors import StepStopped, Stop
 from relaydesk_diagnostics import event
 
-from .lease import Lease
+from .lease import ApprovalEnded, Lease
 from .options import ExecutionMode, WorkerOptions
 
 
@@ -25,7 +25,7 @@ def execute(options: WorkerOptions, apps, paths, lease):
     return desktop(options.app, lease)
 
 
-def handle(api, options, job, apps):
+def handle(api, options, job, apps, notify=lambda _message: None):
     event("RUN_STARTED", run=job["id"])
     result = message = ""
     stop = options.stop_file
@@ -34,6 +34,7 @@ def handle(api, options, job, apps):
 
         stop = AccessGuard(stop, options.revision, job.get("app_paths") or [])
     with Lease(api, job, stop) as lease:
+        lease.notify = notify
         try:
             lease.check()
             if job["kind"] != "computer":
@@ -42,6 +43,9 @@ def handle(api, options, job, apps):
             lease.check()
             if not isinstance(result, str) or not result.strip():
                 raise Stop("No result returned.")
+        except ApprovalEnded:
+            event("INTERRUPTED", "WARN", phase="step", run=job["id"])
+            return 1
         except StepStopped as exc:
             event("STEP_FAILED", "ERROR", run=job["id"])
             # Relaydesk records a failed model decision before returning HTTP 502.

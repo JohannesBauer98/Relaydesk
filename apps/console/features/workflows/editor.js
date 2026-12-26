@@ -5,7 +5,7 @@ import { joined } from "../../components/list.js";
 import { online } from "../../core/computers.js";
 
 export function actionCount(steps, approval) {
-  const count = (steps?.length || 1) + (approval ? 1 : 0);
+  const count = (steps?.length || 1) + (approval ? 1 + (approval.steps?.length || 0) : 0);
   return count + (count === 1 ? " action" : " actions");
 }
 

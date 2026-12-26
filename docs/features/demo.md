@@ -1,27 +1,23 @@
 # One minute in Relaydesk
 
-Maya asks the Finance workspace to check invoice INV-2048. Leo reviews the proposal. This walkthrough uses [synthetic console data](../../tests/e2e/approvals.cjs). No accounts, API key or payment service are needed to follow along.
+This walkthrough uses synthetic screenshots of a Firefox test. Reading it requires no account or API key. Running the workflow uses a real desktop and may incur model charges.
 
-## 1. Separate preparation from approval
+## 1. Pause after preparation
 
-The worker reads an invoice. A second task describes the proposed payment to Sample Ltd. **Simulation only** creates a local receipt upon approval. In a live setup, keep preparation read-only.
+Read the active tab title on example.com. Leave the tab open. Set a 30-minute deadline and assign yourself as reviewer. Put the navigation to Wikipedia and the final title check under **Continue workflow**.
 
-![Workflow editor with reviewer assignment, timeout and simulation settings](../review/approvals/after.png)
+![Workflow editor with two steps following approval](../review/approval-pause/paths-after.png)
 
-## 2. Check the proposal
+## 2. Open the request
 
-Leo opens **Approvals → Before action** and selects Maya's request. Compare the proposal against the purchase order before opening the decision dialog.
+Open **Approvals → To review** and choose **Review action** for run #42. The same run appears under **My requests** because you started it.
 
-![Assigned approval in the Finance inbox](../review/approvals/inbox.png)
+![Assigned approval in the inbox](../../apps/website/screenshots/approval-inbox.jpg)
 
-The expected amount is **EUR 4,820.00**, the purchase order is **PO-391** and the account ends in **7812**. If the beneficiary or amount differs, reject the request and explain why.
+## 3. Verify and continue
 
-![The review screen shows the proposal, instructions and computer](../review/approvals/request.png)
+Compare the proposal with the active tab in **View last screenshot**. Expect **TEST-01 | example.com | Example Domain**. Reject any mismatch with a reason. Otherwise choose **Approve & continue** and confirm. Check the same run for the new Wikipedia tab title.
 
-## 3. Verify what happened
-
-Leo approves the matching request. Find **SIM-1** and the decision in the timeline. This receipt confirms a simulation. No money moved.
-
-![Simulation receipt and decision timeline](../review/approvals/audit.png)
+![Paused run with proposal and continuation instructions](../review/approval-pause/run-after.png)
 
 [Configure your own approval](approvals.md) · [Install Relaydesk](../../README.md#install-the-server)

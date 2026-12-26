@@ -103,7 +103,7 @@ def demand(c, row):
         WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
           AND (r.approval IS NULL OR r.agent_id=p.agent_id)
           AND (%s::int[] IS NULL OR w.id=ANY(%s::int[]))
-          AND (NOT %s OR w.approval->>'mode'='simulate')
+          AND NOT %s AND (w.approval IS NULL OR (w.approval->>'mode'='continue' AND fr.approval_pause))
           AND (%s=0 OR r.approval IS NOT NULL OR r.created_at>clock_timestamp()-%s*interval '1 second')
           AND (NOT %s OR fr.poll_mode='managed')
           AND (NOT %s OR fr.agent_version=%s)
@@ -120,6 +120,7 @@ def demand(c, row):
             SELECT FROM pool q JOIN agents a ON a.id=q.agent_id
             LEFT JOIN power b ON b.agent_id=a.id
             WHERE q.workflow_id=r.workflow_id AND a.enabled
+              AND (w.approval IS NULL OR a.approval_pause)
               AND (r.approval IS NULL OR r.agent_id=a.id)
               AND (NOT %s OR a.poll_mode='managed')
               AND (NOT %s OR a.agent_version=%s)
@@ -135,7 +136,7 @@ def demand(c, row):
                             AND (w.app_paths IS NULL OR (w.app_paths -> a.platform) <@ a.approved_apps)
                        ELSE b.agent_id IS NULL
                             OR a.readiness='ready' END
-              AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status='running'))
+              AND NOT EXISTS (SELECT FROM runs x WHERE x.agent_id=a.id AND x.status IN ('running','awaiting_approval')))
         ORDER BY r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
         (row["agent_id"], controls.workflows, controls.workflows, controls.simulation_only,
          controls.queue_seconds, controls.queue_seconds, controls.managed_only, controls.exact_version,
@@ -147,7 +148,7 @@ def schedule(c, host, inventory):
     rows = c.execute(
         """
         SELECT p.*,a.enabled,a.poll_mode,coalesce(a.last_seen>now()-interval '30 seconds',false) AS online,
-          EXISTS(SELECT FROM runs WHERE agent_id=a.id AND status='running') AS busy
+          EXISTS(SELECT FROM runs WHERE agent_id=a.id AND status IN ('running','awaiting_approval')) AS busy
         FROM power p JOIN agents a ON a.id=p.agent_id WHERE host_id=%s ORDER BY p.agent_id""",
         (host["id"],),
     ).fetchall()

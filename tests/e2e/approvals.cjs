@@ -83,9 +83,10 @@ module.exports = async function approvals(browser, capture, before) {
       Object.assign(run.approval, {
         approved_by: 1,
         approver: "leo.park",
-        receipt: "SIM-1",
+
       });
       Object.assign(run, {
+        result: "Continued on FIN-02",
         status: "pending",
         finished_at: "2026-12-22T10:03:00Z",
       });
@@ -95,7 +96,7 @@ module.exports = async function approvals(browser, capture, before) {
         fingerprint,
       });
       record("system", "run.approval_consumed", "succeeded", "03:00", {
-        receipt: "SIM-1",
+
       });
       record("system", "run.pending", "pending", "03:00");
       return route.fulfill({ json: { id: 1, status: "pending" } });
@@ -119,7 +120,7 @@ module.exports = async function approvals(browser, capture, before) {
       '[data-principal="' + field + '"][value="' + key + '"]',
     );
     const summary = input.locator("..").locator("..").locator("summary");
-    await summary.click();
+    if (!(await input.isVisible())) await summary.click();
     await input.check();
     await summary.click();
   };
@@ -197,7 +198,7 @@ module.exports = async function approvals(browser, capture, before) {
   });
   await p.reload();
   await p.waitForSelector("[data-event='4']");
-  await p.waitForSelector("text=Simulation receipt");
+  await p.waitForSelector("text=Continued on FIN-02");
   assert.equal(await p.locator('[data-action="approveAction:1"]').count(), 0);
   if (capture) await capture(p, "audit");
   assert.deepEqual(errors, []);

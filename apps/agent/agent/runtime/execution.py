@@ -9,7 +9,7 @@ from relaydesk_client.errors import (
 )
 from relaydesk_diagnostics import event
 
-from agent.permissions.actions import validate
+from agent.permissions.actions import shortcut_key, validate
 
 
 @contextmanager
@@ -43,6 +43,8 @@ def computer(target, lease):
     direct = getattr(target, "full_desktop", False) is True
     multi_app = getattr(target, "multi_app", False) is True
     feedback = ""
+    resuming = False
+    paused_focus = None
     focus_failures = 0
     budget, threshold = lease.remaining_steps, lease.loop_detection
     if type(budget) is not int or not 1 <= budget <= 200:
@@ -56,7 +58,7 @@ def computer(target, lease):
         try:
             image, width, height = target.capture()
         except FocusChanged:
-            if not multi_app or focus_failures >= 2:
+            if resuming or not multi_app or focus_failures >= 2:
                 raise
             focus_failures += 1
             history.clear()
@@ -76,14 +78,25 @@ def computer(target, lease):
         modifier = (
             getattr(target, "shortcut_modifier", None) if multi_app or direct else None
         )
-        can_close = bool(modifier and getattr(target, "can_close", False) is True)
+        preparing = getattr(lease, "pause_for_approval", False) is True
+        # Ownership is a fact about this observation, independent of whether
+        # the current phase allows closing the window.
+        owned = bool(modifier and getattr(target, "can_close", False) is True)
+        can_close = owned and not preparing
+        if resuming:
+            if direct and target.focus != paused_focus:
+                raise Stop("Desktop window changed during approval.")
+            target.verify_focus()
+            resuming = False
+        encoded = base64.b64encode(image).decode("ascii")
         step = lease.api.step(
             {
                 **lease.auth,
                 **({"full_desktop": True} if direct else {}),
                 **({"multi_app": True} if multi_app else {}),
-                "image": base64.b64encode(image).decode("ascii"),
+                "image": encoded,
                 "feedback": feedback,
+                **({"window_owned": owned} if preparing and modifier else {}),
                 **({"can_close_window": True} if can_close else {}),
                 **(
                     {"shortcut_modifier": modifier}
@@ -95,6 +108,21 @@ def computer(target, lease):
         lease.check()
         try:
             if step["result"] is not None:
+                if preparing:
+                    if step.get("close_window") or step["actions"]:
+                        raise Stop("Cannot close a window before approval.")
+                    if multi_app and not target.focus:
+                        raise Stop("Select an approved application before pausing.")
+                    target.verify_focus()
+                    paused_focus = target.focus if direct else None
+                    lease.wait_for_approval(step["result"], encoded)
+                    target.verify_focus()
+                    # Reobserve the same window before the next decision. Never
+                    # execute an action from the old observation after a pause.
+                    resuming = True
+                    feedback = "Approval granted. Verify the target on this fresh screenshot."
+                    history.clear()
+                    continue
                 if step.get("close_window") is True:
                     if not can_close:
                         raise Stop("Cannot close a pre-existing window.")
@@ -107,6 +135,8 @@ def computer(target, lease):
                 raise Stop("Invalid action count.")
             for action in actions:
                 validate(action, width, height, modifier)
+                if preparing and shortcut_key(action.get("keys"), modifier) == "w":
+                    raise Stop("Cannot close a window before approval.")
             if multi_app or direct:
                 actions = actions[:1]
             for index, action in enumerate(actions, 1):
@@ -121,7 +151,7 @@ def computer(target, lease):
                             # does not prove that input can reach the target.
                             focus_failures = 0
         except FocusChanged:
-            if not (direct or multi_app) or focus_failures >= 2:
+            if (preparing and step["result"] is not None) or not (direct or multi_app) or focus_failures >= 2:
                 raise
             focus_failures += 1
             history.clear()

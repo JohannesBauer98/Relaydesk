@@ -70,6 +70,18 @@
       ],
       "default": null,
       "title": "Shortcut Modifier"
+    },
+    "window_owned": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Window Owned"
     }
   },
   "required": [

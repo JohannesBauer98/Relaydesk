@@ -11,12 +11,12 @@ from server.agents.release import VERSION, compatible
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, one, pool
-from server.runs import approvals, lifecycle
+from server.runs import approvals, lifecycle, previews
 from server.runs.lifecycle import ACTIVE, active
 
 from .inference import decide
 from .leases import authenticate
-from .schemas import ActionReport, Finish, Lease, Poll, Step, Verify
+from .schemas import ActionReport, Finish, Lease, Pause, Poll, Step, Verify
 
 router = APIRouter(prefix="/agent")
 LIMIT = int(os.getenv("RELAYDESK_INFERENCE_LIMIT", "8"))
@@ -30,7 +30,7 @@ def capacity_available(c):
     # Serialize only eligible starts. A separate READ COMMITTED statement sees
     # the previous claimant's commit, including claims from other API processes.
     c.execute("SELECT pg_advisory_xact_lock(481232)")
-    running = c.execute("SELECT id FROM runs WHERE status='running'").fetchall()
+    running = c.execute("SELECT id FROM runs WHERE status IN ('running','awaiting_approval')").fetchall()
     # A cancelled lease may still have an outstanding provider call on this process.
     with inflight_lock:
         occupied = {row["id"] for row in running}.union(inflight.values())
@@ -93,7 +93,7 @@ def claim(data: Poll, request: Request):
         if policy and policy["phase"] == "stopping":
             return {"job": None}
         if c.execute(
-            "SELECT id FROM runs WHERE agent_id=%s AND status='running'", (aid,)
+            "SELECT id FROM runs WHERE agent_id=%s AND status IN ('running','awaiting_approval')", (aid,)
         ).fetchone():
             return {"job": None}
         if controls.parallel:
@@ -102,16 +102,16 @@ def claim(data: Poll, request: Request):
             """SELECT r.id,r.input,s.instructions,s.kind,w.timeout,w.skill_id,
                    w.max_steps-r.steps AS remaining_steps,w.loop_detection,
                    w.app_paths -> %s::text AS app_paths,
-                   w.approval IS NOT NULL AS gated, r.approval IS NOT NULL AS resuming
+                   w.approval IS NOT NULL AS pause_for_approval
             FROM pool p JOIN workflows w ON p.workflow_id=w.id JOIN runs r ON r.workflow_id=w.id
             JOIN skills s ON w.skill_id=s.id
             WHERE p.agent_id=%s AND w.enabled AND r.status='queued'
               AND (%s::int[] IS NULL OR w.id=ANY(%s::int[]))
-              AND (NOT %s OR w.approval->>'mode'='simulate')
-              AND (%s=0 OR r.approval IS NOT NULL OR r.created_at>clock_timestamp()-%s*interval '1 second')
+              AND NOT %s AND (w.approval IS NULL OR (%s AND w.approval->>'mode'='continue'))
+              AND (%s=0 OR r.created_at>clock_timestamp()-%s*interval '1 second')
               AND (%s=0 OR (SELECT count(*) FROM runs busy WHERE busy.workspace_id=r.workspace_id
-                            AND busy.status='running')<%s)
-              AND s.kind='computer' AND (r.approval IS NULL OR r.agent_id=p.agent_id)
+                            AND busy.status IN ('running','awaiting_approval'))<%s)
+              AND s.kind='computer' AND r.approval IS NULL
               AND (r.source<>'service' OR EXISTS(
                 SELECT FROM service_accounts svc JOIN workspace_access a ON a.workspace_id=svc.workspace_id AND a.user_id=svc.owner_id
                 WHERE svc.workspace_id=r.workspace_id AND svc.workflow_id=w.id AND 'service:'||svc.id=r.actor
@@ -126,7 +126,7 @@ def claim(data: Poll, request: Request):
             (
                 data.platform,
                 aid,
-                controls.workflows, controls.workflows, controls.simulation_only,
+                controls.workflows, controls.workflows, controls.simulation_only, data.approval_pause,
                 controls.queue_seconds, controls.queue_seconds,
                 controls.parallel, controls.parallel,
                 managed_ready
@@ -145,11 +145,8 @@ def claim(data: Poll, request: Request):
         # Snapshot local consent for this lease. Legacy lists can only narrow it.
         if managed and job["app_paths"] is None:
             job["app_paths"] = agent["approved_apps"]
-        gated, resuming = job.pop("gated"), job.pop("resuming")
-        if resuming and not approvals.resume(c, job):
-            return {"job": None}
         lifecycle.start(c, aid, job)
-        if gated and not resuming:
+        if job["pause_for_approval"]:
             approvals.pin(c, job["id"])
     return {"job": job}
 
@@ -159,10 +156,32 @@ def heartbeat(data: Lease, request: Request):
     with pool.connection() as c:
         aid = authenticate(c, request)["id"]
         update = c.execute(
-            f"UPDATE runs SET expires=now()+interval '30 seconds' WHERE {ACTIVE}",
+            """UPDATE runs SET expires=clock_timestamp()+interval '30 seconds'
+               WHERE id=%s AND agent_id=%s AND lease=%s AND expires>clock_timestamp()
+               AND ((status='running' AND deadline>clock_timestamp()) OR status='awaiting_approval')""",
             active(data, aid),
         )
         return {"cancel": update.rowcount == 0}
+
+
+@router.post("/pause")
+def pause(data: Pause, request: Request):
+    with pool.connection() as c:
+        aid = authenticate(c, request)["id"]
+        image = previews.decode(data.image)
+        fingerprint = lifecycle.pause(c, data, aid)
+    if not fingerprint:
+        return {"status": "failed"}
+    # Publish only committed requests, so maintenance cannot evict an in-flight pause.
+    previews.remember(data.id, fingerprint, image)
+    return {"status": "awaiting_approval"}
+
+
+@router.post("/continuation")
+def continuation(data: Lease, request: Request):
+    with pool.connection() as c:
+        aid = authenticate(c, request)["id"]
+        return approvals.resume(c, *active(data, aid))
 
 
 @router.post("/finish")
@@ -202,8 +221,7 @@ async def step(data: Step, request: Request):
 def report(data: ActionReport, request: Request):
     with pool.connection() as c:
         aid = authenticate(c, request)["id"]
-        # Reports count decisions in this lease. Each actionable decision
-        # appends one history entry, while steps spans both approval phases.
+        # The preparation result occupies one history entry across the pause.
         row = one(
             c,
             f"""SELECT history, action_cursor, steps FROM runs WHERE {ACTIVE}

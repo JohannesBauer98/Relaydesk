@@ -348,7 +348,7 @@ class InterfaceParity(unittest.TestCase):
             patch("pathlib.Path.exists", return_value=False),
         ):
             self.cli("profile", "start", expected=1)
-        expected = {"agent_version": VERSION, "platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
+        expected = {"approval_pause": True, "agent_version": VERSION, "platform": bridge.PLATFORM, "mode": "full", "readiness": "locked"}
         self.post.assert_called_once_with("claim", expected)
 
     def test_version_mismatch_preserves_profile_and_local_grants(self):

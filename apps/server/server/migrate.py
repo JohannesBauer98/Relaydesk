@@ -108,6 +108,7 @@ def migrate():
             "014_access_windows.sql",
             "015_workflow_mail.sql",
             "016_mfa_settings.sql",
+            "017_approval_pause.sql",
         )
         verify_connections(c)
         audit(c, "system", "schema.applied", "database")

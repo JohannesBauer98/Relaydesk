@@ -58,25 +58,36 @@ def start(c, aid, job):
     )
 
 
+def pause(c, data, aid):
+    if not data.result.strip():
+        raise HTTPException(422, "Empty preparation result")
+    row = one(
+        c,
+        f"""UPDATE runs SET result=%s WHERE {ACTIVE} AND step_token IS NULL
+        AND preparation_hash IS NOT NULL AND approval IS NULL RETURNING steps""",
+        data.result, *active(data, aid), code=409, detail="No active preparation",
+    )
+    return approvals.prepare(c, data.id, row["steps"])
+
+
 def finish(c, data, aid):
     row = one(
         c,
         f"""UPDATE runs SET status=CASE WHEN %s THEN 'failed'
         WHEN (SELECT require_approval FROM workflows WHERE id=runs.workflow_id) THEN 'pending'
         ELSE 'succeeded' END, result=%s,error=%s,finished_at=now(),history='[]',lease=NULL
-        WHERE {ACTIVE} AND step_token IS NULL RETURNING status, steps, {RUN_PHASE} AS phase,
-        approval IS NULL AND (SELECT approval IS NOT NULL FROM workflows WHERE id=runs.workflow_id) AS prepare""",
+        WHERE {ACTIVE} AND step_token IS NULL
+        AND (preparation_hash IS NULL OR approval IS NOT NULL OR %s)
+        RETURNING status, steps, {RUN_PHASE} AS phase""",
         bool(data.error),
         data.result,
         data.error,
-        *active(data, aid),
+        *active(data, aid), bool(data.error),
         code=409,
         detail="Lease inactive",
     )
     steps = row.pop("steps")
     phase = row.pop("phase")
-    if row.pop("prepare") and not data.error:
-        return approvals.prepare(c, data.id, steps)
     failure = {}
     if data.error:
         # Existing workers report text. Only recognize fixed messages, never copy

@@ -10,6 +10,7 @@ from server.core.controls import controls
 from server.core.database import RUN, one
 from server.integrations.openai import settings as openai_settings
 
+from .approvals import can_route
 from .limits import admit
 
 
@@ -30,8 +31,8 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
         raise HTTPException(409, "Workflow disabled")
     if flow["kind"] != "computer":
         raise HTTPException(409, "Retired skill")
-    if controls.simulation_only and (flow["approval"] or {}).get("mode") != "simulate":
-        raise HTTPException(403, "Deployment requires simulated approval")
+    if controls.simulation_only:
+        raise HTTPException(403, "Deployment policy blocks live workflows")
     # Check after acquiring the workflow and skill locks, in a fresh statement
     # snapshot. Workers execute the live definition, never a historical copy.
     if retry is not None:
@@ -46,6 +47,14 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
         ).fetchone():
             raise HTTPException(409, "Workflow changed. Review it before starting a new run.")
     admit(c, wid, flow["workspace_id"], request_id)
+    if flow["approval"] and flow["approval"].get("mode") != "continue":
+        raise HTTPException(409, "Review and replace the old approval before starting a run.")
+    if flow["approval"] and not can_route(c, flow["workspace_id"], flow["approval"]):
+        # A replay returns the prior run even if its recipients have since lost access.
+        if not request_id or not c.execute(
+            "SELECT FROM runs WHERE workflow_id=%s AND request_id=%s", (wid, request_id)
+        ).fetchone():
+            raise HTTPException(409, "No eligible reviewer. Update the approval assignments before starting a run.")
     settings = openai_settings.summary(c, flow["workspace_id"], False)
     if not settings["openai_configured"]:
         raise HTTPException(409, "Configure OpenAI in Settings")

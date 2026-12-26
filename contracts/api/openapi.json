@@ -147,10 +147,7 @@
             "type": "integer"
           },
           "mode": {
-            "enum": [
-              "simulate",
-              "desktop"
-            ],
+            "const": "continue",
             "title": "Mode",
             "type": "string"
           },
@@ -184,6 +181,14 @@
             "maxItems": 50,
             "minItems": 1,
             "title": "Reviewers",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/NextStep"
+            },
+            "maxItems": 99,
+            "title": "Steps",
             "type": "array"
           }
         },
@@ -983,6 +988,61 @@
         "title": "NewUser",
         "type": "object"
       },
+      "NextStep": {
+        "additionalProperties": false,
+        "properties": {
+          "instructions": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Instructions",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "instructions"
+        ],
+        "title": "NextStep",
+        "type": "object"
+      },
+      "Pause": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "image": {
+            "maxLength": 8388608,
+            "title": "Image",
+            "type": "string"
+          },
+          "lease": {
+            "maxLength": 100,
+            "title": "Lease",
+            "type": "string"
+          },
+          "result": {
+            "maxLength": 12000,
+            "minLength": 1,
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lease",
+          "result",
+          "image"
+        ],
+        "title": "Pause",
+        "type": "object"
+      },
       "Plan": {
         "properties": {
           "result": {
@@ -1083,6 +1143,11 @@
                 "type": "null"
               }
             ]
+          },
+          "approval_pause": {
+            "default": false,
+            "title": "Approval Pause",
+            "type": "boolean"
           },
           "desktop_readiness": {
             "anyOf": [
@@ -1559,6 +1624,17 @@
               }
             ],
             "title": "Shortcut Modifier"
+          },
+          "window_owned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Owned"
           }
         },
         "required": [
@@ -1937,6 +2013,42 @@
         "summary": "Claim"
       }
     },
+    "/api/agent/continuation": {
+      "post": {
+        "operationId": "continuation_api_agent_continuation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Continuation"
+      }
+    },
     "/api/agent/finish": {
       "post": {
         "operationId": "finish_api_agent_finish_post",
@@ -2043,6 +2155,42 @@
           }
         },
         "summary": "Poll"
+      }
+    },
+    "/api/agent/pause": {
+      "post": {
+        "operationId": "pause_api_agent_pause_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Pause"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause"
       }
     },
     "/api/agent/step": {
@@ -3543,6 +3691,43 @@
           }
         },
         "summary": "Decision"
+      }
+    },
+    "/api/runs/{rid}/approval/preview": {
+      "get": {
+        "operationId": "preview_api_runs__rid__approval_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "title": "Rid",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
       }
     },
     "/api/runs/{rid}/cancel": {
@@ -6404,6 +6589,52 @@
           }
         },
         "summary": "Decision"
+      }
+    },
+    "/api/workspaces/{workspace_id}/runs/{rid}/approval/preview": {
+      "get": {
+        "operationId": "preview_api_workspaces__workspace_id__runs__rid__approval_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rid",
+            "required": true,
+            "schema": {
+              "title": "Rid",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
       }
     },
     "/api/workspaces/{workspace_id}/runs/{rid}/cancel": {

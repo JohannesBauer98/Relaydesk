@@ -36,7 +36,7 @@ async def safety(request: Request, call_next):
             return error(403, "Missing browser request header")
         if request.headers.get("content-type", "").split(";")[0] != "application/json":
             return error(415, "Expected application/json")
-        limit = 9 * 1024 * 1024 if path == "/api/agent/step" else 65536
+        limit = 9 * 1024 * 1024 if path in ("/api/agent/step", "/api/agent/pause") else 65536
         body = bytearray()
         async for part in request.stream():
             if len(body) + len(part) > limit:

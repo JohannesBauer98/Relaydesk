@@ -7,8 +7,9 @@ the mouse and keyboard to work in the apps you allow.
 > Compare invoice INV-2048 with purchase order PO-391. Flag any difference in the total.
 
 The agent reads the PDF, looks up the order in your browser and reports both
-amounts. To mark the invoice as reviewed, configure a separate follow-up task
-that requires another person’s approval. Relaydesk records the decision in the audit log.
+amounts. Add a [required approval](docs/features/approvals.md) before marking
+the invoice as reviewed. The agent pauses in the same window and continues
+when an assigned reviewer approves. Relaydesk records the decision in the audit log.
 
 [Try the invoice simulation](https://www.relaydesk.johannes-bauer.dev/en/) with sample data. No installation or API key required.
 
