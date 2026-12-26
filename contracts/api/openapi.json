@@ -522,6 +522,43 @@
         "title": "Factor",
         "type": "object"
       },
+      "FactorSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "default": "",
+            "format": "password",
+            "maxLength": 80,
+            "title": "Code",
+            "type": "string",
+            "writeOnly": true
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "password": {
+            "default": "",
+            "format": "password",
+            "maxLength": 128,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "revision": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "revision"
+        ],
+        "title": "FactorSettings",
+        "type": "object"
+      },
       "Finish": {
         "properties": {
           "error": {
@@ -2899,6 +2936,42 @@
           }
         },
         "summary": "Factor"
+      }
+    },
+    "/api/identity/mfa/settings": {
+      "put": {
+        "operationId": "update_factor_settings_api_identity_mfa_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactorSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Factor Settings"
       }
     },
     "/api/identity/reset": {

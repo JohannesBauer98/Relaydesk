@@ -19,7 +19,7 @@ test("scope API calls and keep identity endpoints global", async (t) => {
   assert.equal(endpoint("/runs"), "/api/workspaces/7/runs");
   location.search = "?workspace=12";
   assert.equal(endpoint("/settings/openai"), "/api/workspaces/12/settings/openai");
-  for (const path of ["/login", "/sso/config", "/me", "/identity/mfa", "/users", "/settings/mail", "/workspaces/7/name"])
+  for (const path of ["/login", "/sso/config", "/me", "/identity/mfa", "/identity/mfa/settings", "/users", "/settings/mail", "/workspaces/7/name"])
     assert.equal(endpoint(path), "/api" + path);
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
   assert.equal(await api("/agents", { name: "Example" }), null);

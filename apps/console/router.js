@@ -5,6 +5,7 @@ import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
 import { pages } from "./core/navigation.js";
 import { switcher } from "./features/workspaces/members.js";
+import { accountMenu, bindAccountMenu } from "./features/users/account.js";
 import { admin, visible } from "./core/permissions.js";
 import { session, view, resetView } from "./core/state.js";
 import { btn, esc, icon, link, note, tag } from "./components/markup.js";
@@ -35,8 +36,8 @@ function shell(content, creating) {
         `<a href="#${k}" ${view.page === k ? 'aria-current="page" class="active"' : ""}>${icon(i)}${text}${k === "approvals" && pending ? `<span class="push">${pending}</span>` : ""}</a>`,
     )
     .join("");
-  return `<div class="workspace"><aside>${logo()}${switcher()}<nav>${nav}</nav><div class="bottom flex"><span class="avatar">${esc(session.me.username.slice(0, 2).toUpperCase())}</span><div><h3>${esc(session.me.username)}</h3><small>${esc(session.me.role)}</small></div></div></aside>
- <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}${btn("logout", "Sign out", "log-out", "bare")}</div></header>
+  return `<div class="workspace"><aside>${logo()}${switcher()}<nav>${nav}</nav>${accountMenu()}</aside>
+ <main><header><div class="flex">${link(view.page, pages[view.page][0], pages[view.page][1], "bare")}${view.id ? icon("chevron-right") + `#${view.id}` : creating ? icon("chevron-right") + "New workflow" : ""}</div><div class="flex">${tag("Self-hosted", "", "server")}${btn("refresh", "Refresh", "refresh-cw", "bare")}</div></header>
  <div id="offline" role="alert" hidden>Connection lost. Displaying the last update. Retrying…</div>
  ${content}</main></div>`;
 }
@@ -73,7 +74,7 @@ function render() {
       ? runDetail(r)
       : `<div id="outside" class="note">Loading run…</div>`;
   } else html = listPage();
-  const scroll = $("nav")?.scrollLeft || 0;
+  const { scrollLeft = 0, scrollTop = 0 } = $("nav") || {};
   const focus = document.activeElement;
   const target = focus?.dataset?.action || focus?.getAttribute("href");
   // Agent heartbeats update last_seen frequently. Preserve text selection and
@@ -86,10 +87,12 @@ function render() {
     $(".workspace")
   )
     return;
+  const accountOpen = !entering && !!view.lastMarkup && !!$(".account[open]");
   view.lastRoute = location.hash;
   view.lastMarkup = next;
   const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
+  bindAccountMenu(accountOpen);
   bindWorkflow(render);
   bindRename(render);
   if (creating && entering) $("#workflow-name").focus();
@@ -109,8 +112,10 @@ function render() {
     filterList();
   }
   lucide.createIcons();
-  $("nav").scrollLeft = scroll;
-  if (!dlg.open && target && !(creating && entering)) {
+  $("nav").scrollTo(scrollLeft, scrollTop);
+  if (!dlg.open && !entering && focus?.matches(".account summary")) {
+    $(".account summary").focus({ preventScroll: true });
+  } else if (!dlg.open && target && !(creating && entering)) {
     [...document.querySelectorAll("#app button,#app a")]
       .find((el) => (el.dataset.action || el.getAttribute("href")) === target)
       ?.focus({ preventScroll: true });

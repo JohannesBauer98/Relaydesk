@@ -51,7 +51,7 @@ def metrics(c):
     values["emergency_unavailable"] = c.execute(
         """SELECT count(*) AS n FROM unnest(%s::text[]) names(name)
         WHERE NOT EXISTS(SELECT FROM users WHERE username=name AND enabled AND NOT sso
-        AND role='admin' AND totp IS NOT NULL)""",
+        AND role='admin' AND totp IS NOT NULL AND (SELECT enabled FROM mfa_settings))""",
         (controls.emergency_admins,),
     ).fetchone()["n"]
     values["directory_errors_15m"] = c.execute("""SELECT count(*) AS n FROM audit

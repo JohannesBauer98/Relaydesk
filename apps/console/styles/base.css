@@ -120,11 +120,6 @@ small,
   color: var(--muted);
   margin: 18px 10px 8px;
 }
-.bottom {
-  margin-top: auto;
-  padding: 14px 6px 0;
-  border-top: 1px solid var(--line);
-}
 .avatar,
 .icon {
   width: 36px;

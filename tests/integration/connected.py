@@ -1289,6 +1289,17 @@ class ExternalFlows(unittest.TestCase):
             fetch.return_value = ([], {"next": 1})
             triggers.poll_mail()
             self.assertIsNotNone(query("SELECT checked_at FROM mail_feed WHERE workflow_id=1")[0]["checked_at"])
+            # Editing a rule or resubmitting unchanged settings must preserve
+            # the saved credentials, connection revision and polling cursor.
+            same = dict(rule, mailbox=key, connection_revision=owned["connection_revision"],
+                        connection=dict(owned["connection"], provider="imap"))
+            for change in (dict(rule, mailbox=key, subject="Revised"), same):
+                result = self.admin.post(flow + "/email", json=change)
+                result.raise_for_status()
+                self.assertEqual(result.json()["mailbox"], key)
+                feed = query("SELECT connection_revision,cursor FROM mail_feed WHERE workflow_id=1")
+                self.assertEqual(feed, [dict(connection_revision=owned["connection_revision"],
+                                             cursor={"next": 1})])
             edit = dict(rule, mailbox=key, connection_revision=owned["connection_revision"],
                         connection=dict(owned["connection"], provider="imap", label="Updated"))
             self.admin.post(flow + "/email", json=edit).raise_for_status()

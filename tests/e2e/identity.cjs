@@ -43,8 +43,10 @@ module.exports = async function identity(browser) {
   });
   const click = action => page.click('[data-action="'+action+'"]');
   const submit = () => page.click("dialog [type=submit]");
-  await page.goto(origin+"/#settings");
+  await page.goto(origin+"/#workflows");
+  await page.click(".account summary");
   await click("mfa");
+  assert.equal(await page.locator(".account[open]").count(), 0);
   await page.fill('dialog [name=password]',"sample");
   await submit();
   await page.fill('dialog [name=code]',"123456");

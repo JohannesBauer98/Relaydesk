@@ -135,11 +135,12 @@ reviewer = require("review")
 auditor = require("audit")
 
 
-def issue_session(c, response: Response, user_id: int):
+def issue_session(c, response: Response, user_id: int, *, mfa_skipped=False):
     sid = token()
     c.execute(
-        "INSERT INTO sessions(digest,user_id,expires) VALUES(%s,%s,now()+%s*interval '1 minute')",
-        (digest(sid), user_id, controls.session_minutes),
+        """INSERT INTO sessions(digest,user_id,expires,mfa_skipped)
+           VALUES(%s,%s,now()+%s*interval '1 minute',%s)""",
+        (digest(sid), user_id, controls.session_minutes, mfa_skipped),
     )
     response.set_cookie(
         COOKIE,
@@ -167,7 +168,9 @@ def login(data: Login, response: Response):
         if attempts > 10:
             raise HTTPException(429, "Try again in five minutes")
         u = c.execute(
-            f"SELECT {USER},password_hash,totp,last_counter,recovery_codes FROM users WHERE username=%s AND NOT sso FOR UPDATE",
+            f"""SELECT {USER},password_hash,totp,last_counter,recovery_codes,
+                (SELECT enabled FROM mfa_settings) AS mfa_enabled
+                FROM users WHERE username=%s AND NOT sso FOR UPDATE""",
             (name,),
         ).fetchone()
         valid = (
@@ -175,15 +178,18 @@ def login(data: Login, response: Response):
             and u
             and u["enabled"]
         )
-        if valid and u["totp"] and not data.code:
+        # Only an explicit pause can relax verification. The shared access
+        # lock keeps the policy stable until this session has committed.
+        skipped = bool(valid and u["totp"] and u["mfa_enabled"] is False)
+        if valid and u["totp"] and not skipped and not data.code:
             # Roll back the provisional attempt without clearing prior failures.
             raise HTTPException(
                 401, "Verification required", headers={"X-Relaydesk-MFA": "required"}
             )
-        if valid and consume(c, u, data.code.strip()):
+        if valid and (skipped or consume(c, u, data.code.strip())):
             c.execute("DELETE FROM login_limits WHERE username=%s", (name,))
-            issue_session(c, response, u["id"])
-            audit(c, name, "login", "session")
+            issue_session(c, response, u["id"], mfa_skipped=skipped)
+            audit(c, name, "login", "session", mfa_skipped=skipped)
             if u["role"] == "admin" and name in controls.emergency_admins:
                 audit(c, name, "emergency.login", "session")
             return {k: u[k] for k in ("id", "username", "role", "enabled", "sso")}

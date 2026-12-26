@@ -1,9 +1,9 @@
-import { workspaceSettings } from "./workspace.js";
-import { btn, row, tag } from "../../components/markup.js";
+import { workspaceRow } from "./workspace.js";
+import { btn, link, row, tag } from "../../components/markup.js";
 import { joined, list, onOff, titlebar } from "../../components/list.js";
 import { agentVersion, computerStatus, readyCount } from "../../core/computers.js";
-import { pages, platforms, roleHelp } from "../../core/navigation.js";
-import { admin, orgAdmin } from "../../core/permissions.js";
+import { platforms, roleHelp } from "../../core/navigation.js";
+import { admin, orgAdmin, visible } from "../../core/permissions.js";
 import { session } from "../../core/state.js";
 
 function guidance(agent, version) {
@@ -24,46 +24,42 @@ export function systemOverview() {
   const machines = agents.map(a => row("monitor", a.name,
     joined([platforms[a.platform], agentVersion(a), guidance(a, version)].filter(Boolean)),
     computerStatus(a))).join("");
-  return '<h2 class="group-title">System overview</h2>' + list(server + machines) +
-    '<h2 class="group-title">Account and services</h2>';
+  return '<h2 class="group-title">System overview</h2>' + list(server + machines);
 }
 
 export function settingsPage() {
+  const { model, openai_configured, sso_enabled } = session.state;
+  const openai = row(
+    "cpu", "OpenAI", `Workspace model · ${model || "Not set"}`,
+    onOff(openai_configured, "Key configured", "Key missing") +
+      (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
+  );
+  const permissions = visible("members")
+    ? row("users", "Permissions", "Choose who can run workflows, review results and manage this workspace.",
+        link("members", "Manage members", "arrow-right"))
+    : row("users", "Permissions", roleHelp);
+  const policy = session.state.mfa_policy;
+  const mfa = policy ? row(
+    "shield-check", "Two-factor authentication",
+    policy.enabled
+      ? "Each local user can turn 2FA on or off in Account settings."
+      : "Local users sign in with a password only. Their 2FA settings are saved.",
+    (policy.enabled ? tag("Optional", "green") : tag("Paused", "gold")) +
+      (orgAdmin() ? btn("mfaSettings", policy.enabled ? "Pause 2FA" : "Enable 2FA",
+        policy.enabled ? "pause" : "shield-check") : ""),
+  ) : "";
+  const sso = row(
+    "key-round", "Single sign-on",
+    sso_enabled
+      ? "Sign in through your organization’s identity provider."
+      : "Offer Microsoft Entra ID or OpenID Connect alongside local accounts.",
+    onOff(sso_enabled, "Enabled", "Not configured") +
+      (orgAdmin() ? btn("sso", "Configure SSO", "settings-2") : ""),
+  );
   return (
-    titlebar(pages.settings[0]) + workspaceSettings() + systemOverview() +
-    list(
-      row(
-        "user-round",
-        session.me.username,
-        joined([session.me.role, session.me.sso ? "SSO account" : "Local account"]),
-        session.me.sso
-          ? tag("Managed by provider", "blue")
-          : btn("password", "Change password", "key-round"),
-      ) +
-        row(
-          "monitor", "Active sessions", "View sign-ins and revoke access on other devices.",
-          btn("sessions", "View sessions", "monitor"),
-        ) +
-        (session.me.sso ? "" : row("shield-check", "Two-factor authentication",
-          "Protect local sign-in with an authenticator app and recovery codes.",
-          btn("mfa", "Manage MFA", "shield-check"))) +
-        row(
-          "shield-check",
-          "Single sign-on",
-          session.state.sso_enabled
-            ? "Sign in through your organization’s identity provider."
-            : "Offer Microsoft Entra ID or OpenID Connect alongside local accounts.",
-          onOff(session.state.sso_enabled, "Enabled", "Not configured") +
-            (orgAdmin() ? btn("sso", "Configure SSO", "settings-2") : ""),
-        ) +
-        row(
-          "cpu",
-          "OpenAI",
-          `Workspace model · ${session.state.model || "Not set"}`,
-          onOff(session.state.openai_configured, "Key configured", "Key missing") +
-            (admin() ? btn("openai", "Edit settings", "settings-2") : ""),
-        ) +
-        row("shield-check", "Permissions", roleHelp),
-    )
+    titlebar("Platform settings") +
+    '<h2 class="group-title">Workspace</h2>' + list(workspaceRow() + openai + permissions) +
+    '<h2 class="group-title">Organization</h2>' + list(mfa + sso) +
+    systemOverview()
   );
 }

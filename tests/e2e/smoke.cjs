@@ -16,6 +16,10 @@ async function smoke(browser) {
   );
   assert.equal(new URL(p.url()).search, "");
   const click = (a) => p.click('[data-action="' + a + '"]');
+  const logout = async () => {
+    await p.click(".account summary");
+    await click("logout");
+  };
   const nav = (a) => p.click('nav [href="#' + a + '"]');
   const checkTable = async (name, headers) => {
     const table = p.getByRole("table", { name, exact: true });
@@ -441,7 +445,8 @@ async function smoke(browser) {
     await p.waitForSelector(`nav [aria-current][href="#${page}"]`);
     if (page === "workflows") await checkTable("Workflows", workflowHeaders);
     if (page === "settings") {
-      assert.equal(await p.locator('[data-action="password"]').count(), 1);
+      assert.equal(await p.innerText("h1"), "Platform settings");
+      assert.equal(await p.locator('main :is([data-action="password"], [data-action="logout"], [data-action="mfa"], [data-action="sessions"])').count(), 0);
       assert.ok((await p.innerText("main")).includes("Single sign-on"));
       assert.equal(await p.locator('[data-action^="mailbox"]').count(), 0);
       assert.doesNotMatch(await p.innerText("main"), /Mailbox connections/);
@@ -483,7 +488,7 @@ async function smoke(browser) {
   state.mail_provider = "graph";
   state.users.find((u) => u.username === "viewer").sso = true;
   for (const role of ["viewer", "operator"]) {
-    await click("logout");
+    await logout();
     await login(role);
     assert.equal(
       await p
@@ -511,16 +516,19 @@ async function smoke(browser) {
     assert.equal(await p.locator('[data-action="host"], [data-action="power:1"], [data-action="editHost:1"], [data-action="viewHost:1"], [data-action="deleteHost:1"]').count(), 0);
     await nav("settings");
     await p.waitForSelector('nav [aria-current][href="#settings"]');
-    assert.equal(
-      await p.locator('[data-action="password"]').count(),
-      Number(role === "operator"),
-    );
+    await p.click(".account summary");
+    assert.ok(await p.locator('[data-action="sessions"]').isVisible());
+    assert.ok(await p.locator('[data-action="logout"]').isVisible());
+    for (const action of ["password", "mfa"])
+      assert.equal(await p.locator(`[data-action="${action}"]`).count(), Number(role === "operator"));
+    if (role === "viewer") assert.match(await p.innerText(".account-menu"), /identity provider/);
+    await p.keyboard.press("Escape");
     assert.equal(await p.locator('[data-action="openai"]').count(), 0);
     assert.equal(await p.locator('[data-action="sso"]').count(), 0);
     assert.equal(await p.locator('[data-action^="mailbox"]').count(), 0);
     assert.doesNotMatch(await p.innerText("main"), /Microsoft Graph/);
   }
-  await click("logout");
+  await logout();
   await login("admin");
   await nav("agents");
   await click("editComputer:1");
@@ -538,7 +546,7 @@ async function smoke(browser) {
   await p.waitForSelector(".setup");
   assert.equal(state.workflows.length, 0);
   state.sso_enabled = false;
-  await click("logout");
+  await logout();
   await p.waitForSelector(".login");
   assert.equal(await p.locator("#sso a").count(), 0);
   assert.deepEqual(errors, []);

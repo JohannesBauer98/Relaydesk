@@ -107,6 +107,7 @@ def migrate():
             "013_workflow_versions.sql",
             "014_access_windows.sql",
             "015_workflow_mail.sql",
+            "016_mfa_settings.sql",
         )
         verify_connections(c)
         audit(c, "system", "schema.applied", "database")

@@ -1,17 +1,16 @@
 import { $ } from "../../components/dom.js";
-import { list } from "../../components/list.js";
 import { btn, primary, row, tile } from "../../components/markup.js";
 import { toast } from "../../components/modal.js";
 import { api } from "../../core/api.js";
 import { admin } from "../../core/permissions.js";
 import { session, view } from "../../core/state.js";
 
-export function workspaceSettings() {
+export function workspaceRow() {
   const current = session.state.workspaces?.find(w => w.id === session.me.workspace_id);
   if (!current) return "";
   const editable = admin() && session.state.access;
   const rename = editable ? btn("renameWorkspace", "Rename", "pencil") : "";
-  const content = editable && view.rename
+  return editable && view.rename
     ? `<form class="row" id="workspace-rename" data-revision="${editable.workspace.revision}">${tile("workflow")}<div>
         <label>Workspace name<input id="workspace-name" maxlength="64" required aria-describedby="workspace-hint"></label>
         <small id="workspace-hint">All members will see the new name.</small>
@@ -19,7 +18,6 @@ export function workspaceSettings() {
         <div class="buttons">${btn("cancelRename", "Cancel")}${primary("Save changes")}</div>
       </div></form>`
     : row("workflow", current.name, "Current workspace", rename);
-  return '<h2 class="group-title">Workspace</h2>' + list(content);
 }
 
 export function startRename(render) {

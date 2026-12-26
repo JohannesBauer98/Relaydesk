@@ -1,14 +1,36 @@
+import json
 import os
 import unittest
 from unittest.mock import Mock, patch
 
+from cryptography.fernet import Fernet
 from fastapi import HTTPException
 
 from server.integrations import mail, mail_settings
+from server.triggers import mail_status
 from tests.unit.server.test_mail import GRAPH, IMAP
 
 
 class MailSettings(unittest.TestCase):
+    def test_workspace_mail_status_isolates_unreadable_feed_and_hides_credentials(self):
+        key = Fernet.generate_key()
+        settings = dict(IMAP, LABEL="Reports")
+        saved = Fernet(key).encrypt(json.dumps(settings).encode())
+        c = Mock()
+        c.execute.return_value = [
+            dict(mailbox="broken", workflow_id=3, encrypted_connection=b"invalid"),
+            dict(mailbox="reports", workflow_id=4, encrypted_connection=saved),
+        ]
+        with (
+            patch.dict(os.environ, OPENAI_STORAGE_KEY=key.decode()),
+            patch.object(mail_settings, "load", return_value=(1, "", {})),
+        ):
+            status = mail_status(c, org=False, visible=True)
+        self.assertEqual(status["mail_error"], "Restore the original storage key.")
+        self.assertEqual(status["mailboxes"], [
+            dict(id="reports", workflow_id=4, label="Reports", provider="imap")
+        ])
+
     def test_workflow_admin_cannot_set_provider_credentials(self):
         c = Mock()
         c.execute.return_value.fetchone.return_value = None

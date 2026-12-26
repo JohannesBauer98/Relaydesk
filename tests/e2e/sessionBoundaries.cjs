@@ -51,9 +51,11 @@ module.exports = async function sessionBoundaries(browser) {
   await page.keyboard.press("Shift");
   assert.equal(activity, 2);
 
+  await page.click(".account summary");
   await page.click('[data-action="logout"]');
   await page.getByText("Logout unavailable").waitFor();
   assert.ok(await page.locator("nav").first().isVisible());
+  assert.ok(await page.locator(".account summary:focus").isVisible());
   const result = await page.evaluate(async () => {
     const { api } = await import("/core/api.js");
     const { session, view } = await import("/core/state.js");

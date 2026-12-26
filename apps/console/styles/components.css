@@ -35,6 +35,7 @@ a {
   color: inherit;
 }
 a:focus-visible,
+.account summary:focus-visible,
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -120,7 +121,13 @@ aside {
   top: 0;
   align-self: start;
   height: 100vh;
+  z-index: 2;
+}
+aside nav {
   overflow-y: auto;
+}
+aside nav a:focus-visible {
+  outline-offset: -3px;
 }
 header .bare:hover {
   color: var(--purple);
@@ -131,11 +138,85 @@ header .flex {
 header .bare {
   min-height: 34px;
 }
-.bottom {
-  overflow-wrap: anywhere;
+.account {
+  position: relative;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
-.bottom h3 {
-  max-width: 130px;
+.account summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px 6px;
+  border-radius: 9px;
+}
+.account summary::-webkit-details-marker {
+  display: none;
+}
+.account summary:hover,
+.account[open] summary {
+  background: #eceef5;
+}
+.account-name {
+  display: grid;
+  min-width: 0;
+  margin-right: auto;
+}
+.account-name > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account-name small {
+  font-size: 12px;
+}
+.account summary > svg,
+.account-menu .bare:not(.danger) svg {
+  color: var(--muted);
+}
+.account[open] summary > svg {
+  transform: rotate(180deg);
+}
+.account-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  width: 234px;
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  padding: 7px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 8px 26px #20232e18, 0 2px 6px #20232e0a;
+}
+.account-menu .between {
+  padding: 6px 10px 10px;
+  flex-wrap: nowrap;
+}
+.account-menu p {
+  font-size: 13px;
+  margin: 0 10px 8px;
+}
+.account-menu .bare {
+  width: 100%;
+  padding: 11px 8px;
+  gap: 8px;
+  text-align: left;
+}
+.account-menu small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.account-menu hr {
+  margin: 5px 0;
+}
+.account-menu .danger:hover {
+  background: #fff2f3;
 }
 .buttons {
   display: flex;
