@@ -31,6 +31,14 @@ class WorkflowLimits(unittest.TestCase):
         self.action = {"result": None, "actions": [self.click]}
         self.lease.api.step.return_value = self.action
 
+    def test_consecutive_screenshots_allow_visible_progress(self):
+        self.lease.loop_detection = 2
+        self.target.capture.side_effect = [(s, 20, 20) for s in (b"loading", b"loading", b"ready")]
+        screenshot = {"result": None, "actions": [{"type": "screenshot"}]}
+        self.lease.api.step.side_effect = [screenshot, screenshot, {"result": "ok"}]
+        self.assertEqual(computer(self.target, self.lease), "ok")
+        self.target.act.assert_not_called()
+
     def test_multi_step_loop_stops_before_next_request(self):
         self.target.capture.side_effect = [(s, 20, 20) for s in [b"a", b"b"] * 4]
         key = {"result": None, "actions": [{"type": "keypress", "keys": ["Enter"]}]}

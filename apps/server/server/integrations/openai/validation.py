@@ -93,10 +93,6 @@ def _validate(body, width, height, history, multi_app, modifier=None, *, direct=
     item = next(i for i in body["output"] if i["type"] == "computer_call")
     if not item.get("call_id"):
         raise ModelError("Missing computer call identifier.")
-    if history and decision["actions"] == history[-1]["actions"] == [
-        {"type": "screenshot"}
-    ]:
-        raise ModelError("Repeated screenshot requests. Check the target window.")
     # Keep only validated actions and replace typed content before persisting.
     summary = [
         {"type": "type", "text": "[redacted]"} if a["type"] == "type" else a
