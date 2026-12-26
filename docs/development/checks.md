@@ -1,6 +1,6 @@
 # Development checks
 
-Use Python 3.9+ (3.12 recommended), Node 22+, npm, Google Chrome, Docker
+Use Python 3.12, Node 22+, npm, Google Chrome, Docker
 and Compose. Run commands at repository root. `make doctor` checks Python,
 Node and Docker. `make setup` creates .venv-dev and installs development
 tools, the editable Python packages and Playwright Core. Chrome must already be installed. For image
@@ -54,7 +54,7 @@ before running make test-ui on each revision. Never capture operator data.
 
 `make security` scans the Git index, including staged changes, in disposable containers. It needs network access to resolve dependencies and query advisories. The Checks workflow runs it through `make lint` on pushes and pull requests. See [coverage and exceptions](../../SECURITY.md).
 
-Set the numeric release version in `VERSION` before building. Python package metadata, macOS bundle marketing version, Windows application version and all four source downloads read it. Update the README and changelog, run the isolated installation and verify the tag matches the file before publishing.
+Set the numeric release version in `VERSION` before building. Python package metadata, macOS bundle marketing version, Windows application version and all four agent source downloads read it. Update the README and changelog, run the isolated installation and verify the tag matches the file before publishing.
 
 The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAPI validation error schema. Relaydesk still returns a redacted 422 response through its custom handler. Worker schemas and payloads are unchanged.
 

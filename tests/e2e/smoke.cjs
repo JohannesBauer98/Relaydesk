@@ -491,15 +491,12 @@ async function smoke(browser) {
       await p.locator('[data-action="launch:1"]').count(),
       Number(role === "operator"),
     );
+    assert.equal(await p.locator(".flow-head").getByText("Timeout").count(), 1);
+    assert.equal(await p.locator(".flow-head").getByText("Actions").count(), Number(role === "operator"));
     await p.click('a[href="#workflows/1"]');
-    await p.locator(".node").first().click();
-    assert.equal(
-      await p
-        .locator('[data-action="schedule:1"],[data-action="email:1"]')
-        .count(),
-      0,
-    );
-    await p.locator(".node").nth(1).click();
+    await p.locator(".workflow-pool").waitFor();
+    assert.equal(await p.locator('[data-action="launch:1"]').count(), Number(role === "operator"));
+    assert.equal(await p.locator('.node, [data-action="schedule:1"], [data-action="email:1"]').count(), 0);
     assert.equal(await p.locator("#instructions, [data-insert], #save-workflow").count(), 0);
     await nav("agents");
     await p.waitForSelector('nav [aria-current][href="#agents"]');

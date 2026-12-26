@@ -4,6 +4,25 @@ import { platforms } from "../../core/navigation.js";
 import { joined } from "../../components/list.js";
 import { online } from "../../core/computers.js";
 
+export function actionCount(steps, approval) {
+  const count = (steps?.length || 1) + (approval ? 1 : 0);
+  return count + (count === 1 ? " action" : " actions");
+}
+
+export function runSummary({ timeout, max_steps, loop_detection, require_approval }, showLimits = true) {
+  const rows = [];
+  if (showLimits) {
+    const cycles = loop_detection === 1 ? "1 cycle" : loop_detection + " cycles";
+    rows.push(
+      ["Timeout", timeout + " seconds"],
+      ["Max steps per run", String(max_steps ?? "—")],
+      ["Loop detection", loop_detection == null ? "—" : loop_detection === 0 ? "Off" : cycles],
+    );
+  }
+  rows.push(["Result review", require_approval ? "Required" : "Automatic"]);
+  return rows;
+}
+
 export function runLimits(data) {
   return `<h3 class="run-limits">Run limits</h3>
     <label>Timeout in seconds<input id="duration" type="number" min="30" max="1800" value="${esc(data.timeout)}" required></label>

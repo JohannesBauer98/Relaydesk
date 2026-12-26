@@ -14,13 +14,15 @@ from server.runs.queueing import Run, enqueue
 logger = logging.getLogger(__name__)
 
 
-def mail_status(c, org=False):
+def mail_status(c, org=False, *, visible):
     status = dict(
         mail_provider=None,
         mail_checked_at=None,
         mail_error=None,
         mailboxes=[],
     )
+    if not visible:
+        return status
     try:
         revision, default, accounts = mail_settings.load(c)
         if org:
@@ -28,18 +30,30 @@ def mail_status(c, org=False):
     except mail.MailError as exc:
         status["mail_error"] = str(exc)
         return status
+    if not accounts:
+        return status
+    feeds = {
+        row["mailbox"]: row
+        for row in c.execute(
+            "SELECT mailbox,checked_at,error FROM mail_feed WHERE mailbox=ANY(%s)",
+            (list(accounts),),
+        )
+    }
     for key, settings in accounts.items():
-        record = c.execute(
-            "SELECT checked_at,error FROM mail_feed WHERE mailbox=%s", (key,)
-        ).fetchone() or dict(checked_at=None, error=None)
+        record = feeds.get(key, {})
+        checked_at, error = record.get("checked_at"), record.get("error")
         with mail.account(settings):
+            provider = mail.provider()
             if key == default:
                 status.update(
-                    mail_provider=mail.provider(),
-                    mail_checked_at=record["checked_at"],
-                    mail_error=record["error"],
+                    mail_provider=provider,
+                    mail_checked_at=checked_at,
+                    mail_error=error,
                 )
-            box = dict(id=key, label=mail.label(), provider=mail.provider(), **record)
+            box = dict(
+                id=key, label=mail.label(), provider=provider,
+                checked_at=checked_at, error=error,
+            )
             if org:
                 box["connection"] = mail_settings.public_fields(settings)
             status["mailboxes"].append(box)

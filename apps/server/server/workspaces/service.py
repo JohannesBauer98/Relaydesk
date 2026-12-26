@@ -96,7 +96,7 @@ def overview(c, w):
             """SELECT id,name,revision,cost_center,monthly_budget,
             (SELECT coalesce(sum((details#>>'{estimated_cost_usd,input}')::numeric+
             (details#>>'{estimated_cost_usd,output}')::numeric),0) FROM audit
-            WHERE workspace_id=%s AND created_at>=date_trunc('month',now())) AS estimated
+            WHERE workspace_id=%s AND created_at>=date_trunc('month',now(),'UTC')) AS estimated
             FROM workspaces WHERE id=%s""",
             w,
             w,

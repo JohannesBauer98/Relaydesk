@@ -51,8 +51,9 @@ module.exports = async function accountBoundaries(browser) {
         skills: [{ id: 2, plan: { steps: [{ name: "Read" }, { name: "Reply" }] } }],
         pending: [{ id: 1, status: "pending" }] };
       const accounts = render("users"), settings = render("settings"), agents = render("agents");
+      const workflows = render("workflows");
       session.me = { username: "other", role: "viewer" };
-      return { accounts, settings, agents, workflows: render("workflows"), approvals: render("approvals") };
+      return { accounts, settings, agents, workflows, approvals: render("approvals") };
     } finally { session.state = old; session.me = user; view.page = page; }
   });
   assert.match(summaries.accounts, /Emergency admin/);

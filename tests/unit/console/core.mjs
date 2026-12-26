@@ -119,3 +119,61 @@ test("coverage combines pages without counting skipped inner functions", async (
   mergeScript(hits, [fn(0, 7, 0), fn(3, 5, 1)]);
   assert.deepEqual([...hits], [1, 1, 0, 1, 1, 0, 1, 0]);
 });
+
+test("workflow summaries reflect access, available setup steps and saved approvals", async (t) => {
+  // Loading the modal module binds its cancel/close listeners on import.
+  const dialog = new EventTarget();
+  globalThis.document = { querySelector: () => dialog };
+  t.after(() => { delete globalThis.document; });
+  const { listPage } = await import("../../../apps/console/pages.js");
+  const { workflow } = await import("../../../apps/console/features/workflows/detail.js");
+  resetView();
+  view.page = "workflows";
+  session.me = { role: "admin", workspace_id: 1 };
+  session.state = { workflows: [], agents: [], skills: [], mailboxes: [] };
+  assert.match(listPage(), /Add computer.*Configure OpenAI.*New workflow/s);
+  session.state.agents.push({ id: 1, name: "Lab <Mac>", enabled: false, platform: "macos" });
+  assert.match(listPage(), /Enable a computer/);
+  session.state.openai_configured = true;
+  session.state.model = "<model>";
+  assert.match(listPage(), /Workspace model · &lt;model&gt;/);
+
+  const flow = { id: 7, name: "Sample", skill_id: 1, agent_ids: [1], enabled: true,
+    timeout: 180, max_steps: 40, loop_detection: 3, require_approval: true };
+  session.state.workflows = [{ ...flow, approval: {}, email: { mailbox: "removed" } }];
+  session.state.skills = [{ id: 1, plan: { steps: [{ name: "Private step" }] } }];
+  assert.match(listPage(), /2 actions.*Mailbox unavailable/s);
+  for (const role of ["viewer", "operator"]) {
+    session.me = { role };
+    const listing = listPage();
+    assert.match(listing, /Timeout.*180 seconds/s);
+    assert.equal(listing.includes(">Actions</span>"), role === "operator");
+    assert.doesNotMatch(listing, /Private step|Mailbox unavailable|Manual|\d actions?|Triggers/i);
+    const detail = workflow(flow);
+    assert.match(detail, /Lab &lt;Mac&gt;/);
+    assert.match(detail, /Max steps per run.*40.*Result review.*Required/s);
+    assert.equal(detail.includes('data-action="launch:7"'), role === "operator");
+    assert.doesNotMatch(detail, /class="editor"|data-insert|<model>|<Mac>/);
+    assert.match(workflow({ ...flow, loop_detection: 1 }), />1 cycle</);
+    assert.match(workflow({ ...flow, loop_detection: 0 }), /Loop detection.*>Off</s);
+    assert.equal(view.editor, null);
+  }
+  session.state.workflows = [];
+  assert.doesNotMatch(listPage(), /Add computer|Configure OpenAI|New workflow/);
+});
+
+test("email setup follows the initial workspace ID across renames", async () => {
+  const { mailSummary, mailboxStatus } = await import("../../../apps/console/features/workflows/mail.js");
+  const { triggerPanel } = await import("../../../apps/console/features/workflows/triggers.js");
+  session.me = { role: "admin", org_admin: true, workspace_id: 1 };
+  session.state = { mailboxes: [], mail_revision: 0, workspaces: [{ id: 1, name: "Invoices" }] };
+  assert.match(mailSummary(), /Connect a mailbox in Settings/);
+  assert.match(mailboxStatus(), /Connect mailbox/);
+  session.me.org_admin = false;
+  assert.match(mailSummary(), /Ask an organization administrator/);
+  session.me.workspace_id = 2;
+  session.me.org_admin = true;
+  assert.match(mailboxStatus(), /only in the initial workspace/);
+  assert.doesNotMatch(mailboxStatus(), /Connect mailbox|Default/);
+  assert.doesNotMatch(triggerPanel({}), /View settings|Add email rule/);
+});

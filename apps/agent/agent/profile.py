@@ -5,11 +5,11 @@ import sys
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from agent.release import VERSION
 from agent.runtime.options import ExecutionMode, WorkerOptions
-from relaydesk_client.api import Api, origin
+from relaydesk_client.api import Api
+from relaydesk_client.transport import origin, valid_token
 
 PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
 SERVICE = "com.relaydesk.agent"
@@ -37,17 +37,9 @@ class Profile:
     def __post_init__(self):
         if self.mode not in ("managed", "desktop"):
             raise ValueError("Invalid desktop mode.")
-        if not self.token or not self.token.isascii() or not self.token.isprintable():
+        if not valid_token(self.token):
             raise ValueError("Enter the computer token.")
-
         origin(self.url)
-        server = urlsplit(self.url)
-        if (
-            server.port == 0
-            or not self.url.isprintable()
-            or any(c.isspace() or c in "\\%" for c in self.url)
-        ):
-            raise ValueError("Invalid server address.")
 
     @classmethod
     def load(cls):

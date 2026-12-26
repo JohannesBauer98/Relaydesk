@@ -2,6 +2,19 @@ import { session } from "./state.js";
 import { find } from "./selectors.js";
 import { tag } from "../components/markup.js";
 
+const desktopModes = {
+  managed: ["Selected apps", "shield-check"],
+  desktop: ["Local settings", "panels-top-left"],
+  full: ["Full desktop access", "monitor"],
+};
+
+export function desktopMode(mode) {
+  if (!Object.hasOwn(desktopModes, mode))
+    return { label: "Not reported", symbol: "circle-help", code: "" };
+  const [label, symbol] = desktopModes[mode];
+  return { label, symbol, code: mode };
+}
+
 const powerFor = (a) => session.state.power && find("power", a.id);
 const readinessLabel = (state) => ({
   locked: "Desktop locked", unavailable: "Agent unavailable", app_missing: "App missing",

@@ -56,14 +56,14 @@
           <div>
             <a
               class="badge"
-              href="/changelog/#v0.2.3"
-              >v0.2.3 · Aktuelle Version</a
+              href="/changelog/#v0.2.4"
+              >v0.2.4 · Aktuelle Version</a
             >
             <h1>Desktop-Aufgaben<br /><em>automatisieren.</em></h1>
             <p class="intro">
-              Lege in deiner eigenen Webkonsole fest, was auf welchen Rechnern
-              passieren soll. Relaydesk startet die Aufgabe nach Zeitplan, per
-              E-Mail oder Webhook.
+              Wähle aus, welche Rechner einen Workflow ausführen dürfen.
+              Starte ihn manuell, nach Zeitplan, per E-Mail oder Webhook.
+              In deiner Webkonsole kannst du jeden Lauf nachverfolgen.
             </p>
             <div class="row actions">
               <a class="btn primary" href="#downloads"
@@ -124,7 +124,7 @@
       </dialog>
       <section id="downloads" class="tint">
         <div class="wrap block">
-          <div class="label">Relaydesk v0.2.3</div>
+          <div class="label">Relaydesk v0.2.4</div>
           <h2>Downloads</h2>
           <p>
             Installiere einen Server pro Organisation und einen Agenten pro
@@ -133,16 +133,16 @@
           </p>
           <div class="links">
             <a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/SHA256SUMS"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS"
               >Server-Prüfsumme</a
             ><a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/SHA256SUMS-agents"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS-agents"
               >Agenten-Prüfsummen</a
             ><a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/src/native/README.md"
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/apps/agent/native/README.md"
               >Agenten bauen</a
             ><a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4"
               >Release Notes</a>
             <a href="/changelog/">Changelog</a
             >
@@ -158,7 +158,7 @@
             </p>
             <a
               class="btn primary"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/Relaydesk-v0.2.3-source.zip"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-source.zip"
               >Server ZIP</a
             >
           </div>
@@ -173,7 +173,7 @@
             </p>
             <a
               class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/Relaydesk-v0.2.3-macos-source.zip"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-macos-source.zip"
               >macOS ZIP</a
             >
           </div>
@@ -188,7 +188,7 @@
             </p>
             <a
               class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/Relaydesk-v0.2.3-windows-source.zip"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-windows-source.zip"
               >Windows ZIP</a
             >
           </div>
@@ -203,7 +203,7 @@
             </p>
             <a
               class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/Relaydesk-v0.2.3-linux-source.zip"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-linux-source.zip"
               >Linux ZIP</a
             >
           </div>
@@ -218,7 +218,7 @@
             </p>
             <a
               class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.3/Relaydesk-v0.2.3-cli-source.zip"
+              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-cli-source.zip"
               >CLI ZIP</a
             >
           </div>
@@ -253,31 +253,37 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
         <details>
           <summary>Agent verbinden und Testlauf starten</summary>
           <p>
-            Baue den Agenten nach der beiliegenden Anleitung mit Python 3.12.
-            Registriere das Ziel unter Computers › Add computer. Trage
-            Konsolenadresse und individuellen Token im Agenten ein, wähle
-            Selected apps und dann Verify and save. Gib nur benötigte Apps frei.
-            Hinterlege für Computer Use deinen OpenAI-Schlüssel auf dem Server.
-            Prüfe die Warteschlange vor dem Klick auf „Start agent“.
-            Vergleiche die Versionen unter Settings › System overview.
-            Bei inkompatiblen Versionen findest du unter Downloads das passende
-            Paket. Starte einen lesenden Workflow, sobald ein Rechner dafür
-            bereit ist. Die Anleitung „Connect“ nach der Registrierung zeigt
-            die CLI-Befehle mit --managed-apps und --allow-app.
+            Hinterlege unter Settings › OpenAI einen eigenen API-Schlüssel
+            für diesen Arbeitsbereich. Wähle ein Modell, das Computer Use
+            unterstützt. Bei jedem Lauf können Bildschirmaufnahmen an OpenAI
+            gehen und Kosten entstehen.
+          </p>
+          <p>
+            Baue den Agenten mit Python 3.12. Registriere den Rechner unter
+            Computers › Add computer. Trage im Agenten Konsolenadresse und
+            Token ein. Wähle Selected apps und dann Verify and save. Gib nur
+            benötigte Apps frei. Für die Kommandozeile zeigt die Anleitung
+            „Connect“ die Optionen --managed-apps und --allow-app.
+          </p>
+          <p>
+            Prüfe die Warteschlange vor dem Klick auf „Start agent“. Unter
+            Settings › System overview siehst du, ob der Agent bereit ist.
+            Bei inkompatiblen Versionen installiere das passende Paket aus
+            Downloads. Teste eine reine Leseaufgabe mit Beispieldaten.
           </p>
         </details>
         <div class="links">
           <a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/README.md#install-the-server"
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/README.md#install-the-server"
             >Installationsanleitung</a
           ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/src/agent/README.md"
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/apps/agent/README.md"
             >CLI</a
           ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/docs/demo.md"
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/demo.md"
             >Demo</a
           ><a
-            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/docs/operations.md"
+            href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/operations.md"
             >Betrieb und Updates</a
           >
         </div>
@@ -296,7 +302,7 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
               aus dem Bild. Für API-Aufrufe können Kosten entstehen.
             </p>
             <a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/docs/openai.md"
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/openai.md"
               >Daten und Kosten</a
             >
           </details>
@@ -358,7 +364,7 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
               separaten Konto mit wenigen Rechten.
             </p>
             <a
-              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/docs/validation.md"
+              href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/development/validation.md"
               >Testbericht</a
             >
           </details>
@@ -368,10 +374,10 @@ curl -fsS http://127.0.0.1:8787/api/health</pre
     <footer class="wrap">
       <b>Relaydesk</b
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/LICENSE"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
         >Apache 2.0</a
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/SECURITY.md"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
         >Sicherheitsproblem melden</a
       ><a href="https://github.com/JohannesBauer98/Relaydesk/issues"
         >GitHub Issues</a

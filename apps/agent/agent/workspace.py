@@ -220,26 +220,25 @@ class Workspace(InteractiveDesktop):
         super().click(x, y, right, double)
         self.follow_click = True
 
+    def launcher_action(self, action):
+        def hit(left, top, right):
+            return left <= action["x"] <= right and top + 5 <= action["y"] <= top + BAR - 5
+
+        if action["type"] == "click" and action.get("button", "left") == "left":
+            for delta, bounds in self.paging.items():
+                if hit(*bounds):
+                    self.page = (self.page + delta) % self.pages
+                    self.buttons = {}
+                    return
+            for name, bounds in self.buttons.items():
+                if hit(*bounds):
+                    return self.activate(name)
+        raise Stop("Use a single left click on an approved app.")
+
     def act(self, action):
         self.lease.check()
         if action.get("y", self.bar_height) < self.bar_height:
-            if action["type"] == "click" and action.get("button", "left") == "left":
-                for delta, (left, top, right) in self.paging.items():
-                    if (
-                        left <= action["x"] <= right
-                        and top + 5 <= action["y"] <= top + BAR - 5
-                    ):
-                        self.page = (self.page + delta) % self.pages
-                        self.buttons = {}
-                        return
-                for name, (left, top, right) in self.buttons.items():
-                    if (
-                        left <= action["x"] <= right
-                        and top + 5 <= action["y"] <= top + BAR - 5
-                    ):
-                        self.activate(name)
-                        return
-            raise Stop("Use a single left click on an approved app.")
+            return self.launcher_action(action)
         if not self.window:
             raise Stop("Select an approved app first.")
         if "x" not in action:
