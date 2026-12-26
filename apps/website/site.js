@@ -44,65 +44,128 @@ languageLinks();
 
 function desktopDemo() {
   const desktop = document.getElementById("desktop");
-  const workspace = desktop.querySelector(".workspace");
+  const stage = desktop.querySelector(".cu-stage");
   const fields = desktop.querySelectorAll("[data-field]");
   const examples = [...document.querySelectorAll("[data-example]")];
-  const actions = document.querySelector(".decision");
-  // The invoice is already rendered, even if scripting is disabled.
+  const steps = [...desktop.querySelectorAll(".cu-steps button")];
+  const icons = steps.map((button) =>
+    button.querySelector("use").getAttribute("href"),
+  );
+  const actions = desktop.querySelector(".cu-opts");
+  const play = document.getElementById("cu-play");
+  const startLabel = play.textContent.trim();
+  const review = steps.length - 1;
   const invoice = examples.find(
     (button) => button.dataset.example === "invoice",
   );
+  let selected;
+  // The invoice is the static preview, including when scripting is disabled.
   for (const field of fields) {
-    invoice.dataset[field.dataset.field] = field.textContent;
+    invoice.setAttribute("data-" + field.dataset.field, field.textContent);
   }
 
-  function show(active) {
-    for (const state of desktop.querySelectorAll(".review [id]")) {
-      state.hidden = state.id !== active;
+  let step = 1;
+  let timer;
+  function show(index, mode = "idle", decision = "pending") {
+    clearTimeout(timer);
+    step = index;
+    const running = mode === "playing" && step < review;
+    const finished = step === review;
+    play.dataset.mode = running ? "playing" : finished ? "finished" : mode;
+    play.querySelector("span").textContent = running
+      ? localize("Pausieren", "Pause")
+      : finished
+        ? localize("Erneut abspielen", "Play again")
+        : mode === "paused"
+          ? localize("Fortsetzen", "Resume")
+          : startLabel;
+    play
+      .querySelector("use")
+      .setAttribute(
+        "href",
+        running ? "#icon-pause" : finished ? "#icon-undo" : "#icon-play",
+      );
+    steps.forEach((button, i) => {
+      button.setAttribute("aria-pressed", i === step);
+      button.classList.toggle("done", i < step);
+      button
+        .querySelector("use")
+        .setAttribute("href", i < step ? "#icon-approve" : icons[i]);
+      document.getElementById(button.getAttribute("aria-controls")).hidden =
+        i !== step;
+    });
+    desktop
+      .querySelector("#cu-query")
+      .classList.toggle("typing", running && step === 1);
+    const decided = decision !== "pending";
+    for (const state of desktop.querySelectorAll("#cu-review [id]")) {
+      state.hidden = state.id !== decision;
     }
     for (const button of actions.children) {
-      button.hidden =
-        (button.dataset.show === "pending") === (active === "pending");
+      button.hidden = (button.dataset.show === "pending") !== decided;
     }
+    steps[review].querySelector("strong").textContent = decided
+      ? document.getElementById(decision).querySelector("h3").textContent
+      : selected.dataset.review;
+    steps[review].querySelector("small").textContent = decided
+      ? localize("Entscheidung protokolliert", "Decision recorded")
+      : selected.dataset.reviewNote;
+
     const params = new URLSearchParams();
-    if (workspace.dataset.kind !== "invoice")
-      params.set("example", workspace.dataset.kind);
-    if (active !== "pending") params.set("decision", active);
+    if (selected !== invoice) params.set("example", selected.dataset.example);
+    if (decided) params.set("decision", decision);
+    else if (step !== 1) params.set("step", step);
     languageLinks(params.size ? `?${params}` : "");
+    if (running) timer = setTimeout(() => show(step + 1, "playing"), 3100);
   }
 
-  function select(button, active = "pending") {
-    workspace.dataset.kind = button.dataset.example;
-    for (const option of examples) {
+  function select(button) {
+    selected = button;
+    desktop.dataset.kind = button.dataset.example;
+    for (const option of examples)
       option.setAttribute("aria-pressed", option === button);
-    }
     for (const field of fields) {
-      field.textContent = button.dataset[field.dataset.field];
+      field.textContent = button.getAttribute("data-" + field.dataset.field);
     }
-    show(active);
   }
 
   const query = new URLSearchParams(location.search);
-  const chosen = examples.find(
-    (button) => button.dataset.example === query.get("example"),
+  select(
+    examples.find(
+      (button) => button.dataset.example === query.get("example"),
+    ) || invoice,
   );
   const decision = query.get("decision");
-  select(
-    chosen || invoice,
-    ["approved", "rejected"].includes(decision) ? decision : "pending",
-  );
+  const requested = Number(query.get("step") ?? 1);
+  if (["approved", "rejected"].includes(decision))
+    show(review, "idle", decision);
+  else show(Number.isInteger(requested) && steps[requested] ? requested : 1);
+
+  play.hidden = false;
+  play.addEventListener("click", () => {
+    if (play.dataset.mode === "playing") return show(step, "paused");
+    show(play.dataset.mode === "paused" ? step : 0, "playing");
+    stage.scrollIntoView({ block: "nearest" });
+  });
+  steps.forEach((button, index) => {
+    button.disabled = false;
+    button.addEventListener("click", () => {
+      show(index);
+      stage.scrollIntoView({ block: "nearest" });
+    });
+  });
   for (const button of examples) {
     button.disabled = false;
     button.addEventListener("click", () => {
       select(button);
+      show(1);
       desktop.scrollIntoView({ block: "nearest" });
     });
   }
-  actions.hidden = false;
   actions.addEventListener("click", (event) => {
     const active = event.target.closest("[data-show]")?.dataset.show;
     if (!active) return;
-    show(active);
+    show(review, "idle", active);
     actions
       .querySelector("button:not([hidden])")
       .focus({ preventScroll: true });

@@ -11,10 +11,10 @@
         location.replace(target.href);
       }
     </script>
-    <title>Relaydesk · Ein KI-Agent für deinen Desktop</title>
+    <title>Relaydesk · Computer Use Agents zentral steuern</title>
     <meta
       name="description"
-      content="Du beschreibst die Aufgabe im Browser. Auf deinem Rechner liest Relaydesk den Bildschirm, klickt und tippt in den Apps, die du freigibst."
+      content="Mit Relaydesk legst du fest, welcher KI-Agent wann auf welchem Rechner arbeitet. Der Agent liest den Bildschirm und bedient freigegebene Apps mit Maus und Tastatur."
     />
     <script type="application/ld+json">
       {
@@ -30,8 +30,8 @@
     </script>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css?v=3" />
-    <link rel="stylesheet" href="/home.css?v=1" />
-    <script defer src="/site.js?v=3"></script>
+    <link rel="stylesheet" href="/home.css?v=2" />
+    <script defer src="/site.js?v=4"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -77,70 +77,139 @@
       </div>
     </header>
     <main>
-      <section class="wrap intro-grid">
-        <div class="summary">
-          <div class="eyebrow">Open Source &nbsp; · &nbsp; Selbst gehostet</div>
-          <h1>Ein KI-Agent für <span>deinen Desktop.</span></h1>
-          <p class="intro">Du beschreibst die Aufgabe im Browser. Auf deinem Rechner liest Relaydesk den Bildschirm, klickt und tippt in den Apps, die du freigibst.</p>
+      <div class="wrap showcase">
+        <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+        <symbol id="icon-logo" viewBox="0 0 32 32">
+          <g fill="none" stroke="currentColor" stroke-width="4.3">
+            <circle cx="16" cy="5.6" r="3.3"/><circle cx="5.6" cy="16" r="3.3"/><circle cx="26.4" cy="16" r="3.3"/><circle cx="16" cy="26.4" r="3.3"/>
+            <path d="M13.7 8 8 13.7M9 16H23M24 18.3 18.3 24"/>
+          </g>
+        </symbol>
+        <symbol id="icon-screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.4"/><path d="M12 17v4M8 21h8"/></symbol>
+        <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4c0-1.7 1.5-2.2 2.6-1.5l13 8c1 .6 1 2.4 0 3l-13 8C6.5 22.2 5 21.7 5 20Z"/></symbol>
+        <symbol id="icon-approve" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" stroke-width="2.5"/></symbol>
+        <symbol id="icon-undo" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></symbol>
+        <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.6 20v-1c0-6.1 14.8-6.1 14.8 0v1"/></symbol>
+        <symbol id="icon-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8.5-8 11-5-2.5-8-6-8-11V5Z"/><path d="m8.6 11.5 2.4 2.4 4.8-5"/></symbol>
+        <symbol id="icon-bill" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v5a2 2 0 0 0 2 2h5m-12 6 2.5 2.5 5.5-5.5"/></symbol>
+        <symbol id="icon-report" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8"/></symbol>
+        <symbol id="icon-cursor" viewBox="0 0 30 33"><path d="M3 1.8C1.7 1.3.8 2.5 1.2 4l6.5 24c.4 1.7 2.3 1.9 3.1.4l4.6-8.5 7.5 8.7 4.7-4.2-7.5-8.6 8.2-2.7c1.6-.6 1.5-2.1-.1-2.6Z"/></symbol>
+        <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+        <symbol id="icon-key" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></symbol>
+        <symbol id="icon-compare" viewBox="0 0 24 24"><path d="M4 7h16l-4-4M20 17H4l4 4"/></symbol>
+        <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2 12C7 2 17 2 22 12 17 22 7 22 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+        <symbol id="icon-mark" viewBox="0 0 28 28"><path fill="currentColor" stroke="none" d="M14 1 27 8 14 15 1 8Zm-13 12 4.2-2.2L14 16l8.8-5.2L27 13l-13 7Zm0 5 4-2L14 21l9-5 4 2-13 8Z"/></symbol>
+        </svg>
+        <section class="cu-intro">
+          <div class="cu-tag">Open Source <span>·</span> <span>Selbst gehostet</span></div>
+          <h1><span>Computer Use Agents</span> zentral steuern.</h1>
+          <p>Mit Relaydesk legst du fest, welcher KI-Agent wann auf welchem Rechner arbeitet. Der Agent liest den Bildschirm und bedient freigegebene Apps mit Maus und Tastatur.</p>
           <div class="actions">
-            <a class="btn primary" href="/demo/"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4c0-1.7 1.5-2.2 2.6-1.5l13 8c1 .6 1 2.4 0 3l-13 8C6.5 22.2 5 21.7 5 20Z"/></svg>Demo ansehen</a>
-            <a class="btn" href="/docs/">Einrichten<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+            <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Beispiel abspielen</span></button>
+            <a class="btn" href="/docs/">Einrichten</a>
           </div>
-          <details class="privacy">
-            <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8.5-8 11-5-2.5-8-6-8-11V5Z"/><path d="m8.6 11.5 2.4 2.4 4.8-5"/></svg>Was wird an OpenAI gesendet?<svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary>
-            <p>Dein Server sendet Bildschirmaufnahmen, Anweisungen, Eingaben und letzte Aktionen an OpenAI. Dabei können API-Kosten entstehen. <a href="/docs/#openai">Daten und Kosten</a></p>
-          </details>
-        </div>
-        <section id="desktop" aria-label="Desktop-Simulation">
-          <div class="window-title">
-            <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.4"/><path d="M12 17v4M8 21h8"/></svg>Büro-Mac
-            <span>Simulation</span>
+        </section>
+        <section class="cu-work" id="desktop" aria-labelledby="example-title">
+          <div class="cu-top">
+            <svg aria-hidden="true"><use href="#icon-logo"/></svg>
+            <h2 data-field="title" id="example-title">Rechnungsprüfung</h2>
+            <span class="cu-badge">Simulation</span>
+            <span class="cu-mac"><svg aria-hidden="true"><use href="#icon-screen"/></svg><span>Büro-Mac</span></span>
           </div>
-          <div class="workspace" aria-live="polite" aria-atomic="true">
-            <div class="request">
-              <span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.6 20v-1c0-6.1 14.8-6.1 14.8 0v1"/></svg></span>
-              <div><b>Dein Auftrag</b><p data-field="task">„Vergleiche den Rechnungsbetrag mit der Bestellung PO-391.“</p></div>
-            </div>
-            <div class="layers">
-              <div class="paper" aria-hidden="true">
-                <div class="company"><svg viewBox="0 0 36 30"><path fill="currentColor" stroke="none" d="M2 28 16 2h7L9 28Zm11 0L25 6l4 7-8 15Zm11 0 7-12 4 7-3 5Z"/></svg>Sample Ltd.</div>
-                <div data-field="document">Rechnung</div>
-                <div data-field="reference">INV-2048</div>
-                <div data-field="note">Bestellung PO-391</div>
-                <div class="lines"><i></i><i></i><i></i></div>
-                <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                <div data-field="value">4.820,00 €</div>
-                <div class="barcode"></div>
+          <div class="cu-grid">
+            <div class="cu-control">
+              <div class="cu-job">
+                <b>Dein Auftrag</b>
+                <p data-field="task">„Vergleiche die Rechnung mit der Bestellung. Warte vor dem Speichern auf meine Freigabe.“</p>
               </div>
-              <div class="pointer" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 30 33"><path d="M3 1.8C1.7 1.3.8 2.5 1.2 4l6.5 24c.4 1.7 2.3 1.9 3.1.4l4.6-8.5 7.5 8.7 4.7-4.2-7.5-8.6 8.2-2.7c1.6-.6 1.5-2.1-.1-2.6Z"/></svg><b>Agent</b></div>
-              <div class="review">
-                <div class="actor"><img src="/logo.png" alt="" />Relaydesk</div>
-                <div id="pending">
-                  <h2 data-field="status">Beträge stimmen überein</h2>
-                  <dl>
-                    <dt data-field="first">Rechnung</dt><dd data-field="amount">4.820,00 €</dd>
-                    <dt data-field="second">Bestellung</dt><dd data-field="total">4.820,00 €</dd>
-                  </dl>
+              <div class="cu-steps">
+                <button type="button" disabled aria-pressed="false" aria-controls="cu-source"><span><svg aria-hidden="true"><use href="#icon-eye"/></svg></span><strong data-field="read">Rechnung lesen</strong><small data-field="read-note">Betrag und Bestellnummer im PDF</small></button>
+                <button type="button" disabled aria-pressed="true" aria-controls="cu-browser"><span><svg aria-hidden="true"><use href="#icon-key"/></svg></span><strong data-field="search">Bestellung suchen</strong><small data-field="search-note">PO-391 im Browser eingeben</small></button>
+                <button type="button" disabled aria-pressed="false" aria-controls="cu-comparison"><span><svg aria-hidden="true"><use href="#icon-compare"/></svg></span><strong data-field="check">Beträge vergleichen</strong><small data-field="check-note">Rechnung mit Bestellung abgleichen</small></button>
+                <button type="button" disabled aria-pressed="false" aria-controls="cu-review"><span><svg aria-hidden="true"><use href="#icon-shield"/></svg></span><strong data-field="review">Auf Freigabe warten</strong><small data-field="review-note">Du entscheidest, ob der Agent speichert</small></button>
+              </div>
+            </div>
+            <div class="cu-stage" aria-live="polite" aria-atomic="true">
+              <svg class="cu-waves" aria-hidden="true" viewBox="0 0 600 400" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="cu-glass" x1="0" x2=".95" y1=".1" y2=".6">
+                    <stop stop-color="#aca2ff"/><stop offset=".37" stop-color="#efdeff"/><stop offset=".61" stop-color="#a79af5"/><stop offset="1" stop-color="#8076fa"/>
+                  </linearGradient>
+                  <linearGradient id="cu-crest" x1=".2" y1=".32" x2=".65" y2=".7">
+                    <stop stop-color="#c5c6fd"/><stop offset=".65" stop-color="#8f7af0"/><stop offset="1" stop-color="#6553d4"/>
+                  </linearGradient>
+                  <linearGradient id="cu-deep" x1="0" y1=".3" x2=".66" y2=".5">
+                    <stop stop-color="#6258e0"/><stop offset=".42" stop-color="#8a6ced"/><stop offset=".78" stop-color="#c8acf6"/><stop offset="1" stop-color="#dfcffd"/>
+                  </linearGradient>
+                </defs>
+                <path fill="url(#cu-glass)" d="M0 0h600v400H0Z"/>
+                <path fill="url(#cu-deep)" d="M0 0H93C225 182 514 17 600 80V400H0Z"/>
+                <path fill="url(#cu-crest)" d="M0 175C210 330 469 40 600 200V400H0Z"/>
+                <path fill="url(#cu-glass)" d="M0 294C85 347 184 347 312 278C453 201 524 330 600 300V400H0Z"/>
+                <path fill="url(#cu-deep)" d="M0 268C161 419 308 394 600 303V400H0Z"/>
+                <path fill="url(#cu-crest)" d="M0 347C184 435 350 280 600 386V400H0Z"/>
+              </svg>
+              <div class="cu-window" id="cu-source" hidden>
+                <div class="cu-chrome"><i></i><i></i><i></i><b><svg aria-hidden="true"><use href="#icon-bill"/></svg><span data-field="file">INV-2048.pdf</span></b></div>
+                <div class="cu-invoice">
+                  <div class="cu-organization"><svg viewBox="0 0 36 30"><path fill="currentColor" stroke="none" d="M2 28 16 2h7L9 28Zm11 0L25 6l4 7-8 15Zm11 0 7-12 4 7-3 5Z"/></svg><span data-field="company">Sample Ltd.</span></div>
+                  <h3 data-field="document">Rechnung</h3>
+                  <div class="cu-flex"><span data-field="reference">INV-2048</span><span data-field="query" class="cu-focus">PO-391</span></div>
+                  <div class="cu-line"><span data-field="item">Bürostühle</span><span data-field="unit">4 × 1.205,00 €</span></div>
+                  <div class="cu-flex"><b data-field="sum">Gesamtbetrag</b><strong data-field="value" class="cu-focus">4.820,00 €</strong></div>
                 </div>
-                <div id="approved" hidden>
-                  <h2>Freigegeben</h2>
-                  <p data-field="receipt">Deine Entscheidung wurde simuliert. Es wurde kein Geld überwiesen.</p>
+              </div>
+              <div class="cu-window" id="cu-browser">
+                <div class="cu-chrome">
+                  <i></i><i></i><i></i>
+                  <div class="cu-address"><svg aria-hidden="true"><use href="#icon-globe"/></svg>office.example</div>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </div>
-                <div id="rejected" hidden>
-                  <h2>Abgelehnt</h2>
-                  <p>Der Agent stoppt vor dem nächsten Schritt. Die Demo hält deine Entscheidung fest.</p>
+                <div class="cu-web">
+                  <div class="cu-sidebar" aria-hidden="true">
+                    <svg><use href="#icon-mark"/></svg>
+                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    <span><svg><use href="#icon-bill"/></svg></span>
+                    <svg><use href="#icon-user"/></svg>
+                    <svg><use href="#icon-report"/></svg>
+                  </div>
+                  <div class="cu-orders">
+                    <h3 data-field="orders">Bestellungen</h3>
+                    <div class="cu-search"><svg aria-hidden="true"><use href="#icon-search"/></svg><b data-field="query" id="cu-query">PO-391</b><span aria-hidden="true">×</span>
+                      <div class="cu-cursor" aria-hidden="true"><svg><use href="#icon-cursor"/></svg><b>Agent</b></div>
+                    </div>
+                    <div class="cu-row cu-th"><span data-field="number">Bestellnr.</span><span data-field="supplier">Lieferant</span><span data-field="amount">Betrag</span></div>
+                    <div class="cu-row cu-tr"><b data-field="query">PO-391</b><span data-field="company">Sample Ltd.</span><b data-field="value">4.820,00 €</b></div>
+                    <div data-field="match" class="cu-found">1 Bestellung gefunden</div>
+                  </div>
                 </div>
-                <div class="decision" hidden>
-                  <button type="button" class="btn" data-show="rejected">Ablehnen</button>
-                  <button type="button" class="btn primary" data-show="approved"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" stroke-width="2.5"/></svg>Freigeben</button>
-                  <button type="button" class="btn" data-show="pending" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg>Erneut ansehen</button>
+              </div>
+              <div class="cu-window cu-compare" id="cu-comparison" hidden>
+                <div class="cu-chrome"><i></i><i></i><i></i><b data-field="compare">Betragsvergleich</b></div>
+                <div class="cu-pair">
+                  <div><svg aria-hidden="true"><use href="#icon-bill"/></svg><small data-field="source">Rechnung</small><b data-field="reference" class="invoice-only">INV-2048</b><strong data-field="left">4.820,00 €</strong></div>
+                  <div><svg aria-hidden="true"><use href="#icon-globe"/></svg><small data-field="target">Bestellung</small><b data-field="query" class="invoice-only">PO-391</b><strong data-field="right">4.820,00 €</strong></div>
+                </div>
+                <div class="cu-verified"><svg aria-hidden="true"><use href="#icon-approve"/></svg><span data-field="same">Beide Beträge stimmen überein</span></div>
+              </div>
+              <div class="cu-window cu-review" id="cu-review" hidden>
+                <div class="cu-organization"><svg aria-hidden="true"><use href="#icon-logo"/></svg>Relaydesk</div>
+                <div id="pending"><h3 data-field="status">Als geprüft markieren?</h3><p data-field="question">Die Rechnung INV-2048 und die Bestellung PO-391 lauten beide auf 4.820,00 €. Der Agent wartet, bevor er den Status ändert.</p></div>
+                <div id="approved" hidden><h3 data-field="approved">Als geprüft markiert</h3><p data-field="receipt">Der Agent hat den Status in diesem Beispiel geändert. Relaydesk protokolliert die Freigabe. Es wurde keine Zahlung ausgelöst.</p></div>
+                <div id="rejected" hidden><h3 data-field="rejected">Bearbeitung gestoppt</h3><p data-field="reason">Der Status der Rechnung bleibt unverändert. Relaydesk hält deine Ablehnung im Protokoll fest.</p></div>
+                <div class="cu-opts">
+                  <button class="btn" type="button" data-show="rejected">Ablehnen</button>
+                  <button class="btn primary" type="button" data-show="approved"><svg aria-hidden="true"><use href="#icon-approve"/></svg><span>Freigeben</span></button>
+                  <button class="btn" type="button" data-show="pending" hidden><svg aria-hidden="true"><use href="#icon-undo"/></svg><span>Zurück zur Freigabe</span></button>
                 </div>
               </div>
             </div>
           </div>
         </section>
-      </section>
+        <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>Was sieht der Agent und was geht an OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>Am Rechner legst du fest, welche Apps der Agent bedienen darf. Bei echten Läufen sendet dein Server Bildschirmaufnahmen, Anweisungen, Eingaben und letzte Aktionen an OpenAI. Die Simulation nutzt nur Beispieldaten und ruft kein Modell auf. <a href="/docs/#openai">Daten und Kosten</a></p></details>
+      </div>
       <section class="wrap examples">
         <h2>Was kann Relaydesk für dich erledigen?</h2>
         <div class="choices">
@@ -152,34 +221,84 @@
           </button>
           <button type="button" disabled aria-controls="desktop" aria-pressed="false"
               data-example="address"
+              data-title="Adressübertragung"
               data-task="„Übertrage die Adresse ins Kundenformular. Warte vor dem Speichern auf mich.“"
+              data-read="Tabelle lesen"
+              data-read-note="Adresse und Kundennummer erfassen"
+              data-search="Kunden suchen"
+              data-search-note="K-381 im Browser eingeben"
+              data-check="Formular ausfüllen"
+              data-check-note="Straße und Ort übertragen"
+              data-review="Auf Freigabe warten"
+              data-review-note="Du entscheidest, ob der Agent speichert"
+              data-file="Kunden.xlsx"
+              data-company="Sample Ltd."
               data-document="Kundenliste"
-              data-reference="Kunde 381"
-              data-note="Lindenweg 12"
+              data-reference="Zeile 24"
+              data-query="K-381"
+              data-item="Straße"
+              data-unit="Lindenweg 12"
+              data-sum="Ort"
               data-value="10115 Berlin"
-              data-status="Formular ausgefüllt"
-              data-first="Straße"
-              data-amount="Lindenweg 12"
-              data-second="Ort"
-              data-total="10115 Berlin"
-              data-receipt="In dieser Demo wird das Speichern nur simuliert. Es wurden keine Kundendaten geändert.">
+              data-orders="Kunden"
+              data-number="Nr."
+              data-supplier="Firma"
+              data-amount="Ort"
+              data-match="1 Kunde gefunden"
+              data-compare="Kundenformular"
+              data-source="Straße"
+              data-target="Ort"
+              data-left="Lindenweg 12"
+              data-right="10115 Berlin"
+              data-same="Formular ausgefüllt"
+              data-status="Adresse speichern?"
+              data-question="Der Agent hat die Adresse für K-381 eingetragen. Er wartet auf deine Freigabe."
+              data-approved="Adresse gespeichert"
+              data-receipt="Der Agent hat das Speichern simuliert. Es wurden keine Kundendaten geändert."
+              data-rejected="Bearbeitung gestoppt"
+              data-reason="Die Adresse bleibt unverändert.">
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="9" height="12" rx="2"/><path d="M15 5h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3M12 12h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1m6-2h10m-7-3v7"/></svg>
             <strong>Daten übertragen</strong>
             <span>Der Agent übernimmt Kundendaten aus einer Tabelle in ein Formular und wartet vor dem Speichern.</span>
           </button>
           <button type="button" disabled aria-controls="desktop" aria-pressed="false"
               data-example="report"
+              data-title="Wochenbericht"
               data-task="„Lies jeden Montag Umsatz und Bestellzahl der letzten Woche im Dashboard ab.“"
+              data-read="Umsatz ablesen"
+              data-read-note="Vorwoche im Dashboard prüfen"
+              data-search="Woche suchen"
+              data-search-note="KW 24 im Bestellverlauf eingeben"
+              data-check="Bericht erstellen"
+              data-check-note="Umsatz und Bestellungen zusammenfassen"
+              data-review="Bericht prüfen"
+              data-review-note="Du bewertest das Ergebnis"
+              data-file="Dashboard"
+              data-company="Sample Ltd."
               data-document="Umsatz"
-              data-reference="Woche 24"
-              data-note="Online-Shop"
+              data-reference="Online-Shop"
+              data-query="KW 24"
+              data-item="Zeitraum"
+              data-unit="7 Tage"
+              data-sum="Umsatz"
               data-value="12.680 €"
-              data-status="Wochenbericht bereit"
-              data-first="Umsatz"
-              data-amount="12.680 €"
-              data-second="Bestellungen"
-              data-total="128"
-              data-receipt="Du hast den Beispielbericht bestätigt. Deine Entscheidung ist im simulierten Verlauf sichtbar.">
+              data-orders="Bestellverlauf"
+              data-number="Woche"
+              data-supplier="Shop"
+              data-amount="Umsatz"
+              data-match="1 Woche gefunden · 128 Bestellungen"
+              data-compare="Wochenbericht"
+              data-source="Umsatz"
+              data-target="Bestellungen"
+              data-left="12.680 €"
+              data-right="128"
+              data-same="Wochenbericht bereit"
+              data-status="Bericht bestätigen?"
+              data-question="In KW 24 hat der Shop mit 128 Bestellungen 12.680 € umgesetzt. Stimmen die Zahlen?"
+              data-approved="Bericht bestätigt"
+              data-receipt="Relaydesk protokolliert deine Bestätigung im simulierten Verlauf."
+              data-rejected="Bericht abgelehnt"
+              data-reason="Relaydesk protokolliert deine Ablehnung im simulierten Verlauf.">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8"/></svg>
             <strong>Berichte abrufen</strong>
             <span>Jeden Montag liest der Agent die Zahlen im Dashboard ab und legt dir das Ergebnis zur Prüfung vor.</span>
@@ -194,6 +313,7 @@
             <p>Der Server läuft in Docker. Er nimmt Aufträge per E-Mail, Zeitplan, Webhook oder über die Webkonsole an und speichert sie in der Warteschlange.</p>
             <p>Auf jedem Zielrechner läuft ein Agent. Er verbindet sich mit dem Server, holt seine Aufträge ab und meldet das Ergebnis zurück. Für den ersten Test können beide auf demselben Mac laufen.</p>
             <div class="links">
+              <a href="/demo/">Workflow-Editor ansehen</a>
               <a href="/downloads/">Downloads</a>
               <a href="/docs/">Server installieren</a>
               <a href="/docs/#agent">Agent verbinden</a>
@@ -207,6 +327,10 @@
       </section>
       <section class="wrap block" id="faq">
         <h2>Häufige Fragen</h2>
+          <details>
+            <summary>Wie richte ich eine Freigabe ein?</summary>
+            <p>Richte im Workflow eine Freigabe zwischen der Vorbereitung und einem separaten Folgeauftrag ein. Für die Rechnungsprüfung sollte der Agent zunächst nur Leserechte haben. Erst nach der Freigabe startet der Auftrag, der den Status ändert.</p>
+          </details>
           <details>
             <summary>Wie gebe ich einzelne Apps frei?</summary>
             <p>Wähle im Agenten Selected apps und dann Verify and save. Erlaube unter App access nur die benötigten Programme. Die CLI nutzt --managed-apps und --allow-app.</p>
