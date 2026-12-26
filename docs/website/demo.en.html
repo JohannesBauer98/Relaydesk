@@ -1,0 +1,40 @@
+    <main>
+      <div class="hero">
+        <div class="wrap page-intro">
+          <h1>Workflow editor demo</h1>
+          <p>How does an agent check the time in Berlin using Safari? Explore three settings in the editor. The demo uses sample data and starts no real jobs.</p>
+        </div>
+      </div>
+      <div id="workflow" class="wrap page-content">
+        <div class="tour">
+          <div class="stages">
+            <section>
+              <h2>Choose a trigger</h2>
+              <p>This workflow starts with a click. For a daily check, you can choose a schedule in the editor.</p>
+            </section>
+            <section>
+              <h2>Describe the task</h2>
+              <p>Ask the agent to verify the Europe/Berlin time zone, return the time in 24-hour format and report any uncertainty.</p>
+            </section>
+            <section>
+              <h2>Choose a computer</h2>
+              <p>The workflow runs on the Mac mini. Grant the agent access to Safari on that Mac. Local app permissions apply to every run.</p>
+            </section>
+          </div>
+          <div>
+            <div class="shot">
+              <img src="/workflow.png" alt="Workflow editor for a Berlin time lookup" width="1440" height="950" />
+            </div>
+            <button class="expand" hidden>View full editor</button>
+          </div>
+        </div>
+        <dialog aria-label="Workflow editor">
+          <form method="dialog"><button class="btn">Close ×</button></form>
+          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        <div class="tour-links">
+          <a class="btn primary" href="{home}docs/#first">Create your first workflow</a>
+          <a class="btn" href="{home}downloads/">Download Relaydesk</a>
+        </div>
+      </div>
+    </main>

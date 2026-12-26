@@ -7,7 +7,9 @@ module.exports = async function website(chrome) {
   page.on("pageerror", error => errors.push(error.message));
   const root = path.resolve(__dirname, "../../apps/website");
   const origin = "https://website.example.test";
-  const routes = ["/", "/en/", "/docs/", "/en/docs/", "/rechtliches/", "/en/legal/", "/changelog/", "/en/changelog/"];
+  const sections = ["", "demo/", "docs/", "downloads/", "changelog/"];
+  const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
+  routes.push("/rechtliches/", "/en/legal/");
   const assets = ["/style.css", "/site.js", "/network.svg", "/logo.png", "/workflow.png"];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
@@ -22,8 +24,16 @@ module.exports = async function website(chrome) {
   for (const route of routes) {
     await page.coverage.startCSSCoverage();
     await page.goto(origin + route);
-    assert.equal(await page.locator("html").getAttribute("lang"), route.startsWith("/en/") ? "en" : "de");
-    for (const width of [1280, 900, 390]) {
+    const english = route.startsWith("/en/");
+    const home = english ? "/en/" : "/";
+    assert.equal(await page.locator("html").getAttribute("lang"), english ? "en" : "de");
+    const nav = page.locator("#navigation a");
+    assert.deepEqual(await nav.evaluateAll(links => links.map(link => link.getAttribute("href"))),
+      sections.map(section => home + section));
+    if (sections.some(section => route === home + section)) {
+      assert.equal(await page.locator("#navigation [aria-current=page]").getAttribute("href"), route);
+    }
+    for (const width of [1280, 900, 801, 390]) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
@@ -39,7 +49,9 @@ module.exports = async function website(chrome) {
         assert.equal(await primary.evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
       }
     }
-    if (route === "/" || route === "/en/") {
+    if (route === home) {
+      assert.equal(await page.locator("#workflow, #downloads").count(), 0);
+      assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "demo/");
       await page.locator(".menu").click();
       await page.locator("#navigation").waitFor();
       await page.keyboard.press("Escape");
@@ -50,6 +62,12 @@ module.exports = async function website(chrome) {
         await page.locator('[data-show="pending"]').click();
         assert.ok(await page.locator("#pending").isVisible());
       }
+      const art = page.locator('#setup img[src="/network.svg"]');
+      await art.scrollIntoViewIfNeeded();
+      await art.evaluate(img => img.decode());
+      assert.ok(await art.isVisible());
+    }
+    if (route === home + "demo/") {
       for (const step of [1, 2, 0]) {
         await page.locator(".stages button").nth(step).click();
         assert.equal(await page.locator(".shot").getAttribute("data-view"), String(step));
@@ -59,10 +77,13 @@ module.exports = async function website(chrome) {
       await page.locator("dialog").waitFor();
       await page.keyboard.press("Escape");
       await page.locator("dialog").waitFor({ state: "hidden" });
-      const art = page.locator('#setup img[src="/network.svg"]');
-      await art.scrollIntoViewIfNeeded();
-      await art.evaluate(img => img.decode());
-      assert.ok(await art.isVisible());
+    }
+    if (route === home + "downloads/") {
+      assert.equal(await page.locator('.download a[href$=".zip"]').count(), 5);
+      assert.equal(await page.locator('.package-heading a[href*="SHA256SUMS"]').count(), 2);
+      await page.locator(".menu").click();
+      await page.locator('#navigation a[href="' + home + 'demo/"]').click();
+      await page.locator(".stages button").first().waitFor();
     }
     if (route.endsWith("/docs/")) {
       await page.locator('#server a[href="#docker"]').click();
@@ -96,8 +117,15 @@ module.exports = async function website(chrome) {
     }
     styles.push(...await page.coverage.stopCSSCoverage());
   }
+  for (const home of ["/", "/en/"]) {
+    for (const [hash, route] of [["#workflow", "demo/"], ["#downloads", "downloads/"]]) {
+      await page.goto(origin + home + "?from=bookmark" + hash, { waitUntil: "commit" });
+      await page.waitForURL(origin + home + route + "?from=bookmark");
+      assert.ok(await page.locator("main h1").isVisible());
+    }
+  }
   assert.deepEqual(errors, []);
-  const sheet = styles.find(entry => entry.url === origin + "/style.css");
+  const sheet = styles.find(entry => entry.url.split("?")[0] === origin + "/style.css");
   assert.ok(sheet);
   const hits = new Uint8Array(sheet.text.length);
   for (const entry of styles.filter(item => item.url === sheet.url)) {

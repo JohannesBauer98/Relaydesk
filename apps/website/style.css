@@ -172,19 +172,98 @@ h3 {
   background: #f8f8fd;
   border-block: 1px solid var(--line);
 }
+.release-heading,
+.package-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.release-heading {
+  margin-bottom: 12px;
+}
+.release-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  gap: 10px;
+  border-radius: 8px;
+  background: #ede9ff;
+  color: #5130b8;
+  font-size: 0.91rem;
+  font-weight: 600;
+}
+.release-tag::after {
+  content: "→";
+}
+.release-tag:hover {
+  background: #e4dfff;
+}
+#downloads {
+  padding-block: 4px 36px;
+  counter-reset: package;
+}
+.package-heading {
+  margin: 34px 0 16px;
+  counter-increment: package;
+}
+.package-heading h2 {
+  margin: 0;
+  font-size: 1.56rem;
+  letter-spacing: -0.035em;
+}
+.package-heading h2::before {
+  content: counter(package);
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 12px;
+  border-radius: 50%;
+  font-size: 1rem;
+  vertical-align: 2px;
+  color: #5537bd;
+  background: #efecff;
+}
+.package-heading a,
+.install {
+  color: #5432c0;
+  font-size: 0.94rem;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .download {
   display: grid;
-  grid-template-columns: 1fr 1.55fr auto;
+  grid-template-columns: 22% 1fr auto;
   align-items: center;
   gap: 24px;
   border-top: 1px solid var(--line);
   padding: 22px 0;
 }
 .download .btn {
+  min-width: 165px;
   font-size: 0.94rem;
 }
-.download small {
-  color: #676480;
+.download .btn::before {
+  content: "";
+  width: 17px;
+  height: 17px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v10m-4-4 4 4 4-4M2 13v4h16v-4'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#downloads .links {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+  font-size: 0.94rem;
 }
 .links {
   display: flex;
@@ -235,6 +314,10 @@ dialog::backdrop {
   nav {
     gap: 16px;
   }
+  header.wrap {
+    width: 94%;
+    gap: 12px;
+  }
   .row {
     gap: 10px;
   }
@@ -262,6 +345,13 @@ dialog::backdrop {
   }
   .download .btn {
     justify-self: start;
+  }
+  .download > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    justify-content: space-between;
+    align-items: center;
   }
 
   .brand {
@@ -313,14 +403,22 @@ dialog img {
   max-height: 78vh;
   object-fit: contain;
 }
-.history {
+.history,
+.page-intro,
+.page-content {
   max-width: 930px;
 }
-.history h1 {
+.hero h1 {
   margin: 0 0 12px;
 }
-.hero .history {
+.hero .release-heading h1 {
+  margin: 0;
+}
+.hero > .wrap {
   padding-block: clamp(32px, 5vw, 64px);
+}
+.page-intro p {
+  max-width: 75ch;
 }
 .history article {
   display: grid;
@@ -393,7 +491,7 @@ dialog img {
 nav [aria-current="page"] {
   color: var(--v);
 }
-@media (min-width: 801px) and (max-width: 940px) {
+@media (min-width: 801px) and (max-width: 1040px) {
   header .btn {
     font-size: 0;
     gap: 0;
@@ -452,7 +550,8 @@ nav [aria-current="page"] {
   margin-right: 12px;
 }
 .privacy {
-  padding: 22px 0;
+  border-top: 1px solid var(--line);
+  padding: 22px 0 30px;
 }
 .privacy p {
   max-width: 1160px;
@@ -462,22 +561,34 @@ nav [aria-current="page"] {
   margin-right: 6px;
 }
 .privacy a,
-.expand,
-.download h3 a:hover {
+.expand {
   color: var(--v);
   text-decoration: underline;
   text-underline-offset: 3px;
   font-weight: 550;
 }
-#workflow > p {
-  max-width: 75ch;
+#workflow {
+  padding-block: clamp(28px, 4vw, 52px);
+}
+.tour-links {
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 .tour {
   display: grid;
   grid-template-columns: 32fr 68fr;
   align-items: center;
   gap: 4%;
-  margin: 32px 0 20px;
+  margin-bottom: 24px;
+}
+.stages h2 {
+  font-size: 1.15rem;
+  line-height: 1.4;
+  margin: 0;
+  letter-spacing: -0.025em;
 }
 .stages section {
   border-left: 2px solid var(--line);
@@ -538,6 +649,11 @@ nav [aria-current="page"] {
 }
 #workflow dialog {
   overflow: auto;
+  border: 0;
+  border-radius: 14px;
+}
+#workflow dialog::backdrop {
+  background: #17142a99;
 }
 #workflow form {
   text-align: right;
@@ -870,9 +986,6 @@ nav [aria-current="page"] {
 }
 #faq {
   border-top: 1px solid var(--line);
-}
-#downloads .links {
-  font-size: 0.94rem;
 }
 @media (max-width: 800px) {
   .setup-grid {

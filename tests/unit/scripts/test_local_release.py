@@ -68,6 +68,12 @@ class LocalReleaseTests(unittest.TestCase):
             guide = (local.SITE / prefix / "docs/index.html").read_text()
             self.assertIn("v99.1.0/Relaydesk-v99.1.0-cli-source.zip", guide)
             self.assertNotIn(f"download/v{old}/", guide)
+            downloads = (local.SITE / prefix / "downloads/index.html").read_text()
+            self.assertEqual(downloads.count("/releases/download/v99.1.0/"), 7)
+            self.assertIn("changelog/#v99.1.0", downloads)
+            self.assertNotIn(f"download/v{old}/", downloads)
+            demo = (local.SITE / prefix / "demo/index.html").read_text()
+            self.assertIn("/blob/v99.1.0/LICENSE", demo)
         with self.assertRaisesRegex(ValueError, "newer"):
             local.prepare(data)
 

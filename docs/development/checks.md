@@ -102,7 +102,9 @@ Translate the body in [CHANGELOG.de.md](../../CHANGELOG.de.md) under `## X.Y.Z`.
 
 Edit the public setup guides in [German](../website/de.html) and [English](../website/en.html). Use XML-compatible HTML and keep chapter IDs, platform tabs, definition terms and command keys aligned. The generator in [guides.py](../../scripts/release/guides.py) copies named command examples from the operator and agent guides. Update the original fenced block when a command changes. Keep the matching first line unique.
 
-Run `make sync-release` to update the home and legal pages and regenerate both translations of the changelog and setup guides. Review and include the generated pages. Run `make test-parity` to check version order, translation structure, generated pages, download links and agent setup guidance. Check translation accuracy separately.
+Edit the editor tour in `docs/website/demo.de.html` and `demo.en.html`. Edit the package list in `docs/website/downloads.de.html` and `downloads.en.html`. Keep the version, package and language placeholders intact. These pages share the home page header and footer with the guides and changelog. Keep the legal pages’ navigation in sync.
+
+Run `make sync-release` to update the home and legal pages and regenerate both translations of the demo, downloads, changelog and setup guides. Review and include the generated pages. Run `make test-parity` to check version order, translation structure, generated pages, download links and agent setup guidance. Check translation accuracy separately.
 
 From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
 

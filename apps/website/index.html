@@ -29,8 +29,8 @@
       }
     </script>
     <link rel="icon" href="/logo.png" />
-    <link rel="stylesheet" href="/style.css" />
-    <script defer src="/site.js"></script>
+    <link rel="stylesheet" href="/style.css?v=2" />
+    <script defer src="/site.js?v=2"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -52,9 +52,10 @@
       <a class="brand" href="/"><img src="/logo.png" alt="" />Relaydesk</a>
       <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menü</button>
       <nav id="navigation">
-        <a href="/#workflow">Demo</a>
+        <a href="/" aria-current="page">Startseite</a>
+        <a href="/demo/">Demo</a>
         <a href="/docs/">Dokumentation</a>
-        <a href="/#downloads">Downloads</a>
+        <a href="/downloads/">Download</a>
         <a href="/changelog/">Changelog</a>
       </nav>
       <div class="row">
@@ -82,7 +83,7 @@
           <p class="intro">Beschreibe die Aufgabe in der Webkonsole. Ein Agent auf deinem Rechner nutzt OpenAI, um die freigegebenen Apps zu bedienen.</p>
           <div class="actions">
             <a class="btn primary" href="/docs/">Relaydesk einrichten</a>
-            <a class="btn" href="#downloads">Downloads</a>
+            <a class="btn" href="/demo/"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2a1 1 0 0 1 1.5-.86l10 6a1 1 0 0 1 0 1.72l-10 6A1 1 0 0 1 3 14Z"/></svg>Demo ansehen</a>
           </div>
         </div>
         <div class="scene">
@@ -130,40 +131,20 @@
         <li><h2><a href="/docs/#approvals">Betrag prüfen</a></h2>
           <p>Vergleiche den Betrag mit der Bestellung. Relaydesk protokolliert, wer die Freigabe erteilt oder ablehnt.</p></li>
       </ol>
-      <div class="tint privacy">
-        <p class="wrap"><b>Was geht an OpenAI?</b>
+      <div class="wrap privacy">
+        <p><b>Was geht an OpenAI?</b>
           Bei Desktop-Aufgaben sendet dein Server Bildschirmaufnahmen, Anweisungen, Eingaben und letzte Aktionen an OpenAI. Dabei können API-Kosten entstehen.
           <a href="/docs/#openai">Daten und Kosten</a></p>
       </div>
-      <section id="workflow" class="wrap block">
-        <div class="eyebrow">Demo im Workflow-Editor</div>
-        <h2>Dein erster Workflow für den Desktop</h2>
-        <p>In diesem Beispiel liest der Agent die Uhrzeit in Berlin aus Safari ab. Die Demo zeigt den Editor mit Beispieldaten und startet keinen Auftrag.</p>
-        <div class="tour">
-          <div class="stages">
-            <section><h3>Auslöser wählen</h3><p>Starte die Abfrage von Hand oder plane sie für jeden Werktag.</p></section>
-            <section><h3>Aufgabe beschreiben</h3><p>Der Agent soll die Zeitzone prüfen und die Uhrzeit im 24-Stunden-Format zurückgeben. Bei Unklarheiten soll er das melden.</p></section>
-            <section><h3>Rechner festlegen</h3><p>Wähle den Mac mini aus. Erlaube dem Agenten auf diesem Mac den Zugriff auf Safari.</p></section>
-          </div>
-          <div>
-            <div class="shot"><img src="/workflow.png" alt="Workflow-Editor mit manueller Abfrage der Berliner Uhrzeit" width="1440" height="950" /></div>
-            <button class="expand" hidden>Gesamten Editor anzeigen</button>
-          </div>
-        </div>
-        <dialog>
-          <form method="dialog"><button class="btn">Schließen ×</button></form>
-          <img src="/workflow.png" alt="Relaydesk Workflow Editor" />
-        </dialog>
-        <a class="btn" href="/docs/#first">Ersten Workflow erstellen</a>
-      </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
           <div>
-            <div class="eyebrow">Installation</div>
+            <a class="eyebrow" href="/changelog/#v0.2.4">v0.2.4 · Aktuelle Version</a>
             <h2>Server und Agent</h2>
             <p>Der Server läuft in Docker. Er nimmt Aufträge per E-Mail, Zeitplan, Webhook oder über die Webkonsole an und speichert sie in der Warteschlange.</p>
             <p>Auf jedem Zielrechner läuft ein Agent. Er verbindet sich mit dem Server, holt seine Aufträge ab und meldet das Ergebnis zurück. Für den ersten Test können beide auf demselben Mac laufen.</p>
             <div class="links">
+              <a href="/downloads/">Downloads</a>
               <a href="/docs/">Server installieren</a>
               <a href="/docs/#agent">Agent verbinden</a>
               <a href="/docs/#first">Erster Workflow</a>
@@ -171,106 +152,6 @@
           </div>
           <div class="art">
             <img src="/network.svg" alt="Relaydesk verbindet E-Mail, Zeitplan und Webhook mit dem Desktop-Agenten." width="640" height="490" loading="lazy" />
-          </div>
-        </div>
-      </section>
-      <section id="downloads">
-        <div class="wrap block">
-          <a class="eyebrow" href="/changelog/#v0.2.4">v0.2.4 · Aktuelle Version</a>
-          <h2>Downloads</h2>
-          <p>
-            Installiere einen Server pro Organisation und einen Agenten pro
-            ausführendem Rechner. Alle ZIPs enthalten Quellcode. Die nativen
-            Testversionen baust du auf der jeweiligen Zielplattform selbst.
-          </p>
-          <div class="links">
-            <a href="/docs/#updates">Backup und Updates</a>
-            <a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS"
-              >Server-Prüfsumme</a
-            ><a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/SHA256SUMS-agents"
-              >Agenten-Prüfsummen</a
-            ><a href="/docs/#agent">Agent einrichten</a><a
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4"
-              >Release Notes</a>
-            <a href="/changelog/">Changelog</a
-            >
-          </div>
-          <div class="download">
-            <div>
-              <h3><a href="/docs/#server">Docker Compose</a></h3>
-              <small>Server · Docker Compose</small>
-            </div>
-            <p>
-              Komplettes Paket mit Dockerfile, compose.yaml und
-              Startskript.
-            </p>
-            <a
-              class="btn primary"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-source.zip"
-              >Server ZIP</a
-            >
-          </div>
-          <div class="download">
-            <div>
-              <h3><a href="/docs/#agent-macos">macOS</a></h3>
-              <small>Agent · SwiftUI</small>
-            </div>
-            <p>
-              Ab macOS 13 mit Xcode-Kommandozeilentools. Bedienungshilfen und
-              Bildschirmaufnahme freigeben.
-            </p>
-            <a
-              class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-macos-source.zip"
-              >macOS ZIP</a
-            >
-          </div>
-          <div class="download">
-            <div>
-              <h3><a href="/docs/#agent-windows">Windows</a></h3>
-              <small>Agent · WPF</small>
-            </div>
-            <p>
-              Mit .NET bauen. In einer interaktiven Sitzung ohne
-              Administratorrechte ausführen.
-            </p>
-            <a
-              class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-windows-source.zip"
-              >Windows ZIP</a
-            >
-          </div>
-          <div class="download">
-            <div>
-              <h3><a href="/docs/#agent-linux">Linux</a></h3>
-              <small>Agent · GTK 3</small>
-            </div>
-            <p>
-              Lokales X11, xdotool und entsperrter Schlüsselbund erforderlich.
-              Wayland wird nicht unterstützt.
-            </p>
-            <a
-              class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-linux-source.zip"
-              >Linux ZIP</a
-            >
-          </div>
-          <div class="download">
-            <div>
-              <h3><a href="/docs/#agent-cli">CLI</a></h3>
-              <small>Agent · Python</small>
-            </div>
-            <p>
-              Agent per Terminal auf allen drei Plattformen starten. Für
-              Desktop-Aktionen muss die Sitzung entsperrt sein.
-            </p>
-            <a
-              class="btn"
-              href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-cli-source.zip"
-              >CLI ZIP</a
-            >
           </div>
         </div>
       </section>

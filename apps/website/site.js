@@ -2,6 +2,15 @@
 const german = document.documentElement.lang === "de";
 const localize = (de, en) => (german ? de : en);
 
+// Bookmarks from the single-page site may still point to the old sections.
+function redirectSection() {
+  const route = new Map([
+    ["#workflow", "demo/"],
+    ["#downloads", "downloads/"],
+  ]).get(location.hash);
+  if (route) location.replace(localize("/", "/en/") + route + location.search);
+}
+
 const menu = document.querySelector(".menu");
 const navigation = document.getElementById("navigation");
 menu.hidden = false;
@@ -63,10 +72,10 @@ function editorTour() {
       stage.querySelector("button").setAttribute("aria-pressed", index === i);
       stage.querySelector("p").hidden = index !== i;
     });
-    image.alt = title + " · " + stages[index].querySelector("h3").textContent;
+    image.alt = title + " · " + stages[index].querySelector("h2").textContent;
   }
   stages.forEach((stage, index) => {
-    const heading = stage.querySelector("h3");
+    const heading = stage.querySelector("h2");
     const button = document.createElement("button");
     button.textContent = index + 1 + ". " + heading.textContent;
     heading.replaceChildren(button);
@@ -261,7 +270,9 @@ function manual() {
 }
 
 if (document.querySelector(".scene")) {
+  redirectSection();
+  window.addEventListener("hashchange", redirectSection);
   invoiceDemo();
-  editorTour();
 }
+if (document.querySelector("#workflow")) editorTour();
 if (document.querySelector(".guide")) manual();
