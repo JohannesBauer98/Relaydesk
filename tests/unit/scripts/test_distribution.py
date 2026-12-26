@@ -5,9 +5,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
 from zipfile import ZipFile
 
 from scripts.build import package_agents
@@ -16,6 +18,13 @@ from scripts.build import package_agents
 class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
+        self.language = None
+        self.canonicals = []
+        self.alternates = []
+        self.descriptions = []
+        self.titles = []
+        self.schemas = []
+        self.capture = None
         self.ids = []
         self.links = []
         self.feed(path.read_text(encoding="utf-8"))
@@ -23,14 +32,81 @@ class Page(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == "html":
+            self.language = values["lang"]
+        elif tag == "link" and values.get("rel") == "canonical":
+            self.canonicals.append(values["href"])
+        elif tag == "link" and values.get("rel") == "alternate":
+            self.alternates.append((values["hreflang"], values["href"]))
+        elif tag == "meta" and values.get("name") == "description":
+            self.descriptions.append(values["content"].strip())
+        elif tag == "title":
+            self.capture = self.titles
+        elif tag == "script" and values.get("type") == "application/ld+json":
+            self.capture = self.schemas
         if "id" in values:
             self.ids.append(values["id"])
         for attr in ("href", "src"):
             if values.get(attr):
                 self.links.append(values[attr])
 
+    def handle_data(self, data):
+        if self.capture is not None:
+            self.capture.append(data.strip())
+
+    def handle_endtag(self, tag):
+        if tag in ("title", "script"):
+            self.capture = None
+
 
 class DistributionTests(unittest.TestCase):
+    def test_search_metadata_and_sitemap(self):
+        root = Path("apps/website")
+        origin = "https://www.relaydesk.johannes-bauer.dev"
+        pages = {}
+        for path in root.rglob("index.html"):
+            route = path.relative_to(root).as_posix().removesuffix("index.html")
+            pages[f"{origin}/{route}"] = Page(path)
+        sitemap = ET.parse(root / "sitemap.xml")
+        ns = {"": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        locations = [loc.text for loc in sitemap.findall("url/loc", ns)]
+        self.assertCountEqual(locations, pages.keys())
+        robots = RobotFileParser()
+        robots.parse((root / "robots.txt").read_text().splitlines())
+        self.assertEqual(robots.site_maps(), [f"{origin}/sitemap.xml"])
+        titles, descriptions = set(), set()
+        for url, page in pages.items():
+            with self.subTest(url=url):
+                self.assertTrue(robots.can_fetch("Googlebot", url))
+                self.assertEqual(page.canonicals, [url])
+                self.assertEqual(len(page.titles), 1)
+                self.assertEqual(len(page.descriptions), 1)
+                for value, seen in (
+                    (page.titles[0], titles),
+                    (page.descriptions[0], descriptions),
+                ):
+                    self.assertTrue(value)
+                    self.assertNotIn(value, seen)
+                    seen.add(value)
+                self.assertCountEqual(
+                    [lang for lang, _ in page.alternates], ["de", "en", "x-default"]
+                )
+                links = dict(page.alternates)
+                self.assertEqual(links[page.language], url)
+                self.assertEqual(links["x-default"], links["de"])
+                for lang in ("de", "en"):
+                    other = pages[links[lang]]
+                    self.assertEqual(other.language, lang)
+                    self.assertCountEqual(other.alternates, page.alternates)
+                if url in (origin + "/", origin + "/en/"):
+                    self.assertEqual(len(page.schemas), 1)
+                    app = json.loads(page.schemas[0])
+                    self.assertEqual(app["@type"], "SoftwareApplication")
+                    self.assertEqual(app["url"], url)
+                    self.assertEqual(app["inLanguage"], page.language)
+                else:
+                    self.assertFalse(page.schemas)
+
     def test_local_website_assets_routes_and_fragments(self):
         root = Path("apps/website")
         pages = {path: Page(path) for path in root.rglob("*.html")}
