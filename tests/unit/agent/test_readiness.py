@@ -180,10 +180,12 @@ class ReadinessTests(unittest.TestCase):
             driver.shortcut.assert_called_once_with("n")
             quartz.CGEventPost.assert_not_called()
 
-    def test_mac_suggestion_panel_is_not_the_keyboard_window(self):
+    def test_mac_without_window_id_requires_unique_focused_bounds(self):
         kit, quartz, ax = Mock(), Mock(), Mock()
+        ax.__bundle__ = Mock()
         with patch.dict(sys.modules, {
-            "Quartz": quartz, "ApplicationServices": ax, "AppKit": kit, "PIL": Mock()
+            "Quartz": quartz, "ApplicationServices": ax, "AppKit": kit, "PIL": Mock(),
+            "objc": Mock(),
         }):
             from agent.platforms.macos.driver import Mac
 

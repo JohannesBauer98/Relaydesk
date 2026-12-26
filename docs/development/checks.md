@@ -35,6 +35,11 @@ Image builds and setup can download dependencies. Tests use synthetic inputs.
 For native platform checks see [native](../../apps/agent/native/README.md). Run those
 separately on each platform. Inspect skipped tests and report coverage gaps.
 
+On macOS, run `.venv-agent/bin/python -m tests.smoke.macos_windows` locally
+with the desktop dependencies installed to verify window ID lookup. The check
+switches focus between two transparent windows in its own process. It sends
+no input, captures no images and leaves other applications in the foreground.
+
 For an intentional API change, edit the model, update all clients and the
 [contract](../contract.md), run `make contracts` and inspect the generated
 diff. Include a realistic synthetic example, compatibility notes and a

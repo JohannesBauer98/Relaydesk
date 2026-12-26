@@ -5,11 +5,13 @@ from importlib import import_module
 import os
 import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, call, patch
 
-from agent.desktop import AppMissing
-from relaydesk_client.errors import Stop
+from agent.desktop import AppMissing, Window
+from agent.workspace import Workspace
+from relaydesk_client.errors import FocusChanged, Stop
 
 
 class PlatformIO(unittest.TestCase):
@@ -20,6 +22,7 @@ class PlatformIO(unittest.TestCase):
             "PIL": self.pil,
             "Quartz": self.quartz,
             "ApplicationServices": Mock(),
+            "objc": Mock(),
             "AppKit": Mock(),
             "Xlib": Mock(),
             "Xlib.display": Mock(),
@@ -422,6 +425,100 @@ class PlatformIO(unittest.TestCase):
         with self.assertRaises(Stop):
             driver.shortcut("a")
         self.assertEqual(win.u.SendInput.call_count, 2)
+
+    def mac_window_fixture(self, bundle="org.example.Reader"):
+        mac = import_module("agent.platforms.macos.driver")
+        driver = mac.Mac(bundle)
+        app = Mock()
+        app.bundleIdentifier.return_value = driver.bundle
+        app.bundleURL.return_value.path.return_value = driver.bundle
+        app.processIdentifier.return_value = 41
+        driver.foreground_app = Mock(return_value=app)
+        focused = Mock()
+        mac.AX.AXUIElementCopyAttributeValue.return_value = (0, focused)
+        mac.AX.AXValueGetValue.return_value = (
+            True,
+            Mock(x=0, y=30, width=1920, height=1050),
+        )
+        mac.AX.__bundle__ = Mock()
+        read_id = Mock()
+
+        def bind(bundle, functions, signatures):
+            functions["_AXUIElementGetWindow"] = read_id
+
+        self.modules["objc"].loadBundleFunctions.side_effect = bind
+        old = dict(
+            kCGWindowOwnerPID=41,
+            kCGWindowNumber=17,
+            kCGWindowLayer=0,
+            kCGWindowBounds=dict(X=0, Y=30, Width=1920, Height=1050),
+        )
+        driver.windows = Mock(return_value=[old, dict(old, kCGWindowNumber=19)])
+        return driver, focused, read_id
+
+    @patch("sys.platform", "darwin")
+    def test_mac_command_n_distinguishes_identical_windows(self):
+        driver, focused, read_id = self.mac_window_fixture("com.apple.Safari")
+        old, new = driver.windows.return_value
+        driver.windows.return_value = [old]
+        driver.handles = Mock(return_value={17})
+        driver.shortcut = Mock(
+            side_effect=lambda _: driver.windows.return_value.append(new)
+        )
+        target = Workspace({"Safari": driver.bundle}, driver, Mock(), restricted=True)
+        target.window = Window(41, 17, 0, 30, 1920, 1050)
+        target.active = "Safari"
+        # A stale focus sample between observations must restart verification.
+        read_id.side_effect = [(0, handle) for handle in (19, 17, 19, 19, 19)]
+        with patch("agent.desktop.time.monotonic", side_effect=range(6)):
+            target.act({"type": "keypress", "keys": ["cmd", "n"]})
+        driver.shortcut.assert_called_once_with("n")
+        self.assertEqual(read_id.call_args_list, [call(focused, None)] * 5)
+        self.assertEqual(target.focus, (41, 19))
+        self.assertEqual(target.owned, {(41, 19)})
+        with self.assertRaisesRegex(Stop, "obscured"):
+            driver.check_point(10, 40, target.window)
+        read_id.side_effect = None
+        read_id.return_value = (0, 17)
+        with self.assertRaises(FocusChanged):
+            target.shortcut("w")
+        driver.shortcut.assert_called_once_with("n")
+        self.quartz.CGEventPost.assert_not_called()
+
+    def test_mac_identical_windows_in_an_app_selected_by_path(self):
+        path = str(Path.cwd() / "Fixture Editor.app")
+        driver, _, read_id = self.mac_window_fixture(path)
+        for handle in (19, 17, 19):
+            read_id.return_value = (0, handle)
+            self.assertEqual(driver.current(), Window(41, handle, 0, 30, 1920, 1050))
+            self.assertEqual(driver.foreground(), (41, handle))
+        app = driver.foreground_app.return_value
+        app.bundleURL.return_value.path.return_value = str(Path.cwd() / "Other.app")
+        with self.assertRaisesRegex(AppMissing, "path"):
+            driver.current()
+        self.quartz.CGEventPost.assert_not_called()
+
+    def test_mac_window_id_must_be_visible_and_belong_to_foreground_process(self):
+        driver, _, read_id = self.mac_window_fixture()
+        old, new = driver.windows.return_value
+        driver.windows.return_value = [
+            old,
+            new,
+            dict(old, kCGWindowNumber=20, kCGWindowOwnerPID=42),
+            dict(old, kCGWindowNumber=21, kCGWindowLayer=1),
+        ]
+        for result in ((1, 17), (0, 0), (0, 20), (0, 21), (0, 99)):
+            with self.subTest(result=result), self.assertRaises(AppMissing):
+                read_id.return_value = result
+                driver.current()
+        ax = self.modules["ApplicationServices"]
+        ax.AXValueGetValue.assert_not_called()
+        ax.AXUIElementCopyAttributeValue.return_value = (1, None)
+        read_id.reset_mock()
+        with self.assertRaises(AppMissing):
+            driver.foreground()
+        read_id.assert_not_called()
+        self.quartz.CGEventPost.assert_not_called()
 
     def test_mac_missing_app_and_unavailable_accessibility_geometry(self):
         mac = import_module("agent.platforms.macos.driver")
