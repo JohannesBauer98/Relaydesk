@@ -30,6 +30,14 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// Reveal bookmarked releases on arrival and when navigating between versions.
+function revealRelease() {
+  const release = document.getElementById(location.hash.slice(1));
+  if (release?.matches(".history details")) release.open = true;
+}
+window.addEventListener("hashchange", revealRelease);
+revealRelease();
+
 // Keep fragment links useful across translations, including chapter and OS choices.
 function languageLinks(search) {
   const hash = document.getElementById(location.hash.slice(1))

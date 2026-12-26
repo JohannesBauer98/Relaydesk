@@ -449,25 +449,46 @@ dialog img {
 .page-intro p {
   max-width: 75ch;
 }
-.history article {
-  display: grid;
-  grid-template-columns: 27% 1fr;
-  gap: 20px;
-  padding-block: 42px;
-  border-bottom: 1px solid var(--line);
+.history details {
+  padding: 0;
   overflow-wrap: anywhere;
 }
+.history summary {
+  display: flex;
+  align-items: center;
+  gap: 12px 20px;
+  padding-block: 20px;
+  font-size: 1rem;
+  font-weight: 400;
+  list-style: none;
+}
+.history summary::-webkit-details-marker {
+  display: none;
+}
+.history summary::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin: 0 6px 5px auto;
+  border: solid var(--v);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.history details[open] summary::after {
+  transform: rotate(225deg);
+  margin-block: 5px 0;
+}
+.history summary:hover h2 {
+  color: var(--v);
+}
 .history h2 {
-  font-size: 1.8rem;
-  margin-bottom: 10px;
+  font-size: 1.5rem;
+  margin: 0;
 }
 .history time {
-  display: block;
   color: #62617a;
 }
 .history small {
-  display: inline-block;
-  margin-top: 12px;
   padding: 3px 11px;
   border-radius: 20px;
   background: #eeeaff;
@@ -485,10 +506,13 @@ dialog img {
 .history li::marker {
   color: var(--v);
 }
-.history article p {
+.history details > div {
+  padding-bottom: 24px;
+}
+.history details p {
   margin-bottom: 12px;
 }
-.history article div + div a {
+.history details a {
   color: #5130c2;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -499,22 +523,17 @@ dialog img {
   font-weight: 600;
 }
 @media (max-width: 700px) {
-  .history article {
-    grid-template-columns: 1fr;
-    padding-block: 28px;
+  .history summary {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 6px 12px;
   }
   .history small {
-    margin: 0;
+    grid-column: 1 / 3;
+    justify-self: start;
   }
-  .history article div:first-child {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-  }
-  .history h2 {
-    margin: 0;
-    font-size: 1.45rem;
+  .history summary::after {
+    grid-area: 1 / 3;
   }
 }
 nav [aria-current="page"] {

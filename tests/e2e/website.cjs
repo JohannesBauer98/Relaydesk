@@ -48,7 +48,15 @@ module.exports = async function website(chrome) {
         assert.equal(await page.locator(".download .install").count(), 5);
       }
       if (route.endsWith("/changelog/")) {
-        assert.equal(await page.locator("article:first-child small").count(), 1);
+        const releases = page.locator(".history details");
+        const older = releases.nth(1);
+        assert.equal(await page.locator(".history details[open]").count(), 1);
+        assert.ok(await releases.first().locator("ul").isVisible());
+        await older.locator("summary").click();
+        assert.ok(await older.locator("ul").isVisible());
+        assert.ok(await releases.first().locator("ul").isVisible());
+        await page.keyboard.press("Enter");
+        assert.ok(await older.locator("ul").isHidden());
       }
       if (route === "/") {
         const primary = page.locator(".actions .btn.primary").first();
@@ -56,6 +64,14 @@ module.exports = async function website(chrome) {
         assert.equal(await primary.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(81, 48, 194)");
         assert.equal(await primary.evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
       }
+    }
+    if (route.endsWith("/changelog/")) {
+      const older = page.locator(".history details").nth(1);
+      const version = await older.getAttribute("id");
+      await page.goto(origin + route + "#" + version);
+      await older.locator("ul").waitFor();
+      await page.reload();
+      await older.locator("ul").waitFor();
     }
     if (route === home) {
       assert.equal(await page.locator("#workflow, #downloads").count(), 0);

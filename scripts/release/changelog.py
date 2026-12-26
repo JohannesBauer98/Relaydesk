@@ -59,18 +59,18 @@ def article(version, url, day, beta, latest, changes, notes, de):
     anchor = f"v{version}"
     items = "\n".join(f"              <li>{inline(line[2:])}</li>" for line in changes)
     guidance = "".join(f"\n            <p>{inline(note)}</p>" for note in notes)
-    return f'''        <article id="{anchor}">
-          <div>
-            <h2><a href="#{anchor}">{anchor}</a></h2>
+    return f'''        <details id="{anchor}"{" open" if latest else ""}>
+          <summary>
+            <h2>{anchor}</h2>
             <time datetime="{day}">{stamp}</time>{badge_html}
-          </div>
+          </summary>
           <div>
             <ul>
 {items}
             </ul>{guidance}
-            <a class="release-link" href="{url}">{label} ↗</a>
+            <a href="#{anchor}">{anchor}</a> · <a class="release-link" href="{url}">{label} ↗</a>
           </div>
-        </article>'''
+        </details>'''
 
 
 def page_shell(prefix, route, title, description):
