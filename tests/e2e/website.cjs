@@ -1,5 +1,47 @@
 const assert = require("node:assert/strict");
+const { readdirSync } = require("node:fs");
 const path = require("node:path");
+
+async function checkScreenshots(page, assets, english) {
+  const manual = page.url().split("#")[0];
+  const figures = await page.locator(".manual figure img").evaluateAll(images =>
+    images.map(image => ({
+      src: image.getAttribute("src"),
+      section: image.closest("[data-tab], article").id,
+    })));
+  assert.ok(figures.length);
+  assert.deepEqual(figures.map(item => item.src).sort(), assets);
+  const dialog = page.getByRole("dialog");
+  for (const { section, src } of figures) {
+    await page.goto(manual + "#" + section);
+    const figure = page.locator(`#${section} figure`).filter({ has: page.locator(`img[src="${src}"]`) });
+    const image = figure.locator("img");
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(img => img.decode());
+    const alt = await image.getAttribute("alt");
+    assert.ok(alt.trim() && (await figure.locator("figcaption").innerText()).trim(), src);
+    assert.ok(await image.evaluate(img =>
+      img.naturalWidth === Number(img.getAttribute("width")) &&
+      img.naturalHeight === Number(img.getAttribute("height")) &&
+      img.getBoundingClientRect().right <= innerWidth), src);
+    const expand = figure.getByRole("button", { name: english ? /Enlarge image/ : /Bild vergrößern/ });
+    await expand.press("Enter");
+    await dialog.waitFor();
+    assert.equal(await dialog.locator("img").getAttribute("src"), src);
+    assert.equal(await dialog.locator("img").getAttribute("alt"), alt);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), src);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await expand.evaluate(button => document.activeElement === button));
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const image = page.locator(".manual figure img:visible");
+  await image.click();
+  await dialog.waitFor();
+  assert.ok((await dialog.locator("img").boundingBox()).width > (await image.boundingBox()).width);
+  await dialog.getByRole("button", { name: english ? /Close/ : /Schließen/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+}
 
 async function checkInterfaceGuide(page) {
   const { pages } = await import("../../apps/console/core/navigation.js");
@@ -38,7 +80,8 @@ module.exports = async function website(chrome) {
   const sections = ["", "docs/", "downloads/", "changelog/"];
   const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
   routes.push("/rechtliches/", "/en/legal/");
-  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/downloads.svg", "/logo.png", "/workflow.png"];
+  const screenshots = readdirSync(path.join(root, "screenshots")).map(file => "/screenshots/" + file).sort();
+  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/downloads.svg", "/logo.png", "/workflow.png", ...screenshots];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -259,6 +302,7 @@ module.exports = async function website(chrome) {
       await page.goBack();
       assert.ok(await page.locator("#agent-macos").isVisible());
       await checkInterfaceGuide(page);
+      await checkScreenshots(page, screenshots, english);
     }
     styles.push(...await page.coverage.stopCSSCoverage());
   }

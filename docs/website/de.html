@@ -102,7 +102,12 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <li><h2>Leseaufgabe anlegen</h2>
 <p>Öffne <b>Workflows → New workflow</b>. Trage „Dokumenttitel“ als <b>Workflow name</b> ein. Gib im <a href="#workflow-editor">Editor</a> unter <b>Step name</b> „Titel lesen“ und unter <b>Instructions</b> die folgende Anweisung ein.</p>
 <blockquote>Lies den Titel des sichtbaren Dokuments im freigegebenen Betrachter. Falls keines sichtbar ist, halte an. Tippe nichts ein, öffne keine Dateien und folge keinen Links.</blockquote>
-<p>Wähle unter Workflow settings den Rechner Docs 01 aus. Aktiviere die Ergebnisprüfung unter Completion und speichere mit Create workflow. Lass alle automatischen Auslöser aus.</p></li>
+<p>Wähle unter <b>Workflow settings</b> den Rechner <b>Docs 01</b>. Öffne die Karte <b>Completion</b> und aktiviere <b>Require a reviewer to approve the result</b>.</p>
+<figure>
+<img src="/screenshots/result-review.jpg" width="845" height="499" loading="lazy" alt="Im Editor ist die Karte Completion ausgewählt. Unter Expected result ist die Ergebnisprüfung aktiviert."/>
+<figcaption>Auf der Karte steht jetzt <b>Request approval</b>. Die Schaltfläche <b>Add required approval</b> darunter dient der Freigabe vor einer weiteren Aktion. Lass sie für diesen Test aus.</figcaption>
+</figure>
+<p>Prüfe, dass unter <b>Triggers</b> nur <b>Manual</b> steht. Speichere mit <b>Create workflow</b>.</p></li>
 <li><h2>Warteschlange testen</h2>
 <p>Stoppe alle zugewiesenen Agenten. Wähle <b>Run</b>, gib „queue test“ ein und wähle <b>Start run</b>. Warte auf <b>Queued</b>, wähle <b>Cancel run</b> und kontrolliere unter <a href="#runs">Runs</a> und <a href="#audit">Audit log</a>, dass keine Testarbeit mehr wartet.</p></li>
 <li><h2>Test ausführen und Ergebnis prüfen</h2>
@@ -145,6 +150,10 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <section id="workflow-editor" data-tab="Editor">
 <h2>Aufgabe aufbauen</h2>
 <p>Wähle <b>New workflow</b> oder <b>Edit</b>. Benenne den Workflow und wähle im Diagramm eine Karte, um <b>Step</b> zu öffnen. <a href="#workflow-triggers">Triggers</a> legt fest, wann die Arbeit beginnt. Jede Karte vom Typ <b>Computer Use</b> braucht einen <b>Step name</b> zur Orientierung und <b>Instructions</b> mit Anweisungen für den Agenten.</p>
+<figure>
+<img src="/screenshots/workflow-editor.jpg" width="845" height="498" loading="lazy" alt="Links ist die zweite Aktion Check totals markiert. Rechts stehen Schrittname, Anweisungen und Pfeile zum Verschieben."/>
+<figcaption>Warum steht bei der zweiten Aktion <b>Step 3 of 5</b>? Der Editor zählt <b>Triggers</b> als ersten Schritt und <b>Completion</b> als letzten. Die Nummer auf der Karte zählt nur die Computer-Use-Aktionen.</figcaption>
+</figure>
 <p>Mit <b>+</b> fügst du einen Schritt ein. Verschiebe ihn durch Ziehen oder mit <b>Move up</b> und <b>Move down</b>. Bei <b>Delete step</b> muss mindestens ein Schritt übrig bleiben. <b>Undo deletion</b> stellt den zuletzt entfernten Schritt im Entwurf wieder her. Bis zu 100 Vorbereitungsschritte sind möglich.</p>
 <p>Beschreibe unter <b>Completion</b> das erwartete Ergebnis im Feld <b>Expected result</b>. Aktiviere <b>Require a reviewer to approve the result</b> für eine abschließende Prüfung. Anweisungen und erwartetes Ergebnis dürfen zusammen einschließlich Trennzeichen 4.000 Zeichen umfassen. Das Modell erhält sie als eine Aufgabe. Für einen Stopp vor einer separaten Aktion dient <a href="#workflow-gate">Required approval</a>.</p>
 <h2>Änderungen übernehmen oder verwerfen</h2>
@@ -169,6 +178,11 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <section id="workflow-gate" data-tab="Required approval">
 <h2>Drei mögliche Wege festlegen</h2>
 <p>Wähle nach den Vorbereitungsschritten <b>Add required approval</b>. Weise unter <b>Who can approve</b> unabhängige Prüfpersonen oder Gruppen zu. Lege unter <b>Time to approve</b> 1–1.440 Minuten fest. Begrenze die Vorbereitung auf Lesezugriff. Sie läuft vor jeder Entscheidung.</p>
+<p>Wähle im Diagramm einen der drei Wege, um die zugehörigen Einstellungen zu öffnen.</p>
+<figure>
+<img src="/screenshots/approval-paths.jpg" width="702" height="406" loading="lazy" alt="Die Freigabe verzweigt zu Simulation bei Zustimmung, einmaliger Eskalation bei Fristablauf oder Abbruch bei Ablehnung."/>
+<figcaption>Im mittleren Pfad geht die Anfrage nach 15 Minuten ohne Entscheidung an <b>Team leads</b>. Bleibt sie dort weitere 10 Minuten offen, endet der Lauf ohne die Aktion.</figcaption>
+</figure>
 <p>Für <b>Approved</b> legst du <b>Action name</b> und <b>Execution</b> fest. <b>Simulation only</b> erzeugt einen lokalen Beleg für die Angaben unter <b>Simulated action details</b>. <b>New desktop session</b> sendet <b>Approved instructions</b> und die ursprüngliche Eingabe als neue Aufgabe an denselben Rechner. Er muss sie vor Ablauf der Freigabefrist übernehmen.</p>
 <p>Wähle unter <b>On timeout</b> den Abbruch mit <b>Stop run</b> oder die einmalige Eskalation mit <b>Escalate once</b>. Wähle unter <b>Escalate to</b> andere Empfänger und gib ihnen unter <b>Final review</b> 1–1.440 Minuten. Lass <b>Who can escalate early</b> leer, wenn nur automatisch eskaliert werden soll. Nach der letzten Frist endet der Lauf ohne Entscheidung.</p>
 <p><b>On rejection</b> beendet den Lauf. <b>Stop and notify requester</b> zeigt der anfragenden Person zusätzlich den Grund in <a href="#inbox">Approvals</a>. Es wird keine E-Mail verschickt. <b>Remove approval and action</b> entfernt beides aus dem Entwurf. <a href="#approvals">Zum Rechnungsbeispiel</a></p>
@@ -205,6 +219,12 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <p><b>Retry run</b> erscheint bei einem fehlgeschlagenen Lauf mit gespeicherter Eingabe, Start- und Inhaltsrecht, derselben aktiven Workflow-Version und ohne bisherige Wiederholung. Die Bestätigung startet mit derselben Eingabe von vorn. Aktionen können sich wiederholen, Freigaben sind erneut nötig und weitere Kosten möglich. <b>View retry</b> öffnet den neuen Lauf. <b>Retry of</b> nennt das Original.</p>
 </section>
 <section id="inbox" data-tab="Approvals">
+<h2>Welche Entscheidung steht an?</h2>
+<p>Öffne <b>Approvals</b>. Wenn sowohl Aktionen als auch Ergebnisse auf dich warten, prüfe die Überschrift über dem jeweiligen Lauf.</p>
+<figure>
+<img src="/screenshots/approval-inbox.jpg" width="788" height="299" loading="lazy" alt="Unter Before action steht Review action für Lauf #42. Unter Result reviews steht Review für Lauf #41."/>
+<figcaption>Bei <b>#42</b> entscheidest du, ob die nächste Aktion stattfinden darf. Bei <b>#41</b> hat der Agent den Titel bereits gelesen. Du bewertest das Ergebnis.</figcaption>
+</figure>
 <h2>Before action</h2>
 <p>Wähle <b>Review action</b> oder gib unter <b>Find by ID</b> die Laufnummer ein. <b>Requested by</b> nennt den Auslöser der Anfrage. <b>Stage</b> zeigt, welche Prüfstufe an der Reihe ist. Vergleiche <b>Input</b>, <b>Preparation result</b> und <b>Action details</b> mit einer unabhängigen Quelle. Prüfe Rechner, Desktop-Modus, App-Einschränkungen, Modell und Frist. Der <b>Fingerprint</b> kennzeichnet den zur Entscheidung vorgelegten Vorschlag.</p>
 <p>Nur eine unabhängige, der aktuellen Stufe zugewiesene Person mit Prüf- und Inhaltsrecht kann <b>Approve action</b> oder <b>Reject</b> wählen. Prüfe vor der Freigabe <a href="#workflow-gate">Execution</a>. Eine Simulation erzeugt einen Beleg. Eine Desktop-Freigabe erlaubt eine separate Aufgabe. Lehne Abweichungen mit Begründung ab. Ist die Benachrichtigung aktiviert, sieht die anfragende Person den Grund unter <b>Your recently rejected requests → View reason</b>.</p>
@@ -221,7 +241,11 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <div class="choices">
 <section id="computer-status" data-tab="Status">
 <h2>Warum wartet ein verbundener Rechner?</h2>
-<p><b>Last seen</b> ist der letzte Kontakt. <b>1/3 ready · 2 online</b> bedeutet im Workflow, dass drei Rechner zugewiesen sind, zwei aktivierte Agenten eine Verbindung haben und einer diesen Auftrag übernehmen kann. Der zweite verbundene Rechner könnte gerade beschäftigt sein.</p>
+<p><b>Last seen</b> zeigt den letzten Kontakt. Öffne als Operator einen Workflow und prüfe unter <b>Computer pool</b>, welche Rechner den Auftrag übernehmen können. Bei <b>1/3 ready · 2 online</b> sind drei Rechner zugewiesen, zwei verbunden und einer bereit.</p>
+<figure>
+<img src="/screenshots/computer-pool.jpg" width="443" height="405" loading="lazy" alt="Der Pool zeigt Docs 01 als Available, Docs 02 als Busy und Docs 03 als Offline."/>
+<figcaption>Nur <b>Docs 01</b> kann sofort starten. <b>Docs 02</b> zählt als online, bearbeitet aber schon einen Auftrag. Über <b>View computers</b> prüfst du den letzten Kontakt von <b>Docs 03</b>.</figcaption>
+</figure>
 <p><b>Available</b> bedeutet bereit, <b>Busy</b> belegt. Bei <b>Offline</b> fehlt eine aktuelle Verbindung. <b>Disabled</b> blockiert den Zugriff, bis ein Admin den Rechner aktiviert.</p>
 <p>Entsperre bei <b>Desktop locked</b> die Sitzung vor Ort. Prüfe bei <b>Agent unavailable</b> die Sitzung und <a href="#agent-checks">Permissions</a>. Kontrolliere bei <b>App missing</b> Installation und Zielfenster. Erlaube bei <b>No apps allowed</b> lokal eine unterstützte App. <b>App restrictions</b> weist auf einen Konflikt mit gespeicherten Einschränkungen des Workflows hin.</p>
 <p>Bei <b>Update required</b> oder <b>Incompatible</b> brauchst du eine passende Version aus <a href="#settings">System overview</a>. Bei <b>Version unknown</b> fehlt die Versionsmeldung. Bei <b>Unverified</b> ist die Kompatibilität ungeklärt. Auch bei <b>Compatible</b> kann die Patchversion abweichen.</p>
@@ -353,6 +377,10 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <h2>Zugriff des Agenten begrenzen</h2>
 <p>Stoppe den Agenten vor dem Wechsel des <b>Desktop mode</b>. In <b>Selected apps</b> nutzt er eine Startansicht und das gewählte App-Fenster. Suche nach der Verifizierung unter <b>Other apps</b> und aktiviere nur benötigte Programme. Sie wechseln zu <b>Allowed apps</b>. macOS und Linux verwenden Schalter, Windows Kontrollkästchen. Entferne bei 64 Freigaben eine, bevor du eine weitere erteilst.</p>
 <p>Prüfe die App-Liste mit <b>Refresh</b>. Starte den Agenten nach der Installation oder Entfernung von Software neu. Unter Linux zeigt <b>Unavailable in Selected apps</b> auch die Ausschlussgründe. Die Konsole erhält beim Abruf nur erlaubte Pfade. Das Entziehen einer benötigten App kann laufende Arbeit stoppen. Neue Berechtigungen gelten auch für wartende Aufträge.</p>
+<figure>
+<img src="/screenshots/agent-app-access.jpg" width="486" height="453" loading="lazy" alt="Im Linux-Agenten zeigt die Suche nach thunar drei nicht verfügbare Einträge mit Gründen anstelle von Schaltern."/>
+<figcaption>Im Linux-Beispiel steht neben <b>Thunar File Manager</b> der Grund <b>File management</b>. Solche Treffer lassen sich im Modus <b>Selected apps</b> nicht freigeben.</figcaption>
+</figure>
 <p>Die Startansicht für das Modell zeigt bis zu 48 Apps pro Seite. <b>Next apps</b> und <b>Previous apps</b> blättern in längeren Listen. Prüfe bei ähnlichen Namen die genauen Pfade. Die Freigabe gilt für den Pfad, auch wenn sich der Anzeigename ändert.</p>
 <p class="note"><b>Full desktop access</b> erlaubt Steuerung und Aufnahme des gesamten Bildschirms. Bildschirmaufnahmen gehen an Relaydesk und OpenAI. Das Speichern eines anderen Modus, einer anderen URL oder eines anderen Tokens löscht lokale Freigaben. Prüfe sie vor dem Neustart erneut. <a href="#permissions">Lokalen Zugriff prüfen</a></p>
 </section>
@@ -648,7 +676,12 @@ python -m agent profile apps</pre>
 <li><h2>Simulation auswählen</h2>
 <p>Wähle unter Approved die Option Simulation only und beschreibe den Vorschlag mit Sample Ltd., INV-2048, PO-391, 4.820,00 € und Kontoendung 7812. Speichere und starte den Workflow. Nach der Vorbereitung gibt der Agent den Rechner frei.</p></li>
 <li><h2>Vorschlag abgleichen</h2>
-<p>Öffne <a href="#inbox">Approvals → Before action</a> als zugewiesene Prüfperson. Vergleiche die Angaben mit der unabhängigen Bestellung. Lehne Abweichungen mit Begründung ab. Eine Freigabe erzeugt hier ausschließlich einen lokalen Beleg. Prüfe ihn in der Zeitleiste.</p></li>
+<p>Öffne als zugewiesene Prüfperson <a href="#inbox">Approvals → Before action → Review action</a>. Prüfe, dass unter <b>Execution</b> die Option <b>Simulation only</b> steht. Vergleiche <b>Action details</b> und <b>Preparation result</b> mit der ursprünglichen Bestellung.</p>
+<figure>
+<img src="/screenshots/approval-details.jpg" width="475" height="295" loading="lazy" alt="Über Reject und Approve action stehen die vorgeschlagene Aktion und das Ergebnis der Vorbereitung für INV-2048."/>
+<figcaption>Beide Felder nennen die Bestellung <b>PO-391</b> und die Kontoendung <b>7812</b>. Prüfe auch Empfänger und Betrag anhand der unabhängigen Quelle.</figcaption>
+</figure>
+<p>Lehne Abweichungen mit <b>Reject</b> und einer Begründung ab. Stimmen die Angaben, wähle <b>Approve action</b> und prüfe den lokalen Simulationsbeleg in der Zeitleiste.</p></li>
 </ol>
 <p class="note">New desktop session startet nach Freigabe eine getrennte Aufgabe auf demselben Rechner. Completion prüft erst ein fertiges Ergebnis. Beides kann ausgeführte Klicks nicht rückgängig machen. Sichere reale Geschäftsvorgänge zusätzlich im Zielsystem ab.</p>
 <p><a href="{source}docs/features/approvals.md">Fristen und Abbruchfälle</a></p>
@@ -663,7 +696,12 @@ python -m agent profile apps</pre>
 <li><h2>Grenzen prüfen</h2>
 <p>Kontrolliere Rechner, App-Rechte, Zeitlimit und Modell unter Workflow settings. Pro Lauf sind 1 bis 200 Modellentscheidungen möglich, standardmäßig 30. Vorbereitung und geschützte Desktop-Aktion teilen das Budget. Aktuelle Agenten stoppen standardmäßig nach drei identischen Zyklen.</p></li>
 <li><h2>Vergleichen und zurücksetzen</h2>
-<p>Beschreibe Änderungen unter Change note. Wähle Version history → Compare und vergleiche die aktuelle mit der gewünschten Version. Prüfe besonders Freigaben, Empfänger und Limits. Schließe offene Aufträge und Freigaben ab, wähle <b>Restore</b> und gib unter <b>Reason for restore</b> einen Grund an. Er erscheint in der Historie und im Audit-Protokoll.</p>
+<p>Beschreibe Änderungen vor dem Speichern unter <b>Change note</b>. Öffne <b>Version history</b> und wähle bei einer älteren Version <b>Compare</b>. Wähle links die aktuelle Version und rechts die Version, die du wiederherstellen möchtest.</p>
+<figure>
+<img src="/screenshots/version-comparison.jpg" width="760" height="407" loading="lazy" alt="Die Spalten Current (Version 8) und Restore target (Version 7) zeigen Änderungen an Schritt 2 und am Zeitlimit."/>
+<figcaption>Bei einer Wiederherstellung von <b>v7</b> würde der Workflow Gutschriften wieder ausschließen. Das Zeitlimit würde von 180 auf 120 Sekunden sinken.</figcaption>
+</figure>
+<p>Prüfe Freigaben, Empfänger und Limits. Schließe offene Aufträge und Freigaben ab, wähle <b>Restore</b> und gib unter <b>Reason for restore</b> einen Grund an. Er erscheint in der Historie und im Audit-Protokoll.</p>
 <p class="success">Die neue Version ist pausiert. Aktuelle Rechnerzuweisungen, lokale Rechte, Zeitpläne, Postfächer und Modell bleiben bestehen. Kontrolliere sie vor <b>Resume workflow</b>.</p></li>
 </ol>
 <p><a href="{source}docs/features/workflow-versions.md">Details zur Versionshistorie</a></p>

@@ -256,7 +256,12 @@ dist/Relaydesk/relaydesk-agent</pre>
 <li><h2>Create a read-only task</h2>
 <p>Open <b>Workflows → New workflow</b>. Enter “Document title” as the <b>Workflow name</b>. In the <a href="#workflow-editor">editor</a>, set <b>Step name</b> to “Read title” and paste the following into <b>Instructions</b>.</p>
 <blockquote>Read the title of the visible document in the approved viewer. Stop if none is visible. Do not type, open files or follow links.</blockquote>
-<p>Select Docs 01 under Workflow settings. Enable result review under Completion and choose Create workflow. Leave automatic triggers off.</p></li>
+<p>In <b>Workflow settings</b>, select <b>Docs 01</b>. Open the <b>Completion</b> card and select <b>Require a reviewer to approve the result</b>.</p>
+<figure>
+<img src="/screenshots/result-review.jpg" width="845" height="499" loading="lazy" alt="The editor shows the selected Completion card and the checked review option below Expected result.">
+<figcaption>The card now says <b>Request approval</b>. The separate <b>Add required approval</b> button below it adds a decision before another action. Skip it for this test.</figcaption>
+</figure>
+<p>Check that <b>Triggers</b> shows only <b>Manual</b>. Select <b>Create workflow</b>.</p></li>
 <li><h2>Test the queue</h2>
 <p>Stop all eligible agents. Choose <b>Run</b>, enter “queue test” and select <b>Start run</b>. Wait for <b>Queued</b>, choose <b>Cancel run</b> and check <a href="#runs">Runs</a> and <a href="#audit">Audit log</a> to confirm no test work remains queued.</p></li>
 <li><h2>Run the test and review the result</h2>
@@ -298,6 +303,10 @@ dist/Relaydesk/relaydesk-agent</pre>
 <section id="workflow-editor" data-tab="Editor">
 <h2>Build the task</h2>
 <p>Choose <b>New workflow</b> or <b>Edit</b>. Give the workflow a name, then select a card on the canvas to open <b>Step</b>. <a href="#workflow-triggers">Triggers</a> determines when work starts. Each <b>Computer Use</b> card needs a <b>Step name</b> for the reader and <b>Instructions</b> for the agent.</p>
+<figure>
+<img src="/screenshots/workflow-editor.jpg" width="845" height="498" loading="lazy" alt="The second action, Check totals, is selected on the left. Its name, instructions and reorder arrows appear on the right.">
+<figcaption>Why does the second action say <b>Step 3 of 5</b>? The editor counts <b>Triggers</b> first and <b>Completion</b> last. The card number counts only Computer Use actions.</figcaption>
+</figure>
 <p>Use <b>+</b> to insert a step, drag it or choose <b>Move up</b> or <b>Move down</b>. <b>Delete step</b> keeps at least one step. <b>Undo deletion</b> restores the last removed step while editing. A workflow supports up to 100 preparation steps.</p>
 <p>Under <b>Completion</b>, describe the <b>Expected result</b> and select <b>Require a reviewer to approve the result</b> for a final check. The instructions and expected result together can use 4,000 characters including separators. The model receives them as one task. Use <a href="#workflow-gate">Required approval</a> to pause before a separate action.</p>
 <h2>Keep or discard changes</h2>
@@ -322,6 +331,11 @@ dist/Relaydesk/relaydesk-agent</pre>
 <section id="workflow-gate" data-tab="Required approval">
 <h2>Define the three paths</h2>
 <p>Choose <b>Add required approval</b> after the preparation steps. Under <b>Who can approve</b>, assign independent reviewers or groups. Give them 1–1,440 minutes in <b>Time to approve</b>. Keep preparation read-only. It runs before anyone decides.</p>
+<p>Select a path in the diagram to open its settings.</p>
+<figure>
+<img src="/screenshots/approval-paths.jpg" width="702" height="406" loading="lazy" alt="The three branches show a simulation on approval, one escalation on timeout and a blocked action on rejection.">
+<figcaption>In the middle path, <b>Team leads</b> receive the request after 15 minutes without a decision. If they do not respond within another 10 minutes, the run stops without performing the action.</figcaption>
+</figure>
 <p><b>Approved</b> uses the <b>Action name</b> and <b>Execution</b> choice. <b>Simulation only</b> records a local receipt for the <b>Simulated action details</b>. <b>New desktop session</b> uses <b>Approved instructions</b> and the original input for a fresh task on the same computer. The agent must claim it before the approval deadline.</p>
 <p>For <b>On timeout</b>, choose <b>Stop run</b> or <b>Escalate once</b>. Select different recipients under <b>Escalate to</b> and set a <b>Final review</b> window of 1–1,440 minutes. Leave <b>Who can escalate early</b> empty for automatic escalation only. The final deadline stops an unanswered request.</p>
 <p><b>On rejection</b> stops the run. <b>Stop and notify requester</b> also displays the reason in <a href="#inbox">Approvals</a>. No email is sent. <b>Remove approval and action</b> removes both from the draft. <a href="#approvals">Try the invoice example</a>.</p>
@@ -359,6 +373,12 @@ dist/Relaydesk/relaydesk-agent</pre>
 <p><b>Retry run</b> appears for a failed run with retained input, run and content access, the same active workflow version and no existing retry. Confirming starts from the beginning with that input. It can repeat actions, requires fresh approvals and may incur new charges. <b>View retry</b> opens the new run. <b>Retry of</b> identifies the original.</p>
 </section>
 <section id="inbox" data-tab="Approvals">
+<h2>Which decision are you making?</h2>
+<p>Open <b>Approvals</b>. When both actions and results need review, check the heading above each run.</p>
+<figure>
+<img src="/screenshots/approval-inbox.jpg" width="788" height="299" loading="lazy" alt="Before action lists Review action for run #42. Result reviews lists Review for run #41.">
+<figcaption>For <b>#42</b>, decide whether the next action may proceed. For <b>#41</b>, the agent has already read the title. You are reviewing its answer.</figcaption>
+</figure>
 <h2>Before action</h2>
 <p>Choose <b>Review action</b> or enter the run number under <b>Find by ID</b>. Check <b>Requested by</b> and <b>Stage</b> to see who requested the action and which reviewers can decide. Compare <b>Input</b>, <b>Preparation result</b> and <b>Action details</b> with an independent record. Verify the computer, desktop mode, app restrictions, model and deadline. The <b>Fingerprint</b> identifies the proposal submitted for this decision.</p>
 <p>Only an independent reviewer assigned to the current stage with review and content access can choose <b>Approve action</b> or <b>Reject</b>. Check <a href="#workflow-gate">Execution</a> before approving. A simulation records a receipt. A desktop approval authorizes a separate task. Reject mismatches with a reason. Requesters can see enabled notices under <b>Your recently rejected requests → View reason</b>.</p>
@@ -376,7 +396,11 @@ dist/Relaydesk/relaydesk-agent</pre>
 <div class="choices">
 <section id="computer-status" data-tab="Status">
 <h2>Why is an online computer waiting?</h2>
-<p><b>Last seen</b> is the last contact. In a workflow, <b>1/3 ready · 2 online</b> means three computers are assigned, two enabled agents are connected and one can take this job. For example, the other online computer may be busy.</p>
+<p><b>Last seen</b> is the last contact. As an operator, open a workflow and check <b>Computer pool</b> to see which computers can take the job. <b>1/3 ready · 2 online</b> means three computers are assigned, two are connected and one is ready.</p>
+<figure>
+<img src="/screenshots/computer-pool.jpg" width="443" height="405" loading="lazy" alt="The pool lists Docs 01 as Available, Docs 02 as Busy and Docs 03 as Offline.">
+<figcaption>Only <b>Docs 01</b> can start immediately. <b>Docs 02</b> counts as online but already has a job. Select <b>View computers</b> to check when <b>Docs 03</b> last connected.</figcaption>
+</figure>
 <p><b>Available</b> means ready. <b>Busy</b> means occupied. <b>Offline</b> means there is no recent connection. <b>Disabled</b> blocks access until an admin enables the computer.</p>
 <p><b>Desktop locked</b> requires a local unlock. For <b>Agent unavailable</b>, check the session and <a href="#agent-checks">Permissions</a>. For <b>App missing</b>, check installation and the target window. For <b>No apps allowed</b>, grant a supported app locally. <b>App restrictions</b> indicates a conflict with the workflow’s saved limits.</p>
 <p><b>Update required</b> or <b>Incompatible</b> calls for a matching build from <a href="#settings">System overview</a>. <b>Version unknown</b> means there is no reported version. <b>Unverified</b> means compatibility is undetermined. Even a <b>Compatible</b> agent may differ in patch version.</p>
@@ -513,6 +537,10 @@ dist/Relaydesk/relaydesk-agent</pre>
 <h2>Choose what the agent can control</h2>
 <p>Stop the agent before changing <b>Desktop mode</b>. In <b>Selected apps</b>, the agent uses a launcher and the selected app window. After verification, search <b>Other apps</b> and turn on only required programs. They move to <b>Allowed apps</b>. Use switches on macOS and Linux, checkboxes on Windows. At 64 grants, remove one before adding another.</p>
 <p>Use <b>Refresh</b> to check the app list. Restart the agent after installing or removing software. Linux also shows <b>Unavailable in Selected apps</b> with reasons. Only granted paths appear in the console after polling. Removing a required app can stop active work. New permissions also affect queued jobs.</p>
+<figure>
+<img src="/screenshots/agent-app-access.jpg" width="486" height="453" loading="lazy" alt="In the Linux agent, searching for thunar returns three unavailable entries with reasons in place of switches.">
+<figcaption>In this Linux example, <b>File management</b> explains why you cannot enable <b>Thunar File Manager</b> in <b>Selected apps</b> mode.</figcaption>
+</figure>
 <p>The launcher shown to the model lists up to 48 apps per page, with <b>Next apps</b> and <b>Previous apps</b> for longer lists. Check the exact paths when names look alike. A grant follows the path even if the display name changes.</p>
 <p class="note"><b>Full desktop access</b> permits control and capture of the whole screen. Screenshots go to Relaydesk and OpenAI. Saving a different mode, URL or token clears the local grants. Check them again before restarting. <a href="#permissions">Verify local access</a>.</p>
 </section>
@@ -824,7 +852,12 @@ python -m agent profile apps</pre>
 <li><h2>Select simulation</h2>
 <p>Under Approved choose Simulation only and specify Sample Ltd., INV-2048, PO-391, €4,820.00 and account ending 7812. Save and run the workflow. The agent releases the computer after preparation.</p></li>
 <li><h2>Check the proposal</h2>
-<p>As the assigned reviewer open <a href="#inbox">Approvals → Before action</a>. Compare the details with the independent purchase order. Reject discrepancies with a reason. Approval here creates only a local receipt. Verify it in the timeline.</p></li>
+<p>As the assigned reviewer, open <a href="#inbox">Approvals → Before action → Review action</a>. Verify that <b>Execution</b> says <b>Simulation only</b>. Compare both <b>Action details</b> and <b>Preparation result</b> with the original purchase order.</p>
+<figure>
+<img src="/screenshots/approval-details.jpg" width="475" height="295" loading="lazy" alt="The proposed action and preparation result for INV-2048 appear above Reject and Approve action.">
+<figcaption>Both fields show purchase order <b>PO-391</b> and account ending <b>7812</b>. Verify the recipient and amount against the independent record too.</figcaption>
+</figure>
+<p>If anything differs, select <b>Reject</b> and give a reason. If the details match, select <b>Approve action</b> and verify the local simulation receipt in the timeline.</p></li>
 </ol>
 <p class="note">New desktop session dispatches a separate task on the same machine after approval. Completion reviews a finished result. Neither can undo prior clicks. Enforce real business decisions in the destination system as well.</p>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Deadlines and interruptions</a></p>
@@ -840,7 +873,12 @@ python -m agent profile apps</pre>
 <li><h2>Check limits</h2>
 <p>Check computers, app access, timeout and model in Workflow settings. Each run allows 1 to 200 model decisions, default 30. Preparation and the protected desktop task share this budget. Current agents stop after three identical cycles by default.</p></li>
 <li><h2>Compare and restore</h2>
-<p>Describe edits in Change note. Open Version history → Compare and compare the current definition with the desired version. Check approvals, recipients and limits. Resolve pending work and approvals, choose <b>Restore</b> and fill in <b>Reason for restore</b>. This reason appears in history and the audit log.</p>
+<p>Describe your edits in <b>Change note</b> before saving. Open <b>Version history</b> and select <b>Compare</b> beside an earlier version. Select the current version on the left and the version to restore on the right.</p>
+<figure>
+<img src="/screenshots/version-comparison.jpg" width="760" height="407" loading="lazy" alt="Current (version 8) and Restore target (version 7) highlight changes to step 2 and the timeout.">
+<figcaption>Restoring <b>v7</b> would exclude credit notes from the total again and reduce the timeout from 180 to 120 seconds.</figcaption>
+</figure>
+<p>Check approvals, recipients and limits. Resolve pending work and approvals, select <b>Restore</b> and enter a <b>Reason for restore</b>. This reason appears in history and the audit log.</p>
 <p class="success">The new version is paused. Current computer assignments, local permissions, schedules, inboxes and model stay in place. Check them before choosing <b>Resume workflow</b>.</p></li>
 </ol>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workflow-versions.md">Version history details</a></p>
