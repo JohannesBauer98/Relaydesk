@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PyInstaller.__main__ import run
 
+output = Path(os.environ.get("RELAYDESK_BUILD_DIR", "dist"))
 args = [
     "--noconfirm",
     "--clean",
@@ -20,9 +21,11 @@ args = [
     "--paths",
     "packages",
     "--workpath",
-    "dist/build",
+    str(output / "build"),
     "--specpath",
-    "dist",
+    str(output),
+    "--distpath",
+    str(output),
 ]
 if sys.platform == "linux":
     args.extend(["--collect-submodules", "Xlib"])
