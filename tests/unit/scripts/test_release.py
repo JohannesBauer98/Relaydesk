@@ -138,6 +138,11 @@ class ReleaseTests(unittest.TestCase):
         sync("99.0.0", write=True)
         sync("99.0.0")
         html = Path("apps/website/en/changelog/index.html").read_text()
+        for prefix in ("", "en"):
+            page = (Path("apps/website") / prefix / "changelog/index.html").read_text()
+            self.assertIn('<details id="v99.0.0" open>', page)
+            self.assertIn(f'<details id="v{self.version}">', page)
+            self.assertEqual(page.count(" open>"), 1)
         self.assertIn("A &amp; &lt;B&gt;", html)
         self.assertIn(f"/releases/tag/v{self.version}", html)
         self.assertEqual(html.count("<small>Latest</small>"), 1)

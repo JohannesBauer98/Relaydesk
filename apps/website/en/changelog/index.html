@@ -72,12 +72,12 @@
         </div>
       </div>
       <div class="wrap history">
-        <article id="v0.2.4">
-          <div>
-            <h2><a href="#v0.2.4">v0.2.4</a></h2>
+        <details id="v0.2.4" open>
+          <summary>
+            <h2>v0.2.4</h2>
             <time datetime="2026-12-26">2026-12-26</time>
             <small>Latest</small>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Configure a separate OpenAI key and model for each workspace. The initial workspace keeps the existing settings. Other workspaces need their own key and model before they can run workflows.</li>
@@ -91,14 +91,14 @@
               <li>Update custom build paths for the new repository layout. Operators can require signatures for prebuilt agent packages. Source ZIPs remain available as a fallback. The optional macOS release mount serves Apple Silicon builds only.</li>
             </ul>
             <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v024">Upgrade and rollback</a> · Back up PostgreSQL, skill exports and the original storage key before applying migrations 008–015. Update the server and agents together.</p>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4">GitHub release ↗</a>
+            <a href="#v0.2.4">v0.2.4</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4">GitHub release ↗</a>
           </div>
-        </article>
-        <article id="v0.2.3">
-          <div>
-            <h2><a href="#v0.2.3">v0.2.3</a></h2>
+        </details>
+        <details id="v0.2.3">
+          <summary>
+            <h2>v0.2.3</h2>
             <time datetime="2026-12-25">2026-12-25</time>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Resolve competing macOS windows using Accessibility focus and Quartz geometry. Keep pointer checks in place when suggestions cover the target.</li>
@@ -106,14 +106,14 @@
               <li>Allow a brief focus transition before capturing the same managed window again. No additional input or permissions are required.</li>
             </ul>
             <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v023">Upgrade and rollback</a></p>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3">GitHub release ↗</a>
+            <a href="#v0.2.3">v0.2.3</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3">GitHub release ↗</a>
           </div>
-        </article>
-        <article id="v0.2.2">
-          <div>
-            <h2><a href="#v0.2.2">v0.2.2</a></h2>
+        </details>
+        <details id="v0.2.2">
+          <summary>
+            <h2>v0.2.2</h2>
             <time datetime="2026-12-25">2026-12-25</time>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Update FastAPI to 0.162.5, Uvicorn to 0.54.0, HTTPX to 0.29.0 and Psycopg to 3.3.10.</li>
@@ -121,14 +121,14 @@
               <li>Keep the 0.2.1 database schema and agent protocol.</li>
             </ul>
             <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v022">Upgrade and rollback</a></p>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.2">GitHub release ↗</a>
+            <a href="#v0.2.2">v0.2.2</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.2">GitHub release ↗</a>
           </div>
-        </article>
-        <article id="v0.2.1">
-          <div>
-            <h2><a href="#v0.2.1">v0.2.1</a></h2>
+        </details>
+        <details id="v0.2.1">
+          <summary>
+            <h2>v0.2.1</h2>
             <time datetime="2026-12-25">2026-12-25</time>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Check compatibility before saving a registration. Review server and agent versions in Settings and see ready and online counts separately across workflow views.</li>
@@ -138,15 +138,15 @@
               <li>Synchronize the German and English website with VERSION and verify all five source archives and both checksum files.</li>
             </ul>
             <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v021">Upgrade and rollback</a></p>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1">GitHub release ↗</a>
+            <a href="#v0.2.1">v0.2.1</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.1">GitHub release ↗</a>
           </div>
-        </article>
-        <article id="v0.2.0">
-          <div>
-            <h2><a href="#v0.2.0">v0.2.0</a></h2>
+        </details>
+        <details id="v0.2.0">
+          <summary>
+            <h2>v0.2.0</h2>
             <time datetime="2026-12-24">2026-12-24</time>
             <small>Public Beta</small>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Configure workspaces, roles and group mappings. Review access and decisions in the audit history.</li>
@@ -158,21 +158,21 @@
               <li>Update FastAPI, Starlette and Pillow. Use Python 3.12 for agents and review <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/SECURITY.md">dependency coverage</a>.</li>
             </ul>
             <p><strong>Upgrade from 0.1.0</strong> — Browser workers and the built-in Google search skill are retired. Migration pauses affected search workflows and cancels their queued jobs. Review existing Computer Use assignments before connecting a desktop worker. Back up PostgreSQL, drain work and review <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-from-v010-to-v020">migration and rollback</a> and <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/approvals.md#upgrade-and-rollback">approval recovery</a> before upgrading. Rebuild agents and reapprove apps locally.</p>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0">GitHub release ↗</a>
+            <a href="#v0.2.0">v0.2.0</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.0">GitHub release ↗</a>
           </div>
-        </article>
-        <article id="v0.1.0">
-          <div>
-            <h2><a href="#v0.1.0">v0.1.0</a></h2>
+        </details>
+        <details id="v0.1.0">
+          <summary>
+            <h2>v0.1.0</h2>
             <time datetime="2026-12-20">2026-12-20</time>
-          </div>
+          </summary>
           <div>
             <ul>
               <li>Initial tagged release.</li>
             </ul>
-            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/tree/v0.1.0">Source on GitHub ↗</a>
+            <a href="#v0.1.0">v0.1.0</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/tree/v0.1.0">Source on GitHub ↗</a>
           </div>
-        </article>
+        </details>
       </div>
     </main>
     <footer class="wrap">
