@@ -9,20 +9,30 @@ from server.core.database import RUN, digest, one, pool, token
 ACTIVE = """id=%s AND agent_id=%s AND lease=%s AND status='running'
           AND expires>clock_timestamp() AND deadline>clock_timestamp()"""
 
+# Use the run's pinned state. A workflow may change after the failure.
+RUN_PHASE = """CASE WHEN approval IS NOT NULL THEN 'approved'
+                   WHEN preparation_hash IS NOT NULL THEN 'preparation'
+                   ELSE 'execution' END"""
+
 
 def active(data, aid):
     return data.id, aid, digest(data.lease)
 
 
-def interrupt(c, where, args, reason, actor="system", status="uncertain"):
+def interrupt(c, where, args, reason, actor="system", status="uncertain", *, failure_code=None):
     # Never reissue a lease after an ambiguous desktop side effect.
     rows = c.execute(
         f"""UPDATE runs SET status=%s,error=%s,finished_at=now(),history='[]',
-                       lease=NULL,step_token=NULL WHERE ({where}) RETURNING id""",
+                       lease=NULL,step_token=NULL WHERE ({where})
+                       RETURNING id, steps, {RUN_PHASE} AS phase""",
         (status, reason, *args),
     )
     for row in rows:
-        audit(c, actor, "run." + status, row["id"], reason=reason)
+        failure = (
+            dict(failure_code=failure_code, step=row["steps"], phase=row["phase"])
+            if failure_code else {}
+        )
+        audit(c, actor, "run." + status, row["id"], reason=reason, **failure)
     return rows.rowcount
 
 
@@ -54,7 +64,8 @@ def finish(c, data, aid):
         f"""UPDATE runs SET status=CASE WHEN %s THEN 'failed'
         WHEN (SELECT require_approval FROM workflows WHERE id=runs.workflow_id) THEN 'pending'
         ELSE 'succeeded' END, result=%s,error=%s,finished_at=now(),history='[]',lease=NULL
-        WHERE {ACTIVE} AND step_token IS NULL RETURNING status, steps, approval IS NULL AND (SELECT approval IS NOT NULL FROM workflows WHERE id=runs.workflow_id) AS prepare""",
+        WHERE {ACTIVE} AND step_token IS NULL RETURNING status, steps, {RUN_PHASE} AS phase,
+        approval IS NULL AND (SELECT approval IS NOT NULL FROM workflows WHERE id=runs.workflow_id) AS prepare""",
         bool(data.error),
         data.result,
         data.error,
@@ -63,9 +74,19 @@ def finish(c, data, aid):
         detail="Lease inactive",
     )
     steps = row.pop("steps")
+    phase = row.pop("phase")
     if row.pop("prepare") and not data.error:
         return approvals.prepare(c, data.id, steps)
-    audit(c, f"agent:{aid}", "run." + row["status"], data.id)
+    failure = {}
+    if data.error:
+        # Existing workers report text. Only recognize fixed messages, never copy
+        # agent-provided error text into the audit.
+        code = {
+            "Workflow step limit reached.": "STEP_LIMIT_REACHED",
+            "Cannot close a pre-existing window.": "WINDOW_NOT_VERIFIED",
+        }.get(data.error, "AGENT_FAILED")
+        failure = dict(failure_code=code, phase=phase, step=steps or None)
+    audit(c, f"agent:{aid}", "run." + row["status"], data.id, **failure)
     return row
 
 

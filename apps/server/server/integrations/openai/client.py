@@ -31,14 +31,14 @@ def _send(api_key, request, metadata):
         if exc.response.status_code == 429:
             code = "RATE_LIMIT"
         raise ModelError(
-            f"OpenAI request failed (HTTP {exc.response.status_code})."
+            f"OpenAI request failed (HTTP {exc.response.status_code}).", code=code
         ) from None
     except httpx.TimeoutException:
         code = "PROVIDER_TIMEOUT"
         metadata["failure"] = "timeout"
-        raise ModelError("OpenAI connection or response error.") from None
+        raise ModelError("OpenAI connection or response error.", code=code) from None
     except (httpx.HTTPError, ValueError, RecursionError):
-        raise ModelError("OpenAI connection or response error.") from None
+        raise ModelError("OpenAI connection or response error.", code=code) from None
     finally:
         event(
             code,

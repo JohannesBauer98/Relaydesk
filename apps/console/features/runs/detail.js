@@ -9,6 +9,7 @@ import { statusTag } from "../../components/status.js";
 import { preparingRun } from "../computers/power.js";
 import { reviewHelp } from "../../core/navigation.js";
 import { eventPanel } from "../audit/events.js";
+import { paintFailure } from "./failure.js";
 
 function runDetail(r) {
   const workflowLabel = nameOf("workflows", r.workflow_id) + (r.workflow_version ? " · v" + r.workflow_version : "");
@@ -28,22 +29,31 @@ function runDetail(r) {
   const retry = r.retry_id
     ? link("runs/" + r.retry_id, "View retry #" + r.retry_id, "arrow-right")
     : retryWorkflow(r)
-      ? btn("retryRun:" + r.id, "Retry run", "rotate-ccw", "primary")
+      ? btn("retryRun:" + r.id, "Retry run", "rotate-ccw")
       : "";
+  const failed = r.status === "failed";
+  const workflow = find("workflows", r.workflow_id)
+    ? link("workflows/" + r.workflow_id, failed ? "View workflow" : "Workflow", "workflow", "bare")
+    : tag("Deleted workflow");
+  const content = failed
+    ? `<div id="run-failure" aria-live="polite"></div>${approvalDetail(r)}
+       ${result ? "<hr><h2>Result</h2>" + textBlock(result) : ""}`
+    : `${preparingRun(r)}<div class="between"><h2>Input</h2>${workflow}</div>${textBlock(r.input)}
+       ${approvalDetail(r)}<hr><h2>Result</h2>${result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
+       ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
+       ${r.status === "pending" ? note(reviewHelp) : ""}
+       ${r.status === "uncertain" ? note("Check the target system for changes before you retry. This job will not run again automatically.") : ""}`;
+  const duration = Date.parse(r.finished_at) - Date.parse(r.started_at);
   return (
     titlebar(
       "Run #" + view.id,
       workflowLabel,
-      statusTag(r.status) +
+      (failed ? "" : statusTag(r.status)) +
         actions +
         (permitted("audit") ? link("audit/" + r.id, "Audit log", "scroll-text") : "") + retry,
+      failed ? statusTag(r.status) : "",
     ) +
-    `<section class="run run-detail"><article>${preparingRun(r)}<div class="between"><h2>Input</h2>${find("workflows", r.workflow_id) ? link("workflows/" + r.workflow_id, "Workflow", "workflow", "bare") : tag("Deleted workflow")}</div>${textBlock(r.input)}
- ${approvalDetail(r)}<hr><h2>Result</h2>${result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`}
- ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
- ${r.status === "pending" ? note(reviewHelp) : ""}
- ${r.status === "uncertain" ? note("Check the target system for changes before you retry. This job will not run again automatically.") : ""}
- </article>
+    `<section class="run run-detail${failed ? " failed-run" : ""}"><article>${content}</article>
  <article><h2>Run details</h2>${details([
    ["Source", r.retry_of ? "Retry of #" + r.retry_of : r.source],
    ["Actor", r.actor],
@@ -51,9 +61,11 @@ function runDetail(r) {
    ["Created", fmt(r.created_at)],
    ["Started", fmt(r.started_at)],
    ["Finished", fmt(r.finished_at)],
+   ...(failed && duration >= 0 ? [["Duration", Math.round(duration / 1000) + " s"]] : []),
    ["Estimated API cost", "—", "run-cost"],
- ])}</article></section>` +
-    eventPanel(r)
+ ])}${failed ? `<div class="between"><h3>Input</h3>${workflow}</div>${textBlock(r.input)}` : ""}</article></section>` +
+    (failed ? '<section id="run-steps"></section>' : "") +
+    eventPanel(r, failed ? rows => paintFailure(r, rows) : null)
   );
 }
 

@@ -46,6 +46,34 @@ Open **OpenAI requests** in a run or the administrator audit log. Each validated
 
 The preview omits headers, image bytes, text content, action arguments and model output. A completed decision records the proposed action types or a result indicator. Compare with `run.step` and `action.started`, `action.completed` or `action.failed` to investigate actual execution. A late response remains visible even if lease validation prevents dispatch.
 
+## Failure codes
+
+When blocked, the model should return exactly `BLOCKED: <code>`. The server
+accepts only the following model observations. They explain why the model
+stopped. They do not prove what the target application did.
+
+| Code | Observation |
+| --- | --- |
+| `HEADING_NOT_VISIBLE` | The required heading was not visible. |
+| `WINDOW_NOT_VERIFIED` | The run could not establish window ownership. The server and agent can also report this when preventing closure. |
+| `SITE_NOT_VERIFIED` | The intended site could not be verified. |
+| `WARNING_VISIBLE` | The application showed a warning. |
+| `TARGET_NOT_VISIBLE` | The required item was not visible. |
+| `MODEL_BLOCKED` | The model stopped without a recognized reason. |
+
+Bare `BLOCKED`, unknown codes and explanations following `BLOCKED:` use
+`MODEL_BLOCKED`. On the initial launcher screen a missing selection keeps
+the specific `APP_NOT_SELECTED` error. A refusal is `MODEL_REFUSED`.
+Only static messages and recognized codes enter the error and audit data.
+No free-form blocker explanation, refusal text or screenshot is retained.
+
+The adapter distinguishes `INVALID_RESULT`, `INVALID_DECISION`,
+`INCOMPLETE_DECISION`, `SAFETY_CHECK`, `UNSUPPORTED_ACTION` and the general
+`MODEL_ERROR` from `RATE_LIMIT`, `PROVIDER_TIMEOUT` and `PROVIDER_FAILED`.
+The server can also report `STEP_LIMIT_REACHED`, `PREPARATION_CHANGED`
+or `AGENT_FAILED`. The latter retains the worker's message on the run
+without copying that text to the audit stream.
+
 ## Estimated API cost
 
 Run details sums token costs across all recorded OpenAI attempts before rounding to four decimal places in USD. Expand a timeline outcome to see input and output costs. Failed decisions with reported usage count too. A dash means no calls, an unfinished attempt, missing usage, an older trace or an unsupported price.

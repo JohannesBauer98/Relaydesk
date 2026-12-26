@@ -1,7 +1,9 @@
 import { esc, icon, row, tag } from "./markup.js";
 
-const titlebar = (title, desc, actions = "") =>
-  `<div class="toolbar"><div><h1>${esc(title)}</h1>${desc ? `<p>${esc(desc)}</p>` : ""}</div><div class="buttons">${actions}</div></div>`;
+const titlebar = (title, desc, actions = "", badge = "") => {
+  const heading = `<h1>${esc(title)}</h1>`;
+  return `<div class="toolbar"><div>${badge ? `<div class="flex">${heading}${badge}</div>` : heading}${desc ? `<p>${esc(desc)}</p>` : ""}</div><div class="buttons">${actions}</div></div>`;
+};
 const list = (rows) => `<div class="list">${rows}</div>`;
 const empty = (iconName, title, text) => list(row(iconName, title, text));
 const joined = (items) => items.join(" · ");

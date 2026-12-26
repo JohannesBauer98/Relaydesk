@@ -101,6 +101,9 @@ class ExternalFlows(unittest.TestCase):
                 gate = self.admin.get("/api/" + path).json()["approval"]
                 if case == "exhausted":
                     self.assertEqual(outcome, {"status": "failed"})
+                    details = self.admin.get("/api/" + path + "/events").json()[-1]["details"]
+                    self.assertEqual(details["failure_code"], "STEP_LIMIT_REACHED")
+                    self.assertEqual((details["phase"], details["step"]), ("preparation", 32))
                     self.assertIsNone(gate)
                     self.assertEqual(self.admin.get("/api/" + path).json()["result"], "")
                     continue
@@ -122,6 +125,8 @@ class ExternalFlows(unittest.TestCase):
                     self.assertEqual(failed["status"], "failed")
                     self.assertEqual(failed["result"], "")
                     self.assertEqual(failed["approval"]["proposal"], "Proposal")
+                    details = self.admin.get("/api/" + path + "/events").json()[-1]["details"]
+                    self.assertEqual((details["phase"], details["step"]), ("approved", 2))
                 elif case == "last step":
                     batch = [{"type": "wait"}]
                     model_step.return_value = (dict(actions=batch, result=None), [dict(actions=batch)])
@@ -133,6 +138,8 @@ class ExternalFlows(unittest.TestCase):
                     self.assertEqual(response.status_code, 409)
                     stopped = self.admin.get("/api/" + path).json()
                     self.assertEqual(stopped["status"], "uncertain")
+                    details = self.admin.get("/api/" + path + "/events").json()[-1]["details"]
+                    self.assertEqual(details["failure_code"], "STEP_LIMIT_REACHED")
                     self.assertIn("budget exhausted", stopped["error"])
                     self.assertEqual(stopped["result"], "")
                     self.assertEqual(query(
@@ -819,7 +826,7 @@ class ExternalFlows(unittest.TestCase):
     @patch("server.workers.routes.LIMIT", 1)
     def test_trace(self):
         from server.integrations.openai import client
-        from tests.unit.server.test_model import call, png, response
+        from tests.unit.server.test_model import call, message, png, response
 
         def create(path, **body):
             r = self.admin.post("/api/" + path, json=body)
@@ -898,6 +905,8 @@ class ExternalFlows(unittest.TestCase):
         self.assertEqual(events[2]["request_id"], step.headers["x-request-id"])
         self.assertEqual(events[3]["details"]["openai_request_id"], "req_123")
         self.assertEqual(events[-2]["details"]["http_status"], 429)
+        self.assertEqual(events[-2]["details"]["failure_code"], "RATE_LIMIT")
+        self.assertEqual(events[-1]["details"], dict(step=2, phase="execution", failure_code="RATE_LIMIT"))
         url = f"/api/audit?run_id={rid}&action=openai.&workflow_id={flow['id']}&agent_id={agent['id']}"
         self.assertEqual(len(self.admin.get(url).json()), 4)
         self.assertEqual(len(self.admin.get(url + "&q=req_123&export=json").json()), 1)
@@ -913,6 +922,49 @@ class ExternalFlows(unittest.TestCase):
             job["lease"],
         ]:
             self.assertNotIn(value, timeline.text + csv.text)
+
+        with patch.object(client.httpx, "post") as send:
+            for text, code in [("HEADING_NOT_VISIBLE", "HEADING_NOT_VISIBLE"),
+                               ("private-screen-text", "MODEL_BLOCKED")]:
+                rid = self.admin.post(
+                    f"/api/workflows/{flow['id']}/run", json={"input": "sample"}
+                ).json()["id"]
+                job = post("claim", platform="linux").json()["job"]
+                send.return_value = response(message("BLOCKED: " + text))
+                failed = post("step", id=rid, lease=job["lease"], image=png(), feedback="")
+                self.assertEqual(failed.status_code, 502)
+                run = self.admin.get(f"/api/runs/{rid}")
+                self.assertEqual(run.json()["status"], "failed")
+                history = self.admin.get(f"/api/runs/{rid}/events")
+                provider, terminal = history.json()[-2:]
+                self.assertEqual(provider["details"]["http_status"], 200)
+                self.assertEqual(provider["details"]["failure_code"], code)
+                self.assertEqual(terminal["details"], dict(step=1, phase="execution", failure_code=code))
+                self.assertEqual(provider["request_id"], terminal["request_id"])
+                self.assertNotIn("private-screen-text", history.text + run.text + failed.text)
+
+        viewer = TestClient(app, headers=HEADERS)
+        self.addCleanup(viewer.close)
+        credentials = dict(username="traceviewer", password=os.environ["BOOTSTRAP_PASSWORD"])
+        create("users", **credentials, role="viewer")
+        viewer.post("/api/login", json=credentials).raise_for_status()
+        restricted = viewer.get(f"/api/runs/{rid}/events").json()
+        self.assertEqual(restricted[-1]["action"], "run.model_failed")
+        self.assertTrue(all(e["action"].startswith("run.") and not e["details"] for e in restricted))
+        self.assertNotIn("error", viewer.get(f"/api/runs/{rid}").json())
+
+        # A failed terminal audit must roll back both the error and the lease release.
+        rid = self.admin.post(f"/api/workflows/{flow['id']}/run", json={"input": "sample"}).json()["id"]
+        job = post("claim", platform="linux").json()["job"]
+        finish = dict(id=rid, lease=job["lease"], result="", error="private-agent-text")
+        with patch("server.runs.lifecycle.audit", side_effect=RuntimeError("test rollback")):
+            self.assertEqual(post("finish", **finish).status_code, 500)
+        self.assertEqual(self.admin.get(f"/api/runs/{rid}").json()["status"], "running")
+        self.assertEqual(post("finish", **finish).json(), {"status": "failed"})
+        history = self.admin.get(f"/api/runs/{rid}/events")
+        self.assertEqual(history.json()[-1]["details"],
+                         dict(step=None, phase="execution", failure_code="AGENT_FAILED"))
+        self.assertNotIn("private-agent-text", history.text)
 
         # A late response remains attributable but cannot release a decision.
         self.configure()

@@ -112,6 +112,14 @@ from an API response or the `request_id` from a technical event. For background
 work, use the run ID and UTC time. Organization administrators can find
 unscoped events such as failed sign-ins in the original workspace.
 
+For failed desktop runs, use the [failure code](../integrations/openai.md#failure-codes)
+in the terminal audit event. A technical `PROVIDER_OK` or HTTP 200 confirms
+the response arrived. Validation can still fail, or the model can report a
+blocker. Compare the attempt and terminal event with the same request ID.
+Failure codes use the existing audit details column. They require no migration,
+backfill or retention change. Deploy the console with the server. Rolling both
+back leaves the additional fields readable in the event log.
+
 During local sign-in, `REQUEST_OK` with status 401 and phase `login` means
 the server requested a second factor. This intermediate response creates
 no session or denial record. Invalid passwords and codes produce `AUTH_DENIED`.

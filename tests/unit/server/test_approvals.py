@@ -71,7 +71,10 @@ class ApprovalTests(unittest.TestCase):
             patch.object(approvals, "audit") as audit,
         ):
             self.assertEqual(approvals.prepare(c, 9, 1), {"status": "failed"})
-            audit.assert_called_once_with(c, "system", "run.failed", 9, reason="Preparation context changed")
+            audit.assert_called_once_with(
+                c, "system", "run.failed", 9, reason="Preparation context changed",
+                phase="preparation", step=1, failure_code="PREPARATION_CHANGED",
+            )
 
     def test_approval_exhaustion_and_expiry_do_not_release_instructions(self):
         from unittest.mock import Mock, patch
