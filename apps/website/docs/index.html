@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="canonical" href="https://www.relaydesk.johannes-bauer.dev/docs/" />
+    <script>
+      if (location.hostname === "relaydesk.johannes-bauer.dev") {
+        const target = new URL(location.href);
+        target.hostname = "www.relaydesk.johannes-bauer.dev";
+        location.replace(target.href);
+      }
+    </script>
+    <title>Relaydesk Dokumentation · Server, Agenten und Workflows</title>
+    <meta
+      name="description"
+      content="Richte Docker Compose ein, verbinde Desktop-Agenten, konfiguriere Workflows und behebe Fehler in Relaydesk."
+    />
+    <link rel="icon" href="/logo.png" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/site.js"></script>
+    <link
+      rel="alternate"
+      hreflang="de"
+      href="https://www.relaydesk.johannes-bauer.dev/docs/"
+    />
+    <link
+      rel="alternate"
+      hreflang="en"
+      href="https://www.relaydesk.johannes-bauer.dev/en/docs/"
+    />
+    <link
+      rel="alternate"
+      hreflang="x-default"
+      href="https://www.relaydesk.johannes-bauer.dev/docs/"
+    />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="/"><img src="/logo.png" alt="" />Relaydesk</a>
+      <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menü</button>
+      <nav id="navigation">
+        <a href="/#workflow">Demo</a>
+        <a href="/docs/" aria-current="page">Dokumentation</a>
+        <a href="/#downloads">Downloads</a>
+        <a href="/changelog/">Changelog</a>
+      </nav>
+      <div class="row">
+        <div class="switch">
+          <a lang="de" href="/docs/" aria-current="page">DE</a
+          ><a lang="en" href="/en/docs/">EN</a>
+        </div>
+        <a
+          class="btn"
+          aria-label="GitHub"
+          href="https://github.com/JohannesBauer98/Relaydesk"
+          ><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.22c0 4.62-2.81 5.63-5.48 5.93.43.37.82 1.1.82 2.22v3.3c0 .32.22.69.83.58A12 12 0 0 0 12 .5"
+            /></svg
+          >GitHub</a
+        >
+      </div>
+    </header>
+    <!-- Generated from docs/website by make sync-release -->
+    <main class="guide wrap">
+      <aside>
+        <div class="tools" hidden>
+          <input type="search" aria-label="Doku durchsuchen" placeholder="Doku durchsuchen"/>
+          <button aria-controls="chapters" aria-expanded="false">Kapitel</button>
+        </div>
+        <nav id="chapters" aria-label="Kapitel">
+<section><h2>Erste Schritte</h2>
+<a href="#server">Server installieren</a>
+<a href="#agent">Agent verbinden</a>
+<a href="#first">Erster Workflow</a>
+</section>
+<section><h2>Konfiguration</h2>
+<a href="#docker">Docker &amp; .env</a>
+<a href="#cli">Agent &amp; CLI</a>
+<a href="#permissions">App-Rechte &amp; Autostart</a>
+<a href="#openai">OpenAI &amp; Daten</a>
+<a href="#access">HTTPS &amp; Anmeldung</a>
+<a href="#teams">Teams &amp; Rollen</a>
+</section>
+<section><h2>Workflows</h2>
+<a href="#triggers">Auslöser</a>
+<a href="#approvals">Freigaben</a>
+<a href="#versions">Versionen &amp; Limits</a>
+<a href="#runs">Läufe &amp; Audit</a>
+</section>
+<section><h2>Betrieb</h2>
+<a href="#hosts">Hosts &amp; VMs</a>
+<a href="#controls">Serverrichtlinien</a>
+<a href="#updates">Backup &amp; Updates</a>
+<a href="#help">Fehler beheben</a>
+</section>
+          <p role="status" hidden></p>
+        </nav>
+      </aside>
+      <div class="manual">
+<article id="server" data-label="Server installieren">
+<div class="trail">Erste Schritte<span>v0.2.4</span></div><h1>Server installieren</h1>
+<p>Starte die Webkonsole und PostgreSQL mit Docker Compose. Für die Installation brauchst du noch keinen OpenAI-Schlüssel.</p>
+<ol>
+<li><h2>Umgebung vorbereiten</h2>
+<p>Du brauchst macOS oder Linux, Python ab 3.9 (empfohlen 3.12) und Docker Compose mit <code>--wait</code>. Entpacke das <a href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-source.zip">Server-ZIP</a> inklusive versteckter Dateien. Öffne den Ordner mit <code>compose.yaml</code> im Terminal.</p>
+<details><summary>Schon eine Installation vorhanden?</summary>
+<p>Beginne mit <a href="#updates">Backup und Updates</a>. Für eine zweite Testinstallation verwende einen separaten Ordner, einen eigenen Compose-Projektnamen und einen freien Port.</p></details></li>
+<li><h2>Konfiguration anlegen und starten</h2>
+<p>Das Startskript legt Zugangsdaten in <code>.relaydesk/</code> an und erhält vorhandene Werte. Halte den Ordner privat. Docker lädt beim ersten Build Images und Python-Pakete.</p>
+<pre data-example="setup">docker compose version
+python3 scripts/init.py
+docker compose up --build -d --wait</pre></li>
+<li><h2>Dienste prüfen</h2>
+<pre data-example="check">docker compose ps -a
+curl -fsS http://127.0.0.1:8787/api/health</pre>
+<p class="success"><b>So erkennst du den Erfolg</b> <code>db</code> und <code>app</code> melden <code>healthy</code>, <code>migrate</code> endet mit Code 0. Die API antwortet mit <code>{"ok":true}</code>.</p>
+<details><summary>Keine Antwort auf Port 8787?</summary>
+<p>Prüfe, ob Docker läuft. Vergleiche den Port in der Ausgabe mit <code>RELAYDESK_PORT</code>. Falls die App fehlt, prüfe zuerst die <a href="#help">Migrationsprotokolle</a>.</p></details></li>
+<li><h2>Zum ersten Mal anmelden</h2>
+<p>Öffne auf dem Docker-Rechner <code>http://127.0.0.1:8787</code>. Lies im lokalen Editor nur <code>BOOTSTRAP_PASSWORD</code> aus <code>.relaydesk/app.env</code>. Melde dich als <code>admin</code> an. Ändere das Passwort unter <b>Settings → Change password</b>. Das Startpasswort gilt nur bei der Kontoerstellung. Richte vor dem Fernzugriff <a href="#access">HTTPS</a> ein.</p></li>
+</ol>
+<a class="next" href="#agent">Weiter · Agent verbinden</a></article>
+
+
+<article id="agent" data-label="Agent verbinden">
+<div class="trail">Erste Schritte<span>v0.2.4</span></div><h1>Agent verbinden</h1>
+<p>Der Agent läuft auf dem Rechner, der die Aufgabe ausführt. Verwende ein eigenes Standardkonto in einer entsperrten Testsitzung mit einem Bildschirm.</p>
+<ol>
+<li><h2>Rechner registrieren</h2>
+<p>Öffne in der Webkonsole <b>Computers → Add computer</b>. Nenne den Rechner Docs 01 und wähle sein tatsächliches Betriebssystem. Bewahre den einmal angezeigten Token privat auf. Ein Download allein registriert keinen Rechner.</p></li>
+<li><h2>Paket für den Zielrechner wählen</h2>
+<p>Die öffentlichen ZIPs enthalten Quellcode. Entpacke das ganze Archiv und führe die Befehle im entpackten Verzeichnis auf dem Zielsystem aus. Verwende Python 3.12. Wenn deine Organisation bereits einen geprüften Build derselben Version anbietet, überspringe den Build.</p>
+<div class="choices">
+<section id="agent-macos" data-tab="macOS">
+<h3>macOS</h3>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-macos-source.zip">Quellcode für macOS</a> · Ab macOS 13 mit Xcode-Kommandozeilentools. Erstelle erst den Python-Helfer, dann die lokal signierte Test-App.</p>
+<pre data-example="worker">python3.12 -m venv .venv-agent
+.venv-agent/bin/python -m pip install -r apps/agent/requirements/gui.txt
+.venv-agent/bin/python scripts/build/build_worker.py</pre><pre data-example="macos">apps/agent/native/macos/check.sh
+apps/agent/native/macos/build.sh dist/relaydesk-worker dist
+codesign --verify --deep --strict --verbose "dist/Relaydesk Agent.app"</pre>
+<p>Öffne <code>dist/Relaydesk Agent.app</code>. Erlaube Bedienungshilfen und Bildschirmaufnahme über Open Settings. Beende die App vollständig und öffne sie erneut. Prüfe nach einem Update beide Rechte noch einmal.</p>
+</section>
+<section id="agent-windows" data-tab="Windows">
+<h3>Windows</h3>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-windows-source.zip">Quellcode für Windows</a> · Nutze Windows x64, das .NET 8 SDK und PowerShell.</p>
+<pre data-example="windows" data-shell="PowerShell">py -3.12 -m venv .venv-agent
+.venv-agent\Scripts\python.exe -m pip install -r apps/agent/requirements/gui.txt
+.venv-agent\Scripts\python.exe scripts/build/build_worker.py
+dotnet run --project apps/agent/native/windows/tests/ProtocolTests.csproj
+dotnet publish apps/agent/native/windows/Relaydesk.csproj -c Release -r win-x64 --self-contained true -o dist/Relaydesk
+Copy-Item dist/relaydesk-worker dist/Relaydesk/worker -Recurse</pre>
+<p>Lass alle Dateien aus <code>dist/Relaydesk</code> zusammen. Starte Relaydesk.exe und die Zielanwendung in derselben interaktiven Sitzung ohne Administratorrechte.</p>
+</section>
+<section id="agent-linux" data-tab="Linux X11">
+<h3>Linux X11</h3>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-linux-source.zip">Quellcode für Linux</a> · Du brauchst lokales X11, logind, XTEST, Composite, einen EWMH-Fenstermanager und eine D-Bus-Benutzersitzung mit entsperrtem Secret-Service-Schlüsselbund. Wayland wird nicht unterstützt. Installiere auf Debian auch <code>binutils python3-gi gir1.2-gtk-3.0 xdotool</code>.</p>
+<pre data-example="worker">python3.12 -m venv .venv-agent
+.venv-agent/bin/python -m pip install -r apps/agent/requirements/gui.txt
+.venv-agent/bin/python scripts/build/build_worker.py</pre><pre data-example="linux">mkdir dist/Relaydesk
+cp apps/agent/native/linux/relaydesk-agent apps/agent/native/linux/login.py dist/Relaydesk/
+mkdir dist/Relaydesk/branding
+cp apps/agent/native/branding/waypoints.png apps/console/vendor/LUCIDE-LICENSE.txt dist/Relaydesk/branding/
+mv dist/relaydesk-worker dist/Relaydesk/worker
+dist/Relaydesk/relaydesk-agent</pre>
+<p>Der letzte Befehl öffnet den Agenten. Prüfe unter App access, warum ein ausgegrautes Programm nicht verfügbar ist.</p>
+</section>
+<section id="agent-cli" data-tab="CLI">
+<h3>CLI</h3>
+<p>Im Terminal gelten eigene Startoptionen. Folge ab hier der <a href="#cli">CLI-Anleitung</a>. Richte Token-Datei und Vorschau ein. Warte vor dem Start auf den Warteschlangentest.</p>
+</section>
+</div></li>
+<li><h2>Verbindung in der App testen</h2>
+<p>Trage Konsolenadresse und Token ein. Auf demselben Rechner ist <code>http://127.0.0.1:8787</code> möglich. Sonst benötigst du <a href="#access">HTTPS</a> ohne Unterpfad. Wähle <b>App access → Selected apps</b> und dann <b>Verify and save</b>.</p>
+<p class="success">Die Prüfung bestätigt Token, Plattform und Version. Der Agent nimmt dabei keine Arbeit an. Bei einer Versionsabweichung ersetze die gesamte App durch den passenden Build und behalte die Registrierung.</p></li>
+<li><h2>Einzelne Apps erlauben</h2>
+<p>Erlaube unter App access nur den unterstützten Dokumentbetrachter für den Test. Lass den Agenten bis zur Prüfung der Warteschlange gestoppt. Ob der Rechner bereit ist, siehst du nach dem Start unter <b>Settings → System overview</b>.</p>
+<p>Ein Rechner darf nur einen laufenden Agenten pro Registrierung haben. Unter macOS wurde ein Safari-Lauf live getestet. Windows und Linux wurden automatisiert geprüft, die Live-Steuerung durch das Modell steht dort noch aus.</p></li>
+</ol>
+<a class="next" href="#first">Weiter · Erster Workflow</a></article>
+
+
+<article id="first" data-label="Erster Workflow">
+<div class="trail">Erste Schritte<span>v0.2.4</span></div><h1>Erster Workflow</h1>
+<p>Lass den Agenten den Titel eines geöffneten Testdokuments lesen. Verwende ausschließlich Beispieldaten.</p>
+<p class="note">Für einen echten Lauf sendet der Server Bildschirmaufnahmen und Aufgabeninhalte an OpenAI. Es können API-Kosten entstehen. <a href="#openai">Datenfluss und Kosten</a></p>
+<ol>
+<li><h2>Modell auswählen</h2>
+<p>Öffne als Admin im Arbeitsbereich <b>Settings → OpenAI → Edit settings</b>. Trage einen eigenen Projektschlüssel ein, wähle Load models und speichere ein Modell mit Computer Use. Auch der Warteschlangentest braucht einen gültigen Schlüssel.</p></li>
+<li><h2>Leseaufgabe anlegen</h2>
+<p>Öffne <b>Workflows → New workflow</b>. Vergib den Namen „Dokumenttitel“ und gib im ersten Schritt die folgende Anweisung ein.</p>
+<blockquote>Lies den Titel des sichtbaren Dokuments im freigegebenen Betrachter. Falls keines sichtbar ist, halte an. Tippe nichts ein, öffne keine Dateien und folge keinen Links.</blockquote>
+<p>Wähle unter Workflow settings den Rechner Docs 01 aus. Aktiviere die Ergebnisprüfung unter Completion und speichere mit Create workflow. Lass alle automatischen Auslöser aus.</p></li>
+<li><h2>Warteschlange testen</h2>
+<p>Stoppe alle zugewiesenen Agenten. Wähle Run und gib „queue test“ ein. Warte auf Queued, brich den Auftrag ab und kontrolliere unter Runs und Audit log, dass keine Testarbeit mehr wartet.</p></li>
+<li><h2>Test ausführen und Ergebnis prüfen</h2>
+<p>Öffne das Testdokument, prüfe die lokalen Rechte und wähle Start agent oder starte die <a href="#cli">CLI</a>. Prüfe den Online-Status unter Computers. Starte den Workflow erneut und vergleiche die Antwort unter Runs → Details mit dem Dokument.</p>
+<p class="success">Bei aktivierter Ergebnisprüfung erscheint das Ergebnis unter Approvals. Entscheide dort und beende den Test mit Stop agent. Bei Fehlern prüfe vor einem neuen Versuch den Zustand der App.</p></li>
+</ol>
+<a class="next" href="#docker">Weiter · Docker &amp; .env</a></article>
+
+<article id="docker" data-label="Docker &amp; .env">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>Docker &amp; .env</h1>
+<p>Die Standardinstallation braucht keine eigene .env. Docker Compose liest optionale Überschreibungen im Projektordner. Die Zugangsdaten erzeugt das Startskript getrennt davon.</p>
+<div class="choices">
+<section id="docker-env" data-tab="Variablen">
+<h2>Variablen und Standardwerte</h2>
+<dl>
+<dt id="ref-RELAYDESK_PORT">RELAYDESK_PORT</dt><dd><b>8787</b> · Lokaler Port auf 127.0.0.1. Der interne Port bleibt 8787. Passe die Adresse im Browser, beim Agenten und beim externen Healthcheck an.</dd>
+<dt id="ref-RELAYDESK_CONFIG">RELAYDESK_CONFIG</dt><dd><b>.relaydesk</b> · Ordner für die drei geschützten Dateien. Exportiere einen abweichenden Pfad in der Shell vor Initialisierung und Start. init.py liest die .env nicht selbst.</dd>
+<dt id="ref-COOKIE_SECURE">COOKIE_SECURE</dt><dd><b>false</b> · Für <a href="#access">HTTPS</a> dauerhaft auf true setzen.</dd>
+<dt id="ref-RELAYDESK_DIAGNOSTICS">RELAYDESK_DIAGNOSTICS</dt><dd><b>on</b> · debug ergänzt 15 Minuten lang Zeitmessungen. Entferne den Wert danach. off deaktiviert den Python-Protokollschreiber. Das Audit-Protokoll bleibt unabhängig.</dd>
+<dt id="ref-RELAYDESK_DB_POOL_SIZE">RELAYDESK_DB_POOL_SIZE</dt><dd><b>16</b> · Obergrenze der Datenbankverbindungen pro App-Prozess. Berücksichtige alle Prozesse bei der Kapazitätsplanung.</dd>
+<dt id="ref-RELAYDESK_INFERENCE_LIMIT">RELAYDESK_INFERENCE_LIMIT</dt><dd><b>8</b> · Gleichzeitige Modellanfragen pro Prozess. Prüfe bei langen Wartezeiten zuerst Modellkontingent und Auslastung der Rechner.</dd>
+</dl>
+<h3>Beispiel für einen anderen Port</h3>
+<p>Ergänze in der bestehenden .env neben compose.yaml die folgende Zeile. Beende zuvor aktive Aufträge.</p>
+<pre data-shell=".env">RELAYDESK_PORT=8888</pre>
+<pre>docker compose up -d --wait
+curl -fsS http://127.0.0.1:8888/api/health</pre>
+<p>Erwarte <code>{"ok":true}</code>. Entferne für die Rückkehr zum Standard die Überschreibung, erstelle die Dienste erneut und prüfe Port 8787.</p>
+</section>
+<section id="docker-files" data-tab="Dateien">
+<h2>Was gehört wohin?</h2>
+<dl>
+<dt id="ref-database.env">database.env</dt><dd>Zugang für PostgreSQL und die Migration. Nur der Migrationsdienst benötigt die Eigentümerrechte für das Schema.</dd>
+<dt id="ref-app.env">app.env</dt><dd>Enthält HOOK_MASTER und BOOTSTRAP_PASSWORD. Eine nachträgliche Änderung setzt kein bestehendes Passwort zurück. Füge hier bei Bedarf RELAYDESK_CONTROLS hinzu.</dd>
+<dt id="ref-runtime.env">runtime.env</dt><dd>Enthält APP_DB_PASSWORD und OPENAI_STORAGE_KEY. Sichere den Originalschlüssel getrennt von der Datenbank. Bei Verlust lassen sich gespeicherte Zugangsdaten nicht mehr entschlüsseln.</dd>
+<dt id="ref-OPENAI_API_KEY">OPENAI_API_KEY / OPENAI_MODEL</dt><dd>Nur für den Erstimport im ersten Arbeitsbereich. Pflege Schlüssel und Modell danach unter Settings → OpenAI. Prüfe die Werte und entferne die alten Variablen aus der Bereitstellung.</dd>
+</dl>
+<p class="note">Verteile nur saubere Quellcodepakete. Zugangsdaten, die aufgelöste Compose-Konfiguration, Datenbanksicherungen und lokale Profile bleiben privat.</p>
+</section>
+<section id="docker-services" data-tab="Dienste &amp; Volumes">
+<h2>Startreihenfolge und Speicher</h2>
+<ol>
+<li><h3>db</h3><p>PostgreSQL 17 speichert Aufträge, Ergebnisse und Audit-Ereignisse im Volume data. Veröffentliche den Datenbankport nicht.</p></li>
+<li><h3>migrate</h3><p>Wartet auf eine gesunde Datenbank und aktualisiert das Schema. Exited (0) ist der erwartete Abschluss. Bei Fehlern zuerst die Migrationsprotokolle prüfen.</p></li>
+<li><h3>app</h3><p>Startet nach erfolgreicher Migration. Stellt Konsole und API bereit, überwacht Auslöser und verwaltet die Warteschlange. Der Desktop-Agent läuft außerhalb des Containers.</p></li>
+</ol>
+<p>Das Volume skills enthält aus PostgreSQL erzeugte Exporte. Bearbeite sie im Workflow-Editor. Im Volume diagnostics liegen die technischen Protokolle von app und migrate. Ein anderer Compose-Projektname kann neue, leere Volumes erzeugen.</p>
+</section>
+<section id="docker-sso" data-tab="SSO">
+<h2>OpenID Connect über Compose</h2>
+<p>Wähle Use deployment settings in der Konsole. Hinterlege die Werte in der geschützten Umgebung des Servers und erstelle den App-Container neu.</p>
+<dl>
+<dt id="ref-SSO_ISSUER">SSO_ISSUER</dt><dd>Exakte URL des Mandanten. Leer, solange kein Anbieter konfiguriert ist.</dd>
+<dt id="ref-SSO_CLIENT_ID">SSO_CLIENT_ID</dt><dd>Anwendungs-ID der registrierten Webanwendung.</dd>
+<dt id="ref-SSO_CLIENT_SECRET">SSO_CLIENT_SECRET</dt><dd>Geheimer Wert der Webanwendung. Beachte das Ablaufdatum. Nur auf dem Server hinterlegen.</dd>
+<dt id="ref-SSO_REDIRECT_URI">SSO_REDIRECT_URI</dt><dd>Registrierte HTTPS-Adresse mit <code>/api/sso/callback</code>.</dd>
+<dt id="ref-SSO_LABEL">SSO_LABEL</dt><dd>Anzeigename, standardmäßig Microsoft Entra ID.</dd>
+<dt id="ref-SSO_REQUIRED_CLAIM">SSO_REQUIRED_CLAIM</dt><dd>Zu prüfendes Attribut, standardmäßig roles.</dd>
+<dt id="ref-SSO_REQUIRED_VALUE">SSO_REQUIRED_VALUE</dt><dd>Erforderlicher Wert, standardmäßig Relaydesk.User.</dd>
+<dt id="ref-SSO_ALLOW_ALL">SSO_ALLOW_ALL</dt><dd><b>false</b> · Lass die Prüfung der zugewiesenen Rolle aktiv.</dd>
+</dl>
+<p><a href="#access">Anmeldung testen und Wiederherstellung planen</a></p>
+</section>
+</div>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/compose.yaml">compose.yaml auf GitHub</a></p>
+<a class="next" href="#cli">Weiter · Agent &amp; CLI</a></article>
+
+
+<article id="cli" data-label="Agent &amp; CLI">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>Agent im Terminal</h1>
+<p>Die CLI läuft ohne grafische Agenten-App. Desktop-Aufgaben benötigen weiterhin eine entsperrte Sitzung und die lokalen Systemrechte. Verwende dieselbe Registrierung nie gleichzeitig in App und CLI.</p>
+<ol>
+<li><h2>Umgebung mit Python 3.12 einrichten</h2>
+<p>Entpacke das <a href="https://github.com/JohannesBauer98/Relaydesk/releases/download/v0.2.4/Relaydesk-v0.2.4-cli-source.zip">CLI-ZIP</a> und öffne den Ordner mit agent.py.</p>
+<div class="choices">
+<section id="cli-unix" data-tab="macOS / Linux X11">
+<h3>macOS / Linux X11</h3>
+<pre data-example="cli">python3.12 -m venv .venv-agent
+.venv-agent/bin/python -m pip install -r apps/agent/requirements/desktop.txt
+mkdir -p .relaydesk
+chmod 700 .relaydesk</pre>
+<p>Speichere den Token aus <a href="#agent">Computers → Add computer</a> ohne weitere Zeichen als private UTF-8-Datei in .relaydesk/agent.token. Beschränke die Dateirechte und zeige die lokale App-Liste an.</p>
+<pre>chmod 600 .relaydesk/agent.token
+.venv-agent/bin/python -m agent --managed-apps --list-desktop-apps</pre>
+</section>
+<section id="cli-windows" data-tab="Windows">
+<h3>Windows PowerShell</h3>
+<pre data-example="powershell" data-shell="PowerShell">py -3.12 -m venv .venv-agent
+.venv-agent\Scripts\python.exe -m pip install -r apps/agent/requirements/desktop.txt
+New-Item -ItemType Directory -Force .relaydesk</pre>
+<p>Speichere nur den Token als UTF-8 ohne BOM in .relaydesk/agent.token. Beschränke die Dateirechte auf das Agentenkonto.</p>
+<pre data-shell="PowerShell">.venv-agent\Scripts\python.exe -m agent --managed-apps --list-desktop-apps</pre>
+</section>
+</div></li>
+<li><h2>Pfad prüfen</h2>
+<p>Die Vorschau nimmt keinen Auftrag an. Kopiere den genauen Pfad eines unterstützten Dokumentbetrachters. Erlaube keine Terminals, Skripteditoren, Systemeinstellungen oder Passwortmanager.</p>
+<p>Schließe vor dem nächsten Befehl den <a href="#first">Warteschlangentest</a> ab. Prüfe, dass keine unbeabsichtigten Aufträge warten.</p></li>
+<li><h2>Einen Auftrag annehmen</h2>
+<p>Ersetze URL und APP_PATH. Nutze unter Windows statt .venv-agent/bin/python den oben gezeigten Pfad zur python.exe. Für einen lokalen Server auf demselben Rechner ist http://127.0.0.1:8787 erlaubt.</p>
+<pre>.venv-agent/bin/python -m agent --url https://relaydesk.example.com --managed-apps --allow-app "APP_PATH" --token-file .relaydesk/agent.token --once</pre>
+<p class="success">Prüfe unter Computers den Status. Der Prozess wartet auf einen Auftrag und endet nach dessen Bearbeitung. Ein nicht unterstützter Pfad führt vor dem Abruf zu Exit-Code 1.</p></li>
+</ol>
+<h2>Startoptionen</h2>
+<dl>
+<dt id="ref-url">--url</dt><dd>Konsolenadresse ohne Unterpfad. Alternativ RELAYDESK_URL. Der Client folgt keinen Weiterleitungen.</dd>
+<dt id="ref-token-file">--token-file</dt><dd>Hat Vorrang vor RELAYDESK_AGENT_TOKEN. Gib nie den Token selbst als Befehlsargument ein. Der Direktstart liest kein gespeichertes Profil.</dd>
+<dt id="ref-managed-apps">--managed-apps</dt><dd>Gib pro Pfad einmal --allow-app an. Ohne Pfade sind keine Apps freigegeben. Ändere die Liste bei einem Direktstart durch Stoppen und Neustart.</dd>
+<dt id="ref-desktop-app">--desktop-app NAME=TARGET</dt><dd>Alternative für explizit festgelegte Apps mit eindeutigen Namen und lokalen Zielen.</dd>
+<dt id="ref-app">--app</dt><dd>Ein Vordergrundfenster unter macOS oder Windows.</dd>
+<dt id="ref-desktop">--desktop</dt><dd>Vollzugriff mit Aufnahmen des gesamten Bildschirms. Wähle genau einen der vier Zugriffsmodi.</dd>
+<dt id="ref-once">--once / --stop-file</dt><dd>Ohne --once fragt der Agent fortlaufend an. Lege zum kooperativen Stopp ~/.relaydesk-stop oder die Datei aus --stop-file an. Entferne die Datei erst vor dem nächsten Start.</dd>
+</dl>
+<details><summary>Gespeichertes Profil mit der App teilen</summary>
+<p>Installiere in der virtuellen Umgebung <code>apps/agent/requirements/profile.txt</code> über pip install -r. Prüfe Systemrechte lokal mit profile checks. Ersetze die Adresse und führe in der aktivierten Umgebung aus.</p>
+<pre>python -m agent profile checks
+python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token --mode managed
+python -m agent profile load
+python -m agent profile apps</pre>
+<p>Erlaube oder entziehe Zugriff mit profile apps --allow oder --deny und dem exakten Pfad. Prüfe die Warteschlange vor profile start. Ein Moduswechsel löscht lokale Freigaben. profile forget entfernt das Profil. Deaktiviere den Rechner zusätzlich in der Konsole, um den Zugriff zu widerrufen.</p>
+</details>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/apps/agent/README.md">Plattformdetails und CLI-Beispiele</a></p>
+<a class="next" href="#permissions">Weiter · App-Rechte &amp; Autostart</a></article>
+
+
+<article id="permissions" data-label="App-Rechte &amp; Autostart">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>Lokale Rechte und Autostart</h1>
+<p>Der Agent prüft auf dem Rechner selbst, welche Apps er bedienen darf. Die Webkonsole zeigt den letzten Bericht. Änderungen nimmst du am Rechner vor.</p>
+<ol>
+<li><h2>Zugriff eingrenzen</h2>
+<p>Stoppe den Agenten. Wähle unter App access → Desktop mode die Option Selected apps und bestätige mit Verify and save. Suche in Other apps nach dem Programm und aktiviere es. Es wechselt zu Allowed apps. Maximal 64 Apps pro Profil sind möglich.</p>
+<p class="note">Full desktop access gibt den gesamten Bildschirm frei. Ein gespeicherter Wechsel von Modus, Adresse oder Token löscht lokale Freigaben. Prüfe bei der Rückkehr zu Selected apps alle Pfade erneut.</p></li>
+<li><h2>Wirkung kontrollieren</h2>
+<p>Prüfe nach dem nächsten Abruf unter Computers → Desktop agents → Edit → App access den Bericht. Bei laufenden Jobs oder offline kann er veraltet sein. Eine neue Freigabe gilt auch für wartende Aufträge. Trenne Rechner mit unterschiedlichen Schutzanforderungen.</p>
+<p>Entziehst du während eines Auftrags eine benötigte Freigabe, stoppt er bei der nächsten Berechtigungsprüfung. Prüfe, welche Änderungen bereits erfolgt sind.</p></li>
+<li><h2>Hintergrundbetrieb einrichten</h2>
+<p>Aktiviere den Start bei Anmeldung erst nach einem beaufsichtigten Test. Unter macOS und Linux kann auch das erneute Öffnen den Abruf starten. Unter Windows übernimmt dies der registrierte Anmeldebefehl. Die Symbole unter Background activity sind unabhängig davon.</p>
+<p>Ein geschlossenes Fenster beendet keinen laufenden Agenten. Verwende Stop agent und warte auf ausstehende Anfragen. Deaktiviere Autostart vor einer Deinstallation. Stoppe vor einem Tokenwechsel den Agenten, rotiere den Token unter Computers und prüfe danach das neue Profil.</p></li>
+</ol>
+<a class="next" href="#openai">Weiter · OpenAI &amp; Daten</a></article>
+
+
+<article id="openai" data-label="OpenAI &amp; Daten">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>OpenAI, Daten und Kosten</h1>
+<p>Konsole und Datenbank laufen bei dir. Für Computer Use fragt dein Server ein Modell bei OpenAI an. Die Rechnungsdemo auf dieser Website läuft dagegen vollständig im Browser.</p>
+<ol>
+<li><h2>Eigenes Projekt pro Arbeitsbereich</h2>
+<p>Prüfe Projektzugriff, Kontingent und Budget. Öffne Settings → OpenAI → Edit settings als Admin des Arbeitsbereichs. Verwende einen eigenen Schlüssel, wähle Load models und speichere ein Modell mit Computer Use. Speichern prüft den Modellzugriff bei OpenAI. Der erste erfolgreiche Lauf bestätigt die Desktop-Funktion.</p>
+<p>Der Schlüssel bleibt auf dem Server. Relaydesk speichert ihn verschlüsselt in PostgreSQL. Hinterlege ihn niemals im Agenten. Prüfe beim Wechsel das angezeigte Schlüsselende und einen beaufsichtigten Test, bevor du den alten Schlüssel entziehst.</p></li>
+<li><h2>Bildschirminhalte kontrollieren</h2>
+<p>Der Agent sendet Aufnahmen an Relaydesk. Der Server übermittelt sie zusammen mit Anweisungen, Eingaben und letzten Aktionen an OpenAI. Auch andere sichtbare Fenster und Meldungen können erfasst werden. Schließe private Inhalte und verwende ein eigenes Konto mit geringen Rechten. Die App-Auswahl bietet keine vollständige Isolation.</p>
+<p>Die API archiviert keine Screenshots. Unter macOS verwendet der Agent temporäre Dateien. Eingaben und Ergebnisse bleiben in PostgreSQL. Für Audit-Ereignisse gibt es keinen automatischen Ablauf. Schütze Sicherungen wie das Originalsystem.</p></li>
+<li><h2>Kosten einordnen</h2>
+<p>Jede Modellanfrage kann Kosten verursachen. Runs zeigt, soweit verfügbar, eine Schätzung. Fehlende Schätzungen zählen nicht zum angezeigten Verbrauch. Ein Monatsbudget dient standardmäßig der Übersicht. <a href="#controls">Reservierungen</a> begrenzen die Zahl möglicher Entscheidungen. Prüfe separate Ausgabenlimits beim Anbieter.</p></li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/openai.md">Modelle und Datenverarbeitung</a></p>
+<a class="next" href="#access">Weiter · HTTPS &amp; Anmeldung</a></article>
+
+
+<article id="access" data-label="HTTPS &amp; Anmeldung">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>HTTPS und Anmeldung</h1>
+<p>Nutze für entfernte Agenten eine private HTTPS-Adresse ohne Unterpfad. Behalte für die Wiederherstellung Zugriff auf die Bereitstellung.</p>
+<ol>
+<li><h2>Reverse Proxy konfigurieren</h2>
+<p>Lass den App-Port auf 127.0.0.1. Richte auf dem Host einen Reverse Proxy mit vertrauenswürdigem Zertifikat ein. Beschränke den Zugriff auf das private Netz oder VPN. Passe den Hostnamen und ggf. den lokalen Port in diesem Caddy-Beispiel an.</p>
+<pre data-shell="Caddyfile" data-example="proxy">relaydesk.example.com {
+    request_body {
+        max_size 10MB
+    }
+    reverse_proxy 127.0.0.1:8787 {
+        transport http {
+            response_header_timeout 75s
+        }
+    }
+}</pre>
+<p>Prüfe erlaubte Hosts, Anfragelimits und Zeitüberschreitungen. Protokolliere keine Anfragetexte oder Anmeldeheader. Veröffentliche PostgreSQL nicht.</p></li>
+<li><h2>Sichere Cookies einschalten</h2>
+<p>Setze <code>COOKIE_SECURE=true</code> dauerhaft in der Compose-Umgebung. Warte laufende Jobs ab und erstelle den App-Container neu.</p>
+<pre>docker compose up -d --force-recreate --no-deps app</pre>
+<p>Melde dich über die HTTPS-Adresse an. Prüfe auf jedem Zielrechner die Zertifikatskette und trage im Agenten dieselbe Adresse ein.</p></li>
+<li><h2>Lokale Konten absichern</h2>
+<p>Hinterlege unter Settings → Manage MFA den Authenticator und bestätige innerhalb von zehn Minuten einen frischen sechsstelligen Code. Bewahre die acht einmaligen Wiederherstellungscodes offline auf. Ein Passwort-Reset erhält MFA. Prüfe Sitzungen unter Settings → View sessions.</p></li>
+<li><h2>Optional Single Sign-on einrichten</h2>
+<p>Registriere eine vertrauliche OIDC-Webanwendung. Für Entra nutze einen Mandanten, die Rolle Relaydesk.User und die Rückrufadresse <code>https://relaydesk.example.com/api/sso/callback</code>. Ersetze die Beispieldomain. Erzwinge MFA beim Anbieter.</p>
+<p>Öffne Settings → Configure SSO. Wähle Local accounts and SSO, trage Anbieter, Issuer, Client-ID und Secret ein. Für andere vertrauenswürdige Anbieter hinterlege zuerst die exakte URL in SSO_TRUSTED_ISSUERS in app.env und erstelle die App neu. Alternativ nutze die <a href="#docker-sso">Compose-Variablen</a>.</p>
+<p class="note">Speichern beendet SSO-Sitzungen. Prüfe mit einem zugewiesenen und einem nicht berechtigten Testkonto, ob die Anmeldung korrekt eingeschränkt ist. Teste zwei unabhängige Admin-Zugänge vor einer SSO-Pflicht. Eine erfolgreiche Anmeldung allein gewährt keine Rechte im Arbeitsbereich.</p></li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/sso.md">Entra-ID-Anleitung</a> · <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/identity.md">Kontowiederherstellung</a></p>
+<a class="next" href="#teams">Weiter · Teams &amp; Rollen</a></article>
+
+
+<article id="teams" data-label="Teams &amp; Rollen">
+<div class="trail">Konfiguration<span>v0.2.4</span></div><h1>Arbeitsbereiche und Rollen</h1>
+<p>Eine Installation gehört zu einer Organisation. Trenne Teams über Arbeitsbereiche und richte Rechner, Modell und Mitglieder für jeden Bereich gesondert ein.</p>
+<ol>
+<li><h2>Team einrichten</h2>
+<p>Öffne als Organisationsadmin den Arbeitsbereichswechsel und wähle New workspace. Erstelle Konten unter Users. Lass bei reinen Abteilungskonten die automatische Rolle im ersten Arbeitsbereich aus. Eine Umbenennung unter Settings → Workspace → Rename erhält Links und ID.</p></li>
+<li><h2>Mitglieder hinzufügen</h2>
+<p>Füge unter Members einzelne Nutzer oder Entra-Gruppen hinzu. Behalte mindestens einen aktiven, dauerhaft direkt zugeordneten Admin. Richte einen zweiten Zugang für die Wiederherstellung ein. Direkte und bestätigte Gruppenrechte addieren sich.</p>
+<dl>
+<dt id="ref-Viewer">Viewer</dt><dd>Sieht Namen, Status und Zeiten. Keine vertraulichen Daten in Namen verwenden.</dd>
+<dt id="ref-Operator">Operator</dt><dd>Liest Inhalte, startet Workflows und bricht Aufträge ab.</dd>
+<dt id="ref-Reviewer">Reviewer</dt><dd>Liest Inhalte und entscheidet über Ergebnisse. Für geschützte Aktionen ist eine Zuweisung nötig.</dd>
+<dt id="ref-Auditor">Auditor</dt><dd>Durchsucht und exportiert Ereignismetadaten ohne Details.</dd>
+<dt id="ref-Admin">Admin</dt><dd>Verwaltet den Arbeitsbereich, Mitglieder, Rechte, Konfiguration und Audit-Details.</dd>
+</dl></li>
+<li><h2>Ressourcen zuweisen</h2>
+<p>Lege unter Members → Resources Rechnergruppen, Kostenstelle und Budget fest. Ein Workflow übernimmt bei Auswahl die aktuelle Rechnerliste. Prüfe unter Resource access alle Zuweisungen. Verwende für jedes Team eigene Desktop-Sitzungen und eigene Schlüssel.</p></li>
+<li><h2>Zugriff entziehen</h2>
+<p>Suspend sperrt den Zugriff im Arbeitsbereich und kann laufende Aufträge unterbrechen. Für den Austritt aus der Organisation übertrage zuerst Servicekonten, prüfe Auslöser und deaktiviere das Konto unter Users. Prüfe aktive Zuweisungen regelmäßig unter Users → Access reviews.</p></li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workspaces.md">Gruppen und Servicekonten</a></p>
+<a class="next" href="#triggers">Weiter · Auslöser</a></article>
+
+<article id="triggers" data-label="Auslöser">
+<div class="trail">Workflows<span>v0.2.4</span></div><h1>Auslöser einrichten</h1>
+<p>Öffne den gespeicherten Workflow und wähle Triggers. Ein aktiver Workflow kann einen Zeitplan, eine E-Mail-Regel und einen Webhook gleichzeitig nutzen. Der Server muss für automatische Starts laufen.</p>
+<p class="note">Teste mit eigenen Beispieldaten und gestoppten Agenten. Prüfe Quelle und Eingabe in Runs. Entferne anschließend die Testregel und brich wartende Testaufträge ab, bevor du Agenten startest.</p>
+<div class="choices">
+<section id="manual" data-tab="Manuell">
+<h2>Von Hand starten</h2>
+<p>Wähle Run, prüfe die Aufgabe und gib den Parameter für diesen Durchlauf ein. Verwende keine Passwörter oder vertraulichen Daten. Suche den Auftrag anhand der Lauf-ID unter Runs. Prüfe unter Details den gewählten Rechner, die Eingabe und das Ergebnis.</p>
+<p>Für eine wiederkehrende Aufgabe wähle einen automatischen Auslöser. Prüfe nach dem Speichern jede Regel einzeln. Schlägt eine Aktivierung fehl, bleibt der Workflow gespeichert.</p>
+</section>
+<section id="schedule" data-tab="Zeitplan">
+<h2>Werktags um neun starten</h2>
+<ol>
+<li>Wähle Add schedule. Nutze eine Vorlage oder gib fünf Cron-Felder in der Reihenfolge Minute, Stunde, Monatstag, Monat, Wochentag ein.</li>
+<li>Nutze für Montag bis Freitag um 09:00 Uhr <code>0 9 * * 1-5</code> mit <code>Europe/Berlin</code>. Wähle UTC für gleichmäßige Intervalle.</li>
+<li>Lege die feste Eingabe fest. Vergleiche den nächsten angezeigten Termin mit dem erwarteten lokalen Zeitpunkt und speichere. Prüfe nach der ersten Fälligkeit den Eintrag mit Quelle schedule.</li>
+</ol>
+</section>
+<section id="email" data-tab="E-Mail">
+<h2>Microsoft 365 oder IMAP verbinden</h2>
+<ol>
+<li>Wähle als Organisationsadmin im ersten Arbeitsbereich (ID 1) Triggers → Add email rule. Nutze ein eigenes Testpostfach. Die E-Mail-Zugangsdaten sind unabhängig von der Anmeldung per SSO.</li>
+<li>Für Microsoft 365 registriere eine eigene Entra-Anwendung mit auf dieses Postfach begrenztem Lesezugriff. Teste auch die Ablehnung für ein fremdes Postfach. Wähle Microsoft 365 (Graph) und gib Postfach, Tenant-ID, Client-ID und Secret-Wert ein.</li>
+<li>Alternativ wähle IMAP over TLS. Trage den Host ohne Protokoll, Port (üblicherweise 993), Benutzernamen und Passwort ein. Der Container muss dem Zertifikat vertrauen.</li>
+<li>Begrenze die Regel auf einen Absender und ggf. einen Teil des Betreffs. Wähle als Eingabe einen festen Wert oder den Betreff. Der Auslöser liest keine Anhänge oder Nachrichtentexte. Behandle den Betreff als nicht vertrauenswürdig.</li>
+<li>Warte auf die erste erfolgreiche Synchronisierung und prüfe eine neue passende Nachricht. Der Server prüft normalerweise jede Minute. Jeder Workflow hat eigene Zugangsdaten und einen eigenen Abrufstand. Remove löscht beide. Wenn du sie erhalten willst, pausiere den Workflow.</li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/mail.md">Postfachrechte und Wiederherstellung</a></p>
+</section>
+<section id="webhook" data-tab="Webhook">
+<h2>Ereignis aus einem anderen Dienst</h2>
+<p>Wähle Enable webhook. Kopiere die angezeigte URL und bewahre das einmal gezeigte Geheimnis geschützt beim Sender auf. Ersetze die URL im Beispiel durch die deines Workflows. Starte den Client im Server-Projektordner und gib das Geheimnis bei der Abfrage ein.</p>
+<pre data-example="hook">python3 scripts/trigger.py http://127.0.0.1:8787/api/hooks/1 "Read the title" --key docs-example-001</pre>
+<p>HTTP 202 bestätigt die Annahme. Prüfe die Lauf-ID unter Runs. Verwende bei einer erneuten Zustellung dieselbe Ereignis-ID und dieselbe Eingabe mit aktuellem Zeitstempel. Eine abweichende Eingabe mit derselben ID liefert 409. Verwende pro neuem Ereignis eine neue ID.</p>
+<p>Rotiere den Schlüssel in der Konsole und aktualisiere den Sender zusammen. Deaktiviere ungenutzte Webhooks. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/README.md#signed-webhook">Format und Header</a></p>
+</section>
+</div>
+<a class="next" href="#approvals">Weiter · Freigaben</a></article>
+
+
+<article id="approvals" data-label="Freigaben">
+<div class="trail">Workflows<span>v0.2.4</span></div><h1>Eine Freigabe vor einer Aktion einholen</h1>
+<p>Die Startseite zeigt eine vereinfachte Simulation. So bildest du das Beispiel in der Konsole nach. Die Vorbereitung läuft dort mit einem echten Agenten und kann Kosten verursachen.</p>
+<ol>
+<li><h2>Vorbereitung begrenzen</h2>
+<p>Nutze ein Konto mit reinen Leserechten und die Beispielrechnung INV-2048. Lass den Agenten Betrag und Bestellung ablesen. Halte die spätere Aktion aus Eingabe, Vorbereitung und erwartetem Ergebnis heraus.</p></li>
+<li><h2>Prüfer und Frist bestimmen</h2>
+<p>Wähle Add required approval. Weise unter Who can approve eine unabhängige Person mit Lese- und Prüfrecht zu. Der Antragsteller darf nicht selbst entscheiden. Wähle bei Fristablauf einen Stopp oder eine einmalige Eskalation an andere Prüfer mit eigener Frist.</p></li>
+<li><h2>Simulation auswählen</h2>
+<p>Wähle unter Approved die Option Simulation only und beschreibe den Vorschlag mit Sample Ltd., INV-2048, PO-391, 4.820,00 € und Kontoendung 7812. Speichere und starte den Workflow. Nach der Vorbereitung gibt der Agent den Rechner frei.</p></li>
+<li><h2>Vorschlag abgleichen</h2>
+<p>Öffne Approvals → Before action als zugewiesene Prüfperson. Vergleiche die Angaben mit der unabhängigen Bestellung. Lehne Abweichungen mit Begründung ab. Eine Freigabe erzeugt hier ausschließlich einen lokalen Beleg. Prüfe ihn in der Zeitleiste.</p></li>
+</ol>
+<p class="note">New desktop session startet nach Freigabe eine getrennte Aufgabe auf demselben Rechner. Completion prüft erst ein fertiges Ergebnis. Beides kann ausgeführte Klicks nicht rückgängig machen. Sichere reale Geschäftsvorgänge zusätzlich im Zielsystem ab.</p>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Fristen und Abbruchfälle</a></p>
+<a class="next" href="#versions">Weiter · Versionen &amp; Limits</a></article>
+
+
+<article id="versions" data-label="Versionen &amp; Limits">
+<div class="trail">Workflows<span>v0.2.4</span></div><h1>Workflow bearbeiten und wiederherstellen</h1>
+<p>Jede geänderte Definition erhält eine Version. Eine Wiederherstellung legt eine neue pausierte Version an. Die Historie bleibt erhalten.</p>
+<ol>
+<li><h2>Schritte bearbeiten</h2>
+<p>Wähle im Editor einen Schritt. Ergänze mit + eine Aktion, ordne sie per Pfeiltasten oder Ziehen und prüfe unter Completion das erwartete Ergebnis. Edit as text bearbeitet alle Anweisungen gemeinsam. Erhalte dabei die Trennzeilen. Die Vorbereitung wird als eine Modellaufgabe übergeben. Schrittnamen bilden keine technischen Haltepunkte.</p></li>
+<li><h2>Grenzen prüfen</h2>
+<p>Kontrolliere Rechner, App-Rechte, Zeitlimit und Modell unter Workflow settings. Pro Lauf sind 1 bis 200 Modellentscheidungen möglich, standardmäßig 30. Vorbereitung und geschützte Desktop-Aktion teilen das Budget. Aktuelle Agenten stoppen standardmäßig nach drei identischen Zyklen.</p></li>
+<li><h2>Vergleichen und zurücksetzen</h2>
+<p>Beschreibe Änderungen unter Change note. Wähle Version history → Compare und vergleiche die aktuelle mit der gewünschten Version. Prüfe besonders Freigaben, Empfänger und Limits. Schließe offene Aufträge und Freigaben ab, wähle Restore und gib einen Grund an.</p>
+<p class="success">Die neue Version ist pausiert. Aktuelle Rechnerzuweisungen, lokale Rechte, Zeitpläne, Postfächer und Modell bleiben bestehen. Kontrolliere sie vor der Aktivierung.</p></li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workflow-versions.md">Details zur Versionshistorie</a></p>
+<a class="next" href="#runs">Weiter · Läufe &amp; Audit</a></article>
+
+
+<article id="runs" data-label="Läufe &amp; Audit">
+<div class="trail">Workflows<span>v0.2.4</span></div><h1>Läufe prüfen und Fehler nachvollziehen</h1>
+<p>Suche unter Runs nach Lauf-ID, Workflow, Benutzer oder Rechner. Kombiniere Status, Quelle und Datum. Die Datumsfilter verwenden die Zeitzone deines Browsers.</p>
+<ol>
+<li><h2>Zeitleiste lesen</h2>
+<p>Wähle Details. Vergleiche Eingabe, Rechner, Laufzeit und Ergebnis. Die Zeitleiste zeigt UTC-Zeiten. OpenAI requests filtert Modellanfragen. Eine Modellentscheidung belegt noch keine Ausführung. Suche die Rückmeldung des Agenten und prüfe den Zustand der Zielanwendung.</p></li>
+<li><h2>Abbruch oder unklarer Ausgang</h2>
+<p>Der Agent reagiert kooperativ auf einen Abbruch. Eine laufende Anfrage oder ein Klick kann noch abschließen. Bei uncertain oder unterbrochener Verbindung gleiche die Geschäftsreferenz mit dem Zielsystem ab. Warte vor einer neuen Ausführung, bis der Zustand geklärt ist.</p></li>
+<li><h2>Fehlgeschlagenen Lauf wiederholen</h2>
+<p>Wähle Retry run erst nach Prüfung der Eingabe und derselben aktiven Workflow-Version. Du brauchst Start- und Inhaltsrechte sowie die gespeicherte Eingabe. Der neue Auftrag beginnt von vorn, benötigt neue Freigaben und kann erneut Kosten verursachen. View retry führt zum Folgelauf.</p></li>
+<li><h2>Audit-Protokoll exportieren</h2>
+<p>Öffne Audit log. Filtere nach Akteur, Ereignis oder Anfrage-ID. More filters zeigt weitere Kriterien. Export page speichert die aktuelle Seite mit bis zu 200 Ereignissen als CSV oder JSON. Bewahre Exporte außerhalb der Installation zugriffsgeschützt auf.</p></li>
+</ol>
+<a class="next" href="#hosts">Weiter · Hosts &amp; VMs</a></article>
+
+<article id="hosts" data-label="Hosts &amp; VMs">
+<div class="trail">Betrieb<span>v0.2.4</span></div><h1>Rechner wecken und VMs starten</h1>
+<p>Auf einem bereits laufenden Rechner genügt der Desktop-Agent. Ein separater Host-Agent kann zum Beispiel auf einem Mac mini eine Windows-VM in Parallels starten. Der Desktop-Agent in der VM übernimmt danach den Auftrag.</p>
+<ol>
+<li><h2>Host registrieren</h2>
+<p>Wähle Computers → Add host, die passende Plattform und einen eigenen Host-Token. Öffne bei bestehenden Hosts Host agents → Edit → More actions → Setup guide. Richte den Dienst unter einem eingeschränkten Konto auf einem dauerhaft verfügbaren System ein. Ein Host kann sich nicht selbst wecken.</p></li>
+<li><h2>Ziele einschränken</h2>
+<p>Konfiguriere lokal nur erlaubte Ziele. Halte Anbieterzugänge beim Host-Agenten. Verwalte dieselbe Hardware nur über einen Host-Agenten. Prüfe, ob das Ziel in der Inventarliste erscheint.</p></li>
+<li><h2>Zuordnen und beobachten</h2>
+<p>Wähle beim Desktop-Rechner Edit → Power management. Ordne das gemeldete Ziel zu und wähle den Startmodus. Teste zunächst ohne automatische Ruheaktion. Prüfe Start beim Anbieter, entsperrte Sitzung und Verfügbarkeit unter Computers. Relaydesk meldet sich nicht am Betriebssystem an.</p>
+<p class="note">Erlaube automatische Ruheaktionen nur auf dedizierten Maschinen. Ein abgebrochener Auftrag zieht einen bereits gesendeten Start nicht zurück. Kontrolliere nach Fehlern den tatsächlichen Zustand und mögliche Kosten.</p></li>
+</ol>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/operations.md#power-management">Betriebsgrenzen</a></p>
+<a class="next" href="#controls">Weiter · Serverrichtlinien</a></article>
+
+
+<article id="controls" data-label="Serverrichtlinien">
+<div class="trail">Betrieb<span>v0.2.4</span></div><h1>Zugriff und Auslastung steuern</h1>
+<p>Setze RELAYDESK_CONTROLS als einzelnes JSON-Objekt in der geschützten .relaydesk/app.env. Führe Änderungen mit bestehenden Werten zusammen. Verwende dieselbe Konfiguration auf allen Instanzen.</p>
+<h2>Beispiel für einen isolierten Test</h2>
+<p>Dieses Beispiel blockiert neue Desktop-Aufträge durch eine leere Workflow-Liste. Ersetze sie erst nach einer Prüfung durch die erlaubten numerischen IDs.</p>
+<pre data-shell="app.env" data-example="controls">RELAYDESK_CONTROLS='{"session_minutes":30,"managed_only":true,"exact_version":true,"workflows":[],"simulation_only":true,"power_enabled":false,"queue_seconds":600,"queue_limit":20,"parallel":2,"decision_cents":25}'</pre>
+<dl>
+<dt id="ref-managed_only">managed_only / exact_version</dt><dd>Verlange verwaltete App-Freigaben und exakt übereinstimmende Versionen einschließlich Patch. Teste zuerst alle Agenten.</dd>
+<dt id="ref-workflows">workflows / simulation_only</dt><dd>Eine fehlende Liste schränkt IDs nicht ein. simulation_only verlangt eine simulierte geschützte Aktion. Die Vorbereitung greift weiterhin auf den Desktop zu.</dd>
+<dt id="ref-power_enabled">power_enabled</dt><dd>false unterbindet neue Host-Befehle. Bereits ausgelöste Aktionen können noch abschließen.</dd>
+<dt id="ref-queue_limit">queue_limit / queue_seconds / parallel</dt><dd>Begrenze neue Einreichungen, Wartezeit in Sekunden und parallele Läufe je Arbeitsbereich. Null deaktiviert das jeweilige Limit. Für freigegebene Fortsetzungen gelten eigene Fristen.</dd>
+<dt id="ref-decision_cents">decision_cents</dt><dd>Reserviert einen festen Centbetrag pro Modellentscheidung. Ohne ausreichendes Monatsbudget stoppt der Lauf vor der Anfrage. Auch bei Fehlern bleibt die Reservierung bis zum nächsten UTC-Monat bestehen.</dd>
+<dt id="ref-session_minutes">session_minutes / idle_minutes / review_days</dt><dd>Sitzungsdauer in Minuten (1–480), Inaktivität (0–480, Standard 30) und Prüffrist (1–365 Tage, Standard 90). Null deaktiviert die Inaktivitätsgrenze.</dd>
+<dt id="ref-sso_only">sso_only / emergency_admins</dt><dd>SSO-Pflicht sperrt lokale Anmeldungen und Sitzungen. Die Liste der Notfallkonten gewährt keine Rechte und umgeht diese Richtlinie nicht.</dd>
+</dl>
+<h2>Änderung übernehmen</h2>
+<p>Pausiere Auslöser, warte aktive Aufträge ab und prüfe ausstehende Freigaben. Sichere die Konfiguration. Erstelle die Dienste neu und teste zulässige und gesperrte Fälle in einer isolierten Installation. Bei Fehlern stelle die vorige Konfiguration und App-Version gemeinsam wieder her.</p>
+<pre>docker compose up --build -d --wait</pre>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/controls.md">Weitere Richtlinien und Paketprüfung</a></p>
+<a class="next" href="#updates">Weiter · Backup &amp; Updates</a></article>
+
+
+<article id="updates" data-label="Backup &amp; Updates">
+<div class="trail">Betrieb<span>v0.2.4</span></div><h1>Sichern, aktualisieren und zurückkehren</h1>
+<p>Plane ein Wartungsfenster für Server, Desktop-Agenten und Host-Agenten. Teste die Wiederherstellung vor dem Versionswechsel in einer isolierten Umgebung.</p>
+<ol>
+<li><h2>Schreibzugriffe anhalten</h2>
+<p>Pausiere Zeitpläne und externe Auslöser. Schließe aktive Jobs und offene Genehmigungen ab. Stoppe Agenten und App-Instanzen. Halte Version, Compose-Projekt, Volumes, Postfächer und ausstehende Arbeit fest. Die Datenbank muss für die Sicherung laufen.</p></li>
+<li><h2>Datenbank und Schlüssel sichern</h2>
+<p>Setze BACKUP_DIR auf ein neues, geschütztes Verzeichnis außerhalb des Projekts. Nutze das bisherige Compose-Projekt und den richtigen Docker-Kontext.</p>
+<pre data-example="backup">umask 077
+docker compose exec -T db pg_dump -U relaydesk -Fc relaydesk &gt; "${BACKUP_DIR:?}/relaydesk.dump"</pre>
+<p>Prüfe, dass die Datei nicht leer ist. Sichere Skill-Exporte, .relaydesk/ und lokale Überschreibungen einschließlich .env. Bewahre die Konfiguration getrennt und verschlüsselt auf. Ohne den ursprünglichen OPENAI_STORAGE_KEY kann die Migration gespeicherte Schlüssel nicht lesen.</p></li>
+<li><h2>Wiederherstellung testen</h2>
+<p>Verwende eine neue Installation derselben Version mit leerem Datenbankvolume und der passenden Konfiguration. Trenne Agenten, Postfächer und externe Zugänge. Befolge die <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/operations.md#backup-restore-and-upgrades">Wiederherstellungsbefehle</a>. Prüfe Konten und Historie. Beim Start können verpasste Termine und E-Mails verarbeitet werden.</p></li>
+<li><h2>Upgrade auf 0.2.4</h2>
+<p>Für den Wechsel von 0.2.3 behalte Projektname und Volumes bei und passe eigene Pfade von src/ auf apps/ an. Beachte die <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/operations.md#upgrade-to-v024">Migrationshinweise für 008–015</a>.</p>
+<pre>python3 scripts/init.py
+docker compose up --build -d --wait
+docker compose ps -a</pre>
+<p>Prüfe die Migration, dann je Arbeitsbereich Modell und Schlüssel. Verbinde reine MAIL_*-Umgebungspostfächer unter Triggers im ersten Arbeitsbereich neu. Gleiche verpasste Nachrichten manuell ab. Prüfe Anmeldungen, lokale App-Rechte und die Versionsstände der neu gebauten Agenten unter Settings → System overview. Prüfe vor dem Start die Warteschlange.</p></li>
+<li><h2>Rollback planen</h2>
+<p>Stoppe den Zugriff und sichere seitdem entstandene Audit-Einträge. Stelle Datenbank, Exporte, Konfiguration, Images und Agenten aus der zusammengehörigen Sicherung in einer sauberen Umgebung wieder her. Verwirf alte Sitzungen und prüfe gesperrte Konten, MFA, Schlüsselwechsel und erledigte Aufträge. Verbinde Agenten nur mit einer Installation.</p></li>
+</ol>
+<a class="next" href="#help">Weiter · Fehler beheben</a></article>
+
+
+<article id="help" data-label="Fehler beheben">
+<div class="trail">Betrieb<span>v0.2.4</span></div><h1>Fehler beheben</h1>
+<p>Beginne mit dem ersten fehlgeschlagenen Schritt. Notiere Uhrzeit, Zeitzone, Version und Lauf-ID. Sichere relevante Hinweise vor dem Neuerstellen eines Containers.</p>
+<h2>Die Konsole antwortet nicht</h2>
+<p>Nutze dasselbe Projekt und dieselbe Umgebung wie beim Start. Prüfe zuerst db und migrate, dann app und den veröffentlichten Port.</p>
+<pre data-example="logs">docker compose ps -a
+docker compose logs --since 30m --no-log-prefix app migrate
+docker compose logs --since 30m --no-log-prefix db</pre>
+<details><summary>Die Migration scheitert</summary>
+<p>Prüfe Datenbankzustand und Vollständigkeit des geschützten Ordners. Stelle bei unvollständiger Konfiguration das ursprüngliche Dateipaar wieder her. Bei Entschlüsselungsfehlern benötigst du die passende runtime.env aus dem Backup. Überschreibe keine Schlüssel auf Verdacht.</p></details>
+<details><summary>Der Agent bleibt offline oder die Version stimmt nicht</summary>
+<p>Prüfe URL, TLS, Betriebssystem und Registrierung. Verify and save startet noch keinen Abruf. Bei abweichender Version ersetze die gesamte App durch das passende Paket. Prüfe Token, lokale Freigaben und Warteschlange vor Start agent.</p></details>
+<details><summary>App fehlt oder reagiert nicht</summary>
+<p>Prüfe App access, entsperrte Sitzung und Vordergrundfenster. Starte den Agenten nach einer Installation neu. Prüfe unter macOS die Aufnahme- und Bedienrechte, unter Windows die Berechtigungsstufe und unter Linux die lokale X11-Sitzung.</p></details>
+<details><summary>Ein Auftrag wartet oder wurde unterbrochen</summary>
+<p>Kontrolliere unter Computers Verfügbarkeit und Belegung. Prüfe Rechnerzuordnung, Freigabefristen, Budget und Limits. Vergleiche bei Abbruch den letzten bestätigten Schritt mit dem tatsächlichen Zustand, bevor du den Auftrag wiederholst. <a href="#runs">Lauf prüfen</a></p></details>
+<details><summary>Wo finde ich Protokolle?</summary>
+<p>Agent und CLI schreiben unter macOS und Linux nach <code>~/.relaydesk-diagnostics/agent</code>, unter Windows nach <code>%USERPROFILE%\.relaydesk-diagnostics\agent</code>. Suche in den JSONL-Dateien nach WARN, ERROR oder FATAL und der Lauf-ID. Die Serverprotokolle liegen im Volume diagnostics. Teile nur geprüfte Auszüge über einen privaten Kanal. Sende keine Zugangsdaten, Konfigurationsdateien oder Screenshots.</p></details>
+<p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/operations/diagnostics.md">Diagnose und Aufbewahrung</a></p>
+</article>
+
+      </div>
+    </main>
+    <footer class="wrap">
+      <b>Relaydesk</b
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
+        >Apache 2.0</a
+      ><a
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
+        >Sicherheitsproblem melden</a
+      ><a href="/rechtliches/">Impressum &amp; Datenschutz</a>
+    </footer>
+  </body>
+</html>

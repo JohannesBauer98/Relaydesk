@@ -3,14 +3,16 @@ const path = require("node:path");
 
 module.exports = async function website(chrome) {
   const page = await chrome.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
   const root = path.resolve(__dirname, "../../apps/website");
   const origin = "https://website.example.test";
-  const routes = ["/", "/en/", "/rechtliches/", "/en/legal/", "/changelog/", "/en/changelog/"];
+  const routes = ["/", "/en/", "/docs/", "/en/docs/", "/rechtliches/", "/en/legal/", "/changelog/", "/en/changelog/"];
+  const assets = ["/style.css", "/site.js", "/network.svg", "/logo.png", "/workflow.png"];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === "/style.css") return route.fulfill({ path: path.join(root, "style.css") });
-    if (url.pathname === "/network.svg") return route.fulfill({ path: path.join(root, "network.svg") });
+    if (assets.includes(url.pathname)) return route.fulfill({ path: path.join(root, url.pathname) });
     if (routes.includes(url.pathname)) {
       return route.fulfill({ path: path.join(root, url.pathname, "index.html") });
     }
@@ -25,10 +27,10 @@ module.exports = async function website(chrome) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + " at " + width);
+      assert.equal(await page.locator(".switch [aria-current]").getAttribute("href"), route);
       if (route.endsWith("/changelog/")) {
         assert.equal(await page.locator("article:first-child small").count(), 1);
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.equal(await page.locator(".switch [aria-current]").getAttribute("href"), route);
       }
       if (route === "/") {
         const primary = page.locator(".actions .btn.primary").first();
@@ -37,8 +39,55 @@ module.exports = async function website(chrome) {
         assert.equal(await primary.evaluate(el => getComputedStyle(el).color), "rgb(255, 255, 255)");
       }
     }
+    if (route === "/" || route === "/en/") {
+      await page.locator(".menu").click();
+      await page.locator("#navigation").waitFor();
+      await page.keyboard.press("Escape");
+      assert.ok(await page.locator("#navigation").isHidden());
+      for (const result of ["approved", "rejected"]) {
+        await page.locator('[data-show="' + result + '"]').click();
+        assert.ok(await page.locator("#" + result).isVisible());
+        await page.locator('[data-show="pending"]').click();
+        assert.ok(await page.locator("#pending").isVisible());
+      }
+      for (const step of [1, 2, 0]) {
+        await page.locator(".stages button").nth(step).click();
+        assert.equal(await page.locator(".shot").getAttribute("data-view"), String(step));
+        assert.equal(await page.locator(".stages p:visible").count(), 1);
+      }
+      await page.locator(".expand").click();
+      await page.locator("dialog").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("dialog").waitFor({ state: "hidden" });
+      const art = page.locator('#setup img[src="/network.svg"]');
+      await art.scrollIntoViewIfNeeded();
+      await art.evaluate(img => img.decode());
+      assert.ok(await art.isVisible());
+    }
+    if (route.endsWith("/docs/")) {
+      const input = page.getByRole("searchbox");
+      await input.fill("no_such_variable");
+      assert.ok(await page.locator("#chapters [role=status]").isVisible());
+      await input.fill("RELAYDESK_PORT");
+      await input.press("Enter");
+      assert.ok(await page.locator("#ref-RELAYDESK_PORT").isVisible());
+      assert.equal(await input.inputValue(), "");
+      assert.ok(await page.locator("#chapters").isHidden());
+      await page.locator(".tools button").click();
+      await page.locator('#chapters a[href="#agent"]').click();
+      await page.locator('.tabs a[href="#agent-windows"]').click();
+      assert.ok(await page.locator("#agent-windows").isVisible());
+      assert.ok(await page.locator("#agent-macos").isHidden());
+      await page.locator(".switch a:not([aria-current])").click();
+      assert.ok(await page.locator("#agent-windows").isVisible());
+      assert.equal(new URL(page.url()).hash, "#agent-windows");
+      await page.goBack();
+      await page.goBack();
+      assert.ok(await page.locator("#agent-macos").isVisible());
+    }
     styles.push(...await page.coverage.stopCSSCoverage());
   }
+  assert.deepEqual(errors, []);
   const sheet = styles.find(entry => entry.url === origin + "/style.css");
   assert.ok(sheet);
   const hits = new Uint8Array(sheet.text.length);

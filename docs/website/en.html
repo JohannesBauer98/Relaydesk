@@ -1,0 +1,440 @@
+<main>
+<section data-group="Getting started">
+<article id="server" data-label="Install the server">
+<h1>Install the server</h1>
+<p>Start the web console and PostgreSQL with Docker Compose. You can install both without an OpenAI key.</p>
+<ol>
+<li><h2>Prepare your environment</h2>
+<p>Use macOS or Linux, Python 3.9 or later (3.12 recommended) and Docker Compose with <code>--wait</code>. Extract the <a href="{package}-source.zip">server ZIP</a> including hidden files. In a terminal open the folder containing <code>compose.yaml</code>.</p>
+<details><summary>Already running Relaydesk?</summary>
+<p>Start with <a href="#updates">backups and upgrades</a>. For a separate evaluation, use a different directory, a distinct Compose project name and an unused port.</p></details></li>
+<li><h2>Initialize and start the services</h2>
+<p>The initializer writes credentials to <code>.relaydesk/</code> and preserves existing values. Keep that folder private. Docker downloads base images and Python dependencies on the first build.</p>
+<pre data-example="setup"></pre></li>
+<li><h2>Check the services</h2>
+<pre data-example="check"></pre>
+<p class="success"><b>Expected result</b> <code>db</code> and <code>app</code> show <code>healthy</code>, <code>migrate</code> exits with code 0. The API returns <code>{"ok":true}</code>.</p>
+<details><summary>No response on port 8787?</summary>
+<p>Check that Docker is running. Compare the published port with <code>RELAYDESK_PORT</code>. If the app is missing, start with the <a href="#help">migration logs</a>.</p></details></li>
+<li><h2>Sign in for the first time</h2>
+<p>On the Docker host, open <code>http://127.0.0.1:8787</code>. Use a trusted local editor to read only <code>BOOTSTRAP_PASSWORD</code> from <code>.relaydesk/app.env</code>. Sign in as <code>admin</code> and change the password under <b>Settings → Change password</b>. The bootstrap value applies only when creating the account. Before accessing the console remotely, configure <a href="#access">HTTPS</a>.</p></li>
+</ol>
+</article>
+
+<article id="agent" data-label="Connect an agent">
+<h1>Connect an agent</h1>
+<p>The agent runs on the computer that performs the task. Use a dedicated standard account in an unlocked test session with a single display.</p>
+<ol>
+<li><h2>Register the computer</h2>
+<p>In the web console, open <b>Computers → Add computer</b>. Name it Docs 01 and select its actual operating system. Store the one-time token privately. Downloading a package alone does not register a computer.</p></li>
+<li><h2>Choose a package for the target computer</h2>
+<p>The public ZIPs contain source code. Extract the entire archive and run the commands from that directory on the target system. Use Python 3.12. Skip the build if your organization provides a verified package of the same version.</p>
+<div class="choices">
+<section id="agent-macos" data-tab="macOS">
+<h3>macOS</h3>
+<p><a href="{package}-macos-source.zip">macOS source</a> · Use macOS 13 or later with Xcode command line tools. Build the Python helper, then the locally signed test app.</p>
+<pre data-example="worker"></pre><pre data-example="macos"></pre>
+<p>Open <code>dist/Relaydesk Agent.app</code>. Use Open Settings to allow Accessibility and Screen Recording. Quit and reopen the app. Recheck both permissions after replacing a build.</p>
+</section>
+<section id="agent-windows" data-tab="Windows">
+<h3>Windows</h3>
+<p><a href="{package}-windows-source.zip">Windows source</a> · Use Windows x64, the .NET 8 SDK and PowerShell.</p>
+<pre data-example="windows" data-shell="PowerShell"></pre>
+<p>Keep all files from <code>dist/Relaydesk</code> together. Start Relaydesk.exe and the target app in the same interactive session without elevation.</p>
+</section>
+<section id="agent-linux" data-tab="Linux X11">
+<h3>Linux X11</h3>
+<p><a href="{package}-linux-source.zip">Linux source</a> · Use local X11, logind, XTEST, Composite, an EWMH window manager and a D-Bus user session with an unlocked Secret Service keyring. Wayland is unsupported. On Debian also install <code>binutils python3-gi gir1.2-gtk-3.0 xdotool</code>.</p>
+<pre data-example="worker"></pre><pre data-example="linux"></pre>
+<p>The final command opens the agent. Check App access for the reason if a program is unavailable.</p>
+</section>
+<section id="agent-cli" data-tab="CLI">
+<h3>CLI</h3>
+<p>The terminal uses its own startup options. Continue with the <a href="#cli">CLI guide</a>. Prepare the token file and local inventory. Wait for the queue check before starting the worker.</p>
+</section>
+</div></li>
+<li><h2>Verify the connection in the app</h2>
+<p>Enter the console origin and token. On the same computer, use <code>http://127.0.0.1:8787</code>. Otherwise use <a href="#access">HTTPS</a> without a subpath. Choose <b>App access → Selected apps</b> and then <b>Verify and save</b>.</p>
+<p class="success">Verification checks the token, platform and version without taking work. On a version mismatch replace the entire app with a matching build and keep the registration.</p></li>
+<li><h2>Allow individual apps</h2>
+<p>Under App access allow only the supported document viewer for this test. Keep the agent stopped until you check the queue. After startup, verify readiness under <b>Settings → System overview</b>.</p>
+<p>Run only one agent per registration. A live Safari workflow was tested on macOS. Windows and Linux have automated checks but live model control is still unverified.</p></li>
+</ol>
+</article>
+
+<article id="first" data-label="First workflow">
+<h1>First workflow</h1>
+<p>Ask the agent to read the title of an open test document. Use sample data only.</p>
+<p class="note">A real run sends screenshots and task content through your server to OpenAI. API charges may apply. <a href="#openai">Data flow and costs</a></p>
+<ol>
+<li><h2>Select a model</h2>
+<p>As a workspace admin open <b>Settings → OpenAI → Edit settings</b>. Enter a dedicated project key, choose Load models and save a model that supports computer use. Even a queue check needs a valid key.</p></li>
+<li><h2>Create a read-only task</h2>
+<p>Open <b>Workflows → New workflow</b>. Name the workflow “Document title” and enter the following instructions in the first step.</p>
+<blockquote>Read the title of the visible document in the approved viewer. Stop if none is visible. Do not type, open files or follow links.</blockquote>
+<p>Select Docs 01 under Workflow settings. Enable result review under Completion and choose Create workflow. Leave automatic triggers off.</p></li>
+<li><h2>Test the queue</h2>
+<p>Stop all eligible agents. Choose Run and enter “queue test”. Wait for Queued, cancel the job and check Runs and Audit log to confirm no test work remains queued.</p></li>
+<li><h2>Run the test and review the result</h2>
+<p>Open the test document, check local permissions and choose Start agent or start the <a href="#cli">CLI</a>. Confirm that Computers shows the agent online. Run the workflow again and compare the response under Runs → Details with the document.</p>
+<p class="success">With result review enabled the result appears in Approvals. Record your decision and end the test with Stop agent. If the run failed, inspect the app before retrying.</p></li>
+</ol>
+</article>
+</section>
+
+<section data-group="Configuration">
+<article id="docker" data-label="Docker &amp; .env">
+<h1>Docker &amp; .env</h1>
+<p>The default installation needs no root .env file. Docker Compose reads optional overrides in the project directory. The initializer creates credentials separately.</p>
+<div class="choices">
+<section id="docker-env" data-tab="Variables">
+<h2>Variables and defaults</h2>
+<dl>
+<dt>RELAYDESK_PORT</dt><dd><b>8787</b> · Local port on 127.0.0.1. The internal port stays at 8787. Update your browser, agent and external health check URLs.</dd>
+<dt>RELAYDESK_CONFIG</dt><dd><b>.relaydesk</b> · Directory for the three protected files. Export a custom path in the shell before initialization and startup. init.py does not read .env itself.</dd>
+<dt>COOKIE_SECURE</dt><dd><b>false</b> · For <a href="#access">HTTPS</a> set this to true for every deployment command.</dd>
+<dt>RELAYDESK_DIAGNOSTICS</dt><dd><b>on</b> · debug adds timings for 15 minutes. Remove the setting afterwards. off disables the Python event writer. Audit history is independent.</dd>
+<dt>RELAYDESK_DB_POOL_SIZE</dt><dd><b>16</b> · Maximum database connections per application process. Include all processes when sizing the database.</dd>
+<dt>RELAYDESK_INFERENCE_LIMIT</dt><dd><b>8</b> · Concurrent model requests per process. For long waits, check model quotas and computer utilization first.</dd>
+</dl>
+<h3>Example port change</h3>
+<p>Add the following line to the existing .env beside compose.yaml after draining active work.</p>
+<pre data-shell=".env">RELAYDESK_PORT=8888</pre>
+<pre>docker compose up -d --wait
+curl -fsS http://127.0.0.1:8888/api/health</pre>
+<p>Expect <code>{"ok":true}</code>. To revert, remove the override, recreate the services and check port 8787.</p>
+</section>
+<section id="docker-files" data-tab="Files">
+<h2>Where settings belong</h2>
+<dl>
+<dt>database.env</dt><dd>Credentials for PostgreSQL and migrations. Only the migration service needs schema ownership.</dd>
+<dt>app.env</dt><dd>Contains HOOK_MASTER and BOOTSTRAP_PASSWORD. Changing the bootstrap value does not reset an existing password. Add RELAYDESK_CONTROLS here if needed.</dd>
+<dt>runtime.env</dt><dd>Contains APP_DB_PASSWORD and OPENAI_STORAGE_KEY. Back up the original key separately from the database. Losing it prevents recovery of stored credentials.</dd>
+<dt>OPENAI_API_KEY / OPENAI_MODEL</dt><dd>Legacy first import for the initial workspace only. Manage keys and models in Settings → OpenAI afterwards. Verify the values and remove legacy variables from the deployment.</dd>
+</dl>
+<p class="note">Distribute only clean source packages. Keep credentials, resolved Compose configuration, database backups and local profiles private.</p>
+</section>
+<section id="docker-services" data-tab="Services &amp; volumes">
+<h2>Startup order and storage</h2>
+<ol>
+<li><h3>db</h3><p>PostgreSQL 17 stores jobs, results and audit events in the data volume. Keep the database port private.</p></li>
+<li><h3>migrate</h3><p>Waits for a healthy database and updates its schema. Exited (0) is expected. Check migration logs first on failure.</p></li>
+<li><h3>app</h3><p>Starts after a successful migration. Serves the console and API, checks triggers and manages the queue. The desktop agent runs outside the container.</p></li>
+</ol>
+<p>The skills volume holds exports generated from PostgreSQL. Edit them through the workflow editor. The diagnostics volume contains app and migrate logs. Changing the Compose project name can create fresh empty volumes.</p>
+</section>
+<section id="docker-sso" data-tab="SSO">
+<h2>OpenID Connect through Compose</h2>
+<p>Select Use deployment settings in the console. Supply the values in the protected server environment and recreate the app container.</p>
+<dl>
+<dt>SSO_ISSUER</dt><dd>Exact tenant issuer URL. Empty until a provider is configured.</dd>
+<dt>SSO_CLIENT_ID</dt><dd>Client ID of the registered web application.</dd>
+<dt>SSO_CLIENT_SECRET</dt><dd>Client secret value. Track expiration and keep it on the server only.</dd>
+<dt>SSO_REDIRECT_URI</dt><dd>Registered HTTPS origin followed by <code>/api/sso/callback</code>.</dd>
+<dt>SSO_LABEL</dt><dd>Display name, default Microsoft Entra ID.</dd>
+<dt>SSO_REQUIRED_CLAIM</dt><dd>Attribute to check, default roles.</dd>
+<dt>SSO_REQUIRED_VALUE</dt><dd>Required value, default Relaydesk.User.</dd>
+<dt>SSO_ALLOW_ALL</dt><dd><b>false</b> · Keep the assigned role check enabled.</dd>
+</dl>
+<p><a href="#access">Test sign-in and plan recovery</a></p>
+</section>
+</div>
+<p><a href="{source}compose.yaml">compose.yaml on GitHub</a></p>
+</article>
+
+<article id="cli" data-label="Agent &amp; CLI">
+<h1>Command-line agent</h1>
+<p>The CLI runs without the graphical agent app. Desktop tasks still need an unlocked session and local OS permissions. Never run the app and CLI with the same registration at the same time.</p>
+<ol>
+<li><h2>Set up Python 3.12</h2>
+<p>Extract the <a href="{package}-cli-source.zip">CLI-ZIP</a> and open the directory containing agent.py.</p>
+<div class="choices">
+<section id="cli-unix" data-tab="macOS / Linux X11">
+<h3>macOS / Linux X11</h3>
+<pre data-example="cli"></pre>
+<p>Save the token from <a href="#agent">Computers → Add computer</a> as plain UTF-8 text in a private .relaydesk/agent.token file without extra characters. Restrict its permissions and preview local apps.</p>
+<pre>chmod 600 .relaydesk/agent.token
+.venv-agent/bin/python -m agent --managed-apps --list-desktop-apps</pre>
+</section>
+<section id="cli-windows" data-tab="Windows">
+<h3>Windows PowerShell</h3>
+<pre data-example="powershell" data-shell="PowerShell"></pre>
+<p>Save only the token as UTF-8 without a BOM in .relaydesk/agent.token. Restrict file access to the agent account.</p>
+<pre data-shell="PowerShell">.venv-agent\Scripts\python.exe -m agent --managed-apps --list-desktop-apps</pre>
+</section>
+</div></li>
+<li><h2>Verify the path</h2>
+<p>The preview does not take a job. Copy the exact path of a supported document viewer. Never allow terminals, script editors, system settings or password managers.</p>
+<p>Complete the <a href="#first">queue check</a> before the next command. Check that no unintended jobs are pending.</p></li>
+<li><h2>Take one job</h2>
+<p>Replace the URL and APP_PATH. On Windows substitute the python.exe path shown above for .venv-agent/bin/python. For a local server on the same machine you can use http://127.0.0.1:8787.</p>
+<pre>.venv-agent/bin/python -m agent --url https://relaydesk.example.com --managed-apps --allow-app "APP_PATH" --token-file .relaydesk/agent.token --once</pre>
+<p class="success">Check status under Computers. The process waits for one job and exits after handling it. An unsupported path causes exit code 1 before polling.</p></li>
+</ol>
+<h2>Startup options</h2>
+<dl>
+<dt>--url</dt><dd>Console origin without a path. Alternatively set RELAYDESK_URL. The client rejects redirects.</dd>
+<dt>--token-file</dt><dd>Takes precedence over RELAYDESK_AGENT_TOKEN. Never put a raw token on the command line. Direct starts do not read a saved profile.</dd>
+<dt>--managed-apps</dt><dd>Repeat --allow-app for each path. Without paths no apps are granted. Stop and restart to change the list for direct runs.</dd>
+<dt>--desktop-app NAME=TARGET</dt><dd>Alternative for explicitly approved apps with unique names and local targets.</dd>
+<dt>--app</dt><dd>One foreground window on macOS or Windows.</dd>
+<dt>--desktop</dt><dd>Full desktop control with full-screen capture. Choose exactly one of the four access modes.</dd>
+<dt>--once / --stop-file</dt><dd>Omit --once for continuous polling. For a cooperative stop create ~/.relaydesk-stop or the path specified by --stop-file. Remove the file only when ready to restart.</dd>
+</dl>
+<details><summary>Share a saved profile with the app</summary>
+<p>In the virtual environment install <code>apps/agent/requirements/profile.txt</code> with pip install -r. Run profile checks locally to check OS permissions. Substitute the origin and use the activated environment below.</p>
+<pre>python -m agent profile checks
+python -m agent profile verify --url https://relaydesk.example.com --token-file .relaydesk/agent.token --mode managed
+python -m agent profile load
+python -m agent profile apps</pre>
+<p>Use profile apps --allow or --deny with the exact path. Check the queue before profile start. Changing modes clears local grants. profile forget removes the profile. Also disable the computer in the console to revoke access.</p>
+</details>
+<p><a href="{source}apps/agent/README.md">Platform details and CLI examples</a></p>
+</article>
+
+<article id="permissions" data-label="App access &amp; startup">
+<h1>Local permissions and startup</h1>
+<p>The agent checks permissions on the computer itself. The web console displays the last report. Make changes on the computer.</p>
+<ol>
+<li><h2>Limit access</h2>
+<p>Stop the agent. Choose Selected apps under App access → Desktop mode and click Verify and save. Search Other apps and enable the program. It moves to Allowed apps. A profile can have up to 64 grants.</p>
+<p class="note">Full desktop access exposes the entire screen. Saving a different mode, address or token clears local grants. Recheck all paths when returning to Selected apps.</p></li>
+<li><h2>Verify the effect</h2>
+<p>After the next poll check Computers → Desktop agents → Edit → App access. The report can be stale during work or while offline. A new grant also affects queued work. Separate computers with different access needs.</p>
+<p>Revoking a required app during a job stops it at the next lease check. Inspect any changes already made.</p></li>
+<li><h2>Configure background operation</h2>
+<p>Enable login startup only after a supervised test. On macOS and Linux, reopening the app can also resume polling. On Windows the registered sign-in command starts polling. Background activity icons are independent of this setting.</p>
+<p>Closing the window leaves a running agent active. Use Stop agent and wait for pending requests. Disable login startup before uninstalling. To rotate a token stop the agent, rotate it in Computers and verify the updated profile.</p></li>
+</ol>
+</article>
+
+<article id="openai" data-label="OpenAI &amp; data">
+<h1>OpenAI, data and costs</h1>
+<p>You host the console and database. For computer use your server requests decisions from OpenAI. The invoice demo on this website runs entirely in the browser.</p>
+<ol>
+<li><h2>Set up workspace credentials</h2>
+<p>Check project access, quota and budget. As a workspace admin open Settings → OpenAI → Edit settings. Enter a distinct key, choose Load models and save a model with computer use. Saving checks access with OpenAI. The first successful run confirms computer use.</p>
+<p>The key stays on the server, encrypted in PostgreSQL. Never put it in the agent. When rotating, verify the displayed suffix and a supervised run before revoking the old key.</p></li>
+<li><h2>Review screen contents</h2>
+<p>The agent sends screenshots to Relaydesk. The server forwards them with instructions, input and recent actions to OpenAI. Other visible windows and notifications may appear. Close private content and use a separate low-privilege account. App selection does not provide complete isolation.</p>
+<p>The API does not archive screenshots. The macOS agent uses temporary files. Inputs and results persist in PostgreSQL. Audit events have no automatic expiry. Protect backups like the original system.</p></li>
+<li><h2>Understand costs</h2>
+<p>Each model call may incur charges. Runs shows estimates when available. Missing estimates are excluded from reported usage. The monthly budget is for reporting by default. <a href="#controls">Reservations</a> limit possible decisions. Check separate spending limits with your provider.</p></li>
+</ol>
+<p><a href="{source}docs/integrations/openai.md">Models and data handling</a></p>
+</article>
+
+<article id="access" data-label="HTTPS &amp; sign-in">
+<h1>HTTPS and sign-in</h1>
+<p>Use a private HTTPS origin without a subpath for remote agents. Retain deployment access for recovery.</p>
+<ol>
+<li><h2>Configure a reverse proxy</h2>
+<p>Keep the app port on 127.0.0.1. Configure a reverse proxy on the host with a trusted certificate. Restrict access to your private network or VPN. Adjust the hostname and local port as needed in this Caddy example.</p>
+<pre data-shell="Caddyfile" data-example="proxy"></pre>
+<p>Check allowed hosts, request limits and timeouts. Never log request bodies or authentication headers. Keep PostgreSQL private.</p></li>
+<li><h2>Enable secure cookies</h2>
+<p>Set <code>COOKIE_SECURE=true</code> in the persistent Compose environment. Drain running jobs and recreate the app container.</p>
+<pre>docker compose up -d --force-recreate --no-deps app</pre>
+<p>Sign in over HTTPS. Check certificate trust on every target computer and use the same origin in the agent.</p></li>
+<li><h2>Protect local accounts</h2>
+<p>Use Settings → Manage MFA to enroll an authenticator and confirm a fresh six-digit code within ten minutes. Store the eight single-use recovery codes offline. A password reset preserves MFA. Inspect sessions under Settings → View sessions.</p></li>
+<li><h2>Optionally enable single sign-on</h2>
+<p>Register a confidential OIDC web client. For Entra use a single tenant, the Relaydesk.User role and the callback <code>https://relaydesk.example.com/api/sso/callback</code>. Replace the example domain. Enforce MFA at the issuer.</p>
+<p>Open Settings → Configure SSO. Choose Local accounts and SSO, then enter provider, issuer, client ID and secret. For other trusted providers first add the exact URL to SSO_TRUSTED_ISSUERS in app.env and recreate the app. Alternatively use the <a href="#docker-sso">Compose variables</a>.</p>
+<p class="note">Saving ends SSO sessions. Test an assigned account and an unassigned account to confirm access is restricted. Verify two independent admin sign-ins before requiring SSO. Signing in alone grants no workspace permissions.</p></li>
+</ol>
+<p><a href="{source}docs/integrations/sso.md">Entra ID guide</a> · <a href="{source}docs/features/identity.md">Account recovery</a></p>
+</article>
+
+<article id="teams" data-label="Teams &amp; roles">
+<h1>Workspaces and roles</h1>
+<p>One deployment serves one organization. Separate teams into workspaces and set up computers, model and membership for each one.</p>
+<ol>
+<li><h2>Create a team</h2>
+<p>As an organization admin open the workspace selector and choose New workspace. Create accounts in Users. For department-only users leave the initial workspace grant unchecked. Renaming under Settings → Workspace → Rename preserves links and IDs.</p></li>
+<li><h2>Add members</h2>
+<p>Use Members to add users or map Entra groups. Retain at least one active permanent direct admin. Grant a second trusted person access for recovery. Direct and verified group grants are cumulative.</p>
+<dl>
+<dt>Viewer</dt><dd>Sees names, statuses and times. Keep sensitive data out of names.</dd>
+<dt>Operator</dt><dd>Reads content, starts workflows and cancels jobs.</dd>
+<dt>Reviewer</dt><dd>Reads content and reviews results. Protected actions also require assignment.</dd>
+<dt>Auditor</dt><dd>Searches and exports event metadata without details.</dd>
+<dt>Admin</dt><dd>Manages the workspace, membership, permissions, configuration and audit details.</dd>
+</dl></li>
+<li><h2>Assign resources</h2>
+<p>Use Members → Resources to define computer pools, cost center and budget. Applying a pool copies its current selection into the workflow. Verify assignments in Resource access. Use separate desktop sessions and keys per team.</p></li>
+<li><h2>Remove access</h2>
+<p>Suspend blocks workspace access and can interrupt jobs. For offboarding, transfer service accounts, review triggers and disable the account in Users. Review active grants periodically under Users → Access reviews.</p></li>
+</ol>
+<p><a href="{source}docs/features/workspaces.md">Groups and service accounts</a></p>
+</article>
+</section>
+
+<section data-group="Workflows">
+<article id="triggers" data-label="Triggers">
+<h1>Configure triggers</h1>
+<p>Open a saved workflow and select Triggers. An active workflow can have a schedule, an email rule and a webhook at the same time. Keep the server running for automatic starts.</p>
+<p class="note">Test with synthetic data and stopped agents. Check the source and input in Runs. Then remove the test rule and cancel queued test jobs before starting agents.</p>
+<div class="choices">
+<section id="manual" data-tab="Manual">
+<h2>Run manually</h2>
+<p>Choose Run, check the task and enter the parameter for this run. Keep passwords and private data out of the input. Find the job by run ID in Runs. Under Details verify the selected computer, input and result.</p>
+<p>For recurring work choose an automatic trigger. Check each rule after saving. The workflow remains saved if activation of an individual trigger fails.</p>
+</section>
+<section id="schedule" data-tab="Schedule">
+<h2>Start at nine on weekdays</h2>
+<ol>
+<li>Choose Add schedule. Select a preset or enter five cron fields in order of minute, hour, day of month, month and day of week.</li>
+<li>For Monday through Friday at 09:00 use <code>0 9 * * 1-5</code> with <code>Europe/Berlin</code>. Use UTC for uniform intervals.</li>
+<li>Set the fixed input. Compare the next displayed run with the expected local time and save. After the first occurrence check for a run with source schedule.</li>
+</ol>
+</section>
+<section id="email" data-tab="Email">
+<h2>Connect Microsoft 365 or IMAP</h2>
+<ol>
+<li>As an organization admin in the initial workspace (ID 1), select Triggers → Add email rule. Use a dedicated test inbox. Email credentials are independent of SSO sign-in.</li>
+<li>For Microsoft 365 register a dedicated Entra application with read access scoped to this mailbox. Verify denial for an unrelated inbox. Choose Microsoft 365 (Graph) and provide the mailbox, tenant ID, client ID and secret value.</li>
+<li>Alternatively choose IMAP over TLS. Enter the host without a URL scheme, port (usually 993), username and password. The container must trust the certificate.</li>
+<li>Narrow the rule by sender and optionally part of the subject. Pass a fixed value or the subject as input. The trigger does not read attachments or bodies. Treat subjects as untrusted input.</li>
+<li>Wait for the first successful synchronization and check a new matching message. The server normally polls once a minute. Each workflow has separate credentials and a cursor. Remove deletes both. Pause the workflow to keep them.</li>
+</ol>
+<p><a href="{source}docs/integrations/mail.md">Mailbox permissions and recovery</a></p>
+</section>
+<section id="webhook" data-tab="Webhook">
+<h2>Receive an event from another service</h2>
+<p>Choose Enable webhook. Copy the displayed URL and store the one-time signing secret securely at the sender. Replace the example URL with your workflow URL. Run the client from the server project root and enter the secret at the prompt.</p>
+<pre data-example="hook"></pre>
+<p>HTTP 202 confirms acceptance. Find the run ID in Runs. For redelivery use the same event ID and input with a fresh timestamp. Different input under the same ID returns 409. Use a fresh ID for each new event.</p>
+<p>Rotate the key in the console and update the sender together. Disable unused webhooks. <a href="{source}README.md#signed-webhook">Format and headers</a></p>
+</section>
+</div>
+</article>
+
+<article id="approvals" data-label="Approvals">
+<h1>Require approval before an action</h1>
+<p>The homepage shows a simplified simulation. Use these steps to reproduce it in the console. Preparation there uses a real agent and can incur charges.</p>
+<ol>
+<li><h2>Limit preparation</h2>
+<p>Use a read-only account and sample invoice INV-2048. Ask the agent to read the amount and purchase order. Keep the protected action out of the input, preparation instructions and expected result.</p></li>
+<li><h2>Assign reviewers and a deadline</h2>
+<p>Choose Add required approval. Under Who can approve assign an independent person with content and review access. Requesters cannot approve their own request. On timeout stop or escalate once to different reviewers with their own deadline.</p></li>
+<li><h2>Select simulation</h2>
+<p>Under Approved choose Simulation only and specify Sample Ltd., INV-2048, PO-391, €4,820.00 and account ending 7812. Save and run the workflow. The agent releases the computer after preparation.</p></li>
+<li><h2>Check the proposal</h2>
+<p>As the assigned reviewer open Approvals → Before action. Compare the details with the independent purchase order. Reject discrepancies with a reason. Approval here creates only a local receipt. Verify it in the timeline.</p></li>
+</ol>
+<p class="note">New desktop session dispatches a separate task on the same machine after approval. Completion reviews a finished result. Neither can undo prior clicks. Enforce real business decisions in the destination system as well.</p>
+<p><a href="{source}docs/features/approvals.md">Deadlines and interruptions</a></p>
+</article>
+
+<article id="versions" data-label="Versions &amp; limits">
+<h1>Edit and restore a workflow</h1>
+<p>Each changed definition gets a version. Restoring creates a new paused version and retains history.</p>
+<ol>
+<li><h2>Edit steps</h2>
+<p>Select a step in the editor. Insert an action with +, reorder with arrows or drag, and review the expected result in Completion. Edit as text edits all instructions together. Keep the separators. Preparation goes to the model as one task. Step names do not create execution checkpoints.</p></li>
+<li><h2>Check limits</h2>
+<p>Check computers, app access, timeout and model in Workflow settings. Each run allows 1 to 200 model decisions, default 30. Preparation and the protected desktop task share this budget. Current agents stop after three identical cycles by default.</p></li>
+<li><h2>Compare and restore</h2>
+<p>Describe edits in Change note. Open Version history → Compare and compare the current definition with the desired version. Check approvals, recipients and limits. Resolve pending work and approvals, choose Restore and enter a reason.</p>
+<p class="success">The new version is paused. Current computer assignments, local permissions, schedules, inboxes and model stay in place. Check them before enabling the workflow.</p></li>
+</ol>
+<p><a href="{source}docs/features/workflow-versions.md">Version history details</a></p>
+</article>
+
+<article id="runs" data-label="Runs &amp; audit">
+<h1>Inspect runs and trace failures</h1>
+<p>Search Runs by run ID, workflow, user or computer. Combine status, source and date. Date filters use the browser time zone.</p>
+<ol>
+<li><h2>Read the timeline</h2>
+<p>Choose Details. Compare input, computer, duration and result. The timeline shows UTC timestamps. OpenAI requests filters model attempts. A model decision alone does not establish execution. Find the agent receipt and verify the target application.</p></li>
+<li><h2>Cancellation or uncertain outcome</h2>
+<p>The agent stops cooperatively. A pending request or click can still complete. For uncertain results or a lost connection, reconcile the business reference with the destination. Wait until the outcome is known before running again.</p></li>
+<li><h2>Retry a failed run</h2>
+<p>Choose Retry run only after checking the input and the same enabled workflow version. You need run and content permissions and retained input. The new job starts over, needs fresh approvals and may incur new charges. View retry opens the follow-up run.</p></li>
+<li><h2>Export audit history</h2>
+<p>Open Audit log. Filter by actor, event or request ID. More filters reveals additional criteria. Export page saves the current page of up to 200 events as CSV or JSON. Store exports outside the installation with restricted access.</p></li>
+</ol>
+</article>
+</section>
+
+<section data-group="Operations">
+<article id="hosts" data-label="Hosts &amp; VMs">
+<h1>Wake computers and start VMs</h1>
+<p>An already running computer only needs the desktop agent. A separate host agent can start a Windows VM in Parallels on a Mac mini, for example. The desktop agent inside the VM then takes the job.</p>
+<ol>
+<li><h2>Register a host</h2>
+<p>Select Computers → Add host, the provider and a dedicated host token. For an existing host use Host agents → Edit → More actions → Setup guide. Run the service under a restricted account on an always available system. A host cannot wake itself.</p></li>
+<li><h2>Restrict targets</h2>
+<p>Configure only allowed targets locally. Keep provider credentials with the host agent. Assign only one host agent to each piece of hardware. Check that the target appears in inventory.</p></li>
+<li><h2>Link and observe</h2>
+<p>Open Edit → Power management on the desktop computer. Link the reported target and choose how to start it. Initially leave automatic idle actions off. Verify provider state, unlocked session and availability in Computers. Relaydesk does not sign in to the operating system.</p>
+<p class="note">Allow automatic idle actions only on dedicated machines. Cancelling a job cannot retract a start already sent. After a failure check actual provider state and possible charges.</p></li>
+</ol>
+<p><a href="{source}docs/operations/operations.md#power-management">Operating limits</a></p>
+</article>
+
+<article id="controls" data-label="Server policies">
+<h1>Control access and workload</h1>
+<p>Set RELAYDESK_CONTROLS as a single JSON object in the protected .relaydesk/app.env file. Merge changes into the existing value. Use the same settings on all instances.</p>
+<h2>Isolated test example</h2>
+<p>This example blocks new desktop jobs with an empty workflow list. Replace it with approved numeric IDs only after review.</p>
+<pre data-shell="app.env" data-example="controls"></pre>
+<dl>
+<dt>managed_only / exact_version</dt><dd>Require managed app access and exact version matching including patch. Test all agents first.</dd>
+<dt>workflows / simulation_only</dt><dd>Omitting the list does not restrict IDs. simulation_only requires a simulated protected action. Preparation still accesses the desktop.</dd>
+<dt>power_enabled</dt><dd>false suppresses new host commands. In-flight operations can still complete.</dd>
+<dt>queue_limit / queue_seconds / parallel</dt><dd>Limit new submissions, queue time in seconds and concurrent runs per workspace. Zero disables each limit. Approved resumptions have separate deadlines.</dd>
+<dt>decision_cents</dt><dd>Reserves a fixed number of cents per decision. Insufficient monthly budget stops the run before dispatch. Reservations persist through failures until the next UTC month.</dd>
+<dt>session_minutes / idle_minutes / review_days</dt><dd>Session length in minutes (1–480), idle time (0–480, default 30) and access review period (1–365 days, default 90). Zero disables the idle limit.</dd>
+<dt>sso_only / emergency_admins</dt><dd>Requiring SSO blocks local sign-ins and sessions. The emergency account list grants no access and cannot bypass that policy.</dd>
+</dl>
+<h2>Apply a change</h2>
+<p>Pause triggers, drain jobs and review pending approvals. Back up the configuration. Recreate services and test permitted and denied cases in an isolated installation. On failure restore the previous configuration and app version together.</p>
+<pre>docker compose up --build -d --wait</pre>
+<p><a href="{source}docs/operations/controls.md">Additional controls and package verification</a></p>
+</article>
+
+<article id="updates" data-label="Backups &amp; updates">
+<h1>Back up, upgrade and roll back</h1>
+<p>Schedule downtime for the server, desktop agents and host agents. Rehearse recovery in isolation before changing versions.</p>
+<ol>
+<li><h2>Stop writes</h2>
+<p>Pause schedules and external triggers. Resolve active jobs and outstanding approvals. Stop agents and application instances. Record the version, Compose project, volumes, mailbox identities and pending work. Keep the database running for the backup.</p></li>
+<li><h2>Back up the database and keys</h2>
+<p>Set BACKUP_DIR to a fresh restricted directory outside the project. Use the existing Compose project and correct Docker context.</p>
+<pre data-example="backup"></pre>
+<p>Verify the file is nonempty. Back up skill exports, .relaydesk/ and overrides including .env. Keep configuration encrypted separately. Without the original OPENAI_STORAGE_KEY the migration cannot read stored keys.</p></li>
+<li><h2>Rehearse recovery</h2>
+<p>Use a fresh deployment of the same version with an empty database volume and matching configuration. Disconnect agents, mail providers and external access. Follow the <a href="{source}docs/operations/operations.md#backup-restore-and-upgrades">restore procedure</a>. Check accounts and history. Starting the app can process overdue schedules and unread events.</p></li>
+<li><h2>Upgrade to 0.2.4</h2>
+<p>When moving from 0.2.3 preserve the project name and volumes and update custom paths from src/ to apps/. Review the <a href="{source}docs/operations/operations.md#upgrade-to-v024">migration notes for 008–015</a>.</p>
+<pre>python3 scripts/init.py
+docker compose up --build -d --wait
+docker compose ps -a</pre>
+<p>Check the migration and each workspace’s model and key. Reconnect mailboxes previously configured only through MAIL_* variables under Triggers in the initial workspace. Reconcile missed messages manually. Verify sign-in, local app permissions and rebuilt agent versions under Settings → System overview. Check the queue before startup.</p></li>
+<li><h2>Plan rollback</h2>
+<p>Stop access and preserve newer audit records. Restore the matching database, exports, configuration, images and agents into a clean environment. Invalidate old sessions and reconcile disabled accounts, MFA, rotated keys and completed work. Connect agents to only one deployment.</p></li>
+</ol>
+</article>
+
+<article id="help" data-label="Troubleshooting">
+<h1>Troubleshooting</h1>
+<p>Start with the first failed step. Record time, time zone, version and run ID. Collect relevant evidence before recreating containers.</p>
+<h2>The console is unreachable</h2>
+<p>Use the same project and environment as at startup. Check db and migrate first, then app and the published port.</p>
+<pre data-example="logs"></pre>
+<details><summary>Migration fails</summary>
+<p>Check database health and the protected directory. For partial configuration restore the original file pair. For decryption failures recover the matching runtime.env from backup. Do not guess or overwrite keys.</p></details>
+<details><summary>The agent stays offline or versions differ</summary>
+<p>Check origin, TLS, operating system and registration. Verify and save does not start polling. For a version mismatch replace the entire app with a matching package. Verify the token, permissions and queue before Start agent.</p></details>
+<details><summary>An app is missing or unresponsive</summary>
+<p>Check App access, session lock and foreground window. Restart the agent after installing software. Check screen recording and Accessibility on macOS, elevation on Windows and the local X11 session on Linux.</p></details>
+<details><summary>A job is waiting or was interrupted</summary>
+<p>Check availability and occupancy under Computers. Inspect assignments, approval deadlines, budgets and limits. On interruption compare the last confirmed step with actual state before retrying. <a href="#runs">Inspect a run</a></p></details>
+<details><summary>Where are the logs?</summary>
+<p>On macOS and Linux the agent and CLI write to <code>~/.relaydesk-diagnostics/agent</code>, on Windows to <code>%USERPROFILE%\.relaydesk-diagnostics\agent</code>. Search JSONL files for WARN, ERROR or FATAL and the run ID. Server logs are in the diagnostics volume. Share reviewed excerpts over a private channel only. Do not send credentials, configuration files or screenshots.</p></details>
+<p><a href="{source}docs/operations/diagnostics.md">Diagnostics and retention</a></p>
+</article>
+</section>
+</main>

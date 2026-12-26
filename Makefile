@@ -30,6 +30,7 @@ test-agent:
 	$(PYTHON) -m unittest discover -s tests/unit/agent -t .
 	$(PYTHON) -m unittest discover -s tests/unit/native -t .
 check-ui:
+	node --check apps/website/site.js
 	node tests/unit/console/logging.mjs
 	node tests/unit/console/core.mjs
 	node tests/unit/console/modules.cjs

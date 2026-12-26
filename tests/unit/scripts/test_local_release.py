@@ -65,6 +65,9 @@ class LocalReleaseTests(unittest.TestCase):
             self.assertIn(data["changes"][0][lang], html)
             self.assertIn(f'id="v{old}"', html)
             self.assertEqual(html.count('id="v99.1.0"'), 1)
+            guide = (local.SITE / prefix / "docs/index.html").read_text()
+            self.assertIn("v99.1.0/Relaydesk-v99.1.0-cli-source.zip", guide)
+            self.assertNotIn(f"download/v{old}/", guide)
         with self.assertRaisesRegex(ValueError, "newer"):
             local.prepare(data)
 

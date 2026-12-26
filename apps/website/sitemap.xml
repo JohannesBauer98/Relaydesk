@@ -2,6 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://www.relaydesk.johannes-bauer.dev/</loc></url>
   <url><loc>https://www.relaydesk.johannes-bauer.dev/en/</loc></url>
+  <url><loc>https://www.relaydesk.johannes-bauer.dev/docs/</loc></url>
+  <url><loc>https://www.relaydesk.johannes-bauer.dev/en/docs/</loc></url>
   <url><loc>https://www.relaydesk.johannes-bauer.dev/changelog/</loc></url>
   <url><loc>https://www.relaydesk.johannes-bauer.dev/en/changelog/</loc></url>
   <url><loc>https://www.relaydesk.johannes-bauer.dev/rechtliches/</loc></url>
