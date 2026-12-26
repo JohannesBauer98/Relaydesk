@@ -73,6 +73,73 @@ class GtkTests(unittest.TestCase):
             switch = next(item for item in row.get_children() if isinstance(item, Gtk.Switch))
             self.assertEqual(switch.get_sensitive(), editable)
 
+    def test_search_and_switch_keep_the_package_executable_path(self):
+        window = self.window()
+        path = "/usr/lib/firefox-esr/firefox-esr"
+        window.received_apps(window.revision, True, {"apps": [
+            dict(name="Firefox ESR", path=path, allowed=False),
+            dict(name="Web", path="/usr/bin/epiphany", allowed=False),
+        ]})
+        window.search.set_text("firefox")
+        window.render_apps()
+        header, row = window.app_list.get_children()
+        self.assertEqual(header.get_text(), "Other apps")
+        icon, label, switch = row.get_children()
+        self.assertIsInstance(icon, Gtk.Image)
+        self.assertEqual(label.get_text(), "Firefox ESR")
+        self.assertEqual(label.get_tooltip_text(), path)
+        with patch.object(window, "access") as access:
+            switch.emit("state-set", True)
+            access.assert_called_once_with(path=path, allow=True)
+        window.received_apps(window.revision, True, {"allowed": [path]})
+        header, row = window.app_list.get_children()
+        self.assertEqual(header.get_text(), "Allowed apps")
+        self.assertTrue(row.get_children()[-1].get_active())
+
+    def test_search_all_apps_keeps_unavailable_entries_read_only(self):
+        window = self.window()
+        window.populate(dict(url="https://example.test", mode="managed"))
+        path = "/usr/bin/epiphany"
+        result = {
+            "apps": [dict(name="Web", path=path, allowed=False, icon="folder")],
+            "unavailable": [
+                dict(name="Notes", desktop_id="com.example.Writer.desktop",
+                     icon="missing-icon-fixture", reason="Flatpak launcher"),
+                dict(name="Console", reason="Can run commands"),
+            ],
+        }
+        window.received_apps(window.revision, True, result)
+        self.assertEqual(window.search.get_placeholder_text(), "Search all apps")
+        self.assertIn("3 apps · 1 eligible · 0 of 64", window.access_status.get_text())
+        _, row, header, first, second = window.app_list.get_children()
+        self.assertEqual(row.get_children()[0].get_icon_name()[0], "folder")
+        self.assertEqual(header.get_text(), "Unavailable in Selected apps")
+        self.assertEqual(first.get_children()[1].get_text(), "Console")
+        self.assertEqual(first.get_children()[2].get_text(), "Can run commands")
+        self.assertEqual(second.get_children()[0].get_icon_name()[0], "application-x-executable")
+        for query in ("  NOTES ", "writer"):
+            window.search.set_text(query)
+            window.render_apps()
+            _, row = window.app_list.get_children()
+            icon, name, reason = row.get_children()
+            self.assertEqual(name.get_text(), "Notes")
+            self.assertEqual(reason.get_text(), "Flatpak launcher")
+            self.assertFalse(any(isinstance(w, Gtk.Switch) for w in row.get_children()))
+        window.received_apps(window.revision, True, {"allowed": [path]})
+        self.assertIn("3 apps · 1 eligible · 1 of 64", window.access_status.get_text())
+        self.assertEqual(len(window.app_list.get_children()), 2)
+        window.search.set_text("EPIPHANY")
+        window.render_apps()
+        header, row = window.app_list.get_children()
+        self.assertEqual(header.get_text(), "Allowed apps")
+        self.assertTrue(row.get_children()[-1].get_active())
+        window.search.set_text("")
+        window.received_apps(window.revision, True, {"apps": [], "unavailable": [result["unavailable"][0]]})
+        self.assertIn("1 app · 0 eligible · 0 of 64", window.access_status.get_text())
+        window.received_apps(window.revision, False, {"status": "Denied"})
+        self.assertEqual(window.app_list.get_children(), [])
+        self.assertEqual(window.unavailable, [])
+
     def test_icon_and_login_failures_restore_previous_values(self):
         icon_path = self.folder / "relaydesk/icons.json"
         icon_path.parent.mkdir()

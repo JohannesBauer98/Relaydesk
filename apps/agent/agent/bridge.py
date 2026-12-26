@@ -84,17 +84,14 @@ def serve(command, send, request, source):
                 send("Verify and save a managed profile first.")
                 return 1
             try:
-                entries = access.apps(saved.revision, request)
+                result = access.apps(saved.revision, request)
             except access.GrantLimit:
                 send(f"Up to {access.MAX_APPS} apps allowed. Revoke an app first.")
                 return 1
             except ValueError:
                 send("Choose a supported app from the local list.")
                 return 1
-            if request.get("path") is None:
-                send("Local app access", apps=entries)
-            else:
-                send("App access saved", allowed=entries)
+            send("Local app access" if "apps" in result else "App access saved", **result)
             return 0
         url = request["url"].strip()
         token = request["token"].strip()
