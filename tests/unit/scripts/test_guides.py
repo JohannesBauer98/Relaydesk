@@ -3,6 +3,7 @@
 import re
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,15 +20,29 @@ class GuideTests(unittest.TestCase):
                     guides.commands(fixture, key)
             self.assertEqual(guides.commands(fixture, "run one"), "run one")
 
-    def test_reference_covers_compose_and_agent_options(self):
+    def test_docker_reference_matches_compose_defaults(self):
         compose = Path("compose.yaml").read_text()
-        variables = set(re.findall(r"\$\{([A-Z_]+):", compose))
+        defaults = dict(re.findall(r"\$\{([A-Z_]+):-([^}]*)\}", compose))
+        self.assertEqual(defaults["RELAYDESK_PORT"], "8787")
+        for language, empty in (("de", "Leer"), ("en", "Empty")):
+            root = ET.parse(f"docs/website/{language}.html")
+            docker = root.find(".//article[@id='docker']")
+            definitions = {
+                term.text: value
+                for group in docker.iter("dl")
+                for term, value in zip(group.findall("dt"), group.findall("dd"))
+            }
+            for name, default in defaults.items():
+                with self.subTest(language=language, variable=name):
+                    self.assertEqual(definitions[name].findtext("b"), default or empty)
+
+    def test_reference_covers_agent_options_and_versioned_links(self):
         cli = Path("apps/agent/agent/cli/commands.py").read_text()
         flags = set(re.findall(r'"(--[a-z-]+)"', cli))
         snippets = guides.examples()
         for prefix in ("", "en/"):
             html, _ = guides.guide(prefix, "99.1.0", snippets)
-            for name in variables | flags:
+            for name in flags:
                 self.assertIn(name, html)
             self.assertIn("v99.1.0/Relaydesk-v99.1.0-source.zip", html)
             self.assertIn("/blob/v99.1.0/apps/agent/README.md", html)
