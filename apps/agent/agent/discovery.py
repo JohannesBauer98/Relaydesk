@@ -240,9 +240,7 @@ def _linux_executable(program):
     return None
 
 
-def _linux_target(item, protected):
-    if item.getboolean("Terminal", False) or _UNSAFE.search(item["Name"]):
-        return None, "Restricted application"
+def _linux_target(item, protected, identifier):
     command = item.get("Exec", "")
     if item.get("X-Flatpak") or command.startswith(("/usr/bin/flatpak ", "flatpak ")):
         return None, "Flatpak launcher"
@@ -251,25 +249,20 @@ def _linux_target(item, protected):
     if not protected:
         return None, "Unverified desktop entry"
     categories = set(item.get("Categories", "").split(";"))
-    if categories & {
-        "Development", "System", "Settings", "TerminalEmulator", "Shell", "IDE",
-        "Debugger", "FileTools", "RemoteAccess", "FileManager",
-    }:
-        return None, "Restricted application"
-    if not categories & {
-        "Office", "Graphics", "AudioVideo", "Audio", "Video", "Science", "Math",
-        "Photography", "Publishing", "WordProcessor", "Spreadsheet", "Presentation",
-        "Email", "Maps", "Education", "Game", "TextEditor", "Calculator",
-        "WebBrowser", "Calendar", "Viewer",
-    }:
-        return None, "Unsupported app category"
     # Do not expand launch options, desktop actions, TryExec or environment variables.
     args = shlex.split(command)
+    reason = linux_entries.restriction(item, Path(args[0]).name if args else "", categories)
+    if reason:
+        return None, reason
     if not args or any(arg not in ("%f", "%F", "%u", "%U") for arg in args[1:]):
         return None, "Requires a launcher or options"
+    if _UNSAFE.search(item["Name"]):
+        return None, "Restricted application"
     path = _linux_executable(args[0])
     if path is None or not str(path).isprintable() or len(str(path)) > 1024:
         return None, "No supported executable"
+    if not linux_entries.supported_category(categories, identifier, path.relative_to(_LINUX_ROOT)):
+        return None, "Unsupported app category"
     return path, None
 
 
@@ -282,7 +275,7 @@ def linux_apps(catalog=None):
             item = linux_entries.read_entry(desktop)
             if item is None:
                 continue
-            path, reason = _linux_target(item, protected)
+            path, reason = _linux_target(item, protected, identifier)
             if catalog is not None:
                 details = linux_entries.display_details(item, identifier)
                 if reason:

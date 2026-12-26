@@ -125,6 +125,44 @@ class InterfaceParity(unittest.TestCase):
             self.assertEqual(allowed("fixture"), set())
             self.post.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_linux_utility_switch_is_scoped_to_one_executable(self):
+        from agent.access import AccessGuard, allowed
+
+        self.vault.get_password.return_value = json.dumps(
+            dict(url=self.url, token=self.secret, mode="managed", revision="fixture")
+        )
+        self.addCleanup(os.umask, os.umask(0o077))
+        root = Path.home().resolve()
+        for program in ("xfce4-about", "galculator", "xfce4-appfinder"):
+            binary = root / "usr/bin" / program
+            binary.parent.mkdir(parents=True, exist_ok=True)
+            binary.write_bytes(b"\x7fELF")
+            binary.chmod(0o755)
+            entry = root / f"usr/share/applications/{program}.desktop"
+            entry.parent.mkdir(parents=True, exist_ok=True)
+            entry.write_text(
+                f"[Desktop Entry]\nType=Application\nName={program}\nCategories=Utility;\nExec={program}\n"
+            )
+        path = str(root / "usr/bin/xfce4-about")
+        with patch.multiple("agent.discovery", _LINUX_ROOT=root, _LINUX_UID=root.stat().st_uid):
+            preview = self.cli("--managed-apps", "--list-desktop-apps")
+            self.assertIn(f"xfce4-about = {path}", preview)
+            self.assertIn("Can run commands", preview)
+            self.cli("profile", "apps", "--allow", str(root / "usr/bin/xfce4-appfinder"), expected=1)
+            self.assertEqual(allowed("fixture"), set())
+            self.helper("apps", revision="fixture", path=path, allow=True)
+            self.assertEqual(allowed("fixture"), {path})
+            guard = AccessGuard(root / "stop", "fixture", [path])
+            self.assertFalse(guard.exists())
+            (root / "usr/bin/xfce4-about").chmod(0o777)
+            rows = self.helper("apps", revision="fixture")[1]["apps"]
+            self.assertEqual([(row["name"], row["allowed"]) for row in rows], [("galculator", False)])
+            self.assertTrue(guard.exists())
+            self.assertEqual(allowed("fixture"), set())
+            self.post.assert_not_called()
+
     def test_inventory_growth_does_not_remove_existing_grants(self):
         from agent.access import allowed, reconcile
         from agent.discovery import discover

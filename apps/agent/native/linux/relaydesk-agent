@@ -389,7 +389,10 @@ class Window(Gtk.ApplicationWindow):
             count = sum(app["allowed"] for app in self.entries)
             total = len(self.entries) + len(self.unavailable)
             noun = "app" if total == 1 else "apps"
-            status = f"{total} {noun} · {count} of 64 allowed · Saved locally" if total else "No apps found."
+            status = (
+                f"{total} {noun} · {len(self.entries)} eligible · {count} of 64 allowed · Saved locally"
+                if total else "No apps found."
+            )
             self.access_status.set_text(status if success else result.get("status", "Cannot update app access."))
             self.render_apps()
         self.controls()

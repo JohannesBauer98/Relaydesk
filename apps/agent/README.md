@@ -33,7 +33,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | New window verification | Two matching observations within eight seconds | Shared worker | Shared worker | Shared worker |
 | Focus recovery | Up to two consecutive recoveries | Shared worker | Shared worker | Shared worker |
 | Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
-| Installed app discovery | `--list-desktop-apps`, `--managed-apps` use the same OS inventory | Supported bundles, up to 64 grants | Registered GUI apps, up to 64 grants | [Desktop entries](#linux-application-paths) including read-only results, up to 64 grants |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` use the same OS inventory and eligibility checks | Supported bundles, up to 64 grants | Registered GUI apps, up to 64 grants | [Desktop entries](#linux-application-paths) with eligibility counts and reasons, up to 64 grants |
 | Review managed apps | `profile apps` lists checked entries first | Allowed apps, then Other apps | Allowed apps, then Other apps | Search Allowed apps, Other apps and unavailable apps |
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | First idle wait after start or recovery | 1–3 s, then 3 s | Shared worker | Shared worker | Shared worker |
@@ -172,7 +172,7 @@ In managed mode, restart the agent after installing or removing apps. The launch
 
 - macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed external bundles also require a supported application category.
 - Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
-- Linux lists [registered desktop apps](#linux-application-paths) and offers switches for supported native GUI applications. A generic `Utility` category alone is insufficient for a grant. Use an explicit `--desktop-app` for a trusted app such as Galculator if needed.
+- Linux lists [registered desktop apps](#linux-application-paths) and offers switches for supported native GUI applications, including selected utilities.
 
 Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Discovery lists all supported apps. Duplicate names receive numbered labels. Approvals follow local paths, even when the sort order or label changes. The worker reports up to 64 locally approved paths. Review existing approvals before rolling back. Older workers can discard grants outside the first 64 entries or for newly supported categories.
 
@@ -186,6 +186,18 @@ Under **App access → Selected apps**, search by app name, desktop file ID or s
 - **Unavailable in Selected apps** lists other apps with the reason they have no switch. This includes shared launchers, restricted tools and user installations. The local list also checks `applications` under `XDG_DATA_HOME` (default `~/.local/share`) and absolute `XDG_DATA_DIRS` entries, Flatpak exports under the user data directory and `/var/lib/flatpak`, and `/var/lib/snapd/desktop/applications`. These additional sources cannot replace a system registration or supply a permission target.
 
 The CLI shows these additional entries as `[unavailable]` without an executable path in both `profile apps` and `--list-desktop-apps`. The preview keeps exit code 2 if there are no supported apps. Only approved paths are reported to the console. The agent never searches the worker's `PATH` for executable targets.
+
+The Linux window counts all listed apps, eligible apps and current grants separately. The 64-app limit applies only to grants. Each grant identifies one executable. A shortcut such as Xfce's **Web Browser** can delegate to different apps. Choose the actual browser instead. Settings panels, terminals, file managers, command launchers and tools that can capture other apps cannot be treated as isolated app windows.
+
+Supported categories include clocks, dictionaries, charts, flowcharts, contact managers and project managers. A generic `Utility` category can also describe tools that run commands. For utility-only entries the agent recognizes these specific desktop IDs and executable paths together. All other checks still apply.
+
+| App | Desktop ID | Required executable |
+| --- | --- | --- |
+| About Xfce | `xfce4-about.desktop` | `/usr/bin/xfce4-about` |
+| Character Map | `gucharmap.desktop` | `/usr/bin/gucharmap` |
+| Galculator | `galculator.desktop` | `/usr/bin/galculator` |
+
+Review the information an app can display before granting access. For example, About Xfce shows system details. Newly eligible apps start with access off. Refreshing the list drops grants that no longer qualify, including recognized screen capture tools and entries with restricted secondary categories. Run `python -m agent --managed-apps --list-desktop-apps` to check availability before upgrading a worker.
 
 | Executable in the entry's `Exec` field | Supported locations |
 | --- | --- |

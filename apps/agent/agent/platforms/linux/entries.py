@@ -9,6 +9,54 @@ from pathlib import Path
 
 MAX_ENTRY_BYTES = 256 * 1024
 
+# Some distributions only mark these desktop apps as Utility. Require both
+# identities in addition to the normal trust checks. A display name, an icon
+# or another binary with the same basename is insufficient.
+_UTILITIES = {
+    "galculator.desktop": "usr/bin/galculator",
+    "gucharmap.desktop": "usr/bin/gucharmap",
+    "xfce4-about.desktop": "usr/bin/xfce4-about",
+}
+
+_APP_CATEGORIES = {
+    "Office", "Graphics", "AudioVideo", "Audio", "Video", "Science", "Math",
+    "Photography", "Publishing", "WordProcessor", "Spreadsheet", "Presentation",
+    "Email", "Maps", "Education", "Game", "TextEditor", "Calculator",
+    "WebBrowser", "Calendar", "Viewer", "Clock", "Dictionary", "Chart",
+    "FlowChart", "ContactManagement", "ProjectManagement",
+}
+
+
+def restriction(item, program, categories):
+    """Specific denials take precedence over every supported category."""
+    if categories & {"Settings", "DesktopSettings", "HardwareSettings"}:
+        return "Settings panel"
+    if (
+        item.getboolean("Terminal", False)
+        or categories & {"TerminalEmulator", "Shell", "ConsoleOnly"}
+        or program == "xfce4-appfinder"
+    ):
+        return "Can run commands"
+    if categories & {"FileTools", "FileManager", "Filesystem"}:
+        return "File management"
+    if program in {"xfce4-screenshooter", "gnome-screenshot", "spectacle", "flameshot"}:
+        return "Can capture other apps"
+    if program == "exo-open":
+        return "Opens a default app"
+    if "RemoteAccess" in categories:
+        return "Remote access tool"
+    if categories & {"System", "Security"}:
+        return "System tool"
+    if categories & {"Development", "IDE", "Debugger"}:
+        return "Developer tool"
+    return None
+
+
+def supported_category(categories, identifier, relative_path):
+    return bool(categories & _APP_CATEGORIES) or (
+        "Utility" in categories and _UTILITIES.get(identifier) == str(relative_path)
+    )
+
 
 def extra_directories(root):
     """Additional sources for local display only. Never use these to grant access."""

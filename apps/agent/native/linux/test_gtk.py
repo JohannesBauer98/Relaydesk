@@ -105,16 +105,17 @@ class GtkTests(unittest.TestCase):
             "unavailable": [
                 dict(name="Notes", desktop_id="com.example.Writer.desktop",
                      icon="missing-icon-fixture", reason="Flatpak launcher"),
-                dict(name="Console", reason="Restricted application"),
+                dict(name="Console", reason="Can run commands"),
             ],
         }
         window.received_apps(window.revision, True, result)
         self.assertEqual(window.search.get_placeholder_text(), "Search all apps")
-        self.assertIn("3 apps · 0 of 64", window.access_status.get_text())
+        self.assertIn("3 apps · 1 eligible · 0 of 64", window.access_status.get_text())
         _, row, header, first, second = window.app_list.get_children()
         self.assertEqual(row.get_children()[0].get_icon_name()[0], "folder")
         self.assertEqual(header.get_text(), "Unavailable in Selected apps")
         self.assertEqual(first.get_children()[1].get_text(), "Console")
+        self.assertEqual(first.get_children()[2].get_text(), "Can run commands")
         self.assertEqual(second.get_children()[0].get_icon_name()[0], "application-x-executable")
         for query in ("  NOTES ", "writer"):
             window.search.set_text(query)
@@ -125,6 +126,7 @@ class GtkTests(unittest.TestCase):
             self.assertEqual(reason.get_text(), "Flatpak launcher")
             self.assertFalse(any(isinstance(w, Gtk.Switch) for w in row.get_children()))
         window.received_apps(window.revision, True, {"allowed": [path]})
+        self.assertIn("3 apps · 1 eligible · 1 of 64", window.access_status.get_text())
         self.assertEqual(len(window.app_list.get_children()), 2)
         window.search.set_text("EPIPHANY")
         window.render_apps()
@@ -133,7 +135,7 @@ class GtkTests(unittest.TestCase):
         self.assertTrue(row.get_children()[-1].get_active())
         window.search.set_text("")
         window.received_apps(window.revision, True, {"apps": [], "unavailable": [result["unavailable"][0]]})
-        self.assertIn("1 app · 0 of 64", window.access_status.get_text())
+        self.assertIn("1 app · 0 eligible · 0 of 64", window.access_status.get_text())
         window.received_apps(window.revision, False, {"status": "Denied"})
         self.assertEqual(window.app_list.get_children(), [])
         self.assertEqual(window.unavailable, [])

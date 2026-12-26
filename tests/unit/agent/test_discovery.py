@@ -429,6 +429,56 @@ class DiscoveryTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
     @patch("sys.platform", "linux")
+    def test_linux_desktop_utilities_require_both_registration_and_executable(self):
+        expected = {}
+        for program in ("xfce4-about", "galculator", "gucharmap"):
+            path = self.binary(f"usr/bin/{program}", b"\x7fELF")
+            self.desktop(program, program, category="GTK;Utility")
+            expected[program] = str(path)
+        categorized = {}
+        for category in (
+            "Clock", "Dictionary", "Chart", "FlowChart", "ContactManagement", "ProjectManagement",
+        ):
+            name = category.lower()
+            path = self.binary(f"usr/bin/{name}", b"\x7fELF")
+            self.desktop(name, path, category=f"Utility;{category}")
+            categorized[name] = str(path)
+        self.assertEqual(discovery.discover(managed=True), {**expected, **categorized})
+        self.desktop("xfce4-about", self.binary("opt/example/xfce4-about", b"\x7fELF"), category="Utility")
+        self.desktop("galculator", "galculator", category="Utility;Settings")
+        self.desktop("gucharmap", "gucharmap --edit", category="Utility")
+        self.desktop("Another", "xfce4-about", category="Utility")
+        self.desktop("Galculator", "galculator", category="Utility", prefix="home/tester")
+        with patch.dict(os.environ, XDG_DATA_HOME=str(self.root / "home/tester/share")):
+            catalog = discovery.LocalCatalog(managed=True)
+        self.assertEqual(catalog.apps, categorized)
+        self.assertNotIn(expected["galculator"], catalog.details)
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_restricted_tools_have_reasons_even_with_supported_categories(self):
+        expected = {}
+        for program, category, reason in (
+            ("xfce4-appfinder", "Utility", "Can run commands"),
+            ("xfce4-screenshooter", "Graphics", "Can capture other apps"),
+            ("exo-open", "WebBrowser", "Opens a default app"),
+            ("files", "Filesystem", "File management"),
+            ("prefs", "HardwareSettings", "Settings panel"),
+            ("secrets", "Security", "System tool"),
+            ("remote", "RemoteAccess", "Remote access tool"),
+            ("debug", "Development", "Developer tool"),
+            ("term", "ConsoleOnly", "Can run commands"),
+        ):
+            path = self.binary(f"usr/bin/{program}", b"\x7fELF")
+            self.desktop(program, path, category=f"Clock;{category}")
+            expected[program] = reason
+        self.assertEqual(discovery.discover(managed=True), {})
+        catalog = discovery.LocalCatalog(managed=True)
+        self.assertEqual({row["name"]: row["reason"] for row in catalog.unavailable}, expected)
+        self.assertTrue(all("path" not in row for row in catalog.unavailable))
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
     def test_catalog_lists_all_visible_registrations_without_expanding_grants(self):
         binary = self.binary("usr/bin/reader", b"\x7fELF")
         self.desktop("Reader", "reader", flags="Icon=org.sample.Reader")
