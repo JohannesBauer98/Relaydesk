@@ -244,6 +244,10 @@ form[aria-busy="true"] {
   align-items: start;
   gap: 20px;
 }
+.run-detail {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
 article {
   border-radius: 14px;
   border: 1px solid var(--line);
