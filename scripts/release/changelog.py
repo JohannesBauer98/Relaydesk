@@ -77,6 +77,7 @@ def page_shell(prefix, route, title, description):
     # Reuse the site's navigation, language switch, canonical URLs and legal links.
     home = (SITE / prefix / "index.html").read_text()
     head, body = home.split("    <main>")
+    head = re.sub(r'    <link rel="stylesheet" href="/home\.css[^"]*" />\n', "", head)
     footer = body[body.index("    <footer") :]
     # Replace the home page metadata, including its software structured data.
     start = head.index("    <title>")

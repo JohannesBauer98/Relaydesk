@@ -11,10 +11,10 @@
         location.replace(target.href);
       }
     </script>
-    <title>Relaydesk · Self-hosted desktop automation</title>
+    <title>Relaydesk · An AI agent for your desktop</title>
     <meta
       name="description"
-      content="Automate desktop tasks with self-hosted workflows. Trigger runs on a schedule, by email or via webhook and track each run in the Relaydesk web console."
+      content="Describe a task in your browser. On your computer, Relaydesk reads the screen, clicks and types in the apps you allow."
     />
     <script type="application/ld+json">
       {
@@ -29,8 +29,9 @@
       }
     </script>
     <link rel="icon" href="/logo.png" />
-    <link rel="stylesheet" href="/style.css?v=2" />
-    <script defer src="/site.js?v=2"></script>
+    <link rel="stylesheet" href="/style.css?v=3" />
+    <link rel="stylesheet" href="/home.css?v=1" />
+    <script defer src="/site.js?v=3"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -55,7 +56,7 @@
         <a href="/en/" aria-current="page">Home</a>
         <a href="/en/demo/">Demo</a>
         <a href="/en/docs/">Documentation</a>
-        <a href="/en/downloads/">Download</a>
+        <a href="/en/downloads/">Downloads</a>
         <a href="/en/changelog/">Changelog</a>
       </nav>
       <div class="row">
@@ -77,65 +78,114 @@
     </header>
     <main>
       <section class="wrap intro-grid">
-        <div>
+        <div class="summary">
           <div class="eyebrow">Open Source &nbsp; · &nbsp; Self-hosted</div>
-          <h1>Automate tasks <br>in your desktop <br>apps.</h1>
-          <p class="intro">Describe the task in the web console. An agent on your computer uses OpenAI to operate the apps you allow.</p>
+          <h1>An AI agent for <span>your desktop.</span></h1>
+          <p class="intro">Describe a task in your browser. On your computer, Relaydesk reads the screen, clicks and types in the apps you allow.</p>
           <div class="actions">
-            <a class="btn primary" href="/en/docs/">Set up Relaydesk</a>
-            <a class="btn" href="/en/demo/"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2a1 1 0 0 1 1.5-.86l10 6a1 1 0 0 1 0 1.72l-10 6A1 1 0 0 1 3 14Z"/></svg>View demo</a>
+            <a class="btn primary" href="/en/demo/"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4c0-1.7 1.5-2.2 2.6-1.5l13 8c1 .6 1 2.4 0 3l-13 8C6.5 22.2 5 21.7 5 20Z"/></svg>View demo</a>
+            <a class="btn" href="/en/docs/">Get started<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
           </div>
+          <details class="privacy">
+            <summary><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8.5-8 11-5-2.5-8-6-8-11V5Z"/><path d="m8.6 11.5 2.4 2.4 4.8-5"/></svg>What gets sent to OpenAI?<svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary>
+            <p>Your server sends screenshots, instructions, task input and recent actions to OpenAI. API charges may apply. <a href="/en/docs/#openai">Data and costs</a></p>
+          </details>
         </div>
-        <div class="scene">
-          <div class="invoice" aria-hidden="true">
-            <div class="company"><svg viewBox="0 0 36 30"><path d="M2 28 16 2h7L9 28Zm11 0L25 6l4 7-8 15Zm11 0 7-12 4 7-3 5Z"/></svg>Sample Ltd.</div>
-            <strong>Invoice</strong>INV-2048
-            <div class="order">Order <b>PO-391</b></div>
-            <div class="lines"></div>
-            <b class="amount">€4,820.00</b>
-            <div class="barcode"></div>
+        <section id="desktop" aria-label="Desktop simulation">
+          <div class="window-title">
+            <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.4"/><path d="M12 17v4M8 21h8"/></svg>Office Mac
+            <span>Simulation</span>
           </div>
-          <div class="review">
-            <p class="simulation">Simulation · No payment</p>
-            <div aria-live="polite">
-              <div id="pending">
-                <h2>Review invoice</h2>
-                <dl>
-                  <dt>Invoice</dt><dd>INV-2048</dd>
-                  <dt>Order</dt><dd>PO-391</dd>
-                  <dt>Amount</dt><dd>€4,820.00</dd>
-                </dl>
+          <div class="workspace" aria-live="polite" aria-atomic="true">
+            <div class="request">
+              <span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.6 20v-1c0-6.1 14.8-6.1 14.8 0v1"/></svg></span>
+              <div><b>Your task</b><p data-field="task">“Compare the invoice total with purchase order PO-391.”</p></div>
+            </div>
+            <div class="layers">
+              <div class="paper" aria-hidden="true">
+                <div class="company"><svg viewBox="0 0 36 30"><path fill="currentColor" stroke="none" d="M2 28 16 2h7L9 28Zm11 0L25 6l4 7-8 15Zm11 0 7-12 4 7-3 5Z"/></svg>Sample Ltd.</div>
+                <div data-field="document">Invoice</div>
+                <div data-field="reference">INV-2048</div>
+                <div data-field="note">Order PO-391</div>
+                <div class="lines"><i></i><i></i><i></i></div>
+                <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div data-field="value">€4,820.00</div>
+                <div class="barcode"></div>
               </div>
-              <div id="approved" hidden>
-                <h2>Approved</h2>
-                <p>Receipt SIM-1 records your decision in this demo. No money changed hands.</p>
-              </div>
-              <div id="rejected" hidden>
-                <h2>Rejected</h2>
-                <p>The simulation ends here. No approval receipt was created.</p>
+              <div class="pointer" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 30 33"><path d="M3 1.8C1.7 1.3.8 2.5 1.2 4l6.5 24c.4 1.7 2.3 1.9 3.1.4l4.6-8.5 7.5 8.7 4.7-4.2-7.5-8.6 8.2-2.7c1.6-.6 1.5-2.1-.1-2.6Z"/></svg><b>Agent</b></div>
+              <div class="review">
+                <div class="actor"><img src="/logo.png" alt="" />Relaydesk</div>
+                <div id="pending">
+                  <h2 data-field="status">Amounts match</h2>
+                  <dl>
+                    <dt data-field="first">Invoice</dt><dd data-field="amount">€4,820.00</dd>
+                    <dt data-field="second">Order</dt><dd data-field="total">€4,820.00</dd>
+                  </dl>
+                </div>
+                <div id="approved" hidden>
+                  <h2>Approved</h2>
+                  <p data-field="receipt">This is a simulated approval. No money was transferred.</p>
+                </div>
+                <div id="rejected" hidden>
+                  <h2>Rejected</h2>
+                  <p>The agent stops before the next task. The demo records your decision.</p>
+                </div>
+                <div class="decision" hidden>
+                  <button type="button" class="btn" data-show="rejected">Reject</button>
+                  <button type="button" class="btn primary" data-show="approved"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10" stroke-width="2.5"/></svg>Approve</button>
+                  <button type="button" class="btn" data-show="pending" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg>Try again</button>
+                </div>
               </div>
             </div>
-            <div class="decision" hidden>
-              <button class="btn" data-show="rejected">Reject</button>
-              <button class="btn primary" data-show="approved">Approve</button>
-              <button class="btn" data-show="pending" hidden>Try again</button>
-            </div>
           </div>
+        </section>
+      </section>
+      <section class="wrap examples">
+        <h2>What can Relaydesk do for you?</h2>
+        <div class="choices">
+          <button type="button" disabled aria-controls="desktop" aria-pressed="true"
+              data-example="invoice">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v5a2 2 0 0 0 2 2h5m-12 6 2.5 2.5 5.5-5.5"/></svg>
+            <strong>Check invoices</strong>
+            <span>The agent reads the amount in a PDF and compares it with the order in your browser.</span>
+          </button>
+          <button type="button" disabled aria-controls="desktop" aria-pressed="false"
+              data-example="address"
+              data-task="“Copy the address into the customer form. Wait for me before saving.”"
+              data-document="Customers"
+              data-reference="Customer 381"
+              data-note="Lindenweg 12"
+              data-value="10115 Berlin"
+              data-status="Form filled in"
+              data-first="Street"
+              data-amount="Lindenweg 12"
+              data-second="City"
+              data-total="10115 Berlin"
+              data-receipt="This demo simulated saving the form. No customer data changed.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="9" height="12" rx="2"/><path d="M15 5h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3M12 12h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1m6-2h10m-7-3v7"/></svg>
+            <strong>Transfer data</strong>
+            <span>The agent copies customer details from a spreadsheet into a form and waits before saving.</span>
+          </button>
+          <button type="button" disabled aria-controls="desktop" aria-pressed="false"
+              data-example="report"
+              data-task="“Every Monday, read last week’s revenue and order count from the dashboard.”"
+              data-document="Revenue"
+              data-reference="Week 24"
+              data-note="Online store"
+              data-value="€12,680"
+              data-status="Weekly report ready"
+              data-first="Revenue"
+              data-amount="€12,680"
+              data-second="Orders"
+              data-total="128"
+              data-receipt="You approved the sample report. The simulated run history reflects your decision.">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16M8 16v-5m5 5V5m5 11V8"/></svg>
+            <strong>Collect reports</strong>
+            <span>Every Monday the agent reads your dashboard and brings you the figures for review.</span>
+          </button>
         </div>
       </section>
-      <ol class="wrap sequence">
-        <li><h2><a href="/en/docs/#triggers">Start a task</a></h2>
-          <p>Start an invoice review with a click, on a schedule, by email or from a webhook.</p></li>
-        <li><h2><a href="/en/docs/#agent">Read the invoice</a></h2>
-          <p>The agent reads the invoice in the app you allowed and returns the amount and purchase order number.</p></li>
-        <li><h2><a href="/en/docs/#approvals">Check the amount</a></h2>
-          <p>Compare the amount with the original order. Relaydesk records who approved or rejected the request.</p></li>
-      </ol>
-      <div class="wrap privacy">
-        <p><b>What goes to OpenAI?</b>
-          For desktop tasks, your server sends screenshots, instructions, input and recent actions to OpenAI. API charges may apply.
-          <a href="/en/docs/#openai">Data and costs</a></p>
-      </div>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
           <div>

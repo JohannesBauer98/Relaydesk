@@ -27,6 +27,8 @@ class Page(HTMLParser):
         self.capture = None
         self.ids = []
         self.links = []
+        self.fields = set()
+        self.examples = {}
         self.feed(path.read_text(encoding="utf-8"))
         self.close()
 
@@ -46,6 +48,10 @@ class Page(HTMLParser):
             self.capture = self.schemas
         if "id" in values:
             self.ids.append(values["id"])
+        if "data-field" in values:
+            self.fields.add(values["data-field"])
+        if "data-example" in values:
+            self.examples[values["data-example"]] = values
         for attr in ("href", "src"):
             if values.get(attr):
                 self.links.append(values[attr])
@@ -60,6 +66,22 @@ class Page(HTMLParser):
 
 
 class DistributionTests(unittest.TestCase):
+    def test_homepage_examples_supply_every_preview_field(self):
+        root = Path("apps/website")
+        for language, prefix in (("de", ""), ("en", "en")):
+            with self.subTest(language=language):
+                page = Page(root / prefix / "index.html")
+                self.assertEqual(list(page.examples), ["invoice", "address", "report"])
+                self.assertTrue({"task", "status", "receipt"} <= page.fields)
+                for name, button in page.examples.items():
+                    self.assertIn(button["aria-controls"], page.ids)
+                    selected = name == "invoice"
+                    self.assertEqual(button["aria-pressed"], str(selected).lower())
+                    # The invoice uses the static markup as its source.
+                    if not selected:
+                        for field in page.fields:
+                            self.assertTrue(button[f"data-{field}"].strip(), field)
+
     def test_search_metadata_and_sitemap(self):
         root = Path("apps/website")
         origin = "https://www.relaydesk.johannes-bauer.dev"
