@@ -36,25 +36,75 @@ function languageLinks() {
     ? location.hash
     : "";
   for (const link of document.querySelectorAll(".switch a")) {
-    link.setAttribute("href", link.pathname + hash);
+    link.hash = hash;
   }
 }
 window.addEventListener("hashchange", languageLinks);
 languageLinks();
 
-function invoiceDemo() {
+function desktopDemo() {
+  const desktop = document.getElementById("desktop");
+  const workspace = desktop.querySelector(".workspace");
+  const fields = desktop.querySelectorAll("[data-field]");
+  const examples = [...document.querySelectorAll("[data-example]")];
   const actions = document.querySelector(".decision");
-  actions.hidden = false;
-  actions.addEventListener("click", (event) => {
-    const active = event.target.closest("[data-show]")?.dataset.show;
-    if (!active) return;
-    for (const state of document.querySelectorAll(".review [id]")) {
+  // The invoice is already rendered, even if scripting is disabled.
+  const invoice = examples.find(
+    (button) => button.dataset.example === "invoice",
+  );
+  for (const field of fields) {
+    invoice.dataset[field.dataset.field] = field.textContent;
+  }
+
+  function show(active) {
+    for (const state of desktop.querySelectorAll(".review [id]")) {
       state.hidden = state.id !== active;
     }
     for (const button of actions.children) {
       button.hidden =
         (button.dataset.show === "pending") === (active === "pending");
     }
+    const params = new URLSearchParams();
+    if (workspace.dataset.kind !== "invoice")
+      params.set("example", workspace.dataset.kind);
+    if (active !== "pending") params.set("decision", active);
+    for (const link of document.querySelectorAll(".switch a")) {
+      link.search = params.toString();
+    }
+  }
+
+  function select(button, active = "pending") {
+    workspace.dataset.kind = button.dataset.example;
+    for (const option of examples) {
+      option.setAttribute("aria-pressed", option === button);
+    }
+    for (const field of fields) {
+      field.textContent = button.dataset[field.dataset.field];
+    }
+    show(active);
+  }
+
+  const query = new URLSearchParams(location.search);
+  const chosen = examples.find(
+    (button) => button.dataset.example === query.get("example"),
+  );
+  const decision = query.get("decision");
+  select(
+    chosen || invoice,
+    ["approved", "rejected"].includes(decision) ? decision : "pending",
+  );
+  for (const button of examples) {
+    button.disabled = false;
+    button.addEventListener("click", () => {
+      select(button);
+      desktop.scrollIntoView({ block: "nearest" });
+    });
+  }
+  actions.hidden = false;
+  actions.addEventListener("click", (event) => {
+    const active = event.target.closest("[data-show]")?.dataset.show;
+    if (!active) return;
+    show(active);
     actions
       .querySelector("button:not([hidden])")
       .focus({ preventScroll: true });
@@ -269,10 +319,10 @@ function manual() {
   show(false);
 }
 
-if (document.querySelector(".scene")) {
+if (document.getElementById("desktop")) {
   redirectSection();
   window.addEventListener("hashchange", redirectSection);
-  invoiceDemo();
+  desktopDemo();
 }
 if (document.querySelector("#workflow")) editorTour();
 if (document.querySelector(".guide")) manual();
