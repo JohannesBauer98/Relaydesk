@@ -10,6 +10,9 @@ import { esc, note, tag } from "../../../apps/console/components/markup.js";
 // Each console test file runs in its own Node process.
 globalThis.location = { search: "" };
 globalThis.window = new EventTarget();
+// The modal module binds its cancel and close listeners once on import.
+const dialog = new EventTarget();
+globalThis.document = { querySelector: () => dialog };
 
 test("scope API calls and keep identity endpoints global", async (t) => {
   session.me = { workspace_id: 7 };
@@ -120,11 +123,23 @@ test("coverage combines pages without counting skipped inner functions", async (
   assert.deepEqual([...hits], [1, 1, 0, 1, 1, 0, 1, 0]);
 });
 
-test("workflow summaries reflect access, available setup steps and saved approvals", async (t) => {
-  // Loading the modal module binds its cancel/close listeners on import.
-  const dialog = new EventTarget();
-  globalThis.document = { querySelector: () => dialog };
-  t.after(() => { delete globalThis.document; });
+test("the workspace picker marks the current workspace and offers the others", async (t) => {
+  const { workspaceActions } = await import("../../../apps/console/features/workspaces/access.js");
+  globalThis.lucide = { createIcons() {} };
+  t.after(() => { delete globalThis.lucide; });
+  dialog.showModal = t.mock.fn();
+  session.me = { workspace_id: 1 };
+  session.state = { workspaces: [
+    { id: 1, name: "Budget <Team>", permissions: ["run"] },
+    { id: 2, name: "HR", permissions: [] },
+  ] };
+  workspaceActions.spaces();
+  assert.equal(dialog.showModal.mock.callCount(), 1);
+  assert.match(dialog.innerHTML, /Budget &lt;Team&gt;.*>Current<.*HR.*switchSpace:2/s);
+  assert.doesNotMatch(dialog.innerHTML, /switchSpace:1|newSpace/);
+});
+
+test("workflow summaries reflect access, available setup steps and saved approvals", async () => {
   const { listPage } = await import("../../../apps/console/pages.js");
   const { workflow } = await import("../../../apps/console/features/workflows/detail.js");
   resetView();
