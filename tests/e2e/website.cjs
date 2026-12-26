@@ -10,7 +10,7 @@ module.exports = async function website(chrome) {
   const sections = ["", "demo/", "docs/", "downloads/", "changelog/"];
   const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
   routes.push("/rechtliches/", "/en/legal/");
-  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/logo.png", "/workflow.png"];
+  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/downloads.svg", "/logo.png", "/workflow.png"];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -39,6 +39,14 @@ module.exports = async function website(chrome) {
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + " at " + width);
       assert.equal(await page.locator(".switch [aria-current]").getAttribute("href"), route);
+      if (route.endsWith("/downloads/")) {
+        const cards = page.locator(".agent-grid article");
+        assert.deepEqual(await cards.locator("h3").allTextContents(), ["macOS", "Windows", "Linux X11", "CLI"]);
+        const columns = await cards.evaluateAll(items =>
+          new Set(items.map(item => item.getBoundingClientRect().left)).size);
+        assert.equal(columns, width === 1280 ? 4 : width === 390 ? 1 : 2);
+        assert.equal(await page.locator(".download .install").count(), 5);
+      }
       if (route.endsWith("/changelog/")) {
         assert.equal(await page.locator("article:first-child small").count(), 1);
       }
