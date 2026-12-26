@@ -71,6 +71,14 @@ ifeq ($(GITHUB_ACTIONS),true)
 lint: security
 endif
 
+.PHONY: release-native release-sign release-verify
+release-native:
+	$(PYTHON) scripts/release/native.py build
+release-sign: test-parity
+	$(PYTHON) scripts/release/native.py sign
+release-verify:
+	$(PYTHON) scripts/release/native.py verify
+
 .PHONY: sync-release test-parity
 sync-release:
 	$(PYTHON) scripts/release/sync.py --write

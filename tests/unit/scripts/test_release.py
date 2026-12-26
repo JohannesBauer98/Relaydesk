@@ -215,6 +215,11 @@ class ReleaseTests(unittest.TestCase):
         ):
             self.cli("--build", str(release))
             self.cli("--verify", str(release))
+            extra = release / "extra.zip"
+            extra.touch()
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                self.cli("--verify", str(release))
+            extra.unlink()
             (release / "SHA256SUMS").write_text("bad")
             with self.assertRaisesRegex(ValueError, "Incorrect SHA256SUMS"):
                 self.cli("--verify", str(release))
