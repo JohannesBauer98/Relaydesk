@@ -4,7 +4,14 @@
     <meta charset="utf-8" />
     <title>Relaydesk · Home</title>
     <link rel="canonical" href="https://www.relaydesk.johannes-bauer.dev/en/" />
-    <script>location.replace("/en/" + location.search + "#workflow");</script>
+    <script>
+      const target = new URL(location.href);
+      if (target.hostname === "relaydesk.johannes-bauer.dev")
+        target.hostname = "www.relaydesk.johannes-bauer.dev";
+      target.pathname = "/en/";
+      target.hash = "workflow";
+      location.replace(target.href);
+    </script>
     <meta http-equiv="refresh" content="0;url=/en/#workflow" />
   </head>
   <body><a href="/en/#workflow">Home</a></body>
