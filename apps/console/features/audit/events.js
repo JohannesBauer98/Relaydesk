@@ -12,8 +12,8 @@ function resetEvents() {
   clearTimeout(eventView?.timer);
   eventView = null;
 }
-function eventPanel(run) {
-  const key = run ? "run/" + run.id : location.hash;
+function eventPanel(run, onRows = null) {
+  const key = run ? "run/" + run.id + "/" + run.status : location.hash;
   if (eventView?.key !== key) {
     const params = new URLSearchParams();
     const rid = location.hash.match(/^#audit\/(\d+)$/)?.[1];
@@ -21,8 +21,9 @@ function eventPanel(run) {
     eventView = { key, run: run?.id, params };
     void loadEvents(eventView);
   }
+  eventView.onRows = onRows;
   const history = '<div id="history" aria-live="polite"></div>';
-  if (run) return `<article class="events"><h2>Timeline</h2>${history}</article>`;
+  if (run) return `<article class="events"><h2>${onRows ? "Event log" : "Timeline"}</h2>${history}</article>`;
   const actors = new Set([
     "system",
     ...session.state.users.map((u) => u.username),
@@ -192,6 +193,7 @@ function paintEvents() {
     v = eventView;
   if (!el || !v) return;
   const cost = v.run && $("#run-cost");
+  v.onRows?.(v.error ? [] : v.rows || []);
   if (cost) cost.textContent = "—";
   if (!v.run) {
     $("#event-count").textContent = v.rows && !v.error ? v.rows.length + (v.rows.length === 1 ? " event" : " events") : "";

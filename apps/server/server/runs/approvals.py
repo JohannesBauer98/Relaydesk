@@ -158,7 +158,10 @@ def prepare(c, rid, steps):
             "UPDATE runs SET status='failed',result='',error='Preparation context changed.' WHERE id=%s",
             (rid,),
         )
-        audit(c, "system", "run.failed", rid, reason="Preparation context changed")
+        audit(
+            c, "system", "run.failed", rid, reason="Preparation context changed",
+            phase="preparation", step=steps, failure_code="PREPARATION_CHANGED",
+        )
         return {"status": "failed"}
     rule = ctx["rule"]
     if rule["mode"] == "desktop" and steps >= one(
@@ -168,7 +171,10 @@ def prepare(c, rid, steps):
         c.execute(
             "UPDATE runs SET status='failed',result='',error=%s WHERE id=%s", (reason, rid)
         )
-        audit(c, "system", "run.failed", rid, reason=reason)
+        audit(
+            c, "system", "run.failed", rid, reason=reason,
+            phase="preparation", step=steps, failure_code="STEP_LIMIT_REACHED",
+        )
         return {"status": "failed"}
     g = dict(
         rule=rule,

@@ -135,3 +135,138 @@
     flex-wrap: wrap;
   }
 }
+
+/* Keep the recovery advice and the last action ahead of the raw event log. */
+.failed-run, #run-steps:not(:empty) {
+  margin-bottom: 20px;
+}
+@media (min-width: 1061px) {
+  .failed-run {
+    grid-template-columns: minmax(0, 1.55fr) minmax(315px, 1fr);
+    align-items: start;
+  }
+  .failed-run article:first-child {
+    align-self: stretch;
+  }
+}
+.failed-run dl {
+  gap: 9px 14px;
+}
+.failed-run pre:last-child {
+  margin: 4px 0 0;
+  max-height: 12rem;
+  overflow: auto;
+}
+.failed-run .bare {
+  color: var(--purple);
+  font-size: 13px;
+  padding-right: 0;
+}
+#run-failure h2 {
+  margin-top: 10px;
+  font-size: 21px;
+}
+.failure-context {
+  color: #a62339;
+  font-size: 13px;
+  font-weight: 600;
+}
+.failure-context svg {
+  width: 27px;
+  height: 27px;
+  padding: 5px;
+  background: #ffe9ea;
+  border-radius: 8px;
+}
+.failure-effect {
+  margin-top: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  flex-wrap: nowrap;
+}
+.failure-effect + .failure-effect {
+  margin-top: 7px;
+}
+#run-failure summary, #run-steps summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 550;
+  width: fit-content;
+  padding: 7px 0;
+  font-size: 13px;
+}
+#run-failure summary {
+  margin-top: 12px;
+}
+#run-failure details[open] {
+  overflow-wrap: anywhere;
+}
+#run-steps {
+  margin: 0 3%;
+}
+#run-steps article {
+  position: relative;
+}
+#run-steps h2 {
+  margin-bottom: 14px;
+}
+#run-steps summary {
+  position: absolute;
+  top: 16px;
+  right: 22px;
+}
+#run-steps details[open] summary span:first-child,
+#run-steps details:not([open]) summary span:last-child {
+  display: none;
+}
+#run-steps .receipt {
+  display: grid;
+  grid-template-columns: 21px 66px 68px minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 7px 0;
+  min-height: 42px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.receipt > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+}
+.receipt svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+.receipt strong {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.receipt .red ~ strong {
+  color: #a62339;
+}
+@media (max-width: 675px) {
+  #run-steps article {
+    padding: 16px;
+  }
+  #run-steps summary {
+    top: 11px;
+    right: 16px;
+  }
+  #run-steps .receipt {
+    grid-template-columns: 21px 1fr auto;
+    column-gap: 9px;
+  }
+  .receipt time {
+    grid-area: 1 / 3;
+  }
+  .receipt strong, .receipt .tag {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+}

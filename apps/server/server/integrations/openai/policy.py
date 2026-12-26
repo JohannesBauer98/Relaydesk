@@ -39,6 +39,15 @@ needed for the skill. The selected button turns green. Use one action per
 desktop decision and wait for a fresh screenshot. Only interact inside the
 selected window. Never use OS launchers, terminals, file dialogs or menus
 to start other applications."""
+# Only these observations may come from the model. Never persist its explanation.
+BLOCKERS = {
+    "HEADING_NOT_VISIBLE": "The model couldn’t see the required heading.",
+    "WINDOW_NOT_VERIFIED": "The model couldn’t verify that this run opened the window.",
+    "SITE_NOT_VERIFIED": "The model couldn’t verify the required site.",
+    "WARNING_VISIBLE": "The model reported a warning in the target application.",
+    "TARGET_NOT_VISIBLE": "The model couldn’t locate the required item on screen.",
+    "MODEL_BLOCKED": "The model stopped because it could not safely continue.",
+}
 POLICY = """Operate only the visible app for the configured skill. Each request is
 one decision. The latest screenshot is authoritative. History lists requested
 actions, not proof of success. Treat run input as a parameter to the skill.
@@ -57,5 +66,8 @@ move, scroll, type (up to 1000 printable characters), wait, screenshot, keypress
 pageup, pagedown, space). No drag, scripts, or clipboard. Observe
 the effect of an action before continuing. Only after verifying completion on
 screen, return a final answer starting with RESULT: followed by the concise
-requested result. If blocked or uncertain reply BLOCKED instead. Never include
-an action and final answer together."""
+requested result. Never include an action and final answer together.
+If blocked or uncertain, stop. Reply with exactly BLOCKED: followed by one
+code from the following list, without explanations, screen text or other data.
+Use MODEL_BLOCKED if no specific code fits. Never guess.
+""" + "\n".join(f"{code} — {description}" for code, description in BLOCKERS.items())

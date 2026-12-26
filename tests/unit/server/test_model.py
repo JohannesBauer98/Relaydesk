@@ -139,6 +139,34 @@ class TestModel(unittest.TestCase):
             with self.assertRaisesRegex(model.ModelError, "Review the target app"):
                 model.step(**dict(self.args, history=history), multi_app=desktop)
 
+    def test_failure_codes_redact_model_text(self):
+        private = "private-screen-data"
+        for item, code in [
+            (message("BLOCKED: HEADING_NOT_VISIBLE"), "HEADING_NOT_VISIBLE"),
+            (message("BLOCKED: WINDOW_NOT_VERIFIED"), "WINDOW_NOT_VERIFIED"),
+            (message("BLOCKED"), "MODEL_BLOCKED"),
+            (message(f"BLOCKED: HEADING_NOT_VISIBLE {private}"), "MODEL_BLOCKED"),
+            (message("BLOCKED: STEP_LIMIT_REACHED"), "MODEL_BLOCKED"),
+            (message(private), "INVALID_RESULT"),
+            (message("RESULT: "), "INVALID_RESULT"),
+            (message("RESULT: [close-window]"), "INVALID_RESULT"),
+            (message("RESULT: [close-window] " + private), "WINDOW_NOT_VERIFIED"),
+            (dict(message(""), content=[{"type": "refusal", "refusal": private}]), "MODEL_REFUSED"),
+            (dict(call(CLICK), pending_safety_checks=[{"id": private}]), "SAFETY_CHECK"),
+            (call({"type": private}), "UNSUPPORTED_ACTION"),
+        ]:
+            with self.subTest(code=code):
+                trace = []
+                self.post.return_value = response(item)
+                with self.assertRaises(model.ModelError) as error:
+                    model.step(**self.args, trace=lambda *e: trace.append(e))
+                self.assertEqual(error.exception.code, code)
+                self.assertEqual(trace[-1][0], "failed")
+                self.assertEqual(trace[-1][1]["failure_code"], code)
+                self.assertEqual(trace[-1][1]["http_status"], 200)
+                self.assertNotIn(private, str(trace) + str(error.exception))
+                self.assertIn("HEADING_NOT_VISIBLE", self.post.call_args.kwargs["json"]["instructions"])
+
     def test_roundtrip(self):
         typed = {"type": "type", "text": "private-keyword"}
         self.post.side_effect = [

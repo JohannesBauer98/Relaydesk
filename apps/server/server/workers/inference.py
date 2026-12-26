@@ -9,7 +9,7 @@ from server.core.controls import controls
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
-from server.runs.lifecycle import ACTIVE, active, interrupt
+from server.runs.lifecycle import ACTIVE, RUN_PHASE, active, interrupt
 from server.runs.limits import reserve
 
 from .leases import authenticate
@@ -28,7 +28,8 @@ def decide(data: Step, request: Request):
         job = c.execute(
             f"""UPDATE runs SET step_token=%s,steps=steps+1
              WHERE {ACTIVE} AND step_token IS NULL AND steps<{STEP_LIMIT}
-             RETURNING workspace_id,input,history,workflow_id,steps,openai_model,approval""",
+             RETURNING workspace_id,input,history,workflow_id,steps,openai_model,approval,
+                       {RUN_PHASE} AS phase""",
             (marker, *active(data, aid)),
         ).fetchone()
         if job is None:
@@ -39,6 +40,7 @@ def decide(data: Step, request: Request):
                 f"{ACTIVE} AND step_token IS NULL AND steps>={STEP_LIMIT}",
                 active(data, aid),
                 "Decision budget exhausted. Check the target before rerunning.",
+                failure_code="STEP_LIMIT_REACHED",
             )
         elif (
             (controls.exact_version and not compatible(agent["agent_version"]))
@@ -130,7 +132,10 @@ def decide(data: Step, request: Request):
                          history='[]',step_token=NULL WHERE id=%s AND step_token=%s""",
                 (str(exc), data.id, marker),
             ).rowcount:
-                audit(c, f"agent:{aid}", "run.model_failed", data.id)
+                audit(
+                    c, f"agent:{aid}", "run.model_failed", data.id,
+                    failure_code=exc.code, step=job["steps"], phase=job["phase"],
+                )
         raise HTTPException(502, str(exc)) from None
     with pool.connection() as c:
         authenticate(c, request)

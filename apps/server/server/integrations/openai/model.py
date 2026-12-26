@@ -28,7 +28,7 @@ def step(
     if not api_key or not api_key.strip() or not model:
         raise ModelError("Configure the OpenAI API key and computer-use model.")
     if len(history) >= MAX_STEPS:
-        raise ModelError("Computer-use step limit reached.")
+        raise ModelError("Computer-use step limit reached.", code="STEP_LIMIT_REACHED")
     width, height = _dimensions(image)
     context = {
         "skill": instructions,
@@ -156,13 +156,19 @@ def step(
             result = decision["result"]
             if result and result.startswith("[close-window]"):
                 result = result.removeprefix("[close-window]").strip()
-                if not (modifier and can_close_window and result):
-                    raise ModelError("Cannot verify a run-owned window and result.")
+                if not result:
+                    raise ModelError("Missing result before window closure.", code="INVALID_RESULT")
+                if not (modifier and can_close_window):
+                    raise ModelError(
+                        "Could not verify that this run can close the window.",
+                        code="WINDOW_NOT_VERIFIED",
+                    )
                 close = {"type": "keypress", "keys": [modifier, "w"]}
                 decision = {"actions": [close], "result": result, "close_window": True}
                 records = [*history, {"actions": [close]}]
         except ModelError as exc:
             metadata["reason"] = str(exc)
+            metadata["failure_code"] = exc.code
             raise
         metadata["decision"] = "result" if decision["result"] is not None else "actions"
         metadata["actions"] = [action["type"] for action in decision["actions"]]
