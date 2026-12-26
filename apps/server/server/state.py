@@ -126,14 +126,5 @@ def state(
             **openai_settings.summary(c, u["workspace_id"], privileged),
             sso_enabled=sso.enabled(c),
             **power.state(c, privileged),
-            **(
-                triggers.mail_status(c, org)
-                if privileged and u["workspace_id"] == 1
-                else {
-                    "mailboxes": [],
-                    "mail_provider": None,
-                    "mail_error": None,
-                    "mail_checked_at": None,
-                }
-            ),
+            **triggers.mail_status(c, org, visible=privileged and u["workspace_id"] == 1),
         )

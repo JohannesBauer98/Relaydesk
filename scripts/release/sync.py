@@ -23,24 +23,30 @@ AGENTS = {f"{PREFIX}-{t}-source.zip": t for t in [*NATIVE, "cli"]}
 GROUPS = {"SHA256SUMS": [SERVER], "SHA256SUMS-agents": sorted(AGENTS)}
 
 
+def versioned_links(html: str, version: str) -> str:
+    tag = f"v{version}"
+    updated = re.sub(r"v\d+\.\d+\.\d+", tag, html)
+    # Published tags keep the file layout they shipped with.
+    if tuple(map(int, version.split("."))) > (0, 2, 3):
+        for old, new in {
+            "src/native/README.md": "apps/agent/native/README.md",
+            "src/agent/README.md": "apps/agent/README.md",
+            "docs/demo.md": "docs/features/demo.md",
+            "docs/operations.md": "docs/operations/operations.md",
+            "docs/openai.md": "docs/integrations/openai.md",
+            "docs/validation.md": "docs/development/validation.md",
+        }.items():
+            updated = updated.replace(f"/blob/{tag}/{old}", f"/blob/{tag}/{new}")
+    return updated
+
+
 def website(write=False):
     if not re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", VERSION):
         raise ValueError("Invalid VERSION")
     for route in ["", "en", "rechtliches", "en/legal"]:
         path = Path("apps/website") / route / "index.html"
         html = path.read_text()
-        updated = re.sub(r"v\d+\.\d+\.\d+", TAG, html)
-        # Published tags keep the file layout they shipped with.
-        if tuple(map(int, VERSION.split("."))) > (0, 2, 3):
-            for old, new in {
-                "src/native/README.md": "apps/agent/native/README.md",
-                "src/agent/README.md": "apps/agent/README.md",
-                "docs/demo.md": "docs/features/demo.md",
-                "docs/operations.md": "docs/operations/operations.md",
-                "docs/openai.md": "docs/integrations/openai.md",
-                "docs/validation.md": "docs/development/validation.md",
-            }.items():
-                updated = updated.replace(f"/blob/{TAG}/{old}", f"/blob/{TAG}/{new}")
+        updated = versioned_links(html, VERSION)
         if write:
             path.write_text(updated)
         elif html != updated:

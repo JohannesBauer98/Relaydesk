@@ -59,11 +59,31 @@
         </div>
       </div>
       <div class="wrap history">
+        <article id="v0.2.4">
+          <div>
+            <h2><a href="#v0.2.4">v0.2.4</a></h2>
+            <time datetime="2026-12-26">2026-12-26</time>
+            <small>Latest</small>
+          </div>
+          <div>
+            <ul>
+              <li>Configure a separate OpenAI key and model for each workspace. The initial workspace keeps the existing settings. Other workspaces need their own key and model before they can run workflows.</li>
+              <li><strong>Reconnect mailboxes after upgrading.</strong> Manage Microsoft 365 and IMAP connections in Settings in the initial workspace. Relaydesk ignores the old mail environment variables. Reconnecting can deliver messages received during downtime.</li>
+              <li>Compare <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/workflow-versions.md">workflow versions</a> and restore a definition as a new, paused version. Current computer assignments and triggers stay in place. Set a limit of 1–200 model decisions per run. Updated agents stop after three identical cycles by default.</li>
+              <li>Search all supported apps on macOS, Windows and Linux X11 and allow up to 64 per managed profile. The agent checks window changes after clicks and shortcuts. Review local grants before rolling back to an older agent.</li>
+              <li>Configure single sign-on in the console, protect local accounts with an authenticator and revoke sessions. Sessions expire after 30 minutes of inactivity by default. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/identity.md">Identity controls</a> include access reviews, password recovery and directory deactivation.</li>
+              <li>Rename workspaces without changing their links. The console now guides administrators through first-time setup and host registration. Members without admin access see run limits and computer availability instead of an incomplete workflow diagram.</li>
+              <li>Set <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/controls.md">deployment controls</a> for queue length, parallel runs and per-decision reservations. Use <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/diagnostics.md">local diagnostic logs</a> to trace requests and runs independently of the audit history.</li>
+              <li>Update custom build paths for the new repository layout. Operators can require signatures for prebuilt agent packages. Source ZIPs remain available as a fallback. The optional macOS release mount serves Apple Silicon builds only.</li>
+            </ul>
+            <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v024">Upgrade and rollback</a> · Back up PostgreSQL, skill exports and the original storage key before applying migrations 008–014. Update the server and agents together.</p>
+            <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4">GitHub release ↗</a>
+          </div>
+        </article>
         <article id="v0.2.3">
           <div>
             <h2><a href="#v0.2.3">v0.2.3</a></h2>
             <time datetime="2026-12-25">2026-12-25</time>
-            <small>Latest</small>
           </div>
           <div>
             <ul>
@@ -144,10 +164,10 @@
     <footer class="wrap">
       <b>Relaydesk</b
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/LICENSE"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
         >Apache 2.0</a
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.3/SECURITY.md"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
         >Report a security issue</a
       ><a href="https://github.com/JohannesBauer98/Relaydesk/issues"
         >GitHub Issues</a

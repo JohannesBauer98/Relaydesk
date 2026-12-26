@@ -4,7 +4,7 @@ import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
 import { find, pendingRuns } from "./core/selectors.js";
 import { pages } from "./core/navigation.js";
-import { switcher } from "./features/workspaces/access.js";
+import { switcher } from "./features/workspaces/members.js";
 import { admin, visible } from "./core/permissions.js";
 import { session, view, resetView } from "./core/state.js";
 import { btn, esc, icon, link, note, tag } from "./components/markup.js";

@@ -1,7 +1,7 @@
 import { esc, icon, note, tag } from "../../components/markup.js";
 import { platforms } from "../../core/navigation.js";
 import { fmt } from "../../core/selectors.js";
-import { restricted } from "../../core/computers.js";
+import { desktopMode, restricted } from "../../core/computers.js";
 import { admin } from "../../core/permissions.js";
 
 export function appName(path) {
@@ -21,8 +21,7 @@ function report(a, flow) {
   const paths = a.approved_apps || [];
   const full = a.poll_mode === "full";
   const managed = a.poll_mode === "managed";
-  const mode = full ? "Full desktop access" : managed ? "Selected apps" :
-    a.poll_mode === "desktop" ? "Local settings" : "Not reported";
+  const mode = desktopMode(a.poll_mode).label;
   const status = a.apps_reported_at ? "Last synced " + fmt(a.apps_reported_at) : "Waiting for agent report";
   const names = paths.map(appName);
   const items = paths.map((path, i) => appRow(path, names.indexOf(names[i]) === names.lastIndexOf(names[i]))).join("");

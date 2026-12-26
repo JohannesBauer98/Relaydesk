@@ -34,7 +34,7 @@ public partial class MainWindow
 
     internal async Task CheckReveal(EventWaitHandle signal)
     {
-        while (worker != null) await Task.Delay(10);
+        await WaitForStartup(resume: false);
         Require(!running && !revealed, "Manual launch must not resume the worker");
         signal.Set();
         while (!revealed) await Task.Delay(10);

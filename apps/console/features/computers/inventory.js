@@ -2,21 +2,17 @@ import { btn, esc, icon, tag, tile } from "../../components/markup.js";
 import { admin } from "../../core/permissions.js";
 import { find, fmt } from "../../core/selectors.js";
 import { session } from "../../core/state.js";
-import { empty } from "../../components/list.js";
+import { empty, titlebar } from "../../components/list.js";
+import { pages, platforms } from "../../core/navigation.js";
+import { agentVersion, computerStatus, desktopMode } from "../../core/computers.js";
 import { providers } from "./providers.js";
 
 const powerProvider = (code) => Object.hasOwn(providers, code) ? providers[code] : code;
 const hostStatus = (h) => !h.enabled ? "Disabled" : h.online ? "Online" : "Offline";
 const hostTag = (h) => tag(hostStatus(h), h.enabled && h.online ? "green" : "");
-const desktopModes = {
-  managed: ["Selected apps", "shield-check"],
-  desktop: ["Local settings", "panels-top-left"],
-  full: ["Full desktop access", "monitor"],
-};
 function modeBadge(mode) {
-  const known = Object.hasOwn(desktopModes, mode);
-  const [label, symbol] = known ? desktopModes[mode] : ["Not reported", "circle-help"];
-  return `<span class="desktop-mode ${known ? mode : ""}">${icon(symbol)}${label}</span>`;
+  const { label, symbol, code } = desktopMode(mode);
+  return `<span class="desktop-mode ${code}">${icon(symbol)}${label}</span>`;
 }
 function computerTable(name, rows, host = false) {
   return `<section class="flow-list"><div class="flow-table computer-table${host ? " host-table" : ""}">
@@ -50,4 +46,20 @@ function hostList() {
       "Add a host to start virtual machines or wake physical computers on demand."));
 }
 
-export { computerRow, computerTable, desktopModes, hostList, hostStatus, hostTag, linkedComputers, modeBadge, powerProvider };
+export { hostList, hostStatus, hostTag, linkedComputers, modeBadge, powerProvider };
+
+export function computersPage() {
+  const { agents, server_version } = session.state;
+  const actions = admin()
+    ? btn("host", "Add host", "server") + btn("agent", "Add computer", "plus", "primary")
+    : "";
+  const bar = titlebar(pages.agents[0], "Each computer runs one job at a time." + (server_version ? " Server v" + server_version : ""), actions);
+  const desktops = agents.length
+    ? computerTable("Computer", agents.map(a => computerRow(
+        a, platforms[a.platform] + " · " + agentVersion(a), modeBadge(a.poll_mode), computerStatus(a),
+      )))
+    : empty("monitor", "No computers registered", admin()
+        ? "Add a computer to get its one-time agent token."
+        : "A workspace administrator can register a computer.");
+  return bar + (admin() ? '<h2 class="group-title">Desktop agents</h2>' : "") + desktops + hostList();
+}

@@ -1,10 +1,10 @@
 import argparse
 import os
-import stat
 import sys
 from pathlib import Path
 
 from relaydesk_client.api import Api
+from relaydesk_client.transport import token_from_file, valid_token
 
 from agent.permissions.user import standard_user
 from agent.runtime import polling
@@ -15,10 +15,10 @@ def read_token(parser, token_file):
     token = os.environ.pop("RELAYDESK_AGENT_TOKEN", "").strip()
     if token_file:
         try:
-            if os.name == "posix" and stat.S_IMODE(token_file.stat().st_mode) & 0o077:
-                parser.error("Use chmod 600 on the token file.")
-            token = token_file.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeError):
+            token = token_from_file(token_file)
+        except ValueError as exc:
+            parser.error(str(exc))
+        except OSError:
             parser.error("Cannot read the UTF-8 token file.")
     return token
 
@@ -66,7 +66,7 @@ def profile_command(args, on_start):
             request["mode"] = opts.mode
             if opts.mode == "desktop":
                 print(
-                    "Desktop apps shares full-screen screenshots and clears managed approvals when saved."
+                    "Saving Full desktop access clears app approvals. Runs share full-screen screenshots with the server and OpenAI."
                 )
     else:
         if opts.url is not None or opts.token_file is not None:
@@ -202,7 +202,7 @@ def main(*, on_start=None):
         allowed_paths=tuple(opts.allow_app),
     )
     token = read_token(parser, opts.token_file)
-    if not token or not token.isascii() or not token.isprintable():
+    if not valid_token(token):
         parser.error("Set RELAYDESK_AGENT_TOKEN or use --token-file.")
     platform = {"darwin": "macos", "win32": "windows", "linux": "linux"}.get(
         sys.platform

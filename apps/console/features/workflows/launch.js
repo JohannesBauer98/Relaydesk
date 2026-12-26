@@ -1,4 +1,4 @@
-import { canRun } from "../../core/permissions.js";
+import { admin, canRun } from "../../core/permissions.js";
 import { btn, esc, note } from "../../components/markup.js";
 import { session } from "../../core/state.js";
 import { form, modal } from "../../components/modal.js";
@@ -29,9 +29,10 @@ function launchForm(f) {
   if (!session.state.openai_configured) {
     return modal(
       "OpenAI key required",
-      note(
-        "Ask a workspace administrator to add an API key in Settings → OpenAI.",
-      ),
+      admin()
+        ? note("Add an API key and choose a model for this workspace before starting a run.")
+        : note("Ask a workspace administrator to add an API key in Settings → OpenAI."),
+      admin() ? btn("openai", "Configure OpenAI", "settings-2", "primary") : "",
     );
   }
   const caution = "This job can perform actions in a live session. OpenAI will receive screenshots and input. Do not provide secrets.";

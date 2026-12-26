@@ -55,12 +55,15 @@ class Desktop:
             )
 
     def capture(self):
-        from PIL import Image
-
         self.check(refresh=True)
         image = self.driver.capture(self.window.handle)
         self.check()
-        image.thumbnail((1600, 1200), Image.Resampling.LANCZOS)
+        return self.encode_capture(image, (1600, 1200))
+
+    def encode_capture(self, image, limit):
+        from PIL import Image
+
+        image.thumbnail(limit, Image.Resampling.LANCZOS)
         self.size = image.size
         buf = io.BytesIO()
         image.convert("RGB").save(buf, "PNG")
@@ -255,8 +258,6 @@ class FullDesktop(InteractiveDesktop):
         self.driver.check_session()
 
     def capture(self):
-        from PIL import Image
-
         self.check()
         previous = self.driver.foreground()
         image, self.bounds = self.driver.screen()
@@ -269,11 +270,7 @@ class FullDesktop(InteractiveDesktop):
         if self.pending_click is not None:
             self.remember(self.pending_click)
             self.pending_click = None
-        image.thumbnail((1600, 1100), Image.Resampling.LANCZOS)
-        self.size = image.size
-        buf = io.BytesIO()
-        image.convert("RGB").save(buf, "PNG")
-        return buf.getvalue(), *self.size
+        return self.encode_capture(image, (1600, 1100))
 
     def verify_focus(self):
         self.lease.check()

@@ -1,6 +1,6 @@
 # Email triggers
 
-Choose an inbox and filter for each workflow. Multiple workflows can share an inbox. Relaydesk polls even when the target computer is offline. Delivery queues a run using the workflow's existing skill and computer pool. An organization admin can connect mailboxes in **Default → Settings → Mailbox connections → Connect mailbox**. Enter a recognizable display name and choose a provider. Mail credentials are separate from sign-in credentials and never belong on an agent.
+Choose an inbox and filter for each workflow. Multiple workflows can share an inbox. Relaydesk polls even when the target computer is offline. Delivery queues a run using the workflow's existing skill and computer pool. Email triggers are available only in the initial workspace (ID 1), even if it has been renamed. An organization admin who also administers that workspace can open **Settings → Mailbox connections → Connect mailbox** there. Enter a recognizable display name and choose a provider. Mail credentials are separate from sign-in credentials and never belong on an agent.
 
 ## Microsoft 365 via Microsoft Graph
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.4](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4) — 2026-12-26
+
+- Configure a separate OpenAI key and model for each workspace. The initial workspace keeps the existing settings. Other workspaces need their own key and model before they can run workflows.
+- **Reconnect mailboxes after upgrading.** Manage Microsoft 365 and IMAP connections in Settings in the initial workspace. Relaydesk ignores the old mail environment variables. Reconnecting can deliver messages received during downtime.
+- Compare [workflow versions](docs/features/workflow-versions.md) and restore a definition as a new, paused version. Current computer assignments and triggers stay in place. Set a limit of 1–200 model decisions per run. Updated agents stop after three identical cycles by default.
+- Search all supported apps on macOS, Windows and Linux X11 and allow up to 64 per managed profile. The agent checks window changes after clicks and shortcuts. Review local grants before rolling back to an older agent.
+- Configure single sign-on in the console, protect local accounts with an authenticator and revoke sessions. Sessions expire after 30 minutes of inactivity by default. [Identity controls](docs/features/identity.md) include access reviews, password recovery and directory deactivation.
+- Rename workspaces without changing their links. The console now guides administrators through first-time setup and host registration. Members without admin access see run limits and computer availability instead of an incomplete workflow diagram.
+- Set [deployment controls](docs/operations/controls.md) for queue length, parallel runs and per-decision reservations. Use [local diagnostic logs](docs/operations/diagnostics.md) to trace requests and runs independently of the audit history.
+- Update custom build paths for the new repository layout. Operators can require signatures for prebuilt agent packages. Source ZIPs remain available as a fallback. The optional macOS release mount serves Apple Silicon builds only.
+
+[Upgrade and rollback](docs/operations/operations.md#upgrade-to-v024) · Back up PostgreSQL, skill exports and the original storage key before applying migrations 008–014. Update the server and agents together.
+
 ## [0.2.3](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3) — 2026-12-25
 
 - Resolve competing macOS windows using Accessibility focus and Quartz geometry. Keep pointer checks in place when suggestions cover the target.

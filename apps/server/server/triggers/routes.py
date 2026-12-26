@@ -41,8 +41,6 @@ class Email(Trigger):
     input: str = Field(default="", max_length=2000)
 
 
-
-
 def validate_input(value):
     if not value:
         raise HTTPException(422, "Supply an input")
@@ -82,7 +80,7 @@ def schedule(wid: int, data: Schedule | Remove, u=Depends(admin)):
 @router.post("/workflows/{wid}/email")
 def email(wid: int, data: Email | Remove, u=Depends(admin)):
     if u["workspace_id"] != 1:
-        raise HTTPException(403,"Installation mailboxes belong to Default")
+        raise HTTPException(403, "Email triggers are available only in the initial workspace")
     with pool.connection() as c:
         locked_workflow(c, wid)
         before = c.execute(

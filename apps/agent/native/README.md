@@ -32,7 +32,7 @@ Disable startup before moving or uninstalling. Use **Forget** to delete local cr
 
 ## Build from a clean checkout
 
-Build on each target OS and architecture. Use a fresh Python 3.12 environment. The helper is an onedir PyInstaller bundle. Keep its private libraries beside the executable.
+Build on each target OS and architecture. Use a fresh Python 3.12 environment. On Linux, install `binutils` for PyInstaller's `objdump` check before building. The helper is an onedir PyInstaller bundle. Keep its private libraries beside the executable.
 
 ```sh
 python3.12 -m venv .venv-agent
@@ -127,7 +127,7 @@ Run `make check`, `make integration` and the platform tests above. For GTK use `
 xvfb-run -a dbus-run-session -- sh -ec '
   export XDG_RUNTIME_DIR=$(mktemp -d)
   echo test | gnome-keyring-daemon --unlock --components=secrets
-  timeout 75 python3 apps/agent/native/linux/test_worker.py dist/Relaydesk/worker/relaydesk-worker
+  PYTHONPATH=apps/agent:packages timeout 75 .venv-agent/bin/python apps/agent/native/linux/test_worker.py dist/Relaydesk/worker/relaydesk-worker
 '
 ```
 

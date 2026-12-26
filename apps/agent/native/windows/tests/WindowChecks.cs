@@ -177,6 +177,19 @@ public partial class MainWindow
         if (!ok) throw new Exception(description);
     }
 
+    private async Task WaitForStartup(bool resume)
+    {
+        // Initialize runs load, checks and optionally start in separate processes.
+        // The worker can be null between them while the dispatcher resumes Initialize.
+        var expected = resume ? "Online" : "Ready";
+        var timeout = Task.Delay(TimeSpan.FromSeconds(10));
+        while (Status.Text != expected || (!resume && worker != null))
+        {
+            if (timeout.IsCompleted) throw new TimeoutException($"Startup did not reach {expected}.");
+            await Task.Delay(10);
+        }
+    }
+
     internal static async Task CheckFixture()
     {
         var window = new MainWindow();
@@ -267,7 +280,7 @@ public partial class MainWindow
 
         var denied = new MainWindow { icons = new IconSettings(false, false) };
         denied.Initialize(false);
-        while (denied.worker != null) await Task.Delay(10);
+        await denied.WaitForStartup(resume: false);
         Require(!denied.Login.IsEnabled && !denied.TaskbarIcon.IsEnabled && !denied.TrayIcon.IsEnabled,
             "Unreadable settings must disable related controls");
         denied.QuitApp();
@@ -277,7 +290,7 @@ public partial class MainWindow
         Registry.CurrentUser.Login = Command;
         var login = new MainWindow();
         login.Initialize(true);
-        while (login.Status.Text != "Online" && login.worker != null) await Task.Delay(10);
+        await login.WaitForStartup(resume: true);
         Require(login.running && login.Login.IsChecked == true, "Resume the saved profile on login");
         login.tray!.ContextMenuStrip!.Items[0].PerformClick();
         Require(login.revealed && login.WindowState == WindowState.Normal, "Show from tray");

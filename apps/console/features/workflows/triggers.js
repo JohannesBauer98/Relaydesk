@@ -3,7 +3,7 @@ import { fmt } from "../../core/selectors.js";
 import { admin, canRun } from "../../core/permissions.js";
 import { btn, esc, icon, link, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
-import { mailSummary, mailboxFor, readyBoxes } from "./mail.js";
+import { initialWorkspace, mailSummary, mailboxFor, readyBoxes } from "./mail.js";
 
 function scheduleSummary(schedule, enabled) {
   if (!schedule) return "Start recurring runs in a chosen time zone.";
@@ -42,7 +42,7 @@ function triggerPanel(f) {
     : "";
   const box = mailboxFor(f);
   function controls(kind, label) {
-    if (!admin()) return "";
+    if (!admin() || (kind === "email" && !initialWorkspace())) return "";
     const active = f[kind];
     if (kind === "email" && !mailReady && !active)
       return link("settings", "View settings", "settings-2");

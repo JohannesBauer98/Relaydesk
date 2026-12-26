@@ -7,10 +7,11 @@ import { platforms, reviewHelp } from "../../core/navigation.js";
 import { computerStatus, poolSummary, readyCount } from "../../core/computers.js";
 import { appSummary } from "./applications.js";
 import { session, view } from "../../core/state.js";
-import { details, joined, titlebar } from "../../components/list.js";
+import { details, joined, list, titlebar } from "../../components/list.js";
 import { admin } from "../../core/permissions.js";
 import { launch } from "./launch.js";
 import { comparison, historyPanel } from "./versions.js";
+import { actionCount, runSummary } from "./editor.js";
 import { draftFor } from "./steps.js";
 
 function graph(f, { data, editable, mode }) {
@@ -21,7 +22,7 @@ function graph(f, { data, editable, mode }) {
     ...(data.approval ? [] : [["Completion", "shield-check", data.require_approval ? "Request approval" : "Automatic", "green"]]),
   ];
   return `<div class="canvas"><div class="between"><div class="over">Workflow</div>
-    <small>${steps.length + (data.approval ? 1 : 0)} action${steps.length === 1 && !data.approval ? "" : "s"}</small></div>` +
+    <small>${actionCount(steps, data.approval)}</small></div>` +
     nodes.map(([title, image, summary, color], i) => {
       const active = mode === "step" && view.step === i;
       const drag = editable && !color;
@@ -46,12 +47,7 @@ function settings({ data, editable, creating }, machines, full) {
     ...(full ? [["On failure", "Stop and report"]] : []),
     creating ? ["App access", accessLabel(machines), "access-label", "lock-keyhole"]
       : ["App access", data.app_paths ? "Agent and saved restrictions" : "Relaydesk Agent"],
-    ["Result review", data.require_approval ? "Admin approval" : "Automatic"],
-    ...(!full || !editable ? [
-      ["Timeout", data.timeout + " seconds"],
-      ["Max steps per run", data.max_steps],
-      ["Loop detection", data.loop_detection === 0 ? "Off" : data.loop_detection + " cycles"],
-    ] : []),
+    ...runSummary(data, !full || !editable),
   ]);
   if (!full) return `<div class="workflow-summary"><div class="between"><h3>Workflow settings</h3>
     <button id="show-settings" class="bare">${creating ? "Edit" : "View"} ${icon("arrow-right")}</button></div>${summary}</div>`;
@@ -90,14 +86,46 @@ function stepPanel(f, editor, machines) {
   } else {
     body = editable
       ? `<label>Expected result (optional)<textarea id="result" rows="4" maxlength="4000">${esc(result)}</textarea></label>
-         <label class="check"><input id="review" type="checkbox" ${data.require_approval ? "checked" : ""}>Request admin approval of the result</label>`
+         <label class="check"><input id="review" type="checkbox" ${data.require_approval ? "checked" : ""}>Require a reviewer to approve the result</label>`
       : textBlock(result || "No result format specified.");
     body += note(reviewHelp);
   }
   return heading + body + settings(editor, machines, false);
 }
 
+function readOnlyWorkflow(f) {
+  const machines = f.agent_ids.map(id => find("agents", id)).filter(Boolean);
+  const title = titlebar(f.name, f.enabled ? "Active" : "Paused", launch(f));
+  const pool = machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a, f)));
+  return title + `<section class="run">
+    <article><h2>Workflow settings</h2>${details([
+      ...runSummary(f),
+      ["Model", session.state.model || "Not set"],
+    ])}${note("Only workspace administrators can view steps and trigger settings.")}</article>
+    <article class="workflow-pool"><h2>Computer pool</h2><p>${poolSummary(machines, f)}</p>
+      ${pool.length ? list(pool.join("")) : note("No computers assigned.")}${link("agents", "View computers", "arrow-right")}</article>
+  </section>`;
+}
+
+function workflowWarning(editor, flow, machines) {
+  if (editor.stale) return "This workflow changed elsewhere. Discard your draft to reload.";
+  if (!editor.editable) return "Retired instructions. Create a new workflow to replace them.";
+  if (!machines.length) return editor.creating
+    ? "Select a computer in Workflow settings."
+    : "No computers remain. Assign a computer before resuming.";
+  if (editor.creating && machines.some(a => !a.enabled))
+    return "Review disabled computers in Workflow settings.";
+  if (!editor.creating && !flow.enabled)
+    return editor.mode === "history" && editor.restored ? "" : "This workflow is paused.";
+  if (!machines.some(a => a.enabled && a.online))
+    return "No computers in this pool are online. Jobs may wait in the queue.";
+  if (!readyCount(machines, editor.data))
+    return "No computer is ready for this workflow. Jobs will wait in the queue.";
+  return session.state.openai_configured ? "" : "This workspace needs an OpenAI API key.";
+}
+
 export function workflow(f) {
+  if (!admin()) return readOnlyWorkflow(f);
   const editor = draftFor(f);
   const { editable, data, mode, dirty, saving } = editor;
   if (editor.creating) f = data;
@@ -110,28 +138,20 @@ export function workflow(f) {
   const full = mode === "settings";
   const gate = data.approval;
   const summary = gate ? `<div class="workflow-summary"><h3>Required approval</h3><small>${gate.minutes} minutes · ${gate.on_timeout === "stop" ? "Stop run" : "Escalate once"}</small><button class="bare" data-path="gate">Edit step ${icon("arrow-right")}</button></div>` : "";
-  const warn = editor.stale ? "This workflow changed elsewhere. Discard your draft to reload."
-    : admin() && !editable ? "Retired instructions. Create a new workflow to replace them."
-    : editor.creating && !machines.length ? "Select a computer in Workflow settings."
-    : editor.creating && machines.some(a => !a.enabled) ? "Review disabled computers in Workflow settings."
-    : !machines.length ? "No computers remain. Assign a computer before resuming."
-    : !editor.creating && !f.enabled ? "This workflow is paused."
-    : !machines.some(a => a.enabled && a.online) ? "No computers in this pool are online. Jobs may wait in the queue."
-    : !readyCount(machines, data) ? "No computer is ready for this workflow. Jobs will wait in the queue."
-    : !session.state.openai_configured ? "This workspace needs an OpenAI API key." : "";
+  const warn = workflowWarning(editor, f, machines);
   const controls = editable && !history ? `<button id="edit-text" ${saving ? "disabled" : ""}>${icon("align-left")} Edit as text</button>
     <button class="primary" id="save-workflow" ${dirty && !saving ? "" : "disabled"}>Save workflow</button>` : "";
-  const actions = admin() ? `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
-    (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : history ? "Resume workflow" : "Resume", f.enabled ? "pause" : "play", history && !f.enabled ? "primary" : "") : "") : "";
-  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.version && `v${f.version}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`, `${data.max_steps} steps max`]),
+  const actions = `<button class="bare danger" data-action="deleteFlow:${f.id}" aria-label="Delete workflow">${icon("trash-2")}</button>` +
+    (machines.length ? btn("toggle:" + f.id, f.enabled ? "Pause" : history ? "Resume workflow" : "Resume", f.enabled ? "pause" : "play", history && !f.enabled ? "primary" : "") : "");
+  return (editor.creating ? creationBar(editor) : titlebar(data.name, joined([`Workflow #${f.id}`, f.version && `v${f.version}`, f.enabled ? "Active" : "Paused", `${data.timeout}s timeout`, `${data.max_steps} steps max`].filter(Boolean)),
     (session.state.access ? btn("resourceAccess:" + f.id, "Resource access", "lock") : "") + actions + controls + (dirty ? "" : launch(f)))) +
-    (warn && !(history && editor.restored && warn === "This workflow is paused.") ? `<div class="warning">${esc(warn)}</div>` : "") +
+    (warn ? `<div class="warning">${esc(warn)}</div>` : "") +
     `<div class="editor${history ? " with-history" : ""}" ${saving ? "inert" : ""}>${graph(f, history ? {...editor,editable:false} : editor)}
     <section class="panel">
       <div class="workflow-tabs">
         <button id="step-tab" aria-pressed="${!full && !history}">${icon("workflow")} Step</button>
         <button id="settings-tab" aria-pressed="${full}">${icon("settings-2")} Workflow settings</button>
-        ${!editor.creating && admin() && f.version ? `<button id="version-tab" aria-pressed="${history}" ${dirty || saving ? "disabled" : ""}>${icon("history")}Version history</button>` : ""}
+        ${!editor.creating && f.version ? `<button id="version-tab" aria-pressed="${history}" ${dirty || saving ? "disabled" : ""}>${icon("history")}Version history</button>` : ""}
       </div>
       <div class="draft-status between" ${dirty ? "" : "hidden"}><small>Unsaved changes</small>
         <div class="flex">${editor.removed ? '<button id="undo">Undo deletion</button>' : ""}
