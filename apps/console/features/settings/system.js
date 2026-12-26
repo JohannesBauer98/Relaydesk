@@ -1,5 +1,4 @@
 import { workspaceSettings } from "./workspace.js";
-import { mailboxStatus } from "../workflows/mail.js";
 import { btn, row, tag } from "../../components/markup.js";
 import { joined, list, onOff, titlebar } from "../../components/list.js";
 import { agentVersion, computerStatus, readyCount } from "../../core/computers.js";
@@ -57,7 +56,6 @@ export function settingsPage() {
           onOff(session.state.sso_enabled, "Enabled", "Not configured") +
             (orgAdmin() ? btn("sso", "Configure SSO", "settings-2") : ""),
         ) +
-        mailboxStatus() +
         row(
           "cpu",
           "OpenAI",

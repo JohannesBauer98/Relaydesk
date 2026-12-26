@@ -35,6 +35,8 @@ class Schedule(Trigger):
 
 class Email(Trigger):
     mailbox: str | None = Field(default=None, max_length=64)
+    connection: mail_settings.Imap | mail_settings.Graph | None = None
+    connection_revision: int | None = Field(default=None, ge=0)
     sender: str = Field(min_length=3, max_length=254)
     subject: str = Field(default="", max_length=180)
     input_mode: Literal["fixed", "subject"]
@@ -91,17 +93,19 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
             audit(c, u["username"], "email.removed", wid, before=before, after=None)
             return {"enabled": False}
         try:
-            _, default, accounts = mail_settings.load(c, lock=True)
+            mailbox, encrypted = mail_settings.workflow_connection(c, wid, data, u)
+            if mailbox is None:
+                _, default, accounts = mail_settings.load(c, lock=True)
+                mailbox = data.mailbox or default
+                if mailbox not in accounts:
+                    raise HTTPException(409, "Select a configured mailbox")
+                if not c.execute(
+                    "SELECT 1 FROM mail_feed WHERE mailbox=%s AND checked_at IS NOT NULL",
+                    (mailbox,),
+                ).fetchone():
+                    raise HTTPException(409, "Wait for the first successful mailbox check")
         except mail.MailError as exc:
             raise HTTPException(409, str(exc)) from None
-        mailbox = data.mailbox or default
-        if mailbox not in accounts:
-            raise HTTPException(409, "Select a configured mailbox")
-        if not c.execute(
-            "SELECT 1 FROM mail_feed WHERE mailbox=%s AND checked_at IS NOT NULL",
-            (mailbox,),
-        ).fetchone():
-            raise HTTPException(409, "Wait for the first successful mailbox check")
         if not re.fullmatch(r"[^\s,;<>@]+@[^\s,;<>@]+", data.sender):
             raise HTTPException(422, "Enter one exact sender address")
         if data.input_mode == "fixed":
@@ -120,11 +124,15 @@ def email(wid: int, data: Email | Remove, u=Depends(admin)):
                 data.input if data.input_mode == "fixed" else "",
             ),
         )
+        if encrypted:
+            mail_settings.save_connection(c, wid, mailbox, encrypted)
         audit(
             c,
             u["username"],
             "email.saved",
             wid,
+            connection_changed=bool(encrypted),
+            secret_changed=bool(data.connection and data.connection.secret is not None),
             before=before,
             after=data.model_dump(include={"input_mode"}),
         )

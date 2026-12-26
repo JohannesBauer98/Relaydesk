@@ -297,6 +297,7 @@ class RecoveryTests(unittest.TestCase):
             patch.object(routes.pool, "connection") as connect,
             patch.object(routes, "locked_workflow"),
             patch.object(routes.mail_settings, "load") as settings,
+            patch.object(routes.mail_settings, "workflow_connection", return_value=(None, None)),
             patch.object(routes, "audit") as audit,
         ):
             with self.assertRaises(HTTPException) as denied:

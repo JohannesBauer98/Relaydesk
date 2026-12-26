@@ -30,12 +30,11 @@ def mail_status(c, org=False, *, visible):
     except mail.MailError as exc:
         status["mail_error"] = str(exc)
         return status
-    if not accounts:
-        return status
     feeds = {
         row["mailbox"]: row
         for row in c.execute(
-            "SELECT mailbox,checked_at,error FROM mail_feed WHERE mailbox=ANY(%s)",
+            """SELECT mailbox,workflow_id,checked_at,error,encrypted_connection,connection_revision
+               FROM mail_feed WHERE mailbox=ANY(%s) OR workflow_id IS NOT NULL""",
             (list(accounts),),
         )
     }
@@ -57,6 +56,19 @@ def mail_status(c, org=False, *, visible):
             if org:
                 box["connection"] = mail_settings.public_fields(settings)
             status["mailboxes"].append(box)
+    for record in feeds.values():
+        if record["workflow_id"] is None:
+            continue
+        record["id"] = record.pop("mailbox")
+        try:
+            settings = mail_settings.decrypt_connection(record.pop("encrypted_connection"))
+        except mail.MailError as exc:
+            status["mail_error"] = str(exc)
+            continue
+        record.update(label=settings["LABEL"], provider=settings["PROVIDER"])
+        if org:
+            record["connection"] = mail_settings.public_fields(settings)
+        status["mailboxes"].append(record)
     return status
 
 
@@ -107,6 +119,11 @@ def deliver(c, identity, messages):
 def poll_mail():
     with pool.connection() as c:
         revision, _, accounts = mail_settings.load(c)
+        due = c.execute(
+            "SELECT mailbox FROM mail_feed WHERE workflow_id IS NOT NULL AND next_at<=now()"
+        ).fetchall()
+    for feed in due:
+        poll_inbox(feed["mailbox"], None)
     for identity, settings in accounts.items():
         with mail.account(settings):
             poll_inbox(identity, revision)
@@ -117,27 +134,30 @@ def poll_inbox(identity, revision):
     # Claim the inbox for a bounded period, with no transaction open during
     # network requests. Expired pollers cannot commit a stale cursor.
     with pool.connection() as c:
-        if (
-            c.execute("SELECT revision FROM mail_settings FOR SHARE").fetchone()[
-                "revision"
-            ]
-            != revision
-        ):
-            return
-        c.execute(
-            "INSERT INTO mail_feed(mailbox) VALUES(%s) ON CONFLICT DO NOTHING",
-            (identity,),
-        )
+        if revision is not None:
+            if c.execute("SELECT revision FROM mail_settings FOR SHARE").fetchone()["revision"] != revision:
+                return
+            c.execute(
+                "INSERT INTO mail_feed(mailbox) VALUES(%s) ON CONFLICT DO NOTHING",
+                (identity,),
+            )
         row = c.execute(
             """UPDATE mail_feed SET lease=%s,next_at=now()+interval '3 minutes'
-               WHERE mailbox=%s AND next_at<=now() RETURNING cursor,error""",
+               WHERE mailbox=%s AND next_at<=now() RETURNING cursor,error,workflow_id,encrypted_connection""",
             (marker, identity),
         ).fetchone()
         if not row:
             return
     try:
-        messages, cursor = mail.fetch(row["cursor"])
+        if revision is None:
+            with mail.account(mail_settings.decrypt_connection(row["encrypted_connection"])):
+                messages, cursor = mail.fetch(row["cursor"])
+        else:
+            messages, cursor = mail.fetch(row["cursor"])
         with pool.connection() as c:
+            # Follow the same workflow -> feed lock order as edits and deletion.
+            if revision is None:
+                c.execute("SELECT id FROM workflows WHERE id=%s FOR SHARE", (row["workflow_id"],))
             if not c.execute(
                 "SELECT lease FROM mail_feed WHERE lease=%s FOR UPDATE", (marker,)
             ).fetchone():

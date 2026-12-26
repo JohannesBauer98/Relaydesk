@@ -1,9 +1,9 @@
 import { joined, onOff } from "../../components/list.js";
 import { fmt } from "../../core/selectors.js";
 import { admin, canRun } from "../../core/permissions.js";
-import { btn, esc, icon, link, textBlock } from "../../components/markup.js";
+import { btn, esc, icon, tag, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
-import { initialWorkspace, mailSummary, mailboxFor, readyBoxes } from "./mail.js";
+import { initialWorkspace, mailSummary, mailboxFor, mailboxSummary, canConfigure } from "./mail.js";
 
 function scheduleSummary(schedule, enabled) {
   if (!schedule) return "Start recurring runs in a chosen time zone.";
@@ -36,7 +36,7 @@ function triggerSummary(f) {
 function triggerPanel(f) {
   const endpoint = `${location.origin}/api/hooks/${f.id}`;
   const draft = !f.id;
-  const mailReady = readyBoxes().length > 0;
+  const mailReady = canConfigure(f);
   const hookActions = draft ? controls("webhook", "webhook") : admin()
     ? `<div class="buttons">${f.webhook ? btn("rotatehook:" + view.id, "Rotate secret", "refresh-cw") + btn("hookoff:" + view.id, "Disable", "ban") : btn("hookon:" + view.id, "Enable webhook", "webhook")}</div>`
     : "";
@@ -45,7 +45,7 @@ function triggerPanel(f) {
     if (!admin() || (kind === "email" && !initialWorkspace())) return "";
     const active = f[kind];
     if (kind === "email" && !mailReady && !active)
-      return link("settings", "View settings", "settings-2");
+      return "";
     if (draft) return `<div class="buttons">
       ${active && kind === "webhook" ? "" : `<button data-trigger="${kind}">${active ? "Edit" : "Add " + label}</button>`}
       ${active ? `<button data-trigger="${kind}" data-remove>Remove</button>` : ""}</div>`;
@@ -69,21 +69,20 @@ function triggerPanel(f) {
     actions = "",
     error = "",
     enabled = true,
+    badge = "",
   ) =>
-    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}${onOff(enabled, draft && title !== "Manual" ? "Pending" : "Enabled", "Off")}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
+    `<section class="trigger"><h3 class="flex">${icon(i)}${esc(title)}${badge || onOff(enabled, draft && title !== "Manual" ? "Pending" : "Enabled", "Off")}</h3><p>${esc(description)}</p>${error ? '<p class="error">' + esc(error) + "</p>" : ""}${actions}</section>`;
   const email = f.email;
   const emailDesc = email
     ? joined([
-        box?.label || "Mailbox unavailable",
+        mailboxSummary(box, draft),
         "From " + email.sender,
         email.subject
           ? "Subject contains “" + email.subject + "”"
           : "Any subject",
         email.input_mode === "fixed" ? "Fixed input" : "Use subject as input",
       ])
-    : mailReady
-      ? "Choose an inbox and match a sender and subject."
-      : mailSummary();
+    : mailSummary();
   return (
     (draft ? '<p class="trigger-intro">Triggers activate when you create the workflow. The webhook secret is shown once after creation.</p>'
       : '<p class="trigger-intro">Each trigger can start a run independently. Enable any combination.</p>') +
@@ -111,6 +110,9 @@ function triggerPanel(f) {
         email?.error ||
           (email && !box ? "Select a configured mailbox." : box?.error),
         !!email,
+        email && !draft && (!box?.checked_at || box.error || email.error)
+          ? (box && !box.error && !email.error ? tag("Checking", "gold") : tag("Check rule", "red"))
+          : "",
       ),
       section(
         "webhook",

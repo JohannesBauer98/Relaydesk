@@ -1223,7 +1223,32 @@ class ExternalFlows(unittest.TestCase):
 
             # Remove a workflow with real history and all three automatic triggers.
             self.admin.patch(flow, json={"enabled": False}).raise_for_status()
-            self.admin.post(flow + "/email", json=rule).raise_for_status()
+            private = dict(rule, connection=config)
+            saved = self.admin.post(flow + "/email", json=private)
+            saved.raise_for_status()
+            key = saved.json()["mailbox"]
+            self.assertNotIn(key, (first["id"], second["id"]))
+            boxes = self.admin.get("/api/state").json()["mailboxes"]
+            owned = next(box for box in boxes if box.get("workflow_id") == 1)
+            self.assertEqual(owned["id"], key)
+            self.assertNotIn("secret", owned["connection"])
+            self.assertIsNone(owned["checked_at"])
+            fetch.side_effect = None
+            fetch.return_value = ([], {"next": 1})
+            triggers.poll_mail()
+            self.assertIsNotNone(query("SELECT checked_at FROM mail_feed WHERE workflow_id=1")[0]["checked_at"])
+            edit = dict(rule, mailbox=key, connection_revision=owned["connection_revision"],
+                        connection=dict(owned["connection"], provider="imap", label="Updated"))
+            self.admin.post(flow + "/email", json=edit).raise_for_status()
+            self.assertEqual(self.admin.post(flow + "/email", json=edit).status_code, 409)
+            self.assertEqual(query("SELECT cursor FROM mail_feed WHERE workflow_id=1")[0]["cursor"], {"next": 1})
+            def remove_during_check(cursor):
+                self.admin.post(flow + "/email", json={"enabled": False}).raise_for_status()
+                return [], {"next": 2}
+            fetch.side_effect = remove_during_check
+            triggers.poll_mail()
+            self.assertFalse(query("SELECT 1 FROM mail_feed WHERE workflow_id=1"))
+            self.admin.post(flow + "/email", json=private).raise_for_status()
             self.admin.post(
                 flow + "/schedule",
                 json=dict(
@@ -1242,8 +1267,55 @@ class ExternalFlows(unittest.TestCase):
             self.assertFalse(
                 query("SELECT 1 FROM workflows WHERE id=1 AND salt IS NOT NULL")
             )
-            for table in ("pool", "schedules", "email_rules"):
+            for table in ("pool", "schedules", "email_rules", "mail_feed"):
                 self.assertFalse(query(f"SELECT 1 FROM {table} WHERE workflow_id=1"))
+
+    def test_workflow_mail_isolation(self):
+        self.configure()
+
+        def create(path, **body):
+            response = self.admin.post("/api/" + path, json=body)
+            response.raise_for_status()
+            return response.json()
+
+        agent = create("agents", name="Inbox isolation", platform="linux")
+        rules = {}
+        for address in ("finance", "support"):
+            flow = create(
+                "workflows", name=address, timeout=120, require_approval=False,
+                agent_ids=[agent["id"]],
+                plan={"steps": [{"name": "Read", "instructions": "Check the report"}]},
+            )
+            wid = flow["id"]
+            rule = dict(enabled=True, sender="reports@example.org", input_mode="subject")
+            box = create(
+                f"workflows/{wid}/email", **rule,
+                connection=dict(provider="imap", label=address, imap_host="localhost",
+                                imap_username=address, secret="inbox-only-fixture"),
+            )
+            rules[wid] = (address, box["mailbox"])
+
+        def fetch(cursor):
+            address = mail._raw("IMAP_USERNAME")
+            message = dict(id="same", received=datetime.now(timezone.utc),
+                           sender=rule["sender"], subject=address)
+            return [message] if cursor else [], {"next": 1}
+
+        with patch.object(mail, "fetch", side_effect=fetch):
+            triggers.poll_mail()
+            query("UPDATE mail_feed SET next_at=now() WHERE workflow_id IS NOT NULL RETURNING mailbox")
+            triggers.poll_mail()
+        first, second = rules
+        denied = self.admin.post(f"/api/workflows/{second}/email",
+                                 json=dict(rule, mailbox=rules[first][1]))
+        self.assertEqual(denied.status_code, 409)
+        self.assertNotIn("inbox-only-fixture", self.admin.get("/api/state").text)
+        self.assertNotIn("inbox-only-fixture", self.admin.get("/api/audit").text)
+        for wid, (address, _) in rules.items():
+            jobs = query(f"SELECT id,input FROM runs WHERE workflow_id={wid} AND source='email'")
+            self.assertEqual([job["input"] for job in jobs], [address])
+            create(f"runs/{jobs[0]['id']}/cancel")
+            self.admin.request("DELETE", f"/api/workflows/{wid}", json={}).raise_for_status()
 
     def test_registration_access_reset(self):
         agent = self.admin.post(

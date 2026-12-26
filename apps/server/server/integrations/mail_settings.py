@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, SecretStr
 
 from server.auth import organization
 from server.core.audit import audit
-from server.core.database import one, pool
+from server.core.database import digest, one, pool
 from server.core.storage import cipher
 from server.integrations import mail
 
@@ -142,3 +142,48 @@ def update_mail(data: MailChange, u=Depends(organization)):
             secret_changed=bool(data.connection and data.connection.secret is not None),
         )
         return {"revision": revision + 1, "id": identity or None}
+
+
+def decrypt_connection(encrypted):
+    try:
+        return json.loads(cipher().decrypt(encrypted))
+    except InvalidToken:
+        raise mail.MailError("Restore the original storage key.") from None
+
+
+def workflow_connection(c, wid, data, user):
+    """Resolve a workflow-owned account or fall back to a legacy shared inbox."""
+    current = c.execute(
+        """SELECT mailbox,encrypted_connection,connection_revision
+           FROM mail_feed WHERE workflow_id=%s FOR UPDATE""", (wid,)
+    ).fetchone()
+    if not data.connection:
+        if current:
+            if data.mailbox != current["mailbox"]:
+                raise HTTPException(409, "Remove the current rule before switching to a shared mailbox.")
+            return data.mailbox, None
+        return None, None
+    if not user["org_admin"]:
+        raise HTTPException(403, "Organization administrator required")
+    revision = current["connection_revision"] if current else None
+    if data.connection_revision != revision or (current and current["mailbox"] != data.mailbox):
+        raise HTTPException(409, "Mailbox changed. Refresh the workflow.")
+    previous = decrypt_connection(current["encrypted_connection"]) if current else None
+    identity, settings = prepare(data.connection, previous)
+    key = digest(f"workflow:{wid}:{identity}")
+    if settings == previous:
+        return key, None
+    return key, cipher().encrypt(json.dumps(settings).encode())
+
+
+def save_connection(c, wid, key, encrypted):
+    # Reject outstanding poll results. Retain the cursor only for the same inbox.
+    c.execute(
+        """INSERT INTO mail_feed(workflow_id,mailbox,encrypted_connection)
+           VALUES (%s,%s,%s) ON CONFLICT(workflow_id) DO UPDATE SET
+           mailbox=excluded.mailbox,encrypted_connection=excluded.encrypted_connection,
+           connection_revision=mail_feed.connection_revision+1,
+           cursor=CASE WHEN mail_feed.mailbox=excluded.mailbox THEN mail_feed.cursor END,
+           lease=NULL,next_at=now(),checked_at=NULL,error=NULL""",
+        (wid, key, encrypted),
+    )

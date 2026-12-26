@@ -214,7 +214,7 @@ class ProviderFailures(unittest.TestCase):
             )
             load.return_value = (2, "inbox", {"new": box, "inbox": box})
             c = Mock()
-            c.execute.return_value = [dict(mailbox="inbox", checked_at="today", error="offline")]
+            c.execute.return_value = [dict(mailbox="inbox", workflow_id=None, checked_at="today", error="offline")]
             public = inbox.mail_status(c, visible=True)
             c.execute.assert_called_once()
             self.assertEqual(public["mail_checked_at"], "today")
@@ -230,9 +230,11 @@ class ProviderFailures(unittest.TestCase):
             load.assert_not_called()
             self.assertEqual(hidden["mailboxes"], [])
             self.assertNotIn("mail_revision", hidden)
+            c.execute.assert_not_called()
+            c.execute.return_value = []
             load.return_value = (3, "", {})
             self.assertEqual(inbox.mail_status(c, org=True, visible=True)["mail_revision"], 3)
-            c.execute.assert_not_called()
+            c.execute.assert_called_once()
 
     def test_stale_mail_revision_and_repeated_failure(self):
         with (

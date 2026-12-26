@@ -283,3 +283,10 @@ button.delete-confirm {
     flex-basis: 100%;
   }
 }
+
+.mail-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  column-gap: 14px;
+}
+.mail-pair label { min-width: 0; }

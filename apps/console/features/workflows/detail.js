@@ -38,8 +38,11 @@ function graph(f, { data, editable, mode }) {
       : editable && session.state.approval_directory ? `<button id="add-gate">${icon("shield-check")} Add required approval</button>` : "") + "</div>";
 }
 
-function settings({ data, editable, creating }, machines, full) {
-  if (creating && full) return `<h2>Workflow settings</h2>${editableSettings(data, machines, true)}`;
+function settings({ data, editable, creating }, machines, full, flow) {
+  const heading = full ? `<h2>Workflow settings</h2>
+    <div class="workflow-summary between"><button id="show-triggers" class="bare">
+      ${icon("zap")} Triggers ${icon("arrow-right")}</button><small>${esc(triggerSummary(flow))}</small></div>` : "";
+  if (creating && full) return `${heading}${editableSettings(data, machines, true)}`;
   const summary = details([
     ["Computer pool", machines.map(a => a.name).join(", ") || "No computers"],
     ["Availability", poolSummary(machines, data)],
@@ -51,12 +54,12 @@ function settings({ data, editable, creating }, machines, full) {
   ]);
   if (!full) return `<div class="workflow-summary"><div class="between"><h3>Workflow settings</h3>
     <button id="show-settings" class="bare">${creating ? "Edit" : "View"} ${icon("arrow-right")}</button></div>${summary}</div>`;
-  if (editable) return `<h2>Workflow settings</h2>
+  if (editable) return `${heading}
     <label>Workflow name<input id="settings-name" required maxlength="100" value="${esc(data.name)}"></label>
     ${summary}
     ${note("The model is configured for all workflows in Settings → OpenAI.")}
     ${editableSettings(data, machines, false)}`;
-  return `<h2>Workflow settings</h2>${summary}
+  return `${heading}${summary}
     <hr><h3>Computer pool</h3><p>One available agent claims each job.</p>
     ${machines.map(a => row("monitor", a.name, platforms[a.platform], computerStatus(a, data))).join("")}
     ${link("agents", "Manage computers", "arrow-right")}${appSummary(data, machines)}`;
@@ -157,6 +160,6 @@ export function workflow(f) {
         <div class="flex">${editor.removed ? '<button id="undo">Undo deletion</button>' : ""}
         <button id="discard">Discard changes</button></div></div>
       ${!editor.creating && editable && !history ? `<label class="version-comment" ${dirty ? "" : "hidden"}>Change note (optional)<input id="version-comment" maxlength="500" value="${esc(editor.comment)}" placeholder="What changed?"></label>` : ""}
-      ${history ? historyPanel(editor) : full ? settings(editor, machines, true) + summary : mode === "approval" && gate && editable ? approvalPanel(gate) : stepPanel(f, editor, machines)}
+      ${history ? historyPanel(editor) : full ? settings(editor, machines, true, f) + summary : mode === "approval" && gate && editable ? approvalPanel(gate) : stepPanel(f, editor, machines)}
     </section></div>`;
 }

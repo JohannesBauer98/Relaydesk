@@ -33,6 +33,8 @@ OS you use. Do not send your entire home or configuration directory.
 
 ## If you operate the server
 
+For a `BACKGROUND_FAILED` event during `poll_mail`, check **Workflows → Triggers → Email** for the affected inbox. Review `mail.failed` and `mail.recovered` in the audit log. Do not include mailbox credentials or messages in a support report.
+
 From the checkout used for your deployment, use the same Compose project,
 environment and Docker context as at startup. These commands do not require
 a Relaydesk login. Run them with local Docker access.

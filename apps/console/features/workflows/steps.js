@@ -119,6 +119,7 @@ export function bindWorkflow(render) {
     const button = root.querySelector(selector);
     if (button) button.onclick = fn;
   };
+  bind("#show-triggers", () => show(0));
   bind("#step-tab", () => show(view.step, editor.selected));
   bind("#settings-tab", () => show(view.step, "settings"));
   bind("#show-settings", () => show(view.step, "settings"));
