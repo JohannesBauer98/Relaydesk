@@ -1,0 +1,4 @@
+interface:
+  display_name: "Relaydesk Local Release"
+  short_description: "Prepare bilingual notes and publish the verified site"
+  default_prompt: "Use $relaydesk-local-release to prepare the next Relaydesk release locally."

@@ -55,7 +55,29 @@ The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAP
 
 ### Release parity
 
-For a release, update VERSION, the README title and upgrade instructions. Keep the README link to [the changelog](../../CHANGELOG.md). Use the repository skills [relaydesk-release-notes](../../.agents/skills/relaydesk-release-notes/SKILL.md) to draft the entry and [relaydesk-changelog-review](../../.agents/skills/relaydesk-changelog-review/SKILL.md) to check it.
+Start a stable release in local Codex with [relaydesk-local-release](../../.agents/skills/relaydesk-local-release/SKILL.md). For example, ask Codex to “Publish Relaydesk X.Y.Z locally and update the website.” A preparation-only request stops before tagging or publication. The skill runs in the local session. Releases created independently on GitHub do not start a local session.
+
+The skill writes paired notes from the changes since the previous tag and passes JSON on stdin. The following example illustrates the format. Replace the version, date, changes and optional upgrade paragraph with actual release information.
+
+```sh
+make release-prepare <<'JSON'
+{
+  "version": "0.2.4",
+  "date": "2026-12-27",
+  "changes": [
+    {"en": "Show release history in both languages.", "de": "Der Versionsverlauf ist in beiden Sprachen verfügbar."}
+  ],
+  "upgrade": {
+    "en": "[Upgrade and rollback](docs/operations/operations.md#upgrade-to-v024)",
+    "de": "[Upgrade und Rollback](docs/operations/operations.md#upgrade-to-v024)"
+  }
+}
+JSON
+```
+
+Preparation validates a temporary copy before updating VERSION, current README references, both changelogs and the generated pages. Repeating the same version stops without adding duplicate entries. Review the diff and commit the reviewed files before tagging.
+
+For manual corrections, update VERSION, the README title and upgrade instructions. Keep the README link to [the changelog](../../CHANGELOG.md). Use the repository skills [relaydesk-release-notes](../../.agents/skills/relaydesk-release-notes/SKILL.md) to draft the entry and [relaydesk-changelog-review](../../.agents/skills/relaydesk-changelog-review/SKILL.md) to check it.
 
 Prepend a section to CHANGELOG.md using the release version and date. Follow this pattern, replacing the placeholders and linking to the relevant upgrade section when applicable.
 
@@ -72,6 +94,12 @@ Translate the body in [CHANGELOG.de.md](../../CHANGELOG.de.md) under `## X.Y.Z`.
 Run `make sync-release` to update the home and legal pages and regenerate `/changelog/` and `/en/changelog/` from the Markdown files. Review and include both generated pages. Run `make test-parity` to check version order, translation structure, generated pages, download links and agent setup guidance. Check translation accuracy separately.
 
 From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
+
+### Publish the website locally
+
+After the stable GitHub release is public, the same skill runs `make release-site-check` in the clean tagged checkout. The command needs Git and an authenticated GitHub CLI. It checks the latest stable release and its commit, downloads the seven expected assets into a temporary directory and verifies their contents locally. It never writes to GitHub or Sites. Existing GitHub Actions remain independent validation checks.
+
+On success the skill uses the connected Sites plugin to deploy only the verified commit’s `apps/website/` tree to the existing public Relaydesk project. Verify [German](https://www.relaydesk.johannes-bauer.dev/changelog/) and [English](https://www.relaydesk.johannes-bauer.dev/en/changelog/) against the new version. If interrupted, ask local Codex to resume website publication for that version. Reuse an existing saved version when possible. Restore the previous working Sites version if the live update fails verification.
 
 ## Reading coverage reports
 
