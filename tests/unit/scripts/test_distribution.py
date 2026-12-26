@@ -131,7 +131,7 @@ class DistributionTests(unittest.TestCase):
 
     def test_local_website_assets_routes_and_fragments(self):
         root = Path("apps/website")
-        pages = {path: Page(path) for path in root.rglob("*.html")}
+        pages = {path: Page(path) for ext in ("*.html", "*.svg") for path in root.rglob(ext)}
         self.assertIn(root / "index.html", pages)
         for path, page in pages.items():
             self.assertEqual(len(page.ids), len(set(page.ids)), path)

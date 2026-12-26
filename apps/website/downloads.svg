@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="violet">
+      <stop stop-color="#987bff"/>
+      <stop offset="1" stop-color="#4224ad"/>
+    </linearGradient>
+    <g id="layer">
+      <path d="M13 31 76 5l63 26v14L76 73 13 45Z" fill="url(#violet)"/>
+      <path d="M13 31 76 4l63 27-63 28Z" fill="#ddd5ff" stroke="#ad98fa"/>
+      <path d="M23 41l21 9" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="127" cy="43" r="2.6" fill="#80ffdd"/>
+    </g>
+  </defs>
+  <symbol id="server" viewBox="0 0 152 116">
+    <use href="#layer" y="37"/>
+    <use href="#layer" y="19"/>
+    <use href="#layer"/>
+    <path d="M51 31l25-11 25 11-25 11Z" fill="#7554e1"/>
+    <path d="M64 31l12-5 12 5-12 5Z" fill="#fff"/>
+  </symbol>
+  <symbol id="macos" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M17 1q0 5-5 5 0-4 5-5M20.7 8.5c-4 2-4 7 0 8.5-4 9-5.8 4-9 4.5-3 .2-4.2 4-8-4C.2 10 5 4 10 6.7c3 2 6-3 10.7 1.8"/>
+  </symbol>
+  <symbol id="windows" viewBox="0 0 24 24">
+    <path fill="#2784df" d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z"/>
+  </symbol>
+  <symbol id="linux" viewBox="0 0 24 24">
+    <path d="M7 9C7-1 17-1 17 9c0 3 4 5 4 10l-4 2-5-1-5 1-4-2c0-5 4-7 4-10Z" fill="currentColor"/>
+    <ellipse cx="12" cy="15" rx="5" ry="5.5" fill="white"/>
+    <path d="M10 6v1m4-1v1" stroke="white" stroke-width="2" stroke-linecap="round"/>
+    <path fill="#ffb629" d="M9 9h6l-3 2ZM6 18l5 3-8 1Zm12 0-5 3 8 1Z"/>
+  </symbol>
+  <symbol id="cli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="3" width="22" height="18" rx="4"/>
+    <path d="m6 9 3 3-3 3m6 0h5"/>
+  </symbol>
+</svg>
