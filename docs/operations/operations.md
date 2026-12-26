@@ -20,6 +20,15 @@ flowchart LR
 
 The diagram shows a networked pilot with a host reverse proxy. The identity provider and inbox are optional. The Compose stack is a single-host starting point. The database is a single point of failure. No uptime, throughput or compliance guarantee is implied. Provision machine images, sessions, application logins and licensing separately. Desktop workers cannot start a powered-off machine. Put the control plane on another host if the Mac must sleep.
 
+## Before connecting business applications
+
+- [ ] Use a dedicated hostname, trusted HTTPS certificate and private network access. Set `COOKIE_SECURE=true`. Keep PostgreSQL private. See the [reverse proxy example](#https-and-credentials).
+- [ ] Use separate deployments for different organizations and dedicated workspaces and computers for teams. Each deployment supports one trusted issuer and [multiple monitored inboxes](../integrations/mail.md#multiple-inboxes). Each workflow can monitor one inbox.
+- [ ] Give each execution session a distinct token, a low-privilege account and restricted network access. Never share an interactive desktop during automation.
+- [ ] Agree which data may appear in screenshots, go to OpenAI, and persist in results, logs and backups. Set retention and spending limits.
+- [ ] Test user revocation, expired leases, duplicate webhook delivery, recovery after a partial write and the actual business success criteria.
+- [ ] Test backup restoration and representative load. Power management requires a separate host agent. The default deployment does not provide automatic failover, VM provisioning, login or MFA handling.
+
 ## HTTPS and credentials
 
 Keep the published app port on 127.0.0.1. Terminate TLS on a trusted host reverse proxy. Restrict access to your private network or VPN. An example Caddyfile for Caddy running directly on the same host follows. Change the name and use a certificate trusted by every worker.
@@ -47,11 +56,28 @@ Set `COOKIE_SECURE=true` in the deployment environment for every Compose invocat
 
 ## SSO and automation
 
-For sign-in use [the OIDC deployment guide](../integrations/sso.md). For mailbox permissions, first synchronization and recovery see [email operations](../integrations/mail.md). Review the [schedule semantics](../../README.md#recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
+For sign-in use [the OIDC deployment guide](../integrations/sso.md). For mailbox permissions, first synchronization and recovery see [email operations](../integrations/mail.md). Review the [schedule semantics](../features/workflows.md#recurring-schedule) before connecting workers. Each app process runs the scheduler. Workflow row locks serialize schedule changes and claims. Mail readers share a database lease. Their provider requests do not hold open database transactions. Use identical provider configuration on every replica. Keep clocks synchronized.
 
 Before upgrading the workflow editor, back up PostgreSQL and stop all app replicas. Run `docker compose up --build -d --wait` with the new revision. Repeatable migrations preserve the original mailbox cursor, key future cursors by mailbox, and allow deleted workflows to retain run references while releasing names and skills. Check mailbox labels and trigger assignments before reconnecting workers. Older versions assume a single cursor and cannot filter deleted workflows. To roll back, restore the pre-upgrade backup and previous configuration together with the old revision.
 
 The migration adds identity fields and an index to users, plus sso_logins, schedules, email_rules and mail_feed. Local accounts remain valid. No triggers are enabled on upgrade. To revert, stop submissions and workers, restore the previous backup into a clean database and run the previous app revision. Reconcile any post-backup business events before reconnecting workers.
+
+## Compose configuration
+
+Compose uses the defaults in [compose.yaml](../../compose.yaml). For custom settings,
+supply variables through your deployment environment on every deployment.
+Compose also reads an optional root `.env` file. Keep existing overrides when
+upgrading, especially `COOKIE_SECURE`, SSO settings and `RELAYDESK_PORT`.
+
+To change capacity, set positive integers and recreate the app.
+`RELAYDESK_DB_POOL_SIZE` caps PostgreSQL connections per app process (default 16).
+Budget for all replicas, migrations and administrative access before increasing it.
+`RELAYDESK_INFERENCE_LIMIT` reserves one model slot per running job (default 8).
+Use the same limit on all app replicas sharing a database. Extra jobs stay queued
+until a worker polls after a slot opens. Waiting in the queue does not consume
+the workflow timeout. A run keeps its slot between model calls, including while
+the desktop performs actions. Size for provider limits and screenshot memory.
+Drain running jobs before lowering the limit to avoid delays on existing leases.
 
 ## Queue, scale and recovery
 
@@ -154,6 +180,14 @@ The normal upgrade adds a description column, grants the runtime role update and
 
 ## Power management
 
+An optional host agent can wake an approved computer or start a VM when work
+arrives. The host must already be running. Under **Computers → Desktop agents**,
+open **Edit → Power management** for the worker and link a target reported by
+the host. Test a complete cycle with idle actions disabled before enabling
+automatic shutdown. Starting a VM can incur charges.
+
+![Power management linking Reports VM to a Parallels Desktop host](../assets/images/power-after.png)
+
 Upgrade the control plane with the normal Compose build and migration, then upgrade workers before linking them. Back up PostgreSQL first. The migration adds hosts, power, indexes and nullable agent fields and is repeatable. Existing registrations remain unlinked. To roll back, drain jobs, stop all brokers, verify outstanding provider operations, unlink targets and deploy the previous code. The additional schema may remain unused. Restore the backup only if a full database rollback is required. Revoke tokens before retiring a broker.
 
 Follow the setup guide in **Computers → Add host**. For an existing host, open **Host agents → Edit → More actions → Setup guide**. Set the broker up as a supervised service under a restricted account with the same provider context used for your checks. Do not assign multiple brokers to the same hardware. After boot, arrange for the worker to start in its dedicated session. Relaydesk does not enter OS credentials. See [readiness](../../apps/agent/README.md) for session and application checks.
@@ -170,7 +204,7 @@ Back up the database and configuration. Drain active work and stop agents. Rebui
 
 From the matching source checkout, run `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"` to compare the live server version and all four bundled source downloads against local files. This read-only check does not inspect private profiles or prebuilt packages. A missing version marker can indicate a pre-0.2.1 image.
 
-For prebuilt packages, put `relaydesk.json` at the ZIP root with the exact server version and target as described in the [download instructions](../../README.md). Replace archives atomically in the trusted read-only mount. Missing or invalid metadata hides the prebuilt option. Check signing and provenance separately.
+For prebuilt packages, put `relaydesk.json` at the ZIP root with the exact server version and target as described in the [download instructions](agents.md#operator-provided-packages). Replace archives atomically in the trusted read-only mount. Missing or invalid metadata hides the prebuilt option. Check signing and provenance separately.
 
 To roll back to v0.2.0, drain work again, restore the previous images, agent builds and packages, and restart the stack. The older server ignores both additional columns. Clear stale version reports with `UPDATE agents SET agent_version=NULL, path_filter=false;` as the schema owner before upgrading again after a rollback. A v0.2.0 server does not enforce version matching or explicit negative readiness on unlinked standalone agents.
 
