@@ -33,8 +33,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | New window verification | Two matching observations within eight seconds | Shared worker | Shared worker | Shared worker |
 | Focus recovery | Up to two consecutive recoveries | Shared worker | Shared worker | Shared worker |
 | Direct screen control | `--desktop` | Full desktop access | Full desktop access | Full desktop access |
-| Installed app discovery | `--list-desktop-apps`, `--managed-apps` use the same OS inventory | Supported bundles, up to 64 grants | Registered GUI apps, up to 64 grants | [System desktop entries](#linux-application-paths), up to 64 grants |
-| Review managed apps | `profile apps` lists checked entries first | Allowed apps, then Other apps | Allowed apps, then Other apps | Allowed apps, then Other apps |
+| Installed app discovery | `--list-desktop-apps`, `--managed-apps` use the same OS inventory | Supported bundles, up to 64 grants | Registered GUI apps, up to 64 grants | [Desktop entries](#linux-application-paths) including read-only results, up to 64 grants |
+| Review managed apps | `profile apps` lists checked entries first | Allowed apps, then Other apps | Allowed apps, then Other apps | Search Allowed apps, Other apps and unavailable apps |
 | Allow or revoke managed apps | `profile apps --allow PATH` / `--deny PATH`, or repeated `--allow-app PATH` at startup | App access switches | App access checkboxes | App access switches |
 | First idle wait after start or recovery | 1–3 s, then 3 s | Shared worker | Shared worker | Shared worker |
 | Managed targets, leases and retries | Shared worker | Shared worker | Shared worker | Shared worker |
@@ -172,15 +172,20 @@ In managed mode, restart the agent after installing or removing apps. The launch
 
 - macOS scans top-level bundles in `/System/Applications` and `/Applications`. External apps need an Apple-trusted signature. Only matching OS Cryptex links such as Safari are resolved. Use the canonical path from the preview for workflow restrictions. Managed external bundles also require a supported application category.
 - Windows reads machine-wide App Paths registrations for GUI executables in Program Files. Per-user paths and shortcut arguments are excluded.
-- Linux reads [system desktop entries](#linux-application-paths) and offers supported native GUI applications. A generic `Utility` category alone is insufficient. Use an explicit `--desktop-app` for a trusted app such as Galculator if needed.
+- Linux lists [registered desktop apps](#linux-application-paths) and offers switches for supported native GUI applications. A generic `Utility` category alone is insufficient for a grant. Use an explicit `--desktop-app` for a trusted app such as Galculator if needed.
 
 Before upgrading, review saved desktop profiles and queued work. Existing desktop profiles now grant direct control without the app launcher. Use a dedicated account. Switch to managed mode before starting if you need restrictions. Use managed mode for sensitive machines. Discovery lists all supported apps. Duplicate names receive numbered labels. Approvals follow local paths, even when the sort order or label changes. The worker reports up to 64 locally approved paths. Review existing approvals before rolling back. Older workers can discard grants outside the first 64 entries or for newly supported categories.
 
-Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts are excluded from automatic discovery. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
+Direct workers skip jobs with app restrictions and never depend on installed app discovery. System launchers, command interpreters, arbitrary shortcuts and scripts cannot receive managed grants. Windows Store redirection can change the foreground executable and stop the run. Keep system installation folders protected from the worker account.
 
 #### Linux application paths
 
-The CLI and GTK app read `.desktop` files in `/usr/local/share/applications` first, then `/usr/share/applications`. A local entry with the same filename takes precedence, including a hidden entry. Discovery uses only the main application entry. It never searches the worker's home directory or uses its `PATH` or `XDG_DATA_DIRS`.
+Under **App access → Selected apps**, search by app name, desktop file ID or supported executable path. The list includes visible application registrations in subdirectories. Hidden entries, entries marked `NoDisplay`, malformed files and programs without a desktop registration are omitted. Only the main application entry is read. No commands from desktop files run during discovery.
+
+- **Allowed apps** and **Other apps** show supported native executables. Only protected registrations in `/usr/local/share/applications` and `/usr/share/applications` can qualify. The first matching desktop file ID wins, including hidden overrides.
+- **Unavailable in Selected apps** lists other apps with the reason they have no switch. This includes shared launchers, restricted tools and user installations. The local list also checks `applications` under `XDG_DATA_HOME` (default `~/.local/share`) and absolute `XDG_DATA_DIRS` entries, Flatpak exports under the user data directory and `/var/lib/flatpak`, and `/var/lib/snapd/desktop/applications`. These additional sources cannot replace a system registration or supply a permission target.
+
+The CLI shows these additional entries as `[unavailable]` without an executable path in both `profile apps` and `--list-desktop-apps`. The preview keeps exit code 2 if there are no supported apps. Only approved paths are reported to the console. The agent never searches the worker's `PATH` for executable targets.
 
 | Executable in the entry's `Exec` field | Supported locations |
 | --- | --- |
@@ -189,7 +194,7 @@ The CLI and GTK app read `.desktop` files in `/usr/local/share/applications` fir
 
 For example, Debian's Firefox ESR entry points to `/usr/lib/firefox-esr/firefox-esr`. Search for **Firefox** in **App access** or preview the path with `python -m agent --managed-apps --list-desktop-apps`. A new entry starts with access off. Permission applies to that executable alone. If a package moves, refresh the list and review the new path. Restart a running worker after installing, removing or moving apps.
 
-The entry, executable and their parent directories must be root-owned and must deny group and other writes. Symlinks, setuid or setgid executables, scripts and launch commands with options are excluded. Only file or URL placeholders are accepted and they are never passed to the executable. Snap and Flatpak launchers cannot identify an individual app by executable path and are unsupported. Rolling back to an older worker can drop grants for paths it cannot discover.
+For a grant, the entry, executable and their parent directories must be root-owned and must deny group and other writes. Symlinks, setuid or setgid executables, scripts and launch commands with options are excluded. Only file or URL placeholders are accepted and they are never passed to the executable. Snap and Flatpak launchers cannot identify an individual app by executable path and remain read-only. Rolling back to an older worker can drop grants for paths it cannot discover.
 
 ### Optional explicit selection
 

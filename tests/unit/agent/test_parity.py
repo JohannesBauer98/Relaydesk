@@ -94,16 +94,31 @@ class InterfaceParity(unittest.TestCase):
             self.assertIn(f"Reader = {path}", preview)
             self.assertEqual(
                 self.helper("apps", revision="fixture")[1]["apps"],
-                [dict(name="Reader", path=path, allowed=False)],
+                [dict(name="Reader", path=path, allowed=False, desktop_id="reader.desktop")],
             )
             self.cli("profile", "apps", "--allow", str(binary.parent), expected=1)
             self.cli("profile", "apps", "--allow", path)
             self.assertEqual(
                 self.helper("apps", revision="fixture")[1]["apps"],
-                [dict(name="Reader", path=path, allowed=True)],
+                [dict(name="Reader", path=path, allowed=True, desktop_id="reader.desktop")],
             )
             guard = AccessGuard(root / "stop", "fixture", [path])
             self.assertFalse(guard.exists())
+            entry.write_text(entry.read_text().replace("Viewer;", "Utility;"))
+            response = self.helper("apps", revision="fixture")[1]
+            self.assertEqual(response["apps"], [])
+            self.assertEqual(response["unavailable"], [
+                dict(name="Reader", desktop_id="reader.desktop", reason="Unsupported app category")
+            ])
+            for args in [("profile", "apps"), ("--managed-apps", "--list-desktop-apps")]:
+                result = self.cli(*args, expected=0 if args[0] == "profile" else 2)
+                self.assertIn("[unavailable] Reader", result)
+                self.assertNotIn(path, result)
+            self.cli("profile", "apps", "--allow", path, expected=1)
+            os.environ["RELAYDESK_AGENT_TOKEN"] = self.secret
+            self.cli("--managed-apps", "--allow-app", path, "--once", expected=1)
+            self.assertTrue(guard.exists())
+            self.assertEqual(allowed("fixture"), set())
             entry.unlink()
             self.assertEqual(self.helper("apps", revision="fixture")[1]["apps"], [])
             self.assertTrue(guard.exists())

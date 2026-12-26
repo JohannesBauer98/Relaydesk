@@ -109,6 +109,7 @@ class Window(Gtk.ApplicationWindow):
         card.add(self.note)
         self.panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.entries = []
+        self.unavailable = []
         self.access_busy = False
         access = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         access.set_name("card")
@@ -129,7 +130,7 @@ class Window(Gtk.ApplicationWindow):
         access.add(Gtk.Label(label="Workflows can use allowed apps. "
                              "Revoking access can interrupt a running job.",
                              wrap=True, xalign=0, max_width_chars=52))
-        self.search = Gtk.SearchEntry(placeholder_text="Search supported apps")
+        self.search = Gtk.SearchEntry(placeholder_text="Search all apps")
         self.search.connect("search-changed", self.render_apps)
         access.add(self.search)
         area = Gtk.ScrolledWindow(min_content_height=275)
@@ -196,12 +197,17 @@ class Window(Gtk.ApplicationWindow):
             self.diagnostics(sample, dict.fromkeys(sample, "Sample instructions"))
             self.status.set_text("Verified and saved · Ready to start")
             self.controls()
-            self.entries = [
-                dict(name=name, path="/usr/bin/" + name.lower(), allowed=name in ("Evince", "Okular"))
-                for name in ("Evince", "Okular", "Inkscape", "GIMP")
-            ]
-            self.render_apps()
-            self.access_status.set_text("2 of 64 allowed · Saved locally")
+            self.received_apps(self.revision, True, {
+                "apps": [
+                    dict(name=name, path="/usr/bin/" + name.lower(), icon=icon, allowed=allowed)
+                    for name, icon, allowed in (
+                        ("Evince", "org.gnome.Evince", True),
+                        ("Okular", "org.kde.okular", True),
+                        ("Inkscape", "org.inkscape.Inkscape", False),
+                    )
+                ],
+                "unavailable": [dict(name="Notes", reason="Flatpak launcher")],
+            })
             self.tabs.set_current_page(1)
             self.set_focus(None)
             self.resize(496, box.get_preferred_height().natural_height)
@@ -311,28 +317,50 @@ class Window(Gtk.ApplicationWindow):
     def render_apps(self, *_):
         for widget in self.app_list.get_children():
             widget.destroy()
-        query = self.search.get_text().casefold()
-        matches = [app for app in self.entries if query in app["name"].casefold()]
-        if query and not matches:
-            self.app_list.add(Gtk.Label(label="No matching apps", xalign=0))
+        query = self.search.get_text().strip().casefold()
         at_limit = sum(app["allowed"] for app in self.entries) >= 64
-        previous = None
-        for app in sorted(matches, key=lambda a: (not a["allowed"], a["name"].casefold())):
-            if app["allowed"] != previous:
-                previous = app["allowed"]
-                title = "Allowed apps" if previous else "Other apps"
-                self.app_list.add(Gtk.Label(label=f"<b>{title}</b>", use_markup=True, xalign=0))
-            row = Gtk.Box(spacing=10)
-            label = Gtk.Label(label=app["name"], xalign=0, wrap=True, max_width_chars=32)
-            label.set_tooltip_text(app["path"])
-            row.add(label)
+        groups = (
+            ("Allowed apps", [app for app in self.entries if app["allowed"]]),
+            ("Other apps", [app for app in self.entries if not app["allowed"]]),
+            ("Unavailable in Selected apps", self.unavailable),
+        )
+        for title, apps in groups:
+            matches = [
+                app for app in apps if any(
+                    query in app.get(key, "").casefold() for key in ("name", "desktop_id", "path")
+                )
+            ]
+            if not matches:
+                continue
+            self.app_list.add(Gtk.Label(label=f"<b>{title}</b>", use_markup=True, xalign=0))
+            for app in sorted(matches, key=lambda a: a["name"].casefold()):
+                self.app_list.add(self.app_row(app, at_limit))
+        if query and not self.app_list.get_children():
+            self.app_list.add(Gtk.Label(label="No matching apps", xalign=0))
+        self.app_list.show_all()
+
+    def app_row(self, app, at_limit):
+        row = Gtk.Box(spacing=10)
+        icon = app.get("icon")
+        if not icon or not Gtk.IconTheme.get_default().has_icon(icon):
+            icon = "application-x-executable"
+        image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR)
+        image.set_pixel_size(24)
+        row.add(image)
+        label = Gtk.Label(label=app["name"], xalign=0, wrap=True, max_width_chars=32)
+        label.set_tooltip_text(app.get("path") or app.get("desktop_id"))
+        row.pack_start(label, True, True, 0)
+        if "reason" in app:
+            reason = Gtk.Label(label=app["reason"], xalign=1, wrap=True, max_width_chars=24)
+            reason.get_style_context().add_class("dim-label")
+            row.pack_end(reason, False, False, 0)
+        else:
             switch = Gtk.Switch(active=app["allowed"])
             switch.set_sensitive(app["allowed"] or not at_limit)
             switch.get_accessible().set_name(app["name"])
             switch.connect("state-set", self.set_access, app["path"])
             row.pack_end(switch, False, False, 0)
-            self.app_list.add(row)
-        self.app_list.show_all()
+        return row
 
     def set_access(self, _, active, path):
         self.access(path=path, allow=active)
@@ -357,8 +385,11 @@ class Window(Gtk.ApplicationWindow):
                     app["allowed"] = app["path"] in result["allowed"]
             else:
                 self.entries = result.get("apps", []) if success else []
+                self.unavailable = result.get("unavailable", []) if success else []
             count = sum(app["allowed"] for app in self.entries)
-            status = f"{count} of 64 allowed · Saved locally" if self.entries else "No supported apps found."
+            total = len(self.entries) + len(self.unavailable)
+            noun = "app" if total == 1 else "apps"
+            status = f"{total} {noun} · {count} of 64 allowed · Saved locally" if total else "No apps found."
             self.access_status.set_text(status if success else result.get("status", "Cannot update app access."))
             self.render_apps()
         self.controls()
@@ -463,6 +494,7 @@ class Window(Gtk.ApplicationWindow):
         if success:
             if action in ("forget", "verify", "load"):
                 self.entries = []
+                self.unavailable = []
                 self.render_apps()
             if action == "forget":
                 self.saved = None

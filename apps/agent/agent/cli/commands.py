@@ -23,6 +23,11 @@ def read_token(parser, token_file):
     return token
 
 
+def show_unavailable(entries):
+    for entry in entries:
+        print("[unavailable]", entry["name"], "—", entry["reason"])
+
+
 def profile_command(args, on_start):
     """Expose the desktop helper operations without requiring a graphical session."""
     from agent import bridge
@@ -90,6 +95,7 @@ def profile_command(args, on_start):
             print("[x]", path)
         for app in fields.get("apps", []):
             print("[x]" if app["allowed"] else "[ ]", app["name"], "=", app["path"])
+        show_unavailable(fields.get("unavailable", []))
         if fields.get("profile"):
             print(fields["profile"]["url"])
             print("Desktop mode:", fields["profile"]["mode"])
@@ -163,20 +169,23 @@ def main(*, on_start=None):
     ):
         parser.error("--allow-app requires --managed-apps polling.")
     if opts.list_desktop_apps:
-        from agent.discovery import discover
+        from agent.discovery import LocalCatalog
 
         if opts.app or opts.desktop_app:
             parser.error(
                 "List installed applications separately from explicit targets."
             )
-        apps = discover(managed=opts.mode is ExecutionMode.MANAGED_APPS)
+        catalog = LocalCatalog(managed=opts.mode is ExecutionMode.MANAGED_APPS)
+        apps = catalog.apps
         if not apps:
+            show_unavailable(catalog.unavailable)
             parser.error(
                 "No supported desktop applications found. See apps/agent/README.md."
             )
         print("Desktop apps: " + ", ".join(sorted(apps)), flush=True)
         for label, path in apps.items():
             print(f"{label} = {path}")
+        show_unavailable(catalog.unavailable)
         return 0
 
     mode = opts.mode

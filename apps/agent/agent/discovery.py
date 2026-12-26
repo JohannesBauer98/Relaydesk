@@ -12,6 +12,7 @@ from functools import lru_cache
 from itertools import chain
 from pathlib import Path
 
+from agent.platforms.linux import entries as linux_entries
 
 MAX_APPS = 64
 
@@ -184,18 +185,22 @@ def _linux_protected(path):
     return True
 
 
-def _linux_entries():
+def _linux_entries(include_extra):
+    # Untrusted entries cannot hide, rename or replace protected registrations.
+    system = [_LINUX_ROOT / prefix / "share/applications" for prefix in ("usr/local", "usr")]
+    directories = list(system)
+    if include_extra:
+        directories.extend(linux_entries.extra_directories(_LINUX_ROOT))
     seen = set()
-    for directory in ("usr/local/share/applications", "usr/share/applications"):
-        entries = _LINUX_ROOT / directory
+    for directory in dict.fromkeys(directories):
         try:
-            if not _linux_protected(entries):
+            is_system = directory in system
+            if is_system and not _linux_protected(directory):
                 continue
-            for desktop in sorted(entries.glob("*.desktop")):
-                # The higher-priority system entry can hide a packaged app.
-                if desktop.name not in seen:
-                    seen.add(desktop.name)
-                    yield desktop
+            for identifier, desktop in linux_entries.desktop_files(directory):
+                if identifier not in seen:
+                    seen.add(identifier)
+                    yield identifier, desktop, is_system
         except OSError:
             continue
 
@@ -235,67 +240,55 @@ def _linux_executable(program):
     return None
 
 
-def linux_apps():
-    for desktop in _linux_entries():
+def _linux_target(item, protected):
+    if item.getboolean("Terminal", False) or _UNSAFE.search(item["Name"]):
+        return None, "Restricted application"
+    command = item.get("Exec", "")
+    if item.get("X-Flatpak") or command.startswith(("/usr/bin/flatpak ", "flatpak ")):
+        return None, "Flatpak launcher"
+    if item.get("X-SnapInstanceName") or command.startswith(("/snap/bin/", "snap ", "/usr/bin/snap ")):
+        return None, "Snap launcher"
+    if not protected:
+        return None, "Unverified desktop entry"
+    categories = set(item.get("Categories", "").split(";"))
+    if categories & {
+        "Development", "System", "Settings", "TerminalEmulator", "Shell", "IDE",
+        "Debugger", "FileTools", "RemoteAccess", "FileManager",
+    }:
+        return None, "Restricted application"
+    if not categories & {
+        "Office", "Graphics", "AudioVideo", "Audio", "Video", "Science", "Math",
+        "Photography", "Publishing", "WordProcessor", "Spreadsheet", "Presentation",
+        "Email", "Maps", "Education", "Game", "TextEditor", "Calculator",
+        "WebBrowser", "Calendar", "Viewer",
+    }:
+        return None, "Unsupported app category"
+    # Do not expand launch options, desktop actions, TryExec or environment variables.
+    args = shlex.split(command)
+    if not args or any(arg not in ("%f", "%F", "%u", "%U") for arg in args[1:]):
+        return None, "Requires a launcher or options"
+    path = _linux_executable(args[0])
+    if path is None or not str(path).isprintable() or len(str(path)) > 1024:
+        return None, "No supported executable"
+    return path, None
+
+
+def linux_apps(catalog=None):
+    for identifier, desktop, system in _linux_entries(catalog is not None):
         try:
-            if (
-                not _linux_protected(desktop)
-                or not desktop.is_file()
-                or desktop.stat().st_size > 256 * 1024
-            ):
+            protected = system and _linux_protected(desktop)
+            if not protected and catalog is None:
                 continue
-            config = configparser.ConfigParser(interpolation=None, strict=False)
-            config.read(desktop, encoding="utf-8")
-            item = config["Desktop Entry"]
-            if item.get("Type") != "Application" or any(
-                item.getboolean(k, fallback=False)
-                for k in ("Hidden", "NoDisplay", "Terminal")
-            ):
+            item = linux_entries.read_entry(desktop)
+            if item is None:
                 continue
-            categories = set(item.get("Categories", "").split(";"))
-            if categories & {
-                "Development",
-                "System",
-                "Settings",
-                "TerminalEmulator",
-                "Shell",
-                "IDE",
-                "Debugger",
-                "FileTools",
-                "RemoteAccess",
-                "FileManager",
-            }:
-                continue
-            if not categories & {
-                "Office",
-                "Graphics",
-                "AudioVideo",
-                "Audio",
-                "Video",
-                "Science",
-                "Math",
-                "Photography",
-                "Publishing",
-                "WordProcessor",
-                "Spreadsheet",
-                "Presentation",
-                "Email",
-                "Maps",
-                "Education",
-                "Game",
-                "TextEditor",
-                "Calculator",
-                "WebBrowser",
-                "Calendar",
-                "Viewer",
-            }:
-                continue
-            # Only a plain executable and optional file/URL placeholders. No shell,
-            # arguments, desktop actions, TryExec or environment variable expansion.
-            program, *args = shlex.split(item["Exec"])
-            if any(arg not in ("%f", "%F", "%u", "%U") for arg in args):
-                continue
-            path = _linux_executable(program)
+            path, reason = _linux_target(item, protected)
+            if catalog is not None:
+                details = linux_entries.display_details(item, identifier)
+                if reason:
+                    catalog.unavailable.append(dict(name=item["Name"], reason=reason, **details))
+                else:
+                    catalog.details.setdefault(str(path), details)
             if path is not None:
                 yield item["Name"], path
         except (OSError, ValueError, KeyError, RuntimeError, configparser.Error):
@@ -353,7 +346,17 @@ def windows_apps():
             continue
 
 
-def discover(*, managed=False, target=None):
+class LocalCatalog:
+    """Presentation metadata never participates in polling or grant validation."""
+
+    def __init__(self, *, managed):
+        self.details = {}
+        self.unavailable = []
+        self.apps = discover(managed=managed, catalog=self)
+        self.unavailable.sort(key=lambda app: app["name"].casefold())
+
+
+def discover(*, managed=False, target=None, catalog=None):
     """Match only local registrations. Never open a path supplied by a caller."""
     if sys.platform == "darwin":
         candidates = chain(
@@ -363,7 +366,7 @@ def discover(*, managed=False, target=None):
     elif sys.platform == "win32":
         candidates = windows_apps()
     elif sys.platform == "linux":
-        candidates = linux_apps()
+        candidates = linux_apps(catalog)
     else:
         return {}
     apps = {}

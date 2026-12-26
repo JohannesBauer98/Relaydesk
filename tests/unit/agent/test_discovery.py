@@ -427,6 +427,98 @@ class DiscoveryTests(unittest.TestCase):
             self.desktop(category, "reader", category=category)
         self.assertEqual(list(discovery.linux_apps()), [("Science", app)])
 
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_catalog_lists_all_visible_registrations_without_expanding_grants(self):
+        binary = self.binary("usr/bin/reader", b"\x7fELF")
+        self.desktop("Reader", "reader", flags="Icon=org.sample.Reader")
+        self.desktop("Terminal", "reader", flags="Terminal=true")
+        self.desktop("Tool", "reader", category="Utility")
+        self.desktop("Settings", "reader", category="Settings;Viewer")
+        self.desktop("Link", "reader --open private-value", flags="Icon=/tmp/logo.svg")
+        self.desktop("Missing", "missing")
+        self.desktop("Broken", '"')
+        self.desktop("Hidden", "reader", flags="Hidden=true")
+        self.desktop("No menu", "reader", flags="NoDisplay=true")
+        self.desktop("Service", "", flags="DBusActivatable=true")
+        self.desktop("Writable", "reader").chmod(0o666)
+        self.desktop("Personal", "reader", prefix="home/tester/.local")
+        self.binary("var/lib/snapd/desktop/applications/example.desktop",
+                    b"[Desktop Entry]\nType=Application\nName=Snap\nExec=/snap/bin/example")
+        exported = self.desktop("Flatpak", "flatpak run example.Reader", prefix="var/lib/flatpak/app/test")
+        link = self.root / "var/lib/flatpak/exports/share/applications/example.Reader.desktop"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(exported)
+        self.desktop("User Flatpak", "flatpak run example.Photo", prefix="home/tester/.local/share/flatpak/exports")
+        with (
+            patch.object(Path, "home", return_value=self.root / "home/tester"),
+            patch.dict(os.environ, {"XDG_DATA_HOME": "relative", "XDG_DATA_DIRS": "relative"}),
+            patch.object(discovery.subprocess, "run") as run,
+        ):
+            catalog = discovery.LocalCatalog(managed=True)
+            self.assertEqual(catalog.apps, {"Reader": str(binary)})
+            self.assertEqual(catalog.details[str(binary)], dict(
+                desktop_id="Reader.desktop", icon="org.sample.Reader"
+            ))
+            unavailable = {app["name"]: app for app in catalog.unavailable}
+            self.assertEqual(list(unavailable), [
+                "Flatpak", "Link", "Missing", "Personal", "Service", "Settings", "Snap",
+                "Terminal", "Tool", "User Flatpak", "Writable",
+            ])
+            self.assertEqual(unavailable["Snap"]["reason"], "Snap launcher")
+            self.assertEqual(unavailable["Flatpak"]["reason"], "Flatpak launcher")
+            self.assertNotIn("icon", unavailable["Link"])
+            self.assertNotIn("private-value", repr(unavailable))
+            self.assertTrue(all("path" not in app for app in catalog.unavailable))
+            with patch.object(discovery.linux_entries, "extra_directories", side_effect=AssertionError):
+                self.assertEqual(discovery.discover(managed=True), catalog.apps)
+                self.assertEqual(discovery.discover(managed=True, target=str(link)), {})
+            run.assert_not_called()
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    @patch("sys.platform", "linux")
+    def test_catalog_xdg_precedence_nested_ids_and_invalid_files(self):
+        binary = self.binary("usr/bin/viewer", b"\x7fELF")
+        self.desktop("Viewer", "viewer").rename(self.root / "usr/share/applications/viewer.desktop")
+        self.desktop("Spoof", "viewer", prefix="personal").rename(
+            self.root / "personal/share/applications/viewer.desktop"
+        )
+        self.desktop("Vendor", "viewer", prefix="vendor")
+        self.desktop("Local", "viewer", prefix="personal")
+        self.desktop("Vendor", "viewer", prefix="personal", flags="Hidden=true")
+        self.desktop("XDG", "viewer", prefix="vendor")
+        self.desktop("Nested", "viewer", prefix="personal").rename(
+            self.root / "personal/share/applications/foo-bar.desktop"
+        )
+        folder = self.root / "vendor/share/applications"
+        (folder / "foo").mkdir()
+        self.desktop("Lower", "viewer", prefix="vendor").rename(folder / "foo/bar.desktop")
+        (folder / "loop").symlink_to(folder)
+        (folder / "bad.desktop").symlink_to(binary)
+        (folder / "mimeinfo.cache").touch()
+        os.mkfifo(folder / "pipe.desktop")
+        self.binary("vendor/share/applications/broken.desktop", b"\xff")
+        self.binary("vendor/share/applications/invalid.desktop", b"[Desktop Entry]\nName=bad")
+        self.desktop("Missing name", "viewer", prefix="vendor", flags="Name=")
+        self.desktop("Bad\tName", "viewer", prefix="vendor")
+        self.desktop("Z" * 100, "viewer", prefix="vendor", flags="Name=" + "Z" * 256)
+        with patch.dict(os.environ, XDG_DATA_HOME=str(self.root / "personal/share"),
+                        XDG_DATA_DIRS=f"{folder.parent}:{folder.parent}:{self.root}/usr/share"):
+            catalog = discovery.LocalCatalog(managed=True)
+        self.assertEqual(catalog.apps, {"Viewer": str(binary)})
+        self.assertEqual([app["name"] for app in catalog.unavailable], ["Local", "Nested", "XDG"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX desktop entry fixture")
+    def test_desktop_metadata_is_bounded_even_when_file_changes(self):
+        entry = self.desktop("Reader", "reader")
+        # A check of the filename alone cannot protect against replacement by a pipe.
+        with patch("os.fstat", return_value=os.stat_result((0,) * 10)):
+            self.assertIsNone(discovery.linux_entries.read_entry(entry))
+        self.assertEqual(
+            discovery.linux_entries.display_details({"Icon": "file:///tmp/icon"}, "bad\nid"),
+            {},
+        )
+
     def test_registry_entry_removed_during_enumeration(self):
         registry = MagicMock()
         registry.QueryInfoKey.return_value = (1, 0, 0)

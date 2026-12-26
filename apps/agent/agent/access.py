@@ -62,7 +62,7 @@ def reconcile(revision, inventory):
 
 
 def apps(revision, request):
-    from agent.discovery import discover
+    from agent.discovery import LocalCatalog, discover
 
     path = request.get("path")
     if path is not None:
@@ -86,18 +86,22 @@ def apps(revision, request):
             selected = grants(db, revision)
             if len(selected) > MAX_APPS:
                 raise GrantLimit()
-            return sorted(selected)
+            return {"allowed": sorted(selected)}
 
-    inventory = discover(managed=True)
+    catalog = LocalCatalog(managed=True)
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
-        selected = prune(db, revision, inventory)
-    return [
-        dict(name=name, path=target, allowed=target in selected)
+        selected = prune(db, revision, catalog.apps)
+    entries = [
+        dict(name=name, path=target, allowed=target in selected, **catalog.details.get(target, {}))
         for name, target in sorted(
-            inventory.items(), key=lambda item: (item[1] not in selected, item[0].casefold())
+            catalog.apps.items(), key=lambda item: (item[1] not in selected, item[0].casefold())
         )
     ]
+    result = {"apps": entries}
+    if catalog.unavailable:
+        result["unavailable"] = catalog.unavailable
+    return result
 
 
 class AccessGuard:
