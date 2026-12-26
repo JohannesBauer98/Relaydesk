@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime
 
-from server.auth import member, operator, reviewer
+from server.auth import member, operator, require, reviewer
 from server.runs.queueing import Run
 
 from . import approvals, lifecycle, service
@@ -54,6 +54,11 @@ def run_history(
 @router.get("/runs/{rid}")
 def get_run(rid: int, u=Depends(member)):
     return service.get_run(rid, u)
+
+
+@router.post("/runs/{rid}/retry", status_code=202, dependencies=[Depends(require("content"))])
+def retry(rid: int, u=Depends(operator)):
+    return service.retry(rid, u)
 
 
 @router.post("/runs/{rid}/cancel")

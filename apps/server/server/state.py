@@ -6,7 +6,7 @@ from server.agents.release import VERSION, compatible
 from server.auth import COOKIE, member
 from server.core.audit import audit_access
 from server.core.controls import controls
-from server.core.database import AGENT, FLOW, RUN, USER, digest, pool
+from server.core.database import AGENT, FLOW, RUN_DETAIL, USER, digest, pool
 from server.integrations import sso
 from server.integrations.openai import settings as openai_settings
 from server.runs import approvals
@@ -42,7 +42,7 @@ def state(
         org = u["org_admin"]
         content = "content" in u["permissions"]
         fields = (
-            RUN
+            RUN_DETAIL
             if content
             else "id,workflow_id,workflow_version,agent_id,source,status,created_at,started_at,finished_at"
         )
@@ -50,7 +50,8 @@ def state(
         flows = (
             FLOW
             if privileged
-            else """id,name,enabled,skill_id,require_approval,timeout,max_steps,loop_detection,
+            else """id,name,(SELECT max(version) FROM workflow_versions WHERE workflow_id=workflows.id) AS version,
+            enabled,skill_id,require_approval,timeout,max_steps,loop_detection,
             ARRAY(SELECT agent_id FROM pool WHERE workflow_id=workflows.id) AS agent_ids,
             (SELECT max(created_at) FROM runs WHERE workflow_id=workflows.id) AS last_run"""
         )
