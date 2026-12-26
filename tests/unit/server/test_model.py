@@ -141,12 +141,15 @@ class TestModel(unittest.TestCase):
 
     def test_failure_codes_redact_model_text(self):
         private = "private-screen-data"
+        parts = message("RESULT: ok")["content"] + message(private)["content"]
         for item, code in [
             (message("BLOCKED: HEADING_NOT_VISIBLE"), "HEADING_NOT_VISIBLE"),
             (message("BLOCKED: WINDOW_NOT_VERIFIED"), "WINDOW_NOT_VERIFIED"),
             (message("BLOCKED"), "MODEL_BLOCKED"),
             (message(f"BLOCKED: HEADING_NOT_VISIBLE {private}"), "MODEL_BLOCKED"),
             (message("BLOCKED: STEP_LIMIT_REACHED"), "MODEL_BLOCKED"),
+            (dict(message(""), content=[]), "INVALID_RESULT"),
+            (dict(message(""), content=parts), "INVALID_RESULT"),
             (message(private), "INVALID_RESULT"),
             (message("RESULT: "), "INVALID_RESULT"),
             (message("RESULT: [close-window]"), "INVALID_RESULT"),

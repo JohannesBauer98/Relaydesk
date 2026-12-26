@@ -6,6 +6,7 @@ module.exports = async function mfaSettings(browser) {
   const data = {
     ...state,
     me: { username: "admin", role: "viewer", org_admin: true, workspace_id: 1 },
+    users: [{ id: 2, username: "member", role: "operator", enabled: true, mfa: true }],
     mfa_policy: { enabled: true, revision: 1 },
     mfa_enrolled: true,
   };
@@ -67,6 +68,9 @@ module.exports = async function mfaSettings(browser) {
     await page.getByText(/Keep your authenticator/).waitFor();
     assert.equal(await page.locator("dialog form").count(), 0);
     await close();
+    await page.locator('nav a[href="#users"]').click();
+    await page.getByText(/MFA paused/).waitFor();
+    await page.locator('nav a[href="#settings"]').click();
     await toggle.click();
     assert.equal(await code.count(), 0);
     await password.fill("demo");
@@ -99,6 +103,8 @@ module.exports = async function mfaSettings(browser) {
     await account.click();
     assert.equal(await personal.count(), 0);
     await close();
+    await page.evaluate(async () => (await import("/actions.js")).action("mfa"));
+    assert.equal(await page.locator("dialog[open]").count(), 0);
     await toggle.click();
     assert.equal(await page.locator("dialog input").count(), 0);
     await submit.click();

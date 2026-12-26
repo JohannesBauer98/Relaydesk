@@ -44,9 +44,14 @@ class OperatorBoundaries(unittest.TestCase):
             c = connect.return_value.__enter__.return_value
             c.execute.return_value.fetchall.return_value = []
             box.return_value.decrypt.side_effect = ValueError("old key")
-            for connections in [(b"existing", None), (None, b"existing")]:
+            for connections, feeds in [
+                ((b"existing", None), []),
+                ((None, b"existing"), []),
+                ((None, None), [(b"existing",)]),
+            ]:
                 box.return_value.decrypt.reset_mock()
                 c.execute.return_value.fetchone.side_effect = [(1,), (1,), connections]
+                c.execute.return_value.__iter__.return_value = feeds
                 with self.assertRaisesRegex(ValueError, "old key"):
                     migrate.migrate()
                 box.return_value.decrypt.assert_called_once_with(b"existing")

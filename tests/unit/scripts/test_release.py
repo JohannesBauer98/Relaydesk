@@ -102,6 +102,26 @@ class ReleaseTests(unittest.TestCase):
         ):
             sync()
 
+    def test_other_pages_render_without_download_links(self):
+        sync = self.sync["sync_pages"]
+        site = self.folder / "apps/website"
+        site.mkdir(parents=True)
+        (site / "index.html").write_bytes(Path("apps/website/index.html").read_bytes())
+        source = self.folder / "docs/website"
+        source.mkdir(parents=True)
+        (source / "help.de.html").write_text("<main>Help for {tag}</main>")
+        os.chdir(self.folder)
+        with patch.dict(
+            sync.__globals__,
+            __file__=str(self.folder / "scripts/release/sync.py"),
+            PAGES={("", "help"): ("Help", "Getting started")},
+        ):
+            sync(write=True)
+            sync()
+        page = (site / "help/index.html").read_text()
+        self.assertIn(f"<main>Help for v{self.version}</main>", page)
+        self.assertIn("<title>Help</title>", page)
+
     def test_changelog_release_rollover_and_drift(self):
         for name in ("CHANGELOG.md", "CHANGELOG.de.md", "README.md"):
             (self.folder / name).write_bytes(Path(name).read_bytes())
