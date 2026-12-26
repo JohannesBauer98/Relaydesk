@@ -1,6 +1,5 @@
 """Exercise local release gates with fake credentials, builds and Apple tools."""
 
-import os
 import shutil
 import subprocess
 import sys
