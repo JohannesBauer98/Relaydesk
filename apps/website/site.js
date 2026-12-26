@@ -31,15 +31,15 @@ document.addEventListener("keydown", (event) => {
 });
 
 // Keep fragment links useful across translations, including chapter and OS choices.
-function languageLinks() {
+function languageLinks(search) {
   const hash = document.getElementById(location.hash.slice(1))
     ? location.hash
     : "";
   for (const link of document.querySelectorAll(".switch a")) {
-    link.hash = hash;
+    link.setAttribute("href", link.pathname + (search ?? link.search) + hash);
   }
 }
-window.addEventListener("hashchange", languageLinks);
+window.addEventListener("hashchange", () => languageLinks());
 languageLinks();
 
 function desktopDemo() {
@@ -68,9 +68,7 @@ function desktopDemo() {
     if (workspace.dataset.kind !== "invoice")
       params.set("example", workspace.dataset.kind);
     if (active !== "pending") params.set("decision", active);
-    for (const link of document.querySelectorAll(".switch a")) {
-      link.search = params.toString();
-    }
+    languageLinks(params.size ? `?${params}` : "");
   }
 
   function select(button, active = "pending") {

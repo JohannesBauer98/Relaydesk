@@ -10,7 +10,7 @@ module.exports = async function website(chrome) {
   const sections = ["", "demo/", "docs/", "downloads/", "changelog/"];
   const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
   routes.push("/rechtliches/", "/en/legal/");
-  const assets = ["/style.css", "/site.js", "/network.svg", "/logo.png", "/workflow.png"];
+  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/logo.png", "/workflow.png"];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -51,7 +51,8 @@ module.exports = async function website(chrome) {
     }
     if (route === home) {
       assert.equal(await page.locator("#workflow, #downloads").count(), 0);
-      assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "demo/");
+      assert.equal(await page.locator(".actions a.primary").getAttribute("href"), home + "demo/");
+      assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "docs/");
       await page.locator(".menu").click();
       await page.locator("#navigation").waitFor();
       await page.keyboard.press("Escape");
@@ -62,6 +63,22 @@ module.exports = async function website(chrome) {
         await page.locator('[data-show="pending"]').click();
         assert.ok(await page.locator("#pending").isVisible());
       }
+      const translate = page.locator(".switch a:not([aria-current])");
+      const other = english ? "/" : "/en/";
+      for (const example of ["address", "report", "invoice"]) {
+        const choice = page.locator('[data-example="' + example + '"]');
+        await choice.click();
+        assert.equal(await choice.getAttribute("aria-pressed"), "true");
+        assert.ok(await page.locator("#pending").isVisible());
+        assert.equal(await page.locator('[data-field="task"]').textContent(), await choice.getAttribute("data-task"));
+        assert.equal(await page.locator('[data-field="status"]').textContent(), await choice.getAttribute("data-status"));
+        if (example === "invoice") break;
+        await page.locator('[data-show="approved"]').click();
+        assert.equal(await translate.getAttribute("href"), other + "?example=" + example + "&decision=approved");
+      }
+      assert.equal(await translate.getAttribute("href"), other);
+      await page.locator(".privacy summary").click();
+      assert.ok(await page.locator('.privacy a[href="' + home + 'docs/#openai"]').isVisible());
       const art = page.locator('#setup img[src="/network.svg"]');
       await art.scrollIntoViewIfNeeded();
       await art.evaluate(img => img.decode());
