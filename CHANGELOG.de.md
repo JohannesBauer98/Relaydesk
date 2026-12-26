@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.5
+
+- Ein Workflow kann für eine [verbindliche Freigabe](docs/features/approvals.md) pausieren und anschließend im selben Fenster auf demselben Rechner weiterlaufen. Der aktualisierte Agent reserviert den Desktop während der Prüfung. Lass die Sitzung entsperrt und das Fenster im Vordergrund.
+- Unter **Approvals** findest du getrennte Listen für zugewiesene Entscheidungen, eigene Anfragen und fertige Ergebnisse. Prüfe die vorgeschlagenen Schritte und, falls verfügbar, den letzten Screenshot. Wer zur Prüfung eingeteilt ist, darf auch eigene Anfragen freigeben. Weise für eine unabhängige Prüfung andere Personen zu.
+- Bei fehlgeschlagenen Läufen siehst du die Ursache, die letzten Schritte und Hinweise für einen neuen Versuch. Nutze den [Fehlercode](docs/integrations/openai.md#failure-codes) und die Anfrage-ID, sofern vorhanden. Prüfe vor dem Neustart, welche Änderungen die Zielanwendung bereits übernommen hat.
+- Über deinen Benutzernamen änderst du dein Passwort, verwaltest die Zwei-Faktor-Authentifizierung und prüfst deine Sitzungen. Bei der lokalen Anmeldung wird der Authenticator- oder Wiederherstellungscode erst nach erfolgreicher Passwortprüfung und nur bei erforderlichem zweiten Faktor abgefragt.
+- Organisationsadmins können die [Zwei-Faktor-Authentifizierung pausieren und wieder aktivieren](docs/features/identity.md#organization-wide-two-factor-authentication). Während der Pause reicht für alle lokalen Konten einschließlich der Admins das Passwort. Beim erneuten Aktivieren enden Sitzungen, die einen eingerichteten Faktor übersprungen haben. SSO bleibt unverändert.
+- Auf der Website kannst du das Helpdesk-Beispiel ausprobieren und Downloads nach Plattform auswählen. Neue deutsche und englische Anleitungen erklären Docker, Konsole und Desktop-Agenten. Für KI-Assistenten gibt es versionsgebundene Einrichtungsanleitungen.
+
+[Upgrade und Rollback](docs/operations/operations.md#upgrade-to-v025) · Kläre offene Freigaben und sichere PostgreSQL, Skill-Exporte und Konfiguration vor den Migrationen 016 und 017. Aktualisiere die Agenten. Überarbeite **alte Freigaberegeln** unter Required approval → Set up continuation. Neue Läufe mit diesen Regeln bleiben gesperrt, bis du den überarbeiteten Workflow speicherst.
+
 ## 0.2.4
 
 - Richte für jeden Arbeitsbereich einen eigenen OpenAI-Schlüssel und ein Modell ein. Nur der erste Arbeitsbereich behält die bisherigen Einstellungen. In allen anderen ist die Einrichtung vor dem ersten Lauf erforderlich.

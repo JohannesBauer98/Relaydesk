@@ -20,4 +20,4 @@ Check services (substitute the configured host port if different).
 
 Expect healthy db and app, migrate exited with code 0 and API response `{{"ok":true}}`. Otherwise follow [troubleshooting]({base}troubleshooting.md).
 
-Ask the operator to open http://127.0.0.1:8787 locally, read BOOTSTRAP_PASSWORD privately in .relaydesk/app.env, sign in as admin and use Settings → Change password. Wait for confirmation. For remote access see [configuration]({base}configuration.md). To pause this new project with approval, use `docker compose stop`. Preserve volumes and .relaydesk/.
+Ask the operator to open http://127.0.0.1:8787 locally, read BOOTSTRAP_PASSWORD privately in .relaydesk/app.env, sign in as admin and use admin → Change password. Wait for confirmation. For remote access see [configuration]({base}configuration.md). To pause this new project with approval, use `docker compose stop`. Preserve volumes and .relaydesk/.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.5](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.5) — 2026-12-26
+
+- Pause a workflow for [required approval](docs/features/approvals.md) and continue in the same window on the same computer. The updated agent keeps the desktop reserved during review. Leave the session unlocked and the window focused.
+- Open **Approvals** to see assigned decisions, your own requests and completed results in separate lists. Review the proposed steps and the last screenshot when available. Assigned requesters can approve their own actions. Choose other reviewers if you need an independent check.
+- Failed runs show the reason, recent steps and what to check before retrying. Use the [failure code](docs/integrations/openai.md#failure-codes) and request ID when available. Check the target app for partial changes before starting over.
+- Select your username to change your password, manage two-factor authentication and review sessions. Local sign-in now asks for an authenticator or recovery code only after checking the password and only when a second factor is required.
+- Organization admins can [pause and resume two-factor authentication](docs/features/identity.md#organization-wide-two-factor-authentication). During a pause, a password alone grants access to all local accounts, including admins. Resuming ends sessions that skipped an enrolled factor. SSO is unchanged.
+- Explore the helpdesk example on the website, find downloads by platform and follow the new German and English guides for Docker, the console and desktop agents. Versioned setup instructions are also available for AI assistants.
+
+[Upgrade and rollback](docs/operations/operations.md#upgrade-to-v025) · Resolve pending approvals and back up PostgreSQL, skill exports and configuration before migrations 016 and 017. Update the agents. **Convert old approval rules** under Required approval → Set up continuation. New runs using those rules are blocked until you save the revised workflow.
+
 ## [0.2.4](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4) — 2026-12-26
 
 - Configure a separate OpenAI key and model for each workspace. The initial workspace keeps the existing settings. Other workspaces need their own key and model before they can run workflows.

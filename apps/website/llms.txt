@@ -1,19 +1,19 @@
-# Relaydesk v0.2.4
+# Relaydesk v0.2.5
 
 > Setup guides for AI assistants.
 
 ## English
 
-- [Full setup for Relaydesk v0.2.4](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.4/setup.md)
-- [Install only the Relaydesk v0.2.4 server](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.4/server.md)
-- [Connect a Relaydesk v0.2.4 desktop agent](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.4/desktop.md)
-- [Configure Relaydesk v0.2.4](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.4/configuration.md)
-- [Troubleshoot Relaydesk v0.2.4](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.4/troubleshooting.md)
+- [Full setup for Relaydesk v0.2.5](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.5/setup.md)
+- [Install only the Relaydesk v0.2.5 server](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.5/server.md)
+- [Connect a Relaydesk v0.2.5 desktop agent](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.5/desktop.md)
+- [Configure Relaydesk v0.2.5](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.5/configuration.md)
+- [Troubleshoot Relaydesk v0.2.5](https://www.relaydesk.johannes-bauer.dev/agents/v0.2.5/troubleshooting.md)
 
 ## Deutsch
 
-- [Relaydesk v0.2.4 vollständig einrichten](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/setup.md)
-- [Nur den Server von Relaydesk v0.2.4 installieren](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/server.md)
-- [Desktop-Agent für Relaydesk v0.2.4 verbinden](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/desktop.md)
-- [Relaydesk v0.2.4 konfigurieren](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/configuration.md)
-- [Fehler in Relaydesk v0.2.4 beheben](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.4/troubleshooting.md)
+- [Relaydesk v0.2.5 vollständig einrichten](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.5/setup.md)
+- [Nur den Server von Relaydesk v0.2.5 installieren](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.5/server.md)
+- [Desktop-Agent für Relaydesk v0.2.5 verbinden](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.5/desktop.md)
+- [Relaydesk v0.2.5 konfigurieren](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.5/configuration.md)
+- [Fehler in Relaydesk v0.2.5 beheben](https://www.relaydesk.johannes-bauer.dev/agents/de/v0.2.5/troubleshooting.md)

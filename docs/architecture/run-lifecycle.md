@@ -13,14 +13,20 @@
    across replicas. A fresh read counts active leases and any local decisions
    still draining after cancellation. At capacity the job remains queued.
    Otherwise runs/lifecycle.py starts the lease and records the audit.
-   The running row reserves capacity across restarts until a terminal transition
-   or review handoff. No separate counter needs recovery.
+   Running and paused rows reserve capacity across restarts until a terminal
+   transition or handoff for final result review. No separate counter needs recovery.
 4. runtime/lease.py on the worker renews the lease. workers/inference.py
    reserves a step, releases the connection during inference and checks the
    lease and step again before saving results. Local policy and focus checks
    run before input. Action reports advance the ordered cursor.
-5. A valid finish clears lease and history. The result is failed, succeeded
-   or pending review. Only pending work can be approved or rejected.
+5. [Required approval](../features/approvals.md) pauses a capable worker after
+   preparation. The original lease stays active in `awaiting_approval`. The
+   worker renews it without desktop input, captures or model calls. Approval
+   lets that worker request continuation before the deadline. The server
+   rechecks access and the pinned context. The agent checks focus and takes
+   a fresh observation. Rejection, expiry or lease loss blocks continuation.
+6. A valid finish clears lease and history. The result is failed, succeeded
+   or pending review. Only pending results can receive a completion review.
    Cancellation, expiry and revocation interrupt active work. A lost lease
    can leave uncertain side effects. Inspect the target before rerunning.
 

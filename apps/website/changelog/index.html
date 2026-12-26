@@ -71,11 +71,29 @@
         </div>
       </div>
       <div class="wrap history">
-        <details id="v0.2.4" open>
+        <details id="v0.2.5" open>
+          <summary>
+            <h2>v0.2.5</h2>
+            <time datetime="2026-12-26">26. Dez. 2026</time>
+            <small>Aktuell</small>
+          </summary>
+          <div>
+            <ul>
+              <li>Ein Workflow kann für eine <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/approvals.md">verbindliche Freigabe</a> pausieren und anschließend im selben Fenster auf demselben Rechner weiterlaufen. Der aktualisierte Agent reserviert den Desktop während der Prüfung. Lass die Sitzung entsperrt und das Fenster im Vordergrund.</li>
+              <li>Unter <strong>Approvals</strong> findest du getrennte Listen für zugewiesene Entscheidungen, eigene Anfragen und fertige Ergebnisse. Prüfe die vorgeschlagenen Schritte und, falls verfügbar, den letzten Screenshot. Wer zur Prüfung eingeteilt ist, darf auch eigene Anfragen freigeben. Weise für eine unabhängige Prüfung andere Personen zu.</li>
+              <li>Bei fehlgeschlagenen Läufen siehst du die Ursache, die letzten Schritte und Hinweise für einen neuen Versuch. Nutze den <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/integrations/openai.md#failure-codes">Fehlercode</a> und die Anfrage-ID, sofern vorhanden. Prüfe vor dem Neustart, welche Änderungen die Zielanwendung bereits übernommen hat.</li>
+              <li>Über deinen Benutzernamen änderst du dein Passwort, verwaltest die Zwei-Faktor-Authentifizierung und prüfst deine Sitzungen. Bei der lokalen Anmeldung wird der Authenticator- oder Wiederherstellungscode erst nach erfolgreicher Passwortprüfung und nur bei erforderlichem zweiten Faktor abgefragt.</li>
+              <li>Organisationsadmins können die <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/identity.md#organization-wide-two-factor-authentication">Zwei-Faktor-Authentifizierung pausieren und wieder aktivieren</a>. Während der Pause reicht für alle lokalen Konten einschließlich der Admins das Passwort. Beim erneuten Aktivieren enden Sitzungen, die einen eingerichteten Faktor übersprungen haben. SSO bleibt unverändert.</li>
+              <li>Auf der Website kannst du das Helpdesk-Beispiel ausprobieren und Downloads nach Plattform auswählen. Neue deutsche und englische Anleitungen erklären Docker, Konsole und Desktop-Agenten. Für KI-Assistenten gibt es versionsgebundene Einrichtungsanleitungen.</li>
+            </ul>
+            <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v025">Upgrade und Rollback</a> · Kläre offene Freigaben und sichere PostgreSQL, Skill-Exporte und Konfiguration vor den Migrationen 016 und 017. Aktualisiere die Agenten. Überarbeite <strong>alte Freigaberegeln</strong> unter Required approval → Set up continuation. Neue Läufe mit diesen Regeln bleiben gesperrt, bis du den überarbeiteten Workflow speicherst.</p>
+            <a href="#v0.2.5">v0.2.5</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.5">Release auf GitHub ↗</a>
+          </div>
+        </details>
+        <details id="v0.2.4">
           <summary>
             <h2>v0.2.4</h2>
             <time datetime="2026-12-26">26. Dez. 2026</time>
-            <small>Aktuell</small>
           </summary>
           <div>
             <ul>
@@ -177,10 +195,10 @@
     <footer class="wrap">
       <b>Relaydesk</b
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.5/LICENSE"
         >Apache 2.0</a
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.5/SECURITY.md"
         >Sicherheitsproblem melden</a
       ><a href="/rechtliches/">Impressum &amp; Datenschutz</a>
     </footer>

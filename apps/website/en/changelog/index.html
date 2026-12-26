@@ -71,11 +71,29 @@
         </div>
       </div>
       <div class="wrap history">
-        <details id="v0.2.4" open>
+        <details id="v0.2.5" open>
+          <summary>
+            <h2>v0.2.5</h2>
+            <time datetime="2026-12-26">2026-12-26</time>
+            <small>Latest</small>
+          </summary>
+          <div>
+            <ul>
+              <li>Pause a workflow for <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/approvals.md">required approval</a> and continue in the same window on the same computer. The updated agent keeps the desktop reserved during review. Leave the session unlocked and the window focused.</li>
+              <li>Open <strong>Approvals</strong> to see assigned decisions, your own requests and completed results in separate lists. Review the proposed steps and the last screenshot when available. Assigned requesters can approve their own actions. Choose other reviewers if you need an independent check.</li>
+              <li>Failed runs show the reason, recent steps and what to check before retrying. Use the <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/integrations/openai.md#failure-codes">failure code</a> and request ID when available. Check the target app for partial changes before starting over.</li>
+              <li>Select your username to change your password, manage two-factor authentication and review sessions. Local sign-in now asks for an authenticator or recovery code only after checking the password and only when a second factor is required.</li>
+              <li>Organization admins can <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/identity.md#organization-wide-two-factor-authentication">pause and resume two-factor authentication</a>. During a pause, a password alone grants access to all local accounts, including admins. Resuming ends sessions that skipped an enrolled factor. SSO is unchanged.</li>
+              <li>Explore the helpdesk example on the website, find downloads by platform and follow the new German and English guides for Docker, the console and desktop agents. Versioned setup instructions are also available for AI assistants.</li>
+            </ul>
+            <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v025">Upgrade and rollback</a> · Resolve pending approvals and back up PostgreSQL, skill exports and configuration before migrations 016 and 017. Update the agents. <strong>Convert old approval rules</strong> under Required approval → Set up continuation. New runs using those rules are blocked until you save the revised workflow.</p>
+            <a href="#v0.2.5">v0.2.5</a> · <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.5">GitHub release ↗</a>
+          </div>
+        </details>
+        <details id="v0.2.4">
           <summary>
             <h2>v0.2.4</h2>
             <time datetime="2026-12-26">2026-12-26</time>
-            <small>Latest</small>
           </summary>
           <div>
             <ul>
@@ -177,10 +195,10 @@
     <footer class="wrap">
       <b>Relaydesk</b
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/LICENSE"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.5/LICENSE"
         >Apache 2.0</a
       ><a
-        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/SECURITY.md"
+        href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.5/SECURITY.md"
         >Report a security issue</a
       ><a href="/en/legal/">Legal notice &amp; privacy</a>
     </footer>

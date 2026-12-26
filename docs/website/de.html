@@ -47,7 +47,7 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <details><summary>Keine Antwort auf Port 8787?</summary>
 <p>Prüfe, ob Docker läuft. Vergleiche den Port in der Ausgabe mit <code>RELAYDESK_PORT</code>. Falls die App fehlt, prüfe zuerst die <a href="#help">Migrationsprotokolle</a>.</p></details></li>
 <li><h2>Zum ersten Mal anmelden</h2>
-<p>Öffne auf dem Docker-Rechner <code>http://127.0.0.1:8787</code>. Lies im lokalen Editor nur <code>BOOTSTRAP_PASSWORD</code> aus <code>.relaydesk/app.env</code>. Melde dich als <code>admin</code> an. Ändere das Passwort unter <b>Settings → Change password</b>. Das Startpasswort gilt nur bei der Kontoerstellung. Richte vor dem Fernzugriff <a href="#access">HTTPS</a> ein.</p></li>
+<p>Öffne auf dem Docker-Rechner <code>http://127.0.0.1:8787</code>. Lies im lokalen Editor nur <code>BOOTSTRAP_PASSWORD</code> aus <code>.relaydesk/app.env</code>. Melde dich als <code>admin</code> an. Ändere das Passwort unter <b>admin → Change password</b>. Das Startpasswort gilt nur bei der Kontoerstellung. Richte vor dem Fernzugriff <a href="#access">HTTPS</a> ein.</p></li>
 </ol>
 </article>
 
@@ -122,7 +122,7 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <h1>In Relaydesk zurechtfinden</h1>
 <p>In der Webkonsole verteilst du Aufgaben und prüfst Ergebnisse. Welche Apps der Agent bedienen darf, legst du im <a href="#desktop-agent">Relaydesk Agent</a> auf dem Zielrechner fest.</p>
 <h2>Anmelden</h2>
-<p>Gib für ein lokales Konto <b>Username</b> und <b>Password</b> ein. Bei aktiver Zwei-Faktor-Authentifizierung folgt nach erfolgreicher Passwortprüfung ein zweiter Schritt. Gib unter <b>Authenticator or recovery code</b> einen aktuellen sechsstelligen Code oder einen unbenutzten Wiederherstellungscode ein. Wähle auf der Seite <b>Verify your identity</b> die Schaltfläche <b>Verify and sign in</b>. Über <b>Back to sign in</b> kannst du das Konto wechseln. Ältere Formulare fragen den Code zusammen mit dem Passwort ab.</p>
+<p>Gib für ein lokales Konto <b>Username</b> und <b>Password</b> ein. Wenn du die Zwei-Faktor-Authentifizierung eingerichtet hast, folgt nach der Passwortprüfung ein zweiter Schritt, sofern die Organisation die Funktion nicht pausiert hat. Gib unter <b>Authenticator or recovery code</b> einen aktuellen sechsstelligen Code oder einen unbenutzten Wiederherstellungscode ein. Wähle auf der Seite <b>Verify your identity</b> die Schaltfläche <b>Verify and sign in</b>. Über <b>Back to sign in</b> kannst du das Konto wechseln.</p>
 <p>Passwort vergessen? Bitte einen Organisationsadmin um einen <a href="#users">Code zum Zurücksetzen</a>. Wähle <b>Reset password</b>, fülle <b>Reset code</b> und <b>New password</b> aus und wähle <b>Set password</b>. Melde dich erneut an. Der zweite Faktor bleibt aktiv.</p>
 <p><b>Continue with</b> öffnet die Anmeldung beim Identitätsanbieter deiner Organisation. Ist Single Sign-on (SSO) vorgeschrieben, entfällt das lokale Formular. Die Anmeldung allein gewährt noch keinen Zugriff auf Arbeitsbereiche.</p>
 <h2>Arbeitsbereich prüfen</h2>
@@ -130,7 +130,7 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <h2>Die passende Seite öffnen</h2>
 <p><a href="#workflows">Workflows</a> enthält wiederverwendbare Aufgaben. Unter <a href="#runs">Runs</a> verfolgst du jeden Lauf. In <a href="#inbox">Approvals</a> triffst du Entscheidungen. Die Zahl zeigt, wie viele Aktionen und Ergebnisse dort auf eine Entscheidung warten.</p>
 <p><a href="#computers">Computers</a> zeigt die verfügbaren Agenten. Unter <a href="#members">Members</a> verwaltest du Zugriffsrechte im Arbeitsbereich, unter <a href="#users">Users</a> die Konten der gesamten Organisation.</p>
-<p>Im <a href="#audit">Audit log</a> verfolgst du Ereignisse. <a href="#settings">Settings</a> zeigt dein Konto, Systemversionen und verbundene Dienste. Welche Schaltflächen du siehst, hängt von deiner <a href="#roles">Rolle</a> ab.</p>
+<p>Im <a href="#audit">Audit log</a> verfolgst du Ereignisse. <a href="#settings">Settings</a> zeigt Systemversionen und verbundene Dienste. Über deinen Benutzernamen öffnest du die <a href="#settings-account">Kontoeinstellungen</a>. Welche Schaltflächen du siehst, hängt von deiner <a href="#roles">Rolle</a> ab.</p>
 <p class="note">Bei <b>Connection lost</b> siehst du den letzten bekannten Stand, während die Konsole die Verbindung erneut aufbaut. Wähle <b>Refresh</b> oder <b>Try again</b> und prüfe Runs vor einer erneuten Übermittlung. <b>Sign out</b> beendet deine Browsersitzung. Ein laufender Agent bleibt aktiv.</p>
 </article>
 
@@ -212,7 +212,8 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 <section id="run-details" data-tab="Details &amp; Wiederholung">
 <h2>Ablauf prüfen</h2>
 <p>Vergleiche <b>Input</b> und <b>Result</b> mit der ursprünglichen Anfrage. Diese Felder erfordern Zugriff auf Inhalte. Unter <b>Run details</b> nennt <b>Actor</b> die Person oder den Dienst, der den Auftrag übermittelt hat. Vergleiche <b>Created</b>, <b>Started</b> und <b>Finished</b>, um die Wartezeit von der Zeit nach Übernahme zu unterscheiden.</p>
-<p>Klappe unter <b>Timeline</b> einen Eintrag für die genaue UTC-Zeit und Anfrage-ID auf. Die Übersicht zeigt Ortszeit. <b>OpenAI requests</b> zeigt Modellaufrufe. Wechsle zu <b>All events</b>, um die Ausführungsbestätigungen des Agenten zu sehen. Auch nach einem bestätigten Klick kann der Vorgang im Zielsystem offen sein. Prüfe verwandte Ereignisse im <a href="#audit">Audit log</a>.</p>
+<p>Lies bei einem fehlgeschlagenen Lauf zuerst <b>Before retrying</b>. In den Details findest du den <a href="{source}docs/integrations/openai.md#failure-codes">Fehlercode</a> und die Anfrage-ID, sofern vorhanden. Die <b>Timeline</b> zeigt die letzten Schritte. Jeder Schritt zählt eine Modellentscheidung. Eine Aufgabe kann mehrere Schritte umfassen. Vergleiche die letzte bestätigte Aktion vor einem neuen Versuch mit dem Zustand der Zielanwendung.</p>
+<p>Klappe unter <b>Event log</b> (bei anderen Läufen unter <b>Timeline</b>) einen Eintrag für die genaue UTC-Zeit und Anfrage-ID auf. <b>OpenAI requests</b> zeigt Modellaufrufe. Wechsle zu <b>All events</b>, um die Ausführungsbestätigungen des Agenten zu sehen. Auch nach einem bestätigten Klick kann der Vorgang im Zielsystem offen sein. Prüfe verwandte Ereignisse im <a href="#audit">Audit log</a>.</p>
 <p><b>Estimated API cost</b> summiert die gemeldeten Ein- und Ausgabekosten. Ein Strich bedeutet, dass keine vollständige Schätzung vorliegt, etwa bei fehlenden Preisen. Kosten können trotzdem anfallen.</p>
 <h2>Abbrechen oder wiederholen</h2>
 <p>Mit Startrecht kannst du über <b>Cancel run</b> Aufträge in der Warteschlange, in Ausführung oder vor der Aktionsfreigabe abbrechen. Eine laufende Anfrage oder ein Klick kann noch abschließen. Prüfe den Zielrechner auf Teiländerungen.</p>
@@ -347,10 +348,12 @@ Prüfe zuerst die Voraussetzungen. Frage vor Änderungen nach. Lass mich Zugangs
 </section>
 <section id="settings-account" data-tab="Konto">
 <h2>Anmeldung schützen</h2>
-<p>Unter <b>Account and services</b> können lokale Benutzer über <b>Change password</b> mit dem aktuellen Passwort ein neues festlegen. Bei <b>Managed by provider</b> übernimmt der Identitätsanbieter die Anmeldung. <b>Permissions</b> fasst gängige Rollen zusammen. Prüfe deine wirksamen Rechte mit einem Admin unter <a href="#members">Members</a>.</p>
-<p>Öffne unter <b>Two-factor authentication</b> den Dialog <b>Manage MFA</b>. Gib unter <b>Current password</b> dein aktuelles Passwort ein und wähle <b>Start setup</b>. Übertrage den <b>Setup key</b> mit <b>Copy key</b> auf einem vertrauenswürdigen Gerät in deine Authenticator-App. Gib innerhalb von zehn Minuten den neuen Code unter <b>Six-digit code</b> ein und wähle <b>Verify and enable</b>.</p>
+<p>Wähle deinen Benutzernamen unten in der Seitenleiste oder auf kleinen Bildschirmen neben dem Logo. Bei einem lokalen Konto kannst du unter <b>Account settings → Change password</b> mit deinem aktuellen Passwort ein neues festlegen. Bei SSO verwaltet der Identitätsanbieter Passwort und zweiten Faktor.</p>
+<p>Wähle <b>Two-factor authentication</b>. Gib unter <b>Current password</b> dein aktuelles Passwort ein und wähle <b>Start setup</b>. Übertrage den <b>Setup key</b> mit <b>Copy key</b> auf einem vertrauenswürdigen Gerät in deine Authenticator-App. Gib innerhalb von zehn Minuten den neuen Code unter <b>Six-digit code</b> ein und wähle <b>Verify and enable</b>.</p>
 <p>Sichere die acht einmal verwendbaren Wiederherstellungscodes vor <b>I saved my codes</b> offline. Du siehst sie nur einmal. Für <b>Disable two-factor authentication</b> brauchst du dein aktuelles Passwort und einen Code aus der App oder einen unbenutzten Wiederherstellungscode. Aktivieren oder Deaktivieren beendet andere Sitzungen.</p>
-<p><b>Active sessions → View sessions</b> zeigt Beginn, letzte Aktivität und Ablauf. Hintergrundaktualisierungen zählen nicht als Aktivität. <b>Revoke</b> beendet eine andere Sitzung. Verwende für die aktuelle <b>Sign out</b>.</p>
+<p><b>Account settings → Active sessions</b> zeigt Beginn, letzte Aktivität und Ablauf. Hintergrundaktualisierungen zählen nicht als Aktivität. <b>Revoke</b> beendet eine andere Sitzung. Verwende für die aktuelle <b>Sign out</b>.</p>
+<h2>Richtlinie der Organisation</h2>
+<p>Unter <b>Settings → Organization → Two-factor authentication</b> ist die Einrichtung standardmäßig freiwillig. Wählt ein Organisationsadmin <b>Pause 2FA</b>, reicht bei allen lokalen Konten einschließlich der Admins das Passwort zur Anmeldung. Laufende Einrichtungen werden abgebrochen. Gespeicherte Authenticatoren und Wiederherstellungscodes bleiben gültig. <b>Enable 2FA</b> stellt die persönliche Einstellung wieder her und beendet Sitzungen, die einen eingerichteten Faktor übersprungen haben. SSO bleibt unverändert. <a href="{source}docs/features/identity.md#organization-wide-two-factor-authentication">Richtlinienänderungen und Wiederherstellung prüfen</a>.</p>
 </section>
 <section id="settings-services" data-tab="OpenAI &amp; SSO">
 <h2>OpenAI</h2>
@@ -592,7 +595,7 @@ python -m agent profile apps</pre>
 <pre>docker compose up -d --force-recreate --no-deps app</pre>
 <p>Melde dich über die HTTPS-Adresse an. Prüfe auf jedem Zielrechner die Zertifikatskette und trage im Agenten dieselbe Adresse ein.</p></li>
 <li><h2>Lokale Konten absichern</h2>
-<p>Hinterlege unter Settings → Manage MFA den Authenticator und bestätige innerhalb von zehn Minuten einen frischen sechsstelligen Code. Bewahre die acht einmaligen Wiederherstellungscodes offline auf. Ein Passwort-Reset erhält MFA. Prüfe Sitzungen unter Settings → View sessions.</p></li>
+<p>Hinterlege unter Account settings → Two-factor authentication den Authenticator und bestätige innerhalb von zehn Minuten einen frischen sechsstelligen Code. Bewahre die acht einmaligen Wiederherstellungscodes offline auf. Ein Passwort-Reset erhält MFA. Prüfe Sitzungen unter Account settings → Active sessions.</p></li>
 <li><h2>Optional Single Sign-on einrichten</h2>
 <p>Registriere eine vertrauliche OIDC-Webanwendung. Für Entra nutze einen Mandanten, die Rolle Relaydesk.User und die Rückrufadresse <code>https://relaydesk.example.com/api/sso/callback</code>. Ersetze die Beispieldomain. Erzwinge MFA beim Anbieter.</p>
 <p>Öffne Settings → Configure SSO. Wähle Local accounts and SSO, trage Anbieter, Issuer, Client-ID und Secret ein. Für andere vertrauenswürdige Anbieter hinterlege zuerst die exakte URL in SSO_TRUSTED_ISSUERS in app.env und erstelle die App neu. Alternativ nutze die <a href="#docker-sso">Compose-Variablen</a>.</p>
@@ -757,14 +760,14 @@ python -m agent profile apps</pre>
 <p>Prüfe, dass die Datei nicht leer ist. Sichere Skill-Exporte, das gesamte Konfigurationsverzeichnis (standardmäßig <code>.relaydesk/</code>) und lokale Einstellungen. Sichere auch die <a href="#docker-overrides">optionale .env</a>, falls vorhanden. Bewahre die Konfiguration getrennt und verschlüsselt auf. Ohne den ursprünglichen OPENAI_STORAGE_KEY kann die Migration gespeicherte Schlüssel nicht lesen.</p></li>
 <li><h2>Wiederherstellung testen</h2>
 <p>Verwende eine neue Installation derselben Version mit leerem Datenbankvolume und der passenden Konfiguration. Trenne Agenten, Postfächer und externe Zugänge. Befolge die <a href="{source}docs/operations/operations.md#backup-restore-and-upgrades">Wiederherstellungsbefehle</a>. Prüfe Konten und Historie. Beim Start können verpasste Termine und E-Mails verarbeitet werden.</p></li>
-<li><h2>Upgrade auf 0.2.4</h2>
-<p>Für den Wechsel von 0.2.3 behalte Projektname und Volumes bei und passe eigene Pfade von src/ auf apps/ an. Beachte die <a href="{source}docs/operations/operations.md#upgrade-to-v024">Migrationshinweise für 008–015</a>.</p>
+<li><h2>Upgrade auf 0.2.5</h2>
+<p>Behalte beim Wechsel von 0.2.4 Projektname, Konfiguration und Volumes bei. Lies die Hinweise zu den <a href="{source}docs/operations/operations.md#upgrade-to-v025">Migrationen 016 und 017</a> für Zwei-Faktor-Authentifizierung und reservierte Desktops. Beachte bei älteren Versionen auch die <a href="{source}docs/operations/operations.md#upgrade-to-v024">Anleitung für 0.2.4</a>.</p>
 <pre>python3 scripts/init.py
 docker compose up --build -d --wait
 docker compose ps -a</pre>
-<p>Prüfe die Migration, dann je Arbeitsbereich Modell und Schlüssel. Verbinde reine MAIL_*-Umgebungspostfächer unter Triggers im ersten Arbeitsbereich neu. Gleiche verpasste Nachrichten manuell ab. Prüfe Anmeldungen, lokale App-Rechte und die Versionsstände der neu gebauten Agenten unter Settings → System overview. Prüfe vor dem Start die Warteschlange.</p></li>
+<p>Prüfe die Migration und die Anmeldung als Admin. Aktualisiere die Agenten, prüfe die lokalen App-Rechte und vergleiche die Versionen unter <b>Settings → System overview</b>. Ersetze frühere Simulationen und separate Aktionen unter <b>Required approval → Set up continuation</b> durch geprüfte Schritte auf dem echten Desktop. Neue Läufe mit alten Regeln sind gesperrt. Prüfe die <a href="#approvals">Zuständigkeiten für Freigaben</a> und die Warteschlange, bevor du Auslöser wieder aktivierst.</p></li>
 <li><h2>Rollback planen</h2>
-<p>Stoppe den Zugriff und sichere seitdem entstandene Audit-Einträge. Stelle Datenbank, Exporte, Konfiguration, Images und Agenten aus der zusammengehörigen Sicherung in einer sauberen Umgebung wieder her. Verwirf alte Sitzungen und prüfe gesperrte Konten, MFA, Schlüsselwechsel und erledigte Aufträge. Verbinde Agenten nur mit einer Installation.</p></li>
+<p>Schließe pausierte Läufe ab oder brich sie ab. Falls 2FA pausiert war, aktiviere sie wieder und prüfe den Adminzugang. Stoppe den Zugriff und sichere seitdem entstandene Audit-Einträge. Stelle Datenbank, Exporte, Konfiguration, Images und Agenten aus der zusammengehörigen Sicherung in einer sauberen Umgebung wieder her. Verwirf alte Sitzungen und prüfe gesperrte Konten, MFA, Schlüsselwechsel und erledigte Aufträge. Verbinde Agenten nur mit einer Installation.</p></li>
 </ol>
 </article>
 

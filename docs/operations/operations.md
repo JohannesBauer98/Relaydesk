@@ -72,16 +72,16 @@ upgrading, especially `COOKIE_SECURE`, SSO settings and `RELAYDESK_PORT`.
 To change capacity, set positive integers and recreate the app.
 `RELAYDESK_DB_POOL_SIZE` caps PostgreSQL connections per app process (default 16).
 Budget for all replicas, migrations and administrative access before increasing it.
-`RELAYDESK_INFERENCE_LIMIT` reserves one model slot per running job (default 8).
+`RELAYDESK_INFERENCE_LIMIT` reserves one model slot per running or paused job (default 8).
 Use the same limit on all app replicas sharing a database. Extra jobs stay queued
 until a worker polls after a slot opens. Waiting in the queue does not consume
 the workflow timeout. A run keeps its slot between model calls, including while
-the desktop performs actions. Size for provider limits and screenshot memory.
+the desktop performs actions or waits for required approval. Size for provider limits and screenshot memory.
 Drain running jobs before lowering the limit to avoid delays on existing leases.
 
 ## Queue, scale and recovery
 
-PostgreSQL row locks with SKIP LOCKED arbitrate concurrent claims. A partial unique index allows only one running job per agent. A worker polls every three seconds while idle and sends a heartbeat every eight seconds during execution. Renewals expire after 30 seconds. A separate deadline caps execution. The worker stops when it detects loss of permission, focus, lease or deadline. Cancellation is cooperative. A click already in flight cannot be recalled.
+PostgreSQL row locks with SKIP LOCKED arbitrate concurrent claims. A partial unique index reserves each desktop for one running or paused lease. A worker polls every three seconds while idle and sends a heartbeat every eight seconds during execution. Renewals expire after 30 seconds. A separate deadline caps execution. The worker stops when it detects loss of permission, focus, lease or deadline. Cancellation is cooperative. A click already in flight cannot be recalled.
 
 Runs move from queued to running, then to succeeded or pending review, failed, cancelled or uncertain. The oldest 100 pending results appear in Approvals → Result reviews. A reviewer can approve or reject a pending result. [Required approval](../features/approvals.md) pauses a run in `awaiting_approval` after preparation and requires an assigned reviewer to approve before the same worker continues on its reserved desktop. Workflow creators and run requesters may review their own actions when assigned. Find actionable requests under Approvals → To review and track your own under My requests. Both phases share the workflow step budget (30 model decisions by default). A further request after exhausting that budget leaves the outcome uncertain. Inspect the target before retrying.
 
@@ -115,7 +115,7 @@ Agent verification records compatibility without updating the heartbeat. Agent s
 
 Upgrade the server and workers together after draining active runs and taking a backup. The normal migration adds columns and indexes and links existing numeric run targets. Allow time and free space for PostgreSQL to rewrite the audit table under lock. Older records lack new details. Workers predating action reporting cannot confirm individual actions. For rollback, drain jobs, restore the previous worker and app versions and leave the extra columns in place to preserve records. A database restore to a pre-upgrade backup loses subsequent events.
 
-Each traced action adds two control-plane round trips. Monitor latency, database growth and disk space. There is no automatic audit expiry. The runtime cannot change or delete stored events.  Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API does not archive screenshots. The desktop agent uses temporary files on macOS. Temporary model history is cleared on completion. Action types and redacted request metadata remain in the audit stream. Plan storage limits and review access to backups.
+Each traced action adds two control-plane round trips. Monitor latency, database growth and disk space. There is no automatic audit expiry. The runtime cannot change or delete stored events.  Back up or export audit records to a separately controlled destination for stronger retention. Database owners can change the schema. Inputs and results persist in the DB until operators apply a retention policy. The API keeps the last [approval preview](diagnostics.md) temporarily in process memory. It never writes the image to PostgreSQL or backups. The desktop agent uses temporary files on macOS. Temporary model history is cleared on completion. Action types and redacted request metadata remain in the audit stream. Plan storage limits and review access to backups.
 
 ## Upgrade from v0.1.0 to v0.2.0
 
@@ -159,7 +159,7 @@ docker compose up --build -d --wait
 ```
 
 4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
-5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [current upgrade procedure](#upgrade-to-v024) or the [v0.2.0 migration](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [current upgrade procedure](#upgrade-to-v025) or the [v0.2.0 migration](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting
 
@@ -239,6 +239,18 @@ From v0.2.3, schedule downtime for the server and workers. Migrations 008–015 
 5. Rebuild or reinstall the agents and broker from the same revision. Check desktop modes and local app permissions before starting. Confirm versions in **Settings → System overview** and compare the four bundled downloads with `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"`. Review the queue before resuming work.
 
 **Rollback to v0.2.3** requires the pre-upgrade backup. Stop traffic and workers, preserve newer audit records and exports, then restore the matching database, configuration, exports, images and agents in isolation. Invalidate sessions and reconcile disabled accounts, rotated credentials, missed triggers and work completed since the backup. The old server ignores local MFA and directory blocks and uses shared OpenAI settings. Verify equivalent access controls before reopening the service.
+
+## Upgrade to v0.2.5
+
+From v0.2.4, plan downtime for the console, API and workers. For earlier installations, also follow the [v0.2.4 migration notes](#upgrade-to-v024).
+
+1. Pause triggers and new submissions. Resolve outstanding approvals, drain the queue and stop desktop agents, brokers and app replicas. [Back up PostgreSQL](#backup-restore-and-upgrades), skill exports and protected configuration. Keep the original `.relaydesk/runtime.env` with its storage key separate from the database. Retain the previous images and agent packages.
+2. Keep the Compose project, overrides and volumes. From v0.2.5 run `python3 scripts/init.py`, then `docker compose up --build -d --wait`. Check `docker compose ps -a` for exit code 0 on `migrate` and healthy `app` and `db` services. Verify `curl -fsS http://127.0.0.1:8787/api/health` on your configured port. Reload the console.
+3. Migration 016 preserves enrolled authenticators and adds the [organization 2FA policy](../features/identity.md#organization-wide-two-factor-authentication) and a session flag. Verify that enrolled administrators can sign in. Migration 017 records each agent’s ability to pause and reserves the desktop during review. Both migrations can run again on restart.
+4. Install the matching agents and helpers. Check local app permissions and **Settings → System overview**. Older compatible workers can still take ordinary jobs unless exact version matching is required. Only workers that advertise pause support can take jobs with required approval. Compare the four source downloads with `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"`.
+5. **Convert existing approval rules before resuming triggers.** Historical simulations and separate actions stay in the run history. New runs using those rules are blocked. Under **Required approval → Set up continuation**, review the live steps, keep preparation read-only and save a new workflow version. Check reviewer assignments, including group membership. Assigned requesters can now approve their own actions. Keep the window focused during review. Check the [approval recovery steps](../features/approvals.md#review-and-recover) and queue before reconnecting workers.
+
+**Rollback to v0.2.4** requires a consistent pre-upgrade backup. Stop submissions, resolve or cancel paused runs and drain work. If 2FA was paused, [resume it and verify administrator access](../features/identity.md#upgrade-and-rollback). Stop workers and the app. Preserve newer audit evidence and reconcile changes in the target systems. Restore the matching database, configuration, exports, images and agents in isolation. Invalidate restored sessions and review account, factor, credential and trigger changes since the backup. Never start the older server with an outstanding continuation.
 
 ## Workflow run limits
 

@@ -20,4 +20,4 @@ Prüfe die Dienste und passe bei Bedarf den Host-Port an.
 
 Erwartet werden db und app im Zustand healthy, migrate mit Exitcode 0 und die API-Antwort `{{"ok":true}}`. Andernfalls nutze die [Fehlersuche]({base}troubleshooting.md).
 
-Bitte den Betreiber, lokal http://127.0.0.1:8787 zu öffnen, BOOTSTRAP_PASSWORD privat in .relaydesk/app.env nachzusehen, sich als admin anzumelden und unter Settings → Change password das Passwort zu ändern. Warte auf Bestätigung. Für Fernzugriff siehe [Konfiguration]({base}configuration.md). Um das neue Projekt nach Zustimmung zu pausieren, nutze `docker compose stop`. Behalte Volumes und .relaydesk/ bei.
+Bitte den Betreiber, lokal http://127.0.0.1:8787 zu öffnen, BOOTSTRAP_PASSWORD privat in .relaydesk/app.env nachzusehen, sich als admin anzumelden und unter admin → Change password das Passwort zu ändern. Warte auf Bestätigung. Für Fernzugriff siehe [Konfiguration]({base}configuration.md). Um das neue Projekt nach Zustimmung zu pausieren, nutze `docker compose stop`. Behalte Volumes und .relaydesk/ bei.
