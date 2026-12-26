@@ -8,7 +8,7 @@
 
 **Self-hosted automation for desktop applications.** Define a task once, choose the computers allowed to run it and start it from the console, a signed webhook, an email or a schedule. Operators can follow each run and review the returned result without installing software on their own workstations.
 
-[What’s new](#whats-new-in-023) · [Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations) · [Logs and troubleshooting](docs/operations/diagnostics.md)
+[Features](#features) · [Architecture](#architecture) · [Install](#install-the-server) · [First workflow](#create-your-first-workflow) · [Desktop modes](#choose-a-desktop-mode) · [Power management](#optional-power-management) · [Triggers](#configure-triggers) · [Enterprise deployment](#enterprise-deployment) · [Operations](#operations) · [Logs and troubleshooting](docs/operations/diagnostics.md)
 
 ![Workflow editor with three Computer Use actions and a settings panel](docs/assets/images/workflow-editor-after.png)
 
@@ -17,29 +17,6 @@
 > **Pilot scope**
 >
 > One installation serves one organization. [Workspaces](docs/features/workspaces.md) isolate teams. Only members with content access can read run inputs and results. The default Docker deployment uses one server and one PostgreSQL database. Use a dedicated test environment and non-sensitive data for the first evaluation. [Read the validation report](docs/development/validation.md) before approving a rollout.
-
-## What's new in 0.2.3
-
-Desktop agents wait for a stable new window after a new-window shortcut. A timeout now explains what prevented verification. Existing windows stay protected. On macOS, the driver checks which window has keyboard focus when several surfaces overlap. See [upgrade and rollback](docs/operations/operations.md#upgrade-to-v023).
-
-## What's new in 0.2.2
-
-This release updates FastAPI, Uvicorn, HTTPX and Psycopg. Denied requests retain the full route template in the audit log, including workspace prefixes. The agent protocol and database schema are unchanged from 0.2.1. See [upgrade and rollback](docs/operations/operations.md#upgrade-to-v022).
-
-## What's new in 0.2.1
-
-**Settings → System overview** shows server and desktop agent versions, compatibility and update guidance. Administrators can open **Downloads** there without registering a new computer. **Verify and save** checks compatibility before changing a profile. Workflow pools distinguish connected computers from those ready to take the job. Busy computers, blocked desktops and incompatible app restrictions do not count as ready. Jobs can still queue. The connection guide covers desktop apps and CLI setup. Review [upgrade and rollback](docs/operations/operations.md#upgrade-to-v021) before deploying, especially if you offer prebuilt downloads.
-
-## What's new in 0.2.0
-
-- **Desktop agents** — Run the [CLI](apps/agent/README.md) or try the [native test builds](apps/agent/native/README.md) for macOS, Windows and Linux X11. Both interfaces support [managed and local desktop modes](#choose-a-desktop-mode).
-- **OpenAI settings and costs** — Workspace admins can [change the model or replace the key](docs/operations/operations.md#openai-settings) in the console. Run details show [estimated API cost](docs/integrations/openai.md#estimated-api-cost) when usage and prices are available.
-- **Workflow editor** — Write and reorder Computer Use steps directly in a workflow. Keep its triggers and choose from [multiple inboxes](docs/integrations/mail.md#multiple-inboxes).
-- **Desktop permissions** — [Choose apps or full desktop access](#local-desktop-access) in Relaydesk Agent. Review access per computer in the console.
-- **Computers** — Edit or retire registrations and optionally [wake or resume workers](#optional-power-management) when jobs queue.
-- **Run history** — Follow individual actions and OpenAI requests in the timeline. Admins can filter and export [audit events](docs/operations/operations.md#audit-history).
-
-**Upgrading from v0.1.0?** Browser workers and the built-in Google search skill are retired. Migration pauses affected search workflows and cancels their queued jobs. Review existing Computer Use assignments before connecting a desktop worker. [Back up and follow the upgrade steps](docs/operations/operations.md#upgrade-from-v010-to-v020) before starting the new server.
 
 ## Features
 

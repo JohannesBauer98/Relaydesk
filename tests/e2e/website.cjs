@@ -5,7 +5,7 @@ module.exports = async function website(chrome) {
   const page = await chrome.newPage();
   const root = path.resolve(__dirname, "../../apps/website");
   const origin = "https://website.example.test";
-  const routes = ["/", "/en/", "/rechtliches/", "/en/legal/"];
+  const routes = ["/", "/en/", "/rechtliches/", "/en/legal/", "/changelog/", "/en/changelog/"];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -25,6 +25,11 @@ module.exports = async function website(chrome) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.locator("h1").first().isVisible());
       assert.equal(await page.evaluate(() => getComputedStyle(document.body).boxSizing), "border-box");
+      if (route.endsWith("/changelog/")) {
+        assert.equal(await page.locator("article:first-child small").count(), 1);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await page.locator(".switch [aria-current]").getAttribute("href"), route);
+      }
       if (route === "/") {
         const primary = page.locator(".actions .btn.primary").first();
         await primary.hover();

@@ -460,3 +460,90 @@ dialog img {
   max-height: 78vh;
   object-fit: contain;
 }
+.history {
+  max-width: 930px;
+}
+.history h1 {
+  margin: 0 0 12px;
+}
+.hero .history {
+  padding-block: clamp(32px, 5vw, 64px);
+}
+.history article {
+  display: grid;
+  grid-template-columns: 27% 1fr;
+  gap: 20px;
+  padding-block: 42px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.history h2 {
+  font-size: 1.8rem;
+  margin-bottom: 10px;
+}
+.history time {
+  display: block;
+  color: #62617a;
+}
+.history small {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 3px 11px;
+  border-radius: 20px;
+  background: #eeeaff;
+  color: #5130c2;
+  font-weight: 600;
+}
+.history ul {
+  margin: 0;
+  padding-left: 19px;
+}
+.history li {
+  padding-left: 6px;
+  margin-bottom: 10px;
+}
+.history li::marker {
+  color: var(--v);
+}
+.history article p {
+  margin-bottom: 12px;
+}
+.history article div + div a {
+  color: #5130c2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.history .release-link {
+  display: inline-block;
+  margin-top: 6px;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .history article {
+    grid-template-columns: 1fr;
+    padding-block: 28px;
+  }
+  .history small {
+    margin: 0;
+  }
+  .history article div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .history h2 {
+    margin: 0;
+    font-size: 1.45rem;
+  }
+}
+nav [aria-current="page"] {
+  color: var(--v);
+}
+@media (min-width: 801px) and (max-width: 940px) {
+  header .btn {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
+}

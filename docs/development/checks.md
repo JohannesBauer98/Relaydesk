@@ -55,7 +55,21 @@ The FastAPI upgrade adds optional `input` and `ctx` fields to its generic OpenAP
 
 ### Release parity
 
-After changing VERSION, update the README, upgrade instructions and changelog. Run `make sync-release` to rewrite the version labels and URLs in both languages and both legal pages. Run `make test-parity` to check the static links and agent status and setup text. Commit the reviewed result.
+For a release, update VERSION, the README title and upgrade instructions. Keep the README link to [the changelog](../../CHANGELOG.md). Use the repository skills [relaydesk-release-notes](../../.agents/skills/relaydesk-release-notes/SKILL.md) to draft the entry and [relaydesk-changelog-review](../../.agents/skills/relaydesk-changelog-review/SKILL.md) to check it.
+
+Prepend a section to CHANGELOG.md using the release version and date. Follow this pattern, replacing the placeholders and linking to the relevant upgrade section when applicable.
+
+```markdown
+## [X.Y.Z](https://github.com/JohannesBauer98/Relaydesk/releases/tag/vX.Y.Z) — YYYY-MM-DD
+
+- Describe the change and its effect on users.
+
+[Upgrade and rollback](docs/operations/operations.md#upgrade-to-vXYZ)
+```
+
+Translate the body in [CHANGELOG.de.md](../../CHANGELOG.de.md) under `## X.Y.Z`. Keep one line per bullet, then optional paragraphs separated by blank lines. Use plain text, bold and repository-relative Markdown links. Match the order and link targets of each item. The English heading supplies the date, release URL and optional beta label for both languages.
+
+Run `make sync-release` to update the home and legal pages and regenerate `/changelog/` and `/en/changelog/` from the Markdown files. Review and include both generated pages. Run `make test-parity` to check version order, translation structure, generated pages, download links and agent setup guidance. Check translation accuracy separately.
 
 From a clean checkout of the intended release commit, run `python3 scripts/release/sync.py --build dist/release` with a fresh output directory. It creates a server ZIP from Git, four source ZIPs with the Docker packaging code and two checksum lists. Verify the seven files with `python3 scripts/release/sync.py --verify dist/release`. The release workflow checks candidate archives on PRs and downloads the published assets for comparison against the tag. Publish the static website only after the release check passes. The check itself never publishes anything.
 

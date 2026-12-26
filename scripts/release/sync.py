@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build.package_agents import NATIVE, build  # noqa: E402
+from release.changelog import sync_changelog  # noqa: E402
 
 VERSION = Path("VERSION").read_text().strip()
 TAG = f"v{VERSION}"
@@ -46,6 +47,12 @@ def website(write=False):
             raise ValueError(f"{path} is stale. Run make sync-release")
         if route in ("", "en"):
             label = "Latest release" if route == "en" else "Aktuelle Version"
+            history = f"/{route}/changelog/" if route else "/changelog/"
+            if (
+                f'href="{history}"' not in updated
+                or f'href="{history}#{TAG}"' not in updated
+            ):
+                raise ValueError(f"Missing changelog links in {path}")
             links = re.findall(r'href="([^"]+/releases/download/[^"]+)"', updated)
             expected = [BASE + name for name in [SERVER, *AGENTS, *GROUPS]]
             if (
@@ -63,8 +70,17 @@ def website(write=False):
             ):
                 if label not in updated:
                     raise ValueError(f"Missing setup guidance in {path}: {label}")
-    if Path("README.md").read_text().splitlines()[0] != f"# Relaydesk {VERSION}":
+    readme = Path("README.md").read_text()
+    if readme.splitlines()[0] != f"# Relaydesk {VERSION}":
         raise ValueError("Update the README title")
+    if (
+        re.search(r"^## What['’]s new", readme, re.I | re.M)
+        or "[Changelog](CHANGELOG.md)" not in readme
+    ):
+        raise ValueError(
+            "Keep release notes in CHANGELOG.md and link it from README.md"
+        )
+    sync_changelog(VERSION, write)
 
 
 def compare(actual, expected):

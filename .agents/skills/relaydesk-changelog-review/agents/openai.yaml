@@ -1,0 +1,3 @@
+interface:
+  display_name: "Relaydesk Changelog Review"
+  short_description: "Check release translations and website parity"
