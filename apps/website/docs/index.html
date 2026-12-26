@@ -76,6 +76,17 @@
 <a href="#agent">Agent verbinden</a>
 <a href="#first">Erster Workflow</a>
 </section>
+<section><h2>Bedienung</h2>
+<a href="#console">Anmeldung &amp; Navigation</a>
+<a href="#workflows">Workflows</a>
+<a href="#runs">Runs &amp; Approvals</a>
+<a href="#computers">Computers</a>
+<a href="#members">Members</a>
+<a href="#users">Users</a>
+<a href="#audit">Audit log</a>
+<a href="#settings">Settings</a>
+<a href="#desktop-agent">Relaydesk Agent</a>
+</section>
 <section><h2>Konfiguration</h2>
 <a href="#docker">Docker &amp; Konfiguration</a>
 <a href="#cli">Agent &amp; CLI</a>
@@ -88,7 +99,6 @@
 <a href="#triggers">Auslöser</a>
 <a href="#approvals">Freigaben</a>
 <a href="#versions">Versionen &amp; Limits</a>
-<a href="#runs">Läufe &amp; Audit</a>
 </section>
 <section><h2>Betrieb</h2>
 <a href="#hosts">Hosts &amp; VMs</a>
@@ -244,15 +254,311 @@ dist/Relaydesk/relaydesk-agent</pre>
 <li><h2>Modell auswählen</h2>
 <p>Öffne als Admin im Arbeitsbereich <b>Settings → OpenAI → Edit settings</b>. Trage einen eigenen Projektschlüssel ein, wähle Load models und speichere ein Modell mit Computer Use. Auch der Warteschlangentest braucht einen gültigen Schlüssel.</p></li>
 <li><h2>Leseaufgabe anlegen</h2>
-<p>Öffne <b>Workflows → New workflow</b>. Vergib den Namen „Dokumenttitel“ und gib im ersten Schritt die folgende Anweisung ein.</p>
+<p>Öffne <b>Workflows → New workflow</b>. Trage „Dokumenttitel“ als <b>Workflow name</b> ein. Gib im <a href="#workflow-editor">Editor</a> unter <b>Step name</b> „Titel lesen“ und unter <b>Instructions</b> die folgende Anweisung ein.</p>
 <blockquote>Lies den Titel des sichtbaren Dokuments im freigegebenen Betrachter. Falls keines sichtbar ist, halte an. Tippe nichts ein, öffne keine Dateien und folge keinen Links.</blockquote>
-<p>Wähle unter Workflow settings den Rechner Docs 01 aus. Aktiviere die Ergebnisprüfung unter Completion und speichere mit Create workflow. Lass alle automatischen Auslöser aus.</p></li>
+<p>Wähle unter <b>Workflow settings</b> den Rechner <b>Docs 01</b>. Öffne die Karte <b>Completion</b> und aktiviere <b>Require a reviewer to approve the result</b>.</p>
+<figure>
+<img src="/screenshots/result-review.jpg" width="845" height="499" loading="lazy" alt="Im Editor ist die Karte Completion ausgewählt. Unter Expected result ist die Ergebnisprüfung aktiviert.">
+<figcaption>Auf der Karte steht jetzt <b>Request approval</b>. Die Schaltfläche <b>Add required approval</b> darunter dient der Freigabe vor einer weiteren Aktion. Lass sie für diesen Test aus.</figcaption>
+</figure>
+<p>Prüfe, dass unter <b>Triggers</b> nur <b>Manual</b> steht. Speichere mit <b>Create workflow</b>.</p></li>
 <li><h2>Warteschlange testen</h2>
-<p>Stoppe alle zugewiesenen Agenten. Wähle Run und gib „queue test“ ein. Warte auf Queued, brich den Auftrag ab und kontrolliere unter Runs und Audit log, dass keine Testarbeit mehr wartet.</p></li>
+<p>Stoppe alle zugewiesenen Agenten. Wähle <b>Run</b>, gib „queue test“ ein und wähle <b>Start run</b>. Warte auf <b>Queued</b>, wähle <b>Cancel run</b> und kontrolliere unter <a href="#runs">Runs</a> und <a href="#audit">Audit log</a>, dass keine Testarbeit mehr wartet.</p></li>
 <li><h2>Test ausführen und Ergebnis prüfen</h2>
 <p>Öffne das Testdokument, prüfe die lokalen Rechte und wähle Start agent oder starte die <a href="#cli">CLI</a>. Prüfe den Online-Status unter Computers. Starte den Workflow erneut und vergleiche die Antwort unter Runs → Details mit dem Dokument.</p>
-<p class="success">Bei aktivierter Ergebnisprüfung erscheint das Ergebnis unter Approvals. Entscheide dort und beende den Test mit Stop agent. Bei Fehlern prüfe vor einem neuen Versuch den Zustand der App.</p></li>
+<p class="success">Bei aktivierter Ergebnisprüfung erscheint das Ergebnis unter <a href="#inbox">Approvals</a>. Entscheide dort und beende den Test mit Stop agent. Bei Fehlern prüfe vor einem neuen Versuch den Zustand der App.</p></li>
 </ol>
+<a class="next" href="#console">Weiter · Anmeldung &amp; Navigation</a></article>
+
+<article id="console" data-label="Anmeldung &amp; Navigation">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>In Relaydesk zurechtfinden</h1>
+<p>In der Webkonsole verteilst du Aufgaben und prüfst Ergebnisse. Welche Apps der Agent bedienen darf, legst du im <a href="#desktop-agent">Relaydesk Agent</a> auf dem Zielrechner fest.</p>
+<h2>Anmelden</h2>
+<p>Gib für ein lokales Konto <b>Username</b> und <b>Password</b> ein. Bei aktiver Zwei-Faktor-Authentifizierung folgt nach erfolgreicher Passwortprüfung ein zweiter Schritt. Gib unter <b>Authenticator or recovery code</b> einen aktuellen sechsstelligen Code oder einen unbenutzten Wiederherstellungscode ein. Wähle auf der Seite <b>Verify your identity</b> die Schaltfläche <b>Verify and sign in</b>. Über <b>Back to sign in</b> kannst du das Konto wechseln. Ältere Formulare fragen den Code zusammen mit dem Passwort ab.</p>
+<p>Passwort vergessen? Bitte einen Organisationsadmin um einen <a href="#users">Code zum Zurücksetzen</a>. Wähle <b>Reset password</b>, fülle <b>Reset code</b> und <b>New password</b> aus und wähle <b>Set password</b>. Melde dich erneut an. Der zweite Faktor bleibt aktiv.</p>
+<p><b>Continue with</b> öffnet die Anmeldung beim Identitätsanbieter deiner Organisation. Ist Single Sign-on (SSO) vorgeschrieben, entfällt das lokale Formular. Die Anmeldung allein gewährt noch keinen Zugriff auf Arbeitsbereiche.</p>
+<h2>Arbeitsbereich prüfen</h2>
+<p><b>Self-hosted</b> bezeichnet den Betrieb auf deinem Server. Bei Computer Use können trotzdem Daten an <a href="#openai">OpenAI</a> gehen. Prüfe vor dem Start den Teamnamen unter dem Logo und die Rolle bei deinem Benutzernamen. Falls du dort eine Auswahl hast, siehst du darin deine Rechte. <b>Current</b> kennzeichnet den Arbeitsbereich dieses Browsertabs. Speichere Änderungen vor dem Wechsel. <b>Switch</b> öffnet Workflows im anderen Arbeitsbereich. Organisationsadmins können mit <b>New workspace</b> einen Arbeitsbereich anlegen und erhalten dort die erste Adminrolle.</p>
+<h2>Die passende Seite öffnen</h2>
+<p><a href="#workflows">Workflows</a> enthält wiederverwendbare Aufgaben. Unter <a href="#runs">Runs</a> verfolgst du jeden Lauf. In <a href="#inbox">Approvals</a> triffst du Entscheidungen. Die Zahl zeigt, wie viele Aktionen und Ergebnisse dort auf eine Entscheidung warten.</p>
+<p><a href="#computers">Computers</a> zeigt die verfügbaren Agenten. Unter <a href="#members">Members</a> verwaltest du Zugriffsrechte im Arbeitsbereich, unter <a href="#users">Users</a> die Konten der gesamten Organisation.</p>
+<p>Im <a href="#audit">Audit log</a> verfolgst du Ereignisse. <a href="#settings">Settings</a> zeigt dein Konto, Systemversionen und verbundene Dienste. Welche Schaltflächen du siehst, hängt von deiner <a href="#roles">Rolle</a> ab.</p>
+<p class="note">Bei <b>Connection lost</b> siehst du den letzten bekannten Stand, während die Konsole die Verbindung erneut aufbaut. Wähle <b>Refresh</b> oder <b>Try again</b> und prüfe Runs vor einer erneuten Übermittlung. <b>Sign out</b> beendet deine Browsersitzung. Ein laufender Agent bleibt aktiv.</p>
+<a class="next" href="#workflows">Weiter · Workflows</a></article>
+
+
+<article id="workflows" data-label="Workflows">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Workflows</h1>
+<p>Ein Workflow beschreibt eine Aufgabe, die dafür vorgesehenen Rechner und die Prüfung des Ergebnisses. Jeder Start erzeugt einen eigenen <a href="#runs">Lauf</a>.</p>
+<div class="choices">
+<section id="workflow-list" data-tab="Übersicht">
+<h2>Workflow finden</h2>
+<p>Im leeren Arbeitsbereich sehen Admins die Einstiege <b>Add computer</b>, <b>Configure OpenAI</b> und <b>New workflow</b>. Kontrolliere die Einrichtung anschließend über <b>View computers</b> und <b>View settings</b>. Die Anleitung zum <a href="#first">ersten Workflow</a> führt durch einen beaufsichtigten Test.</p>
+<p>Kombiniere <b>Search workflows</b> mit <b>All</b>, <b>Active</b> oder <b>Paused</b>. Admins können auch nach Schrittnamen, Auslösern oder Postfächern suchen. <b>Last run</b> zeigt, wann der jüngste Auftrag angelegt wurde, auch wenn er noch wartet. <b>Never</b> bedeutet, dass es bisher keinen Lauf gab.</p>
+<p>Öffne den Namen, um Limits und Rechnerpool zu sehen. Nur Admins des Arbeitsbereichs sehen den Editor, die Schritte und die Auslöser. Die Anzahl der Aktionen schließt eine erforderliche Freigabe mit ein. <b>Manual</b> erscheint, wenn automatische Auslöser fehlen.</p>
+<h2>Starten oder pausieren</h2>
+<p><b>Run</b> öffnet bei aktiven Workflows die Vorschau <b>Run workflow</b>. Prüfe den <a href="#computers">Status der Rechner</a>. Gib unter <b>Input</b> den Wert für diesen Lauf ein (bis zu 2.000 Zeichen). <b>Start run</b> schickt den Auftrag ab. Ein bereiter Agent kann sofort loslegen. Lass Zugangsdaten weg und prüfe, <a href="#openai">was OpenAI erhält</a>.</p>
+<p><b>Pause</b> blockiert neue Aufträge und bricht wartende ab. Laufende Aufträge können noch abschließen. Prüfe vor <b>Resume</b> offene Freigaben und Auslöser. Der Papierkorb öffnet <b>Delete workflow</b>. Die Bestätigung löscht Definition und Auslöser dauerhaft. Bisherige Läufe und Audit-Einträge bleiben erhalten.</p>
+</section>
+<section id="workflow-editor" data-tab="Editor">
+<h2>Aufgabe aufbauen</h2>
+<p>Wähle <b>New workflow</b> oder <b>Edit</b>. Benenne den Workflow und wähle im Diagramm eine Karte, um <b>Step</b> zu öffnen. <a href="#workflow-triggers">Triggers</a> legt fest, wann die Arbeit beginnt. Jede Karte vom Typ <b>Computer Use</b> braucht einen <b>Step name</b> zur Orientierung und <b>Instructions</b> mit Anweisungen für den Agenten.</p>
+<figure>
+<img src="/screenshots/workflow-editor.jpg" width="845" height="498" loading="lazy" alt="Links ist die zweite Aktion Check totals markiert. Rechts stehen Schrittname, Anweisungen und Pfeile zum Verschieben.">
+<figcaption>Warum steht bei der zweiten Aktion <b>Step 3 of 5</b>? Der Editor zählt <b>Triggers</b> als ersten Schritt und <b>Completion</b> als letzten. Die Nummer auf der Karte zählt nur die Computer-Use-Aktionen.</figcaption>
+</figure>
+<p>Mit <b>+</b> fügst du einen Schritt ein. Verschiebe ihn durch Ziehen oder mit <b>Move up</b> und <b>Move down</b>. Bei <b>Delete step</b> muss mindestens ein Schritt übrig bleiben. <b>Undo deletion</b> stellt den zuletzt entfernten Schritt im Entwurf wieder her. Bis zu 100 Vorbereitungsschritte sind möglich.</p>
+<p>Beschreibe unter <b>Completion</b> das erwartete Ergebnis im Feld <b>Expected result</b>. Aktiviere <b>Require a reviewer to approve the result</b> für eine abschließende Prüfung. Anweisungen und erwartetes Ergebnis dürfen zusammen einschließlich Trennzeichen 4.000 Zeichen umfassen. Das Modell erhält sie als eine Aufgabe. Für einen Stopp vor einer separaten Aktion dient <a href="#workflow-gate">Required approval</a>.</p>
+<h2>Änderungen übernehmen oder verwerfen</h2>
+<p>Wähle unter <a href="#workflow-settings">Workflow settings</a> die Rechner und dann <b>Create workflow</b>. <b>Cancel</b> bricht die Erstellung ab. Bei bestehenden Workflows bearbeitest du mit <b>Edit as text</b> alle Anweisungen zusammen. Lass die Trennzeilen stehen. <b>Apply changes</b> aktualisiert den Entwurf. Ergänze bei Bedarf eine <b>Change note</b> und wähle <b>Save workflow</b>.</p>
+<p>Hat jemand vor dir gespeichert, prüfe deine Änderungen vor <b>Discard changes</b>. Damit verwirfst du den lokalen Entwurf und lädst die gespeicherte Version. Übernimm nur die Änderungen erneut, die noch nötig sind.</p>
+</section>
+<section id="workflow-settings" data-tab="Workflow settings">
+<h2>Rechner und Limits wählen</h2>
+<p>Wähle unter <b>Computer pool</b> mindestens einen aktivierten Rechner aus oder übernimm mit <b>Apply saved pool</b> eine gespeicherte Auswahl. Pro Auftrag übernimmt ein verfügbarer Agent. Prüfe unter <b>Desktop permissions</b> die letzte Meldung jedes Rechners. Ändere Freigaben <a href="#agent-access">am Gerät</a>. Bei älteren Workflows können weitere Einschränkungen gelten. <b>Manage computers</b> öffnet die Rechnerliste.</p>
+<p>Unter <b>Run limits</b> bestimmt <b>Timeout in seconds</b> die Ausführungszeit (30–1.800 Sekunden, Standard 180). <b>Max steps per run</b> begrenzt Modellentscheidungen (1–200, Standard 30) einschließlich der freigegebenen Desktop-Aufgabe. Eine Anweisung kann mehrere Entscheidungen erfordern. <b>Loop detection</b> stoppt bei wiederholten Zyklen mit gleichen Aktionen und Bildschirminhalten (Standard 3, maximal 200, 0 deaktiviert die Prüfung).</p>
+<p>Unter <b>On failure</b> bedeutet <b>Stop and report</b>, dass der Lauf bei einem Fehler anhält und ihn meldet. <b>Result review</b> zeigt, ob eine Person das fertige Ergebnis prüft. Das Modell für den Arbeitsbereich änderst du unter <a href="#settings-services">Settings → OpenAI</a>.</p>
+<h2>Gespeicherte Definition prüfen</h2>
+<p><b>Resource access</b> zeigt zugewiesene Rechner, Skill (Aufgabenbeschreibung), aktive Servicekonten und Leserechte für Laufinhalte. Speichere oder verwirf Änderungen vor dem Öffnen von <b>Version history</b>. <b>View</b> zeigt den aktuellen Stand. <b>Compare</b> vergleicht eine ältere Version. Lade mit <b>Show older versions</b> weitere Einträge. Wähle in <b>Compare versions</b> links <b>Current</b> und rechts <b>Restore target</b>. Markierungen zeigen Änderungen je Schrittposition. Klappe <b>Unchanged settings and steps</b> auf, um unveränderte Felder zu prüfen. <a href="#versions">Was bleibt beim Wiederherstellen erhalten?</a></p>
+</section>
+<section id="workflow-triggers" data-tab="Triggers">
+<h2>Auslöser verstehen</h2>
+<p>Mit <b>Manual</b> können Operatoren einen aktiven Workflow starten. Automatische Auslöser arbeiten unabhängig voneinander. <b>Pending</b> im Entwurf bedeutet, dass die Aktivierung nach dem Erstellen folgt. Prüfe danach jede Karte auf <b>Enabled</b>, <b>Off</b> oder eine Fehlermeldung. Korrigiere fehlerhafte Auslöser direkt im gespeicherten Workflow. Änderungen an Auslösern bestätigst du dort jeweils im eigenen Dialog. Das Entfernen eines Auslösers lässt wartende Aufträge bestehen.</p>
+<p><a href="#schedule">Schedule</a> nutzt eine Vorlage unter <b>Repeat</b> oder einen eigenen Ausdruck unter <b>Custom cron</b> im Feld <b>Cron expression</b>. Wähle <b>Time zone</b> und einen festen <b>Workflow input</b>, dann <b>Save schedule</b>. Prüfe <b>Next run</b> in der Zeitzone des Plans. <b>Remove</b> entfernt den Zeitplan.</p>
+<p><a href="#email">Email</a> ist in Arbeitsbereich 1 verfügbar. Wähle ein geprüftes gemeinsames Postfach, sofern angeboten. Ein Organisationsadmin kann ein eigenes für diesen Workflow verbinden. <b>Checking</b> bedeutet, dass die erste Prüfung aussteht. Lies bei <b>Check rule</b> die Fehlermeldung und prüfe Postfach, <b>Sender address</b> und den optionalen Filter <b>Subject contains</b>. Die Absenderadresse allein belegt keine Identität.</p>
+<p><a href="#webhook">Signed webhook</a> nimmt Ereignisse am <b>POST endpoint</b> an. <b>Rotate secret</b> macht das bisherige Signaturgeheimnis ungültig. Sichere den neuen Wert bei der Anzeige und aktualisiere den Sender. <b>Disable</b> unterbindet Aufträge über den Webhook.</p>
+</section>
+<section id="workflow-gate" data-tab="Required approval">
+<h2>Drei mögliche Wege festlegen</h2>
+<p>Wähle nach den Vorbereitungsschritten <b>Add required approval</b>. Weise unter <b>Who can approve</b> unabhängige Prüfpersonen oder Gruppen zu. Lege unter <b>Time to approve</b> 1–1.440 Minuten fest. Begrenze die Vorbereitung auf Lesezugriff. Sie läuft vor jeder Entscheidung.</p>
+<p>Wähle im Diagramm einen der drei Wege, um die zugehörigen Einstellungen zu öffnen.</p>
+<figure>
+<img src="/screenshots/approval-paths.jpg" width="702" height="406" loading="lazy" alt="Die Freigabe verzweigt zu Simulation bei Zustimmung, einmaliger Eskalation bei Fristablauf oder Abbruch bei Ablehnung.">
+<figcaption>Im mittleren Pfad geht die Anfrage nach 15 Minuten ohne Entscheidung an <b>Team leads</b>. Bleibt sie dort weitere 10 Minuten offen, endet der Lauf ohne die Aktion.</figcaption>
+</figure>
+<p>Für <b>Approved</b> legst du <b>Action name</b> und <b>Execution</b> fest. <b>Simulation only</b> erzeugt einen lokalen Beleg für die Angaben unter <b>Simulated action details</b>. <b>New desktop session</b> sendet <b>Approved instructions</b> und die ursprüngliche Eingabe als neue Aufgabe an denselben Rechner. Er muss sie vor Ablauf der Freigabefrist übernehmen.</p>
+<p>Wähle unter <b>On timeout</b> den Abbruch mit <b>Stop run</b> oder die einmalige Eskalation mit <b>Escalate once</b>. Wähle unter <b>Escalate to</b> andere Empfänger und gib ihnen unter <b>Final review</b> 1–1.440 Minuten. Lass <b>Who can escalate early</b> leer, wenn nur automatisch eskaliert werden soll. Nach der letzten Frist endet der Lauf ohne Entscheidung.</p>
+<p><b>On rejection</b> beendet den Lauf. <b>Stop and notify requester</b> zeigt der anfragenden Person zusätzlich den Grund in <a href="#inbox">Approvals</a>. Es wird keine E-Mail verschickt. <b>Remove approval and action</b> entfernt beides aus dem Entwurf. <a href="#approvals">Zum Rechnungsbeispiel</a></p>
+</section>
+</div>
+<a class="next" href="#runs">Weiter · Runs &amp; Approvals</a></article>
+
+
+<article id="runs" data-label="Runs &amp; Approvals">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Läufe und Freigaben</h1>
+<p>Unter <b>Runs</b> verfolgst du einen Auftrag bis zum Ergebnis. Öffne bei einer ausstehenden Entscheidung <a href="#inbox">Approvals</a> und prüfe, ob du eine Aktion freigibst oder bereits erledigte Arbeit bewertest.</p>
+<div class="choices">
+<section id="run-status" data-tab="Status">
+<h2>Worauf wartet der Lauf?</h2>
+<p><b>Queued</b> bedeutet, dass der Server den Auftrag angenommen hat. Bei <b>Unassigned</b> hat noch kein Rechner übernommen. Siehst du <b>Preparing computer</b>, prüfe die <a href="#power">Energieverwaltung</a> und die Bereitschaft des Agenten. Bei <b>Running</b> hat ein Agent den Auftrag übernommen.</p>
+<p>Bei <b>Awaiting approval</b> ist die Vorbereitung abgeschlossen und die geschützte Aktion wartet auf Freigabe. Bei <b>Action rejected</b> hat eine Prüfperson sie abgelehnt. <b>Approval expired</b> bedeutet, dass die Frist abgelaufen ist. Prüfe vor einem neuen Start die Zeitleiste.</p>
+<p>Bei <b>Pending approval</b> liegt das Ergebnis zur Prüfung vor. <b>Approved</b> und <b>Rejected</b> geben die Entscheidung über dieses Ergebnis wieder. <b>Succeeded</b> bedeutet, dass der Lauf ohne separate Ergebnisprüfung erfolgreich abgeschlossen wurde.</p>
+<h2>Wenn die Arbeit endet</h2>
+<p>Bei <b>Failed</b> endete der Lauf mit einem Fehler. Lies unter <a href="#run-details">Details</a> den Eintrag <b>Error</b>. <b>Cancelled</b> bedeutet, dass Relaydesk den Auftrag abgebrochen hat. In beiden Fällen können frühere Änderungen bestehen bleiben.</p>
+<p class="note"><b>Check outcome</b> bedeutet, dass Relaydesk den Ausgang nicht bestätigen kann. Prüfe den Vorgang im Zielsystem anhand der ursprünglichen Referenz, etwa der Rechnungsnummer. Der Auftrag wiederholt sich nicht automatisch. Kläre vor einer neuen Übermittlung, was passiert ist.</p>
+</section>
+<section id="run-history" data-tab="Verlauf">
+<h2>Lauf finden</h2>
+<p>Suche unter <b>Search runs</b> nach Lauf-ID (etwa <code>#123</code>), Workflow, Rechner oder Benutzer. Kombiniere Status, Quelle und Datum. Die Datumsfilter verwenden die Zeitzone des Browsers und schließen den heutigen Tag ein. Wähle eine Spaltenüberschrift zum Sortieren und erneut zum Umkehren der Reihenfolge. Nutze <b>Rows per page</b> und die Seitenzahlen zum Blättern.</p>
+<p><b>Run ID</b> kennzeichnet einen einzelnen Versuch. <b>Workflow</b> zeigt den Namen und, falls vorhanden, die Version. <b>Source</b> gibt den Ursprung an. <b>Manual</b> steht für eine Person, <b>Service</b> für ein Servicekonto. <b>Schedule</b>, <b>Email</b> und <b>Webhook</b> verweisen auf den <a href="#workflow-triggers">Auslöser</a>.</p>
+<p><b>Computer</b> zeigt den zugewiesenen Rechner. <b>Started</b> nennt den Beginn der Ausführung. Davor steht dort der mit <b>Created</b> gekennzeichnete Zeitpunkt der Übermittlung. <b>Details</b> öffnet den einzelnen Lauf.</p>
+</section>
+<section id="run-details" data-tab="Details &amp; Wiederholung">
+<h2>Ablauf prüfen</h2>
+<p>Vergleiche <b>Input</b> und <b>Result</b> mit der ursprünglichen Anfrage. Diese Felder erfordern Zugriff auf Inhalte. Unter <b>Run details</b> nennt <b>Actor</b> die Person oder den Dienst, der den Auftrag übermittelt hat. Vergleiche <b>Created</b>, <b>Started</b> und <b>Finished</b>, um die Wartezeit von der Zeit nach Übernahme zu unterscheiden.</p>
+<p>Klappe unter <b>Timeline</b> einen Eintrag für die genaue UTC-Zeit und Anfrage-ID auf. Die Übersicht zeigt Ortszeit. <b>OpenAI requests</b> zeigt Modellaufrufe. Wechsle zu <b>All events</b>, um die Ausführungsbestätigungen des Agenten zu sehen. Auch nach einem bestätigten Klick kann der Vorgang im Zielsystem offen sein. Prüfe verwandte Ereignisse im <a href="#audit">Audit log</a>.</p>
+<p><b>Estimated API cost</b> summiert die gemeldeten Ein- und Ausgabekosten. Ein Strich bedeutet, dass keine vollständige Schätzung vorliegt, etwa bei fehlenden Preisen. Kosten können trotzdem anfallen.</p>
+<h2>Abbrechen oder wiederholen</h2>
+<p>Mit Startrecht kannst du über <b>Cancel run</b> Aufträge in der Warteschlange, in Ausführung oder vor der Aktionsfreigabe abbrechen. Eine laufende Anfrage oder ein Klick kann noch abschließen. Prüfe den Zielrechner auf Teiländerungen.</p>
+<p><b>Retry run</b> erscheint bei einem fehlgeschlagenen Lauf mit gespeicherter Eingabe, Start- und Inhaltsrecht, derselben aktiven Workflow-Version und ohne bisherige Wiederholung. Die Bestätigung startet mit derselben Eingabe von vorn. Aktionen können sich wiederholen, Freigaben sind erneut nötig und weitere Kosten möglich. <b>View retry</b> öffnet den neuen Lauf. <b>Retry of</b> nennt das Original.</p>
+</section>
+<section id="inbox" data-tab="Approvals">
+<h2>Welche Entscheidung steht an?</h2>
+<p>Öffne <b>Approvals</b>. Wenn sowohl Aktionen als auch Ergebnisse auf dich warten, prüfe die Überschrift über dem jeweiligen Lauf.</p>
+<figure>
+<img src="/screenshots/approval-inbox.jpg" width="788" height="299" loading="lazy" alt="Unter Before action steht Review action für Lauf #42. Unter Result reviews steht Review für Lauf #41.">
+<figcaption>Bei <b>#42</b> entscheidest du, ob die nächste Aktion stattfinden darf. Bei <b>#41</b> hat der Agent den Titel bereits gelesen. Du bewertest das Ergebnis.</figcaption>
+</figure>
+<h2>Before action</h2>
+<p>Wähle <b>Review action</b> oder gib unter <b>Find by ID</b> die Laufnummer ein. <b>Requested by</b> nennt den Auslöser der Anfrage. <b>Stage</b> zeigt, welche Prüfstufe an der Reihe ist. Vergleiche <b>Input</b>, <b>Preparation result</b> und <b>Action details</b> mit einer unabhängigen Quelle. Prüfe Rechner, Desktop-Modus, App-Einschränkungen, Modell und Frist. Der <b>Fingerprint</b> kennzeichnet den zur Entscheidung vorgelegten Vorschlag.</p>
+<p>Nur eine unabhängige, der aktuellen Stufe zugewiesene Person mit Prüf- und Inhaltsrecht kann <b>Approve action</b> oder <b>Reject</b> wählen. Prüfe vor der Freigabe <a href="#workflow-gate">Execution</a>. Eine Simulation erzeugt einen Beleg. Eine Desktop-Freigabe erlaubt eine separate Aufgabe. Lehne Abweichungen mit Begründung ab. Ist die Benachrichtigung aktiviert, sieht die anfragende Person den Grund unter <b>Your recently rejected requests → View reason</b>.</p>
+<p><b>Escalate now</b> erlaubt berechtigten Personen, Stufe 1 vorzeitig zu beenden. In Stufe 2 entscheiden nur die letzten Empfänger. Wer die Aktion angefordert hat, darf sie weder freigeben noch ablehnen oder eskalieren.</p>
+<h2>Result reviews</h2>
+<p>Wähle bei einem ausstehenden Ergebnis <b>Review</b>, prüfe die Ausgabe im Lauf und wähle <b>Approve</b> oder <b>Reject</b>. Bestätige mit <b>Approve result</b> oder <b>Reject result</b>. Das hält die Entscheidung nach der Ausführung fest. Änderungen bleiben bestehen. Siehst du nur <b>Details</b>, kannst du den Lauf ansehen, hast jedoch kein Prüfrecht.</p>
+</section>
+</div>
+<a class="next" href="#computers">Weiter · Computers</a></article>
+
+
+<article id="computers" data-label="Computers">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Rechner verwalten</h1>
+<p>Desktop-Agenten führen pro Rechner jeweils einen Auftrag aus. Host-Agenten steuern die Energieversorgung verknüpfter Maschinen. Admins des Arbeitsbereichs können beide bearbeiten. Andere Mitglieder sehen den Desktop-Status.</p>
+<div class="choices">
+<section id="computer-status" data-tab="Status">
+<h2>Warum wartet ein verbundener Rechner?</h2>
+<p><b>Last seen</b> zeigt den letzten Kontakt. Öffne als Operator einen Workflow und prüfe unter <b>Computer pool</b>, welche Rechner den Auftrag übernehmen können. Bei <b>1/3 ready · 2 online</b> sind drei Rechner zugewiesen, zwei verbunden und einer bereit.</p>
+<figure>
+<img src="/screenshots/computer-pool.jpg" width="443" height="405" loading="lazy" alt="Der Pool zeigt Docs 01 als Available, Docs 02 als Busy und Docs 03 als Offline.">
+<figcaption>Nur <b>Docs 01</b> kann sofort starten. <b>Docs 02</b> zählt als online, bearbeitet aber schon einen Auftrag. Über <b>View computers</b> prüfst du den letzten Kontakt von <b>Docs 03</b>.</figcaption>
+</figure>
+<p><b>Available</b> bedeutet bereit, <b>Busy</b> belegt. Bei <b>Offline</b> fehlt eine aktuelle Verbindung. <b>Disabled</b> blockiert den Zugriff, bis ein Admin den Rechner aktiviert.</p>
+<p>Entsperre bei <b>Desktop locked</b> die Sitzung vor Ort. Prüfe bei <b>Agent unavailable</b> die Sitzung und <a href="#agent-checks">Permissions</a>. Kontrolliere bei <b>App missing</b> Installation und Zielfenster. Erlaube bei <b>No apps allowed</b> lokal eine unterstützte App. <b>App restrictions</b> weist auf einen Konflikt mit gespeicherten Einschränkungen des Workflows hin.</p>
+<p>Bei <b>Update required</b> oder <b>Incompatible</b> brauchst du eine passende Version aus <a href="#settings">System overview</a>. Bei <b>Version unknown</b> fehlt die Versionsmeldung. Bei <b>Unverified</b> ist die Kompatibilität ungeklärt. Auch bei <b>Compatible</b> kann die Patchversion abweichen.</p>
+</section>
+<section id="desktop-agents" data-tab="Desktop agents">
+<h2>Rechner registrieren oder prüfen</h2>
+<p>Wähle <b>Add computer</b>, fülle <b>Computer name</b> aus und prüfe unter <b>Operating system</b> das Betriebssystem des Zielrechners. <b>Register computer</b> zeigt den <b>Agent token</b> einmal an. Sichere ihn vertraulich und folge der <a href="#agent">Anleitung für Desktop-App oder CLI</a>. Bestehende Registrierungen prüfst du mit <b>View</b> oder <b>Edit → More actions → View details</b>.</p>
+<p><b>Desktop mode</b> zeigt den zuletzt gemeldeten Modus. <b>Selected apps</b> begrenzt den Zugriff auf lokale Freigaben. Prüfe unter <b>Edit → App access</b> die Liste <b>Allowed apps</b> und den Stand <b>Last synced</b>. <b>Read only</b> bedeutet, dass du die Rechte am Gerät änderst. <b>Full desktop access</b> gibt den ganzen Bildschirm frei. <b>Local settings</b> nutzt die eigenen Ziele des Agenten ohne verwaltete App-Liste. Bei <b>Not reported</b> fehlt die Angabe.</p>
+<h2>Zugriff ändern</h2>
+<p>Beende zuerst laufende Arbeiten. Ein Wechsel des Betriebssystems unterbricht aktive Arbeit und erhält den Token für die gewählte Plattform. Unter <b>More actions</b> ersetzt <b>Rotate token</b> sofort den alten Token. Prüfe den neuen im Agenten. <b>Disable</b> sperrt den Rechner, mit <b>Enable</b> darf er wieder Aufträge annehmen.</p>
+<p><b>Delete</b> widerruft den Token und entfernt den Rechner aus Workflows. Verliert ein Workflow seinen letzten Rechner, pausiert er und wartende Läufe werden abgebrochen. Weise vor dem Fortsetzen Ersatz zu. Der Verlauf bleibt erhalten.</p>
+</section>
+<section id="host-agents" data-tab="Host agents">
+<h2>Kapazität festlegen und Ziele prüfen</h2>
+<p><b>Add host → First provider</b> wählt ein Einrichtungsbeispiel. <b>Concurrent starts</b> begrenzt gleichzeitige Starts und darf <b>Running machines</b>, die Höchstzahl laufender Maschinen, nicht übersteigen. Möglich sind 1–100 Starts und 1–1.000 laufende Maschinen. Beginne jeweils mit einem. <b>Create host token</b> öffnet die <a href="#hosts">Einrichtungshilfe</a>. Unter <b>Registration and capacity</b> findest du dort Hinweise zu den Grenzen.</p>
+<p>Speichere unter <b>Save the host token</b> den Zugang getrennt vom Desktop-Token. <b>Choose an always-on host</b> hilft bei der Wahl des Rechners für den Dienst. Wähle unter <b>Provider</b> den <b>Power provider</b>. Prüfe unter <b>Before you start</b> die Voraussetzungen und unter <b>Supported actions</b> die verfügbaren Aktionen. Passe die Beispieldatei <code>host.json</code> auf dem Host an.</p>
+<p><b>Credentials and host security</b> erklärt die lokale Ablage der Anbieterzugänge, <b>Multiple targets and action limits</b> die Einschränkungen pro Ziel. Nutze unter <b>Start &amp; link</b> den Terminalbefehl aus <b>Start the host agent</b>. Gleiche mit <b>Verify the target</b> Schlüssel und Betriebszustand ab, bevor du mit <b>Link the desktop agent</b> die Verknüpfung einrichtest.</p>
+<p>Wähle passend zur Virtualisierung Parallels Desktop, Hyper-V, Proxmox VE, VMware vSphere, Tart oder libvirt. Microsoft Azure und AWS EC2 steuern Cloud-Instanzen. Redfish und IPMI nutzen die Hardwareverwaltung. Wake-on-LAN sendet ein Wecksignal im lokalen Netz.</p>
+<p><b>Power control</b> listet gemeldete Anbieter auf. <b>Desktop mode</b> fasst die Modi verknüpfter Rechner zusammen. Unter <b>Edit → Approved targets</b> siehst du Schlüssel, Anbieter und Betriebszustand je Ziel. Unter <b>More actions</b> kannst du <b>Setup guide</b> erneut öffnen, <b>View details</b> aufrufen oder den Host-Token wechseln. Installiere den Ersatz vor dem erneuten Verbinden.</p>
+<p><b>Disable host</b> stoppt neue Energieanforderungen, <b>Enable host</b> erlaubt sie wieder. Löse alle Verknüpfungen, damit <b>Delete</b> verfügbar wird. Das Löschen widerruft den Host-Token.</p>
+</section>
+<section id="power" data-tab="Power management">
+<h2>Desktop mit einem Ziel verknüpfen</h2>
+<p>Öffne <b>Desktop agents → Edit → Power management</b>. Wähle einen aktivierten <b>Host agent</b> und ein freies <b>Approved target</b>. Gleiche Anbieter und Zielschlüssel vor dem Speichern ab. <b>Unlink target</b> entfernt die Energieverwaltung und erhält die Desktop-Registrierung.</p>
+<p>Je nach Anbieter kannst du mit <b>Resume when a job is waiting</b> pausierte Maschinen fortsetzen, mit <b>Start if powered off</b> ausgeschaltete starten oder mit <b>Send Wake-on-LAN when a job is waiting</b> ein Wecksignal senden. <b>Wait for agent readiness</b> bestimmt die Frist in Sekunden (30–3.600). Eine Maschine kann schon <b>Running</b> melden, während Relaydesk noch <b>Waiting for agent</b> anzeigt. Bei Wake-on-LAN kann der Zustand <b>Unknown</b> bleiben. Prüfe den Agenten separat.</p>
+<p>Unter <b>After the last job</b> ist <b>Keep running</b> voreingestellt. Automatische Ruheaktionen setzen voraus, dass Relaydesk die Maschine gestartet oder fortgesetzt hat, ein Auftrag erfolgreich war und der verbundene Agent keine Arbeit mehr hat. Nach manuellem Start oder fehlgeschlagenem Lauf kann die Maschine weiterlaufen. Wähle nur auf dedizierten Maschinen je nach Unterstützung <b>Suspend</b>, <b>Shut down</b>, bei Azure <b>Deallocate</b> oder bei AWS <b>Stop instance</b>. <b>Idle time</b> ist die Wartezeit in Minuten (1–1.440). Diese Aktionen können Benutzer unterbrechen oder temporäre Daten löschen.</p>
+<p class="note">Prüfe bei <b>Host offline</b> die Verbindung zum Host. Prüfe nach Fehlern oder Zeitüberschreitungen den tatsächlichen Zustand beim Anbieter. Ein früherer Start kann noch abschließen und Kosten verursachen.</p>
+</section>
+</div>
+<a class="next" href="#members">Weiter · Members</a></article>
+
+
+<article id="members" data-label="Members">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Mitglieder und Rollen</h1>
+<p>Admins vergeben hier Rechte für ihren Arbeitsbereich. Konten für die ganze Organisation erstellst oder deaktivierst du unter <a href="#users">Users</a>.</p>
+<div class="choices">
+<section id="membership" data-tab="Members">
+<h2>Zugang gewähren oder sperren</h2>
+<p>Wähle <b>Add member</b>, gib unter <b>Existing username</b> einen bestehenden Benutzernamen ein und wähle eine <a href="#roles">Workspace role</a>. <b>Expires after</b> akzeptiert 1–365 Tage. Ein leeres Feld gewährt dauerhaften Zugang, auch beim Bestätigen einer bestehenden Rolle über <b>Edit</b>. Behalte mindestens einen aktiven, direkt und dauerhaft zugewiesenen Admin.</p>
+<p>Prüfe in der Zeile Herkunft, Ablauf und effektive Rechte. <b>Direct</b> bezeichnet eine hier zugewiesene Rolle. Aktive direkte Rechte und bestätigte Gruppenrechte ergänzen sich. <b>Remove</b> entfernt nur eine direkte Zuweisung. Prüfe bei verbleibendem Zugriff die Gruppen.</p>
+<p><b>Suspend</b> blockiert beide Zugangswege in diesem Arbeitsbereich. Prüfe die Anzahl betroffener Aufträge und gib einen Grund an. Persönliche wartende Aufträge werden abgebrochen, laufende können bereits Änderungen bewirkt haben. Prüfe Zielsystem und aktuelle Rechte vor <b>Restore</b>. Damit werden alle verbleibenden Berechtigungen wieder wirksam.</p>
+</section>
+<section id="groups" data-tab="Entra groups">
+<h2>Verzeichnisgruppe zuordnen</h2>
+<p>Mit <b>Map group</b> verknüpfst du eine <b>Group object ID</b> mit einer Rolle im Arbeitsbereich. Nutze die unveränderliche ID des vertrauenswürdigen Entra-Mandanten. Das <b>Group label</b> erleichtert die Zuordnung. Prüfe vor <b>Edit</b> oder <b>Remove</b> die Zahl bestätigter Mitglieder.</p>
+<p>Relaydesk nutzt die bei der Anmeldung gemeldeten Gruppen. Der Nachweis erlischt mit dem Token, spätestens nach 15 Minuten. Melde dich zum Aktualisieren erneut an. Fehlende Gruppeninformationen gewähren keine Gruppenrechte. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/sso.md">Anbieterkonfiguration prüfen</a></p>
+</section>
+<section id="service-accounts" data-tab="Service accounts">
+<h2>Einem Dienst das Starten erlauben</h2>
+<p>Wähle <b>New account</b> und unter <b>Allowed workflow</b> einen Workflow. Sichere den angezeigten Bearer-Token in einer sicheren Zugangsdatenverwaltung. Er läuft nach 90 Tagen ab und kann nur diesen Workflow starten. Anmeldung und Ergebniszugriff sind damit ausgeschlossen. Prüfe vor Änderungen Eigentümer, Ablaufdatum und <b>Last used</b>.</p>
+<p><b>Rotate</b> überträgt dir die Eigentümerschaft und ersetzt den Token sofort. Stimme den Wechsel vorher mit dem aufrufenden Dienst ab. <b>Revoke</b> blockiert neue Anfragen. Prüfe offene Freigaben und aktive Läufe, bevor du die Zuständigkeit überträgst oder der verantwortlichen Person Adminrechte entziehst. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workspaces.md#service-accounts">API für Servicekonten</a></p>
+</section>
+<section id="roles" data-tab="Roles">
+<h2>Rechte verstehen</h2>
+<p><b>Viewer</b> sieht Metadaten wie Namen, Status und Zeiten. <b>Operator</b> kann Inhalte lesen, Aufträge starten und abbrechen. <b>Reviewer</b> kann Inhalte lesen und über Ergebnisse entscheiden. Geschützte Aktionen erfordern zusätzlich eine Zuweisung. <b>Auditor</b> kann Ereignismetadaten durchsuchen und exportieren. <b>Admin</b> verwaltet diesen Arbeitsbereich und sieht sämtliche Audit-Details.</p>
+<p>Mit <b>Create role</b> kombinierst du Rechte. Alle Rollen dürfen Metadaten lesen. <b>content</b> zeigt Eingaben und Ergebnisse. <b>run</b> und <b>review</b> schließen jeweils den Zugriff auf Inhalte ein. <b>audit</b> öffnet die Ereignishistorie. Vergib Start- und Prüfrecht getrennt, falls eine andere Person das Ergebnis prüfen muss.</p>
+</section>
+<section id="resources" data-tab="Resources">
+<h2>Gemeinsame Ressourcen verwalten</h2>
+<p>Gib unter <b>Edit budget</b> die Kostenstelle im Feld <b>Cost center</b> ein. <b>Budget in USD</b> ist ein optionaler monatlicher Betrag. <b>Estimated this month</b> summiert die verfügbaren Schätzungen der Tokenkosten im UTC-Monat. Standardmäßig dient das Budget der Auswertung. Bei <a href="#controls">Reservierungen pro Modellentscheidung</a> kann ein fehlendes oder ausgeschöpftes Budget Läufe verhindern.</p>
+<p><b>Create pool</b> speichert eine Auswahl aktivierter Rechner für Workflow settings. <b>Delete</b> löscht die Vorlage. Bestehende Zuweisungen bleiben erhalten.</p>
+<p><b>Copy to workspace</b> erstellt eine unabhängige Kopie eines eigenständigen Computer-Skills. Du brauchst Adminrechte in beiden Arbeitsbereichen. Prüfe die Anweisungen vor der Wahl von Ziel und neuem Namen. Spätere Änderungen bleiben getrennt.</p>
+</section>
+</div>
+<a class="next" href="#users">Weiter · Users</a></article>
+
+
+<article id="users" data-label="Users">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Benutzerkonten</h1>
+<p>Organisationsadmins verwalten Anmeldungen über alle Arbeitsbereiche hinweg. Prüfe vor Änderungen die Kennzeichnungen <b>Local account</b> oder <b>SSO</b>, <b>MFA enabled</b> und den Kontostatus.</p>
+<h2>Konto erstellen oder bearbeiten</h2>
+<p><b>Add user</b> erstellt ein lokales Konto. Wähle einen Benutzernamen (3–64 Zeichen), ein Startpasswort (12–128 Zeichen) und eine <b>Account role</b>. <b>Admin</b> gewährt Verwaltungsrechte für die Organisation. Lass <b>Also grant this role in the initial workspace</b> deaktiviert, wenn die Person nur einen anderen Arbeitsbereich braucht. Weise sie dort unter <a href="#members">Members</a> zu.</p>
+<p>Änderst du über <b>Edit</b> die Kontorolle, aktualisiert sich auch eine bestehende direkte Rolle im ersten Arbeitsbereich. Deaktivierst du <b>Account enabled</b>, enden Sitzungen in allen Arbeitsbereichen. Übertrage zuerst Servicekonten und prüfe automatische Auslöser separat. Kläre <b>Directory suspended</b> beim Identitätsanbieter. <b>Emergency admin</b> markiert ein vorgesehenes Notfallkonto, für das die Serverrichtlinien gelten.</p>
+<h2>Lokalen Zugang wiederherstellen</h2>
+<p>Prüfe die Identität der Person, bevor du für ein anderes aktives lokales Konto <b>Reset password → Issue reset code</b> wählst. Das bisherige Passwort wird ungültig und alle Sitzungen enden. Übermittle den einmal verwendbaren Code vertraulich. Er gilt 15 Minuten und wird bei der <a href="#console">Anmeldung</a> eingelöst. MFA bleibt aktiv.</p>
+<h2>Sitzungen und Zugriffsrechte prüfen</h2>
+<p><b>Sessions</b> zeigt Anmeldungen der Organisation. Mit <b>Revoke</b> beendest du eine andere Sitzung. <b>Access reviews</b> zeigt Rechte, Geltungsbereich und Prüffristen. Bestätige weiterhin benötigte Rechte mit <b>Confirm access</b>. Entferne überholte Zugänge in Users oder Members. Lass deine eigenen Rechte von einem anderen Admin prüfen.</p>
+<a class="next" href="#audit">Weiter · Audit log</a></article>
+
+
+<article id="audit" data-label="Audit log">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Audit-Protokoll</h1>
+<p>Unter <b>Event history</b> verfolgst du Änderungen im Arbeitsbereich. Öffnest du Audit log aus einem Lauf, ist dessen ID als Filter gesetzt. Das Audit-Recht erlaubt Suche und Export. Admins des Arbeitsbereichs sehen zusätzlich Ereignisdetails.</p>
+<h2>Ereignis finden</h2>
+<p>Gib unter <b>Search events or IDs</b> einen Ereignisnamen oder eine Anfrage-ID ein. <b>Actor</b> nennt Benutzer, Agent oder System. <b>Outcome</b> bezieht sich auf dieses Ereignis. Eine erfolgreiche Anfrage allein belegt noch keinen erfolgreichen Gesamtauftrag.</p>
+<p>Bei <b>Custom range</b> gilt <b>From</b> einschließlich und <b>Until</b> ausschließlich, jeweils in Ortszeit. Wähle für einen Tag Mitternacht bis zur nächsten Mitternacht. <b>More filters</b> ergänzt <b>Event prefix</b>, <b>Run ID</b>, <b>Workflow ID</b> und <b>Computer ID</b>. <b>OpenAI requests</b> setzt das Präfix <code>openai.</code>. <b>All events</b> entfernt dieses Präfix. Mit × entfernst du einzelne Filter, mit <b>Clear all</b> alle.</p>
+<h2>Ereignisse einem Lauf zuordnen</h2>
+<p>Klappe eine Zeile auf. <b>Event ID</b> kennzeichnet diesen Eintrag. <b>Request ID</b> verbindet Ereignisse derselben Anfrage. <b>Target</b> nennt die betroffene Ressource. Vergleiche <b>Recorded (UTC)</b> mit den Serverlogs. Vergleiche, sofern verfügbar, <b>Estimated input cost</b> und <b>Estimated output cost</b> für die geschätzten Ein- und Ausgabekosten oder prüfe die bereinigte Anfragevorschau. <b>Open run</b> öffnet die <a href="#run-details">Zeitleiste</a>.</p>
+<h2>Angezeigte Seite exportieren</h2>
+<p><b>Older events</b> blättert zurück, <b>Newest events</b> bringt dich zum Anfang. <b>Export page</b> speichert bis zu 200 angezeigte Ereignisse als CSV oder JSON. Exportiere jede relevante Seite einzeln. Bewahre die Dateien zugriffsgeschützt außerhalb der Installation auf.</p>
+<a class="next" href="#settings">Weiter · Settings</a></article>
+
+
+<article id="settings" data-label="Settings">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Einstellungen</h1>
+<p>Prüfe, welchen Arbeitsbereich und welches Konto du verwendest. Admins des Arbeitsbereichs verwalten dessen Namen und OpenAI-Verbindung. Organisationsadmins richten Single Sign-on für alle ein.</p>
+<div class="choices">
+<section id="settings-system" data-tab="System overview">
+<h2>Arbeitsbereich und Versionen</h2>
+<p>Ändere unter <b>Workspace → Rename</b> das Feld <b>Workspace name</b>. <b>Save changes</b> übernimmt den Namen für alle Mitglieder. Links, IDs und Rechte bleiben gültig. Hat sich der Arbeitsbereich während der Bearbeitung geändert, brich ab und öffne Rename erneut, um den aktuellen Namen zu prüfen.</p>
+<p><b>System overview</b> zeigt die Serverversion, die Zahl bereiter Desktops sowie Version und Status jedes Agenten. Für einen bestimmten Workflow können durch die Zuordnung oder App-Einschränkungen <a href="#computers">weniger Rechner bereit sein</a>.</p>
+<p>Admins wählen unter <b>Downloads</b> im Bereich <b>Download Relaydesk Agent</b> das Paket für den Zielrechner. <b>This device</b> markiert die erkannte Plattform. <b>Desktop app</b> und <b>Command line</b> bezeichnen fertige Pakete. Bei <b>Source</b> sind die <a href="#agent">Build-Schritte</a> erforderlich. Stoppe den Agenten, ersetze das gesamte Paket einschließlich Hilfsprogramm und prüfe vor dem Neustart die bestehende Registrierung.</p>
+</section>
+<section id="settings-account" data-tab="Konto">
+<h2>Anmeldung schützen</h2>
+<p>Unter <b>Account and services</b> können lokale Benutzer über <b>Change password</b> mit dem aktuellen Passwort ein neues festlegen. Bei <b>Managed by provider</b> übernimmt der Identitätsanbieter die Anmeldung. <b>Permissions</b> fasst gängige Rollen zusammen. Prüfe deine wirksamen Rechte mit einem Admin unter <a href="#members">Members</a>.</p>
+<p>Öffne unter <b>Two-factor authentication</b> den Dialog <b>Manage MFA</b>. Gib unter <b>Current password</b> dein aktuelles Passwort ein und wähle <b>Start setup</b>. Übertrage den <b>Setup key</b> mit <b>Copy key</b> auf einem vertrauenswürdigen Gerät in deine Authenticator-App. Gib innerhalb von zehn Minuten den neuen Code unter <b>Six-digit code</b> ein und wähle <b>Verify and enable</b>.</p>
+<p>Sichere die acht einmal verwendbaren Wiederherstellungscodes vor <b>I saved my codes</b> offline. Du siehst sie nur einmal. Für <b>Disable two-factor authentication</b> brauchst du dein aktuelles Passwort und einen Code aus der App oder einen unbenutzten Wiederherstellungscode. Aktivieren oder Deaktivieren beendet andere Sitzungen.</p>
+<p><b>Active sessions → View sessions</b> zeigt Beginn, letzte Aktivität und Ablauf. Hintergrundaktualisierungen zählen nicht als Aktivität. <b>Revoke</b> beendet eine andere Sitzung. Verwende für die aktuelle <b>Sign out</b>.</p>
+</section>
+<section id="settings-services" data-tab="OpenAI &amp; SSO">
+<h2>OpenAI</h2>
+<p><b>Key missing</b> blockiert neue Aufträge. Trage unter <b>Edit settings</b> einen eigenen <b>API key</b> ein. Prüfe bei <b>Key configured</b> die angezeigten letzten Zeichen. Wähle <b>Replace key</b> für einen neuen Schlüssel oder <b>Keep current key</b>, um den Austausch zu verwerfen. <b>Load models</b> listet die zugänglichen Modelle auf. Wähle als <b>Default model</b> ein Modell mit Computer Use. Beim Speichern wird der Zugriff geprüft.</p>
+<p>Das Modell gilt für neue Läufe. Auch bestehende Läufe verwenden bei der nächsten Entscheidung den neuesten Schlüssel. Prüfe vor dem Austausch, ob er auf ihre Modelle zugreifen kann. <a href="#openai">Daten und Kosten prüfen</a></p>
+<h2>Single Sign-on</h2>
+<p><b>Configure SSO → Local accounts and SSO</b> fügt einen Anbieter hinzu. <b>Provider name</b> erscheint bei der Anmeldung. <b>Issuer URL</b> kennzeichnet den Anbieter. <b>Client ID</b> und <b>Client secret</b> identifizieren und authentifizieren die App. Registriere die exakte <b>Redirect URI</b>. Beim Bearbeiten eines eigenen Anbieters behält ein leeres Geheimnis den bisherigen Wert bei. <b>Required claim</b> und <b>Required value</b> bestimmen, wer sich anmelden darf.</p>
+<p><b>Use deployment settings</b> übernimmt wieder die Serverkonfiguration. <b>Local accounts only</b> deaktiviert SSO. Beim Wechsel zu einer dieser beiden Optionen werden der gespeicherte Anbieter und sein Geheimnis gelöscht. Speichern beendet SSO-Sitzungen und setzt Gruppenzugriffe zurück. Wende dich bei einer Richtliniensperre an den Betreiber. <a href="#access">SSO und Wiederherstellung testen</a></p>
+</section>
+</div>
+<a class="next" href="#desktop-agent">Weiter · Relaydesk Agent</a></article>
+
+
+<article id="desktop-agent" data-label="Relaydesk Agent">
+<div class="trail">Bedienung<span>v0.2.4</span></div><h1>Relaydesk Agent</h1>
+<p>Öffne die App auf dem Zielrechner in der entsperrten Sitzung eines Standardbenutzers. Nutze pro Registrierung einen Agenten. Die Bedienung im Terminal erklärt <a href="#cli">Agent &amp; CLI</a>.</p>
+<div class="choices">
+<section id="agent-general" data-tab="General">
+<h2>Verbindung speichern</h2>
+<p><b>Console URL</b> ist die Basisadresse des Servers. Der <b>Computer token</b> stammt aus <a href="#desktop-agents">Register computer</a>. Bei leerem Feld wird ein gespeicherter Token nur für dieselbe Adresse wiederverwendet. <b>Verify and save</b> prüft Registrierung, Plattform und Version, ohne Arbeit anzunehmen. Das Profil nutzt den macOS-Schlüsselbund, die Windows-Anmeldeinformationsverwaltung oder den Linux Secret Service.</p>
+<p><b>Verified and saved</b> bestätigt das Speichern. Bei externen Profiländerungen öffne die App erneut und prüfe die Einstellungen vor dem Start. Prüfe zuerst <a href="#agent-access">App access</a>, <a href="#agent-checks">Permissions</a> und wartende Aufträge. <b>Start agent</b> beginnt die Abfrage und kann sofort Arbeit übernehmen. Bei <b>Connected · Waiting for work</b> fragt der Agent bereits nach Arbeit und ist frei.</p>
+<p><b>Stop agent</b> fordert einen Stopp an. Warte die aktuelle Operation ab und prüfe mögliche Teiländerungen. <b>Forget</b> löscht das lokale Profil und die App-Freigaben dieses Benutzers. Deaktiviere den Rechner oder wechsle seinen Token in der Konsole, um die alten Zugangsdaten zu sperren.</p>
+</section>
+<section id="agent-access" data-tab="App access">
+<h2>Zugriff des Agenten begrenzen</h2>
+<p>Stoppe den Agenten vor dem Wechsel des <b>Desktop mode</b>. In <b>Selected apps</b> nutzt er eine Startansicht und das gewählte App-Fenster. Suche nach der Verifizierung unter <b>Other apps</b> und aktiviere nur benötigte Programme. Sie wechseln zu <b>Allowed apps</b>. macOS und Linux verwenden Schalter, Windows Kontrollkästchen. Entferne bei 64 Freigaben eine, bevor du eine weitere erteilst.</p>
+<p>Prüfe die App-Liste mit <b>Refresh</b>. Starte den Agenten nach der Installation oder Entfernung von Software neu. Unter Linux zeigt <b>Unavailable in Selected apps</b> auch die Ausschlussgründe. Die Konsole erhält beim Abruf nur erlaubte Pfade. Das Entziehen einer benötigten App kann laufende Arbeit stoppen. Neue Berechtigungen gelten auch für wartende Aufträge.</p>
+<figure>
+<img src="/screenshots/agent-app-access.jpg" width="486" height="453" loading="lazy" alt="Im Linux-Agenten zeigt die Suche nach thunar drei nicht verfügbare Einträge mit Gründen anstelle von Schaltern.">
+<figcaption>Im Linux-Beispiel steht neben <b>Thunar File Manager</b> der Grund <b>File management</b>. Solche Treffer lassen sich im Modus <b>Selected apps</b> nicht freigeben.</figcaption>
+</figure>
+<p>Die Startansicht für das Modell zeigt bis zu 48 Apps pro Seite. <b>Next apps</b> und <b>Previous apps</b> blättern in längeren Listen. Prüfe bei ähnlichen Namen die genauen Pfade. Die Freigabe gilt für den Pfad, auch wenn sich der Anzeigename ändert.</p>
+<p class="note"><b>Full desktop access</b> erlaubt Steuerung und Aufnahme des gesamten Bildschirms. Bildschirmaufnahmen gehen an Relaydesk und OpenAI. Das Speichern eines anderen Modus, einer anderen URL oder eines anderen Tokens löscht lokale Freigaben. Prüfe sie vor dem Neustart erneut. <a href="#permissions">Lokalen Zugriff prüfen</a></p>
+</section>
+<section id="agent-checks" data-tab="Permissions">
+<h2>Desktop-Prüfungen durchführen</h2>
+<p>Stoppe den Agenten und prüfe mit <b>Recheck</b> die lokale Bereitschaft. <b>Desktop ready</b> bestätigt die erfolgreiche Prüfung. Sieh bei <b>Check desktop permissions</b> nach, welche Prüfungen fehlgeschlagen sind. Eine entsperrte Sitzung, Bildschirmaufnahme und Eingaberechte werden getrennt von den App-Freigaben geprüft.</p>
+<p><b>macOS</b> · <b>Open Settings</b> öffnet die passenden Datenschutzeinstellungen. Prüfe die Bedienungshilfen für Tastatur und Maus sowie die Bildschirmaufnahme. Beende die App nach Änderungen und öffne sie erneut.</p>
+<p><b>Windows</b> · Wähle bei einer fehlgeschlagenen Prüfung <b>How to</b>. Nutze die aktive interaktive Sitzung und starte beide Apps ohne erhöhte Rechte. Eine getrennte Remotedesktop-Sitzung kann die Bereitschaft verhindern.</p>
+<p><b>Linux X11</b> · <b>How to</b> erklärt die lokalen Prüfungen. Kontrolliere die entsperrte logind-Sitzung, xdotool, XTEST, Composite und einen EWMH-Fenstermanager. Wayland wird nicht unterstützt. <a href="#agent-linux">Linux einrichten</a></p>
+</section>
+<section id="agent-background" data-tab="Background activity">
+<h2>Autostart und Sichtbarkeit steuern</h2>
+<p>Aktiviere den Autostart erst nach einem beaufsichtigten Test. Er startet die Abfrage mit dem gespeicherten Profil. Die Symbole steuerst du unabhängig davon. Ein laufender Agent bleibt beim Schließen des Fensters oder Ausblenden beider Symbole aktiv.</p>
+<p><b>macOS</b> · Bei <b>Open and run saved settings at login</b> kann auch das erneute Öffnen die Abfrage fortsetzen. Nutze <b>Show in Dock</b> oder <b>Show in menu bar</b>. Öffne die App über Spotlight oder <b>Show Relaydesk</b>. Beende sie mit Befehlstaste-Q.</p>
+<p><b>Windows</b> · <b>Run saved settings at sign-in</b> verwendet den registrierten Anmeldebefehl. Wähle <b>Show on taskbar</b> oder <b>Show in notification area</b>. Starte Relaydesk.exe in derselben Sitzung zum erneuten Öffnen und wähle <b>Quit</b> zum Beenden.</p>
+<p><b>Linux X11</b> · Bei <b>Run saved settings at login</b> kann auch das erneute Öffnen die Abfrage fortsetzen. Taskleiste und Infobereich hängen von der Desktop-Umgebung ab. Nutze zum erneuten Öffnen denselben Starter in derselben D-Bus-Sitzung. <b>Quit</b> beendet die App. Unter Linux beendet auch das Schließen eines inaktiven Fensters die App.</p>
+</section>
+</div>
 <a class="next" href="#docker">Weiter · Docker &amp; Konfiguration</a></article>
 
 <article id="docker" data-label="Docker &amp; Konfiguration">
@@ -408,13 +714,13 @@ python -m agent profile apps</pre>
 
 <article id="permissions" data-label="App-Rechte &amp; Autostart">
 <div class="trail">Konfiguration<span>v0.2.4</span></div><h1>Lokale Rechte und Autostart</h1>
-<p>Der Agent prüft auf dem Rechner selbst, welche Apps er bedienen darf. Die Webkonsole zeigt den letzten Bericht. Änderungen nimmst du am Rechner vor.</p>
+<p>Der <a href="#desktop-agent">Agent</a> prüft auf dem Rechner selbst, welche Apps er bedienen darf. Die Webkonsole zeigt den letzten Bericht. Änderungen nimmst du am Rechner vor.</p>
 <ol>
 <li><h2>Zugriff eingrenzen</h2>
 <p>Stoppe den Agenten. Wähle unter App access → Desktop mode die Option Selected apps und bestätige mit Verify and save. Suche in Other apps nach dem Programm und aktiviere es. Es wechselt zu Allowed apps. Maximal 64 Apps pro Profil sind möglich.</p>
 <p class="note">Full desktop access gibt den gesamten Bildschirm frei. Ein gespeicherter Wechsel von Modus, Adresse oder Token löscht lokale Freigaben. Prüfe bei der Rückkehr zu Selected apps alle Pfade erneut.</p></li>
 <li><h2>Wirkung kontrollieren</h2>
-<p>Prüfe nach dem nächsten Abruf unter Computers → Desktop agents → Edit → App access den Bericht. Bei laufenden Jobs oder offline kann er veraltet sein. Eine neue Freigabe gilt auch für wartende Aufträge. Trenne Rechner mit unterschiedlichen Schutzanforderungen.</p>
+<p>Prüfe nach dem nächsten Abruf unter <a href="#desktop-agents">Computers → Desktop agents → Edit → App access</a> den Bericht. Bei laufenden Jobs oder offline kann er veraltet sein. Eine neue Freigabe gilt auch für wartende Aufträge. Trenne Rechner mit unterschiedlichen Schutzanforderungen.</p>
 <p>Entziehst du während eines Auftrags eine benötigte Freigabe, stoppt er bei der nächsten Berechtigungsprüfung. Prüfe, welche Änderungen bereits erfolgt sind.</p></li>
 <li><h2>Hintergrundbetrieb einrichten</h2>
 <p>Aktiviere den Start bei Anmeldung erst nach einem beaufsichtigten Test. Unter macOS und Linux kann auch das erneute Öffnen den Abruf starten. Unter Windows übernimmt dies der registrierte Anmeldebefehl. Die Symbole unter Background activity sind unabhängig davon.</p>
@@ -517,10 +823,10 @@ python -m agent profile apps</pre>
 <h2>Microsoft 365 oder IMAP verbinden</h2>
 <ol>
 <li>Wähle als Organisationsadmin im ersten Arbeitsbereich (ID 1) Triggers → Add email rule. Nutze ein eigenes Testpostfach. Die E-Mail-Zugangsdaten sind unabhängig von der Anmeldung per SSO.</li>
-<li>Für Microsoft 365 registriere eine eigene Entra-Anwendung mit auf dieses Postfach begrenztem Lesezugriff. Teste auch die Ablehnung für ein fremdes Postfach. Wähle Microsoft 365 (Graph) und gib Postfach, Tenant-ID, Client-ID und Secret-Wert ein.</li>
+<li>Benenne die Verbindung unter <b>Display name</b>. Für Microsoft 365 registriere eine eigene Entra-Anwendung mit auf dieses Postfach begrenztem Lesezugriff. Teste auch die Ablehnung für ein fremdes Postfach. Wähle Microsoft 365 (Graph) und gib <b>Mailbox address or object ID</b>, <b>Tenant ID</b>, <b>Client ID</b> und den Wert von <b>Client secret</b> ein.</li>
 <li>Alternativ wähle IMAP over TLS. Trage den Host ohne Protokoll, Port (üblicherweise 993), Benutzernamen und Passwort ein. Der Container muss dem Zertifikat vertrauen.</li>
-<li>Begrenze die Regel auf einen Absender und ggf. einen Teil des Betreffs. Wähle als Eingabe einen festen Wert oder den Betreff. Der Auslöser liest keine Anhänge oder Nachrichtentexte. Behandle den Betreff als nicht vertrauenswürdig.</li>
-<li>Warte auf die erste erfolgreiche Synchronisierung und prüfe eine neue passende Nachricht. Der Server prüft normalerweise jede Minute. Jeder Workflow hat eigene Zugangsdaten und einen eigenen Abrufstand. Remove löscht beide. Wenn du sie erhalten willst, pausiere den Workflow.</li>
+<li>Begrenze die Regel auf einen Absender und ggf. einen Teil des Betreffs. Wähle unter <b>Run input</b> einen festen Wert für alle Treffer oder den jeweiligen Betreff als Eingabe. Der Auslöser liest keine Anhänge oder Nachrichtentexte. Behandle den Betreff als nicht vertrauenswürdig.</li>
+<li>Wähle <b>Save email rule</b>. Warte auf <b>Last checked</b> und teste eine neue passende Nachricht. Die erste Prüfung überspringt vorhandene Nachrichten. Der Server prüft normalerweise jede Minute. Bei einem eigenen Postfach löscht <b>Remove</b> die gespeicherten Zugangsdaten und den Abrufstand. Gemeinsame Postfächer bleiben verfügbar. Pausiere den Workflow, wenn du die eigene Verbindung behalten möchtest.</li>
 </ol>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/integrations/mail.md">Postfachrechte und Wiederherstellung</a></p>
 </section>
@@ -546,7 +852,12 @@ python -m agent profile apps</pre>
 <li><h2>Simulation auswählen</h2>
 <p>Wähle unter Approved die Option Simulation only und beschreibe den Vorschlag mit Sample Ltd., INV-2048, PO-391, 4.820,00 € und Kontoendung 7812. Speichere und starte den Workflow. Nach der Vorbereitung gibt der Agent den Rechner frei.</p></li>
 <li><h2>Vorschlag abgleichen</h2>
-<p>Öffne Approvals → Before action als zugewiesene Prüfperson. Vergleiche die Angaben mit der unabhängigen Bestellung. Lehne Abweichungen mit Begründung ab. Eine Freigabe erzeugt hier ausschließlich einen lokalen Beleg. Prüfe ihn in der Zeitleiste.</p></li>
+<p>Öffne als zugewiesene Prüfperson <a href="#inbox">Approvals → Before action → Review action</a>. Prüfe, dass unter <b>Execution</b> die Option <b>Simulation only</b> steht. Vergleiche <b>Action details</b> und <b>Preparation result</b> mit der ursprünglichen Bestellung.</p>
+<figure>
+<img src="/screenshots/approval-details.jpg" width="475" height="295" loading="lazy" alt="Über Reject und Approve action stehen die vorgeschlagene Aktion und das Ergebnis der Vorbereitung für INV-2048.">
+<figcaption>Beide Felder nennen die Bestellung <b>PO-391</b> und die Kontoendung <b>7812</b>. Prüfe auch Empfänger und Betrag anhand der unabhängigen Quelle.</figcaption>
+</figure>
+<p>Lehne Abweichungen mit <b>Reject</b> und einer Begründung ab. Stimmen die Angaben, wähle <b>Approve action</b> und prüfe den lokalen Simulationsbeleg in der Zeitleiste.</p></li>
 </ol>
 <p class="note">New desktop session startet nach Freigabe eine getrennte Aufgabe auf demselben Rechner. Completion prüft erst ein fertiges Ergebnis. Beides kann ausgeführte Klicks nicht rückgängig machen. Sichere reale Geschäftsvorgänge zusätzlich im Zielsystem ab.</p>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/approvals.md">Fristen und Abbruchfälle</a></p>
@@ -558,30 +869,19 @@ python -m agent profile apps</pre>
 <p>Jede geänderte Definition erhält eine Version. Eine Wiederherstellung legt eine neue pausierte Version an. Die Historie bleibt erhalten.</p>
 <ol>
 <li><h2>Schritte bearbeiten</h2>
-<p>Wähle im Editor einen Schritt. Ergänze mit + eine Aktion, ordne sie per Pfeiltasten oder Ziehen und prüfe unter Completion das erwartete Ergebnis. Edit as text bearbeitet alle Anweisungen gemeinsam. Erhalte dabei die Trennzeilen. Die Vorbereitung wird als eine Modellaufgabe übergeben. Schrittnamen bilden keine technischen Haltepunkte.</p></li>
+<p>Wähle im <a href="#workflow-editor">Editor</a> einen Schritt. Ergänze mit + eine Aktion, ordne sie per Pfeiltasten oder Ziehen und prüfe unter Completion das erwartete Ergebnis. Edit as text bearbeitet alle Anweisungen gemeinsam. Erhalte dabei die Trennzeilen. Die Vorbereitung wird als eine Modellaufgabe übergeben. Schrittnamen bilden keine technischen Haltepunkte.</p></li>
 <li><h2>Grenzen prüfen</h2>
 <p>Kontrolliere Rechner, App-Rechte, Zeitlimit und Modell unter Workflow settings. Pro Lauf sind 1 bis 200 Modellentscheidungen möglich, standardmäßig 30. Vorbereitung und geschützte Desktop-Aktion teilen das Budget. Aktuelle Agenten stoppen standardmäßig nach drei identischen Zyklen.</p></li>
 <li><h2>Vergleichen und zurücksetzen</h2>
-<p>Beschreibe Änderungen unter Change note. Wähle Version history → Compare und vergleiche die aktuelle mit der gewünschten Version. Prüfe besonders Freigaben, Empfänger und Limits. Schließe offene Aufträge und Freigaben ab, wähle Restore und gib einen Grund an.</p>
-<p class="success">Die neue Version ist pausiert. Aktuelle Rechnerzuweisungen, lokale Rechte, Zeitpläne, Postfächer und Modell bleiben bestehen. Kontrolliere sie vor der Aktivierung.</p></li>
+<p>Beschreibe Änderungen vor dem Speichern unter <b>Change note</b>. Öffne <b>Version history</b> und wähle bei einer älteren Version <b>Compare</b>. Wähle links die aktuelle Version und rechts die Version, die du wiederherstellen möchtest.</p>
+<figure>
+<img src="/screenshots/version-comparison.jpg" width="760" height="407" loading="lazy" alt="Die Spalten Current (Version 8) und Restore target (Version 7) zeigen Änderungen an Schritt 2 und am Zeitlimit.">
+<figcaption>Bei einer Wiederherstellung von <b>v7</b> würde der Workflow Gutschriften wieder ausschließen. Das Zeitlimit würde von 180 auf 120 Sekunden sinken.</figcaption>
+</figure>
+<p>Prüfe Freigaben, Empfänger und Limits. Schließe offene Aufträge und Freigaben ab, wähle <b>Restore</b> und gib unter <b>Reason for restore</b> einen Grund an. Er erscheint in der Historie und im Audit-Protokoll.</p>
+<p class="success">Die neue Version ist pausiert. Aktuelle Rechnerzuweisungen, lokale Rechte, Zeitpläne, Postfächer und Modell bleiben bestehen. Kontrolliere sie vor <b>Resume workflow</b>.</p></li>
 </ol>
 <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/v0.2.4/docs/features/workflow-versions.md">Details zur Versionshistorie</a></p>
-<a class="next" href="#runs">Weiter · Läufe &amp; Audit</a></article>
-
-
-<article id="runs" data-label="Läufe &amp; Audit">
-<div class="trail">Workflows<span>v0.2.4</span></div><h1>Läufe prüfen und Fehler nachvollziehen</h1>
-<p>Suche unter Runs nach Lauf-ID, Workflow, Benutzer oder Rechner. Kombiniere Status, Quelle und Datum. Die Datumsfilter verwenden die Zeitzone deines Browsers.</p>
-<ol>
-<li><h2>Zeitleiste lesen</h2>
-<p>Wähle Details. Vergleiche Eingabe, Rechner, Laufzeit und Ergebnis. Die Zeitleiste zeigt UTC-Zeiten. OpenAI requests filtert Modellanfragen. Eine Modellentscheidung belegt noch keine Ausführung. Suche die Rückmeldung des Agenten und prüfe den Zustand der Zielanwendung.</p></li>
-<li><h2>Abbruch oder unklarer Ausgang</h2>
-<p>Der Agent reagiert kooperativ auf einen Abbruch. Eine laufende Anfrage oder ein Klick kann noch abschließen. Bei uncertain oder unterbrochener Verbindung gleiche die Geschäftsreferenz mit dem Zielsystem ab. Warte vor einer neuen Ausführung, bis der Zustand geklärt ist.</p></li>
-<li><h2>Fehlgeschlagenen Lauf wiederholen</h2>
-<p>Wähle Retry run erst nach Prüfung der Eingabe und derselben aktiven Workflow-Version. Du brauchst Start- und Inhaltsrechte sowie die gespeicherte Eingabe. Der neue Auftrag beginnt von vorn, benötigt neue Freigaben und kann erneut Kosten verursachen. View retry führt zum Folgelauf.</p></li>
-<li><h2>Audit-Protokoll exportieren</h2>
-<p>Öffne Audit log. Filtere nach Akteur, Ereignis oder Anfrage-ID. More filters zeigt weitere Kriterien. Export page speichert die aktuelle Seite mit bis zu 200 Ereignissen als CSV oder JSON. Bewahre Exporte außerhalb der Installation zugriffsgeschützt auf.</p></li>
-</ol>
 <a class="next" href="#hosts">Weiter · Hosts &amp; VMs</a></article>
 
 <article id="hosts" data-label="Hosts &amp; VMs">

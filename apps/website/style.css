@@ -917,6 +917,68 @@ nav [aria-current="page"] {
 .manual a:hover {
   color: #37237b;
 }
+.manual figure {
+  position: relative;
+  margin: 18px 0 24px;
+  break-inside: avoid;
+}
+.manual figure img,
+.manual figure button {
+  display: block;
+  max-width: 100%;
+  margin: auto;
+  border-radius: 9px;
+}
+.manual figure img {
+  height: auto;
+  outline: 1px solid var(--line);
+}
+.manual figure button {
+  cursor: zoom-in;
+}
+.manual figcaption {
+  margin-top: 10px;
+  color: #505366;
+  font-size: 0.94rem;
+}
+@media screen {
+  .manual figure button::after {
+    content: attr(title);
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    color: var(--v);
+    font-weight: 550;
+    font-size: 0.9rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .manual figure button + figcaption {
+    padding-bottom: 28px;
+  }
+}
+.screenshot {
+  width: fit-content;
+  padding: 0 0 12px;
+}
+.screenshot button {
+  padding: 12px 18px;
+  font-weight: 600;
+}
+.screenshot div {
+  overflow: auto;
+  max-height: calc(90vh - 64px);
+}
+.screenshot img {
+  display: block;
+  width: auto;
+  max-height: none;
+}
+@media (min-width: 980px) {
+  .screenshot img {
+    zoom: 1.25;
+  }
+}
 .manual ol {
   list-style: none;
   padding: 0;

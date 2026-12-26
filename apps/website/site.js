@@ -335,6 +335,34 @@ function setupHandoff(ai) {
   }
 }
 
+function guideScreenshots() {
+  const viewer = document.createElement("dialog");
+  viewer.className = "screenshot";
+  viewer.setAttribute("aria-label", localize("Bildschirmaufnahme", "Screenshot"));
+  const close = document.createElement("button");
+  close.textContent = localize("Schließen ×", "Close ×");
+  close.addEventListener("click", () => viewer.close());
+  const frame = document.createElement("div");
+  frame.tabIndex = 0;
+  viewer.append(close, frame);
+  document.body.append(viewer);
+  window.addEventListener("popstate", () => viewer.close());
+
+  for (const image of document.querySelectorAll(".manual figure img")) {
+    const expand = document.createElement("button");
+    expand.setAttribute("aria-haspopup", "dialog");
+    expand.title = localize("Bild vergrößern", "Enlarge image");
+    expand.setAttribute("aria-label", expand.title + " · " + image.alt);
+    expand.addEventListener("click", () => {
+      frame.replaceChildren(image.cloneNode());
+      viewer.showModal();
+      frame.scrollTo(0, 0);
+    });
+    image.replaceWith(expand);
+    expand.append(image);
+  }
+}
+
 function manual() {
   const toc = document.getElementById("chapters");
   const links = [...toc.querySelectorAll("a")];
@@ -418,6 +446,7 @@ function manual() {
   }
   const ai = document.getElementById("ai");
   setupHandoff(ai);
+  guideScreenshots();
 
   function show(scroll) {
     const target = document.getElementById(location.hash.slice(1));
