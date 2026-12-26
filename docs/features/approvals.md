@@ -14,7 +14,11 @@ An administrator can place one approval between preparation and one or more foll
 
 ## Review and recover
 
-Open **Approvals → To review** or the run. Check the stage, reviewer, deadline, input, proposal, following steps, model, computer and app access. Use **View last screenshot** to inspect the preparation frame. Check against an independent source. Trigger text, screen content and model output are untrusted. Reject discrepancies with a reason or select **Approve & continue** and confirm. Track your own requests under **My requests**. Completed work awaiting review appears under **Result reviews**.
+Open **Approvals → To review → Review action** or go directly to the run. Check the stage, reviewer, deadline, input, proposal, following steps, model, computer and app access.
+
+Choose **Show screenshot** to compare the last image before the pause with **Preparation result** and **After approval**. On narrow screens the steps appear below the image. Choose **Enlarge** and then **Actual size** to inspect small text. Press Escape to return to the comparison. **Hide** removes the image. Each successful retrieval is audited. Enlarging the image reuses the same copy.
+
+The desktop can change during the pause. Check against an independent source. Trigger text, screen content and model output are untrusted. Reject discrepancies with a reason or select **Approve & continue** and confirm. Track your own requests under **My requests**. Completed work awaiting review appears under **Result reviews**.
 
 ![A paused run awaiting a decision](../../apps/website/screenshots/approval-details.jpg)
 

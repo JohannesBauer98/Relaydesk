@@ -6,6 +6,7 @@ import { details } from "../../components/list.js";
 import { form } from "../../components/modal.js";
 import { api } from "../../core/api.js";
 import { done } from "../../commands.js";
+import { bindPreview, discardPreview, previewPanel } from "./preview.js";
 
 function reviewers(r) {
   const { stage, rule } = r.approval;
@@ -79,29 +80,35 @@ function proposal(g) {
       `<li><strong>${esc(step.name)}</strong>${textBlock(step.instructions)}</li>`).join("")}</ol>`;
 }
 
+export function executionDetails(r) {
+  return `<details class="approval-context"><summary>Execution details</summary>${details(context(r))}</details>`;
+}
+
 function sessionSummary(r) {
   const agent = find("agents", r.agent_id);
   const connected = agent?.online && agent?.enabled;
-  const rows = [
-    ["Desktop session", connected ? "Connected" : "Disconnected"],
-    ["Execution", r.approval.approved_by ? "Resuming" : "Paused"],
-    ["Time remaining", "—", "approval-clock"],
-  ];
-  return `<div class="approval-session" data-until="${esc(r.approval_until)}">${details(rows)}</div>`;
+  const resuming = r.approval.approved_by;
+  return `<div class="approval-session flex">
+    <span class="${connected ? "connected" : "disconnected"}">${esc(nameOf("agents", r.agent_id))} ${connected ? "connected" : "disconnected"}</span>
+    <span>${resuming ? icon("play") + "Resuming" : icon("pause") + "Paused"}</span>
+    <span class="tag gold">${icon("clock-3")}<time id="approval-clock" datetime="${esc(r.approval_until)}">—</time> left</span>
+  </div>`;
 }
 
 let clock;
-export function bindApprovalClock() {
+export function bindApprovalReview() {
   clearInterval(clock);
+  bindPreview();
   const target = document.getElementById("approval-clock");
   if (!target) return;
-  const until = Date.parse(target.closest("[data-until]").dataset.until);
+  const until = Date.parse(target.dateTime);
   if (!Number.isFinite(until)) return;
   const tick = () => {
     const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
     const pad = n => String(n).padStart(2, "0");
     target.textContent = pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
     if (!seconds || !target.isConnected) clearInterval(clock);
+    if (!seconds && target.isConnected) discardPreview(view.id);
   };
   clock = setInterval(tick, 1000);
   tick();
@@ -114,8 +121,9 @@ export function approvalDetail(r) {
   let message = "";
   const paused = r.status === "awaiting_approval";
   const assigned = reviewers(r);
-  const canPreview = paused && !g.approved_by && (assigned.mine || g.requester === session.me.id ||
-    (g.stage === 1 && g.rule.escalators?.some(k => session.state.approval_keys?.includes(k))));
+  const canEscalate = g.stage === 1 && g.rule.on_timeout === "escalate" &&
+    g.rule.escalators?.some(k => session.state.approval_keys?.includes(k));
+  const canPreview = !g.approved_by && (assigned.mine || g.requester === session.me.id || canEscalate);
   if (paused && g.approved_by) {
     message = approvalNotice("Approved", "Waiting for the original agent to resume.", "green");
   } else if (paused) {
@@ -136,21 +144,27 @@ export function approvalDetail(r) {
           ? "This request will escalate at the deadline."
           : "The run will stop at the deadline. Check reviewer access before starting another run.", "gold");
     }
-    if (g.stage === 1 && g.rule.on_timeout === "escalate" &&
-        g.rule.escalators.some(k => session.state.approval_keys?.includes(k)))
+    if (canEscalate)
       actions.unshift(btn("escalateAction:" + r.id, "Escalate now", "arrow-up-right"));
   } else if (g.receipt) {
     message = approvalNotice("Simulation receipt " + g.receipt, "No external action was sent.", "green");
   }
-  return `<section class="approval-card">
-    <div class="between"><h2>${icon("shield-check")}Required approval</h2>
-      ${tag(execution(g.rule), "approval-mode", g.rule.mode === "simulate" ? "flask-conical" : "monitor")}</div>
-    ${paused ? sessionSummary(r) : ""}${message}
-    ${canPreview ? btn("approvalPreview:" + r.id, "View last screenshot", "image") : ""}
-    ${proposal(g)}
-    <details><summary>Execution details</summary>${details(context(r))}</details>
-    ${actions.length ? `<div class="buttons">${actions.join("")}</div>` : ""}
+  const heading = `<h2>${icon("shield-check")}Required approval</h2>
+    ${tag(execution(g.rule), "approval-mode", g.rule.mode === "simulate" ? "flask-conical" : "monitor")}`;
+  if (!paused) return `<section class="approval-card">
+    <div class="between">${heading}</div>${message}${proposal(g)}${executionDetails(r)}
   </section>`;
+
+  return `<article class="approval-review">
+    <div class="between"><div class="flex">${heading}</div>${sessionSummary(r)}</div>
+    <div class="approval-comparison">
+      ${canPreview ? previewPanel(r.id, nameOf("agents", r.agent_id)) : ""}
+      <section class="approval-decision">
+        ${message}${proposal(g)}
+        ${actions.length ? `<div class="buttons">${actions.join("")}</div>` : ""}
+      </section>
+    </div>
+  </article>`;
 }
 
 export function decideApproval(id, decision) {
@@ -183,6 +197,7 @@ export function decideApproval(id, decision) {
       await api("/runs/" + id + "/approval", {
         decision, stage, fingerprint, reason: values.reason || "",
       });
+      discardPreview(id);
       done("Decision recorded");
     },
   );

@@ -16,8 +16,8 @@ Open **Approvals → To review** and choose **Review action** for run #42. The s
 
 ## 3. Verify and continue
 
-Compare the proposal with the active tab in **View last screenshot**. Expect **TEST-01 | example.com | Example Domain**. Reject any mismatch with a reason. Otherwise choose **Approve & continue** and confirm. Check the same run for the new Wikipedia tab title.
+Choose **Show screenshot** and compare the proposal with the tab shown before the pause. Expect **TEST-01 | example.com | Example Domain**. Reject any mismatch with a reason. Otherwise choose **Approve & continue** and confirm. Check the same run for the new Wikipedia tab title.
 
-![Paused run with proposal and continuation instructions](../review/approval-pause/run-after.png)
+![Paused run with proposal and continuation instructions](../../apps/website/screenshots/approval-details.jpg)
 
 [Configure your own approval](approvals.md) · [Install Relaydesk](../../README.md#install-the-server)
