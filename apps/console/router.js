@@ -1,5 +1,5 @@
 import { bindRename } from "./features/settings/workspace.js";
-import { bindApprovalClock } from "./features/runs/approval.js";
+import { bindApprovalReview } from "./features/runs/approval.js";
 import { refreshRunPool } from "./features/workflows/launch.js";
 import { refreshAppAccess } from "./features/computers/applications.js";
 import { closeModal } from "./components/modal.js";
@@ -94,7 +94,7 @@ function render() {
   const search = $(`#flow-search[data-page="${view.page}"]`);
   $("#app").innerHTML = next;
   bindAccountMenu(accountOpen);
-  bindApprovalClock();
+  bindApprovalReview();
   bindWorkflow(render);
   bindRename(render);
   if (creating && entering) $("#workflow-name").focus();

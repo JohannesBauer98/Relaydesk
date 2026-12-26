@@ -27,6 +27,7 @@ const smoke = require("../e2e/smoke.cjs");
     await require("../e2e/workflowBoundaries.cjs")(browser);
     await require("../e2e/commandContracts.cjs")(browser);
     await require("../e2e/approvalInbox.cjs")(browser);
+    await require("../e2e/approvalPreview.cjs")(browser);
     await require("../e2e/sessionBoundaries.cjs")(browser);
     await require("../e2e/accessDenials.cjs")(browser);
     await require("../e2e/hostGuide.cjs")(browser);

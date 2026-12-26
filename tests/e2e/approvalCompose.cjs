@@ -137,16 +137,23 @@ async function test(browser) {
   await entry.filter({ hasText: "View run" }).click();
   await page.getByText("You can approve your own request").waitFor();
   await page.getByText("Read the confirmation number.", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "View last screenshot" }).click();
+  assert.equal(await page.locator(".approval-preview").count(), 0);
+  await page.getByRole("button", { name: "Show screenshot" }).click();
   assert.equal(await page.locator(".approval-preview").evaluate(async img => {
     await img.decode();
     return img.naturalWidth;
   }), 1);
+  await page.getByRole("button", { name: "Enlarge" }).click();
+  await page.locator("dialog .approval-preview").waitFor();
   await page.keyboard.press("Escape");
+  await page.locator(".approval-frame .approval-preview").waitFor();
+  const events = await (await admin.get(TEST_URL + "/api/runs/" + own.id + "/events")).json();
+  assert.equal(events.filter(e => e.action === "run.approval_preview").length, 1);
   await page.getByRole("button", { name: "Approve & continue" }).click();
   await page.locator("dialog").getByText("Verified INV-2049").waitFor();
   await page.click("dialog [type=submit]");
   await resume(own);
+  assert.equal(await page.locator(".approval-frame, .approval-preview").count(), 0);
   assert.equal((await claim()).job, null);
   await page.goto(TEST_URL + "/#approvals/results");
   await entry.waitFor();

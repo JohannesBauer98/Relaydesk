@@ -61,3 +61,12 @@ and `RELAYDESK_FAILURE_DETAILS_IMAGE` to fresh PNG paths when running
 `make test-ui` to capture the summary and [expanded details](../assets/images/run-failures/details.png).
 `tests/e2e/runFailure.cjs` also covers missing receipts, older events,
 late responses, unavailable history, restricted access and narrow screens.
+
+## Approval screenshots
+
+Compare the same synthetic invoice run [before](../review/approval-preview/before.jpg)
+and [after revealing the screenshot](../review/approval-preview/after.jpg).
+The images use the same test data, clock and viewport. `tests/e2e/approvalPreview.cjs`
+covers keyboard controls, mobile layout, denied and missing images, late responses,
+escalation and expiry. `tests/e2e/approvalCompose.cjs` checks the preview audit
+count with a synthetic worker and PostgreSQL.

@@ -1,5 +1,5 @@
 import { retryWorkflow } from "./retry.js";
-import { approvalDetail, approvalFacts, approvalProgress } from "./approval.js";
+import { approvalDetail, approvalFacts, approvalProgress, executionDetails } from "./approval.js";
 import { permitted, canRun } from "../../core/permissions.js";
 import { btn, link, note, tag, textBlock } from "../../components/markup.js";
 import { view } from "../../core/state.js";
@@ -35,10 +35,12 @@ function runDetail(r) {
   const workflow = find("workflows", r.workflow_id)
     ? link("workflows/" + r.workflow_id, failed ? "View workflow" : "Workflow", "workflow", "bare")
     : tag("Deleted workflow");
+  const paused = r.approval && r.status === "awaiting_approval";
   const content = failed
     ? `<div id="run-failure" aria-live="polite"></div>${approvalDetail(r)}
        ${result ? "<hr><h2>Result</h2>" + textBlock(result) : ""}`
-    : `${preparingRun(r)}${approvalDetail(r)}<div class="between"><h2>Input</h2>${workflow}</div>${textBlock(r.input)}
+    : `${preparingRun(r)}${paused ? "" : approvalDetail(r)}<div class="between"><h2>Input</h2>${workflow}</div>${textBlock(r.input)}
+       ${paused ? executionDetails(r) : ""}
        ${r.approval && (!result || r.approval.receipt) ? "" : "<hr><h2>Result</h2>" + (result ? textBlock(result) : `<p>${active ? "Waiting for a result. This view updates automatically." : "No result received."}</p>`)}
        ${r.error ? `<h3 class="error">Error</h3>${textBlock(r.error)}` : ""}
        ${r.status === "pending" ? note(reviewHelp) : ""}
@@ -54,7 +56,8 @@ function runDetail(r) {
       failed ? statusTag(r.status) : "",
     ) +
     (r.approval ? approvalProgress(r) : "") +
-    `<section class="run run-detail${failed ? " failed-run" : r.approval ? " with-approval" : ""}"><article>${content}</article>
+    `<section class="run run-detail${failed ? " failed-run" : r.approval ? " with-approval" : ""}">
+ ${paused ? approvalDetail(r) : ""}<article>${content}</article>
  <article><h2>Run details</h2>${details([
    ["Source", r.retry_of ? "Retry of #" + r.retry_of : r.source],
    ...(r.approval ? approvalFacts(r) : [["Actor", r.actor]]),
