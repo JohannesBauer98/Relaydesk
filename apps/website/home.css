@@ -48,25 +48,13 @@ body {
   text-align: center;
   padding: clamp(23px, 3.8cqw, 58px) 0 clamp(28px, 3.6cqw, 46px);
 }
-.cu-tag {
-  font-size: clamp(13px, 1.43cqw, 15px);
-  font-weight: 600;
-  color: var(--v);
-  margin-bottom: 13px;
-}
-.cu-tag span:first-child {
-  margin-inline: 7px;
-}
 .cu-intro h1 {
   margin: 0;
-  font-size: clamp(32px, 5.35cqw, 68px);
+  font-size: clamp(32px, 5.1cqw, 60px);
   font-weight: 730;
   letter-spacing: -0.058em;
   line-height: 1.07;
   text-wrap: balance;
-}
-h1 span {
-  color: var(--v);
 }
 .cu-intro p {
   font-size: clamp(16px, 1.69cqw, 20px);
@@ -97,8 +85,8 @@ h1 span {
   overflow: hidden;
 }
 :is(
-  .cu-top,
-  .cu-mac,
+  .cu-pool strong,
+  .cu-pool > span,
   .cu-organization,
   .cu-chrome,
   .cu-address,
@@ -112,42 +100,44 @@ h1 span {
   display: flex;
   align-items: center;
 }
-.cu-top {
-  gap: 10px;
-  padding: 14px clamp(15px, 2.4cqw, 32px);
-  border-bottom: 1px solid #dfdfea;
+.cu-pool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(18px, 2.4cqw, 30px);
+  border-top: 1px solid var(--line);
+  font-size: clamp(14px, 1.4cqw, 16px);
+  font-weight: 500;
 }
-.cu-top > svg {
+.cu-pool strong,
+.cu-pool > span {
+  gap: 9px;
+}
+.cu-pool svg {
   color: var(--v);
-  width: 24px;
-  height: 24px;
+  width: 1.5em;
+  height: 1.5em;
 }
-.cu-top h2 {
-  margin: 0;
-  font-size: clamp(16px, 1.78cqw, 21px);
-  line-height: 1.2;
-  font-weight: 650;
-  letter-spacing: -0.036em;
+.cu-pool > span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--v);
 }
-.cu-badge {
-  border-radius: 6px;
-  padding: 3px 8px;
-  font-size: 12px;
-  font-weight: 550;
-  letter-spacing: 0;
-  color: #545569;
-  background: #f9f9fe;
-  border: 1px solid #ebebf3;
+.cu-pool .waiting::before {
+  background: #e6a13c;
 }
-.cu-mac {
-  margin-left: auto;
-  gap: 7px;
-  font-size: 14px;
+.cu-pool .completed::before {
+  background: #087956;
+}
+.cu-pool small {
   color: #545569;
 }
 .cu-grid {
   display: grid;
-  grid-template-columns: 37% 63%;
+  grid-template-columns: 39% 61%;
 }
 .cu-control {
   padding: clamp(18px, 2.4cqw, 34px);
@@ -160,15 +150,17 @@ h1 span {
   border-bottom: 1px solid #ebebf3;
   margin-bottom: 10px;
 }
-.cu-job b {
-  color: #64657b;
-  font-size: 13px;
-  font-weight: 540;
+.cu-job h3 {
+  color: var(--v);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
 }
 .cu-job p {
-  font-size: clamp(16px, 1.54cqw, 18px);
+  font-size: clamp(16px, 1.95cqw, 23px);
   color: inherit;
-  font-weight: 510;
+  font-weight: 620;
   margin-top: 5px;
   text-wrap: pretty;
   line-height: 1.4;
@@ -250,18 +242,9 @@ h1 span {
   padding: 7% 8%;
   container: screen / inline-size;
   overflow: hidden;
-  background: #edebfd;
+  background: linear-gradient(125deg, #7160e1, #cac1ff 36%, #e9daff 62%, #9279f8);
+  border-radius: 15px;
 }
-.showcase svg.cu-waves {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  stroke: none;
-  z-index: -1;
-  opacity: 0.94;
-}
-
 .cu-window {
   background: white;
   width: 100%;
@@ -375,7 +358,7 @@ h1 span {
   color: #64657b;
 }
 #cu-query {
-  font-weight: 510;
+  font-weight: 620;
   color: #191928;
   border-right: 1.5px solid var(--v);
   padding-right: 2px;
@@ -595,9 +578,6 @@ h1 span {
     min-height: 390px;
     padding: 5%;
   }
-  .cu-grid {
-    grid-template-columns: 39% 61%;
-  }
 }
 @container relay (max-width:690px) {
   .cu-intro {
@@ -605,9 +585,6 @@ h1 span {
   }
   .cu-intro h1 {
     font-size: clamp(30px, 8.35cqw, 43px);
-  }
-  h1 span {
-    display: block;
   }
   .cu-intro p {
     font-size: 16px;
@@ -627,6 +604,17 @@ h1 span {
   .cu-grid {
     display: flex;
     flex-direction: column;
+  }
+  .cu-pool {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 9px;
+  }
+  .cu-pool > span {
+    grid-column: 1/-1;
+  }
+  .cu-pool small {
+    grid-area: 1/2;
   }
   .cu-control {
     display: contents;
@@ -663,24 +651,6 @@ h1 span {
   }
 }
 @container relay (max-width:475px) {
-  .cu-top .cu-mac {
-    display: none;
-  }
-  .cu-work .cu-top {
-    flex-wrap: wrap;
-  }
-  .cu-badge {
-    margin-left: auto;
-    font-size: 11.5px;
-  }
-  .cu-top {
-    gap: 7px;
-    padding: 12px;
-  }
-  .cu-top > svg {
-    width: 20px;
-    height: 20px;
-  }
   .cu-steps button strong {
     font-size: 14px;
     hyphens: auto;
@@ -801,7 +771,7 @@ h1 span {
   }
 }
 .examples {
-  padding-bottom: clamp(38px, 4vw, 60px);
+  margin-bottom: 26px;
 }
 .examples h2 {
   font-size: clamp(1.25rem, 2.26cqw, 1.75rem);
@@ -812,46 +782,44 @@ h1 span {
 }
 .choices {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: clamp(16px, 3.55cqw, 46px);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0 2cqw;
 }
 .choices button {
-  display: grid;
-  align-content: start;
-  text-align: left;
-  line-height: 1.5;
-  grid-template-columns: auto 1fr;
+  display: flex;
   align-items: center;
-  gap: 0.63em 0.6em;
-  border-top: 2px solid #ebebf3;
-  padding-block: 1.17em 0.2em;
-  font-size: clamp(1rem, 1.6cqw, 1.125rem);
+  text-align: left;
+  line-height: 1.3;
+  gap: 0.55em;
+  border-bottom: 2px solid #ebebf3;
+  padding: 14px 0;
+  font-size: clamp(14px, 1.5cqw, 17px);
+  color: #545569;
 }
-.choices button:enabled[aria-pressed="true"] {
-  border-top-color: var(--v);
+.choices button[aria-pressed="true"] {
+  border-color: var(--v);
+  color: var(--v);
 }
-.choices svg {
-  height: 1.33em;
-  width: 1.33em;
-  stroke-width: 1.84;
-}
-.choices button:enabled:is(:hover, [aria-pressed="true"]) {
+.choices button:enabled:hover {
   color: var(--v);
 }
 .choices strong {
-  font-weight: 640;
-  letter-spacing: -0.026em;
-}
-.choices span {
-  font-size: clamp(0.94rem, 1.44cqw, 1rem);
-  color: #545569;
-  line-height: 1.52;
-  grid-column: 1/-1;
-  text-wrap: pretty;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .choices button:disabled {
   cursor: default;
-  color: inherit;
+}
+@container relay (max-width: 890px) {
+  .choices {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+  }
+  .examples h2 {
+    margin-bottom: 6px;
+  }
 }
 @media (max-width: 1040px) {
   header.wrap {
@@ -859,23 +827,5 @@ h1 span {
   }
   nav {
     gap: 18px;
-  }
-}
-@media (max-width: 800px) {
-  .choices {
-    grid-template-columns: 1fr;
-    gap: 11px;
-  }
-  .choices button {
-    font-size: 1rem;
-    padding-top: 12px;
-    gap: 5px 10px;
-  }
-  .choices span {
-    font-size: 0.9375rem;
-    grid-column: 2;
-  }
-  .examples h2 {
-    margin-bottom: 15px;
   }
 }
