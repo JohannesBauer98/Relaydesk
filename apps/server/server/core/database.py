@@ -22,7 +22,12 @@ pool = ScopedPool(
         options="-c statement_timeout=15000 -c idle_in_transaction_session_timeout=30000",
     ),
 )
-RUN = "id,workflow_id,workflow_version,agent_id,input,source,status,result,error,created_at,started_at,finished_at,actor,approval,approval_until"
+RUN = """id,workflow_id,workflow_version,agent_id,input,source,status,result,error,
+ created_at,started_at,finished_at,actor,approval,approval_until,
+ substring(request_id from '^@retry:([0-9]+)$')::bigint AS retry_of"""
+RUN_DETAIL = RUN + """,CASE WHEN status='failed' THEN
+ (SELECT child.id FROM runs child WHERE child.workflow_id=runs.workflow_id
+  AND child.request_id='@retry:' || runs.id) END AS retry_id"""
 USER = "id,username,role,enabled,sso"
 AGENT = """id,name,platform,enabled,last_seen,poll_mode,
  coalesce(enabled AND last_seen > now()-interval '30 seconds',false) AS online,

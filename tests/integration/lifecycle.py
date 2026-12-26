@@ -61,6 +61,7 @@ class EndToEnd(unittest.TestCase):
         op = Client("operator").call
         view = Client("viewer").call
         self.assertEqual(view("state")["users"], [])
+        view("runs/1/retry", {}, 403)
         self.assertEqual(op("state")["audit"], [])
         self.assertEqual(op("state")["hosts"], [])
         for client in (op, view):
@@ -194,7 +195,53 @@ class EndToEnd(unittest.TestCase):
             op(flowpath, config, 403, method=method)
         draft = dict(config, name="Draft")
         path = "workflows/" + str(admin("workflows", draft)["id"])
+        original = admin(path + "/run", {"input": "retry sample"}, 202)
+        rid = original["id"]
+        retry = f"runs/{rid}/retry"
+        op(retry, {}, 409)
+        sql(f"UPDATE runs SET status='failed',finished_at=now(),error='test failure' WHERE id={rid}")
+        public(retry, {}, 401)
+        admin(path, dict(enabled=False), method="PATCH")
+        op(retry, {}, 409)
+        admin(path, dict(enabled=True), method="PATCH")
+        # A failed audit insert must roll back the new run and its deduplication key.
+        sql("""CREATE FUNCTION reject_retry() RETURNS trigger LANGUAGE plpgsql AS $$
+               BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$;
+               CREATE TRIGGER reject_retry BEFORE INSERT ON audit
+               FOR EACH ROW WHEN (NEW.action='run.queued' AND NEW.details ? 'retry_of')
+               EXECUTE FUNCTION reject_retry()""")
+        try:
+            op(retry, {}, 500)
+            self.assertIsNone(op(f"runs/{rid}")["retry_id"])
+        finally:
+            sql("DROP TRIGGER reject_retry ON audit; DROP FUNCTION reject_retry()")
+        with concurrent.futures.ThreadPoolExecutor(2) as ex:
+            attempts = list(ex.map(lambda _: Client("operator").call(
+                "workspaces/1/" + retry, {}, 202), range(2)))
+        child = attempts[0]
+        self.assertEqual(child["id"], attempts[1]["id"])
+        self.assertNotEqual(child["id"], rid)
+        self.assertEqual(child["retry_of"], rid)
+        self.assertEqual(child["status"], "queued")
+        self.assertEqual(child["actor"], "operator")
+        self.assertIsNone(child["agent_id"])
+        self.assertIsNone(child["approval"])
+        for field in ("workflow_id", "workflow_version", "input"):
+            self.assertEqual(child[field], original[field])
+        parent = op(f"runs/{rid}")
+        self.assertEqual(parent["retry_id"], child["id"])
+        self.assertEqual(parent["status"], "failed")
+        self.assertEqual(parent["error"], "test failure")
+        events = admin(f"runs/{child['id']}/events")
+        queued = [e for e in events if e["action"] == "run.queued"]
+        self.assertEqual([e["details"]["retry_of"] for e in queued], [rid])
+        self.assertNotIn("retry sample", json.dumps(events))
+        op(f"runs/{child['id']}/cancel", {})
+        op(f"runs/{child['id']}/retry", {}, 409)
+        sql(f"UPDATE runs SET status='failed',input='' WHERE id={child['id']}")
+        op(f"runs/{child['id']}/retry", {}, 409)
         updated = admin(path, dict(draft, agent_ids=[2], timeout=90), method="PUT")
+        op(retry, {}, 409)
         self.assertEqual(updated["agent_ids"], [2])
         self.assertEqual(updated["timeout"], 90)
         # Convert one shared legacy workflow without affecting its sibling.
@@ -338,7 +385,10 @@ class Persistence(unittest.TestCase):
     def test_restart(self):
         self.assertIn("Read headings", skill_file(1))
         state = Client("admin").call("state")
-        self.assertEqual(len(state["runs"]), 14)
+        self.assertEqual(len(state["runs"]), 16)
+        child = next(r for r in state["runs"] if r["retry_of"])
+        parent = next(r for r in state["runs"] if r["id"] == child["retry_of"])
+        self.assertEqual(parent["retry_id"], child["id"])
         self.assertTrue(any(r["status"] == "approved" for r in state["runs"]))
 
 

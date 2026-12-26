@@ -19,7 +19,7 @@ class Run(BaseModel):
     ]
 
 
-def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
+def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None):
     flow = one(
         c,
         """SELECT enabled,kind,w.workspace_id,w.approval FROM workflows w JOIN skills s ON w.skill_id=s.id
@@ -32,6 +32,19 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         raise HTTPException(409, "Retired skill")
     if controls.simulation_only and (flow["approval"] or {}).get("mode") != "simulate":
         raise HTTPException(403, "Deployment requires simulated approval")
+    # Check after acquiring the workflow and skill locks, in a fresh statement
+    # snapshot. Workers execute the live definition, never a historical copy.
+    if retry is not None:
+        # Webhook keys cannot use the reserved @ prefix. One child per failure.
+        request_id = f"@retry:{retry['id']}"
+        if not c.execute(
+            """SELECT 1 FROM workflow_versions v JOIN workflow_definitions d
+           ON d.workflow_id=v.workflow_id AND d.definition=v.definition
+           WHERE v.workflow_id=%s AND v.version=%s AND v.version=(
+             SELECT max(version) FROM workflow_versions WHERE workflow_id=%s)""",
+            (wid, retry["workflow_version"], wid),
+        ).fetchone():
+            raise HTTPException(409, "Workflow changed. Review it before starting a new run.")
     admit(c, wid, flow["workspace_id"], request_id)
     settings = openai_settings.summary(c, flow["workspace_id"], False)
     if not settings["openai_configured"]:
@@ -44,7 +57,10 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual"):
         (flow["workspace_id"], wid, data.input, source, actor, request_id, model, wid),
     ).fetchone()
     if row:
-        audit(c, actor, "run.queued", row["id"], workflow_id=wid, source=source, workflow_version=row["workflow_version"])
+        details = dict(workflow_id=wid, source=source, workflow_version=row["workflow_version"])
+        if retry is not None:
+            details["retry_of"] = retry["id"]
+        audit(c, actor, "run.queued", row["id"], **details)
     else:
         row = one(
             c,

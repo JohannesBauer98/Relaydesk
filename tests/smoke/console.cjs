@@ -21,6 +21,7 @@ const smoke = require("../e2e/smoke.cjs");
     await require("../e2e/triggerBoundaries.cjs")(browser);
     await require("../e2e/polling.cjs")(browser);
     await require("../e2e/runLookup.cjs")(browser);
+    await require("../e2e/retryRun.cjs")(browser);
     await require("../e2e/auditPaging.cjs")(browser);
     await require("../e2e/workflowBoundaries.cjs")(browser);
     await require("../e2e/commandContracts.cjs")(browser);

@@ -3,6 +3,10 @@
 Relaydesk writes logs automatically. You can read the files even if sign-in
 fails or the agent no longer starts. No additional application is required.
 
+Each manual retry has its own run ID. Follow that ID in technical logs and use
+the queue event’s `retry_of` field in audit history to locate the failed run.
+Input stays out of both records.
+
 ## If you use the desktop agent
 
 1. Note the approximate time, time zone and what you were trying to do. If an

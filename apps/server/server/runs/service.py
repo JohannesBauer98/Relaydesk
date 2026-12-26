@@ -1,14 +1,34 @@
 import re
 
+from fastapi import HTTPException
+
 from server.core.audit import audit, audit_access
 from server.core.scope import current
-from server.core.database import RUN, one, pool
-from server.runs.queueing import enqueue
+from server.core.database import RUN_DETAIL, one, pool
+from server.runs.queueing import Run, enqueue
 
 
 def manual(wid, data, u):
     with pool.connection() as c:
         return enqueue(c, wid, data, u["username"])
+
+
+def retry(rid, u):
+    with pool.connection() as c:
+        original = one(
+            c,
+            """SELECT id,workflow_id,workflow_version,status,input FROM runs
+               WHERE id=%s FOR SHARE""",
+            rid,
+        )
+        if original["status"] != "failed":
+            raise HTTPException(409, "Only failed runs can be retried.")
+        if not original["input"] or not original["workflow_version"]:
+            raise HTTPException(409, "Original input or workflow version unavailable.")
+        return enqueue(
+            c, original["workflow_id"], Run(input=original["input"]), u["username"],
+            retry=original,
+        )
 
 
 def run_history(page, size, q, status, source, since, until, sort, direction, u):
@@ -68,7 +88,7 @@ def get_run(rid, u):
     with pool.connection() as c:
         audit(c, u["username"], "access.run", rid)
         fields = (
-            RUN
+            RUN_DETAIL
             if "content" in u["permissions"]
             else "id,workflow_id,workflow_version,agent_id,status,source,created_at,started_at,finished_at"
         )
