@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.6) — 2026-12-26
+
+- In a run waiting for [approval](docs/features/approvals.md#review-and-recover), select **Show screenshot** to compare the last available image before the pause with the preparation result and proposed steps. On narrow screens the steps appear below the image.
+- Use **Enlarge** and **Actual size** to read small text, or **Hide** to remove the image from view. Each successful retrieval is audited. Zooming reuses the same image. The desktop stays reserved during review.
+
+[Upgrade and rollback](docs/operations/operations.md#upgrade-to-v026) · From v0.2.5, resolve pending approvals before restarting the server and reload the console. No new database migration is needed. Update v0.2.5 agents if you require an exact version match.
+
 ## [0.2.5](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.5) — 2026-12-26
 
 - Pause a workflow for [required approval](docs/features/approvals.md) and continue in the same window on the same computer. The updated agent keeps the desktop reserved during review. Leave the session unlocked and the window focused.

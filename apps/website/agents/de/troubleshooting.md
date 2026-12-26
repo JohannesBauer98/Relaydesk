@@ -1,4 +1,4 @@
-# Fehler in Relaydesk v0.2.5 beheben
+# Fehler in Relaydesk v0.2.6 beheben
 
 Kläre Zielrechner, installierte Version und Auftrag. Erkläre den Plan und frage vor Änderungen nach. Fehlt der Zugriff oder die Zustimmung, beschreibe den nächsten lokalen Schritt und warte. Lies und erfrage weder Geheimnisse noch Inhalte von Umgebungsdateien, Screenshots oder Rohprotokolle. Pausiere während der lokalen Eingabe von Zugangsdaten. Starte weder die Abfrage der Warteschlange noch Workflows oder kostenpflichtige Aufrufe. Trenne geprüfte Ergebnisse von offenen Schritten.
 

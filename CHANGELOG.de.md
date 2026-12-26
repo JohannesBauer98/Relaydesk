@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6
+
+- Wähle bei einem Lauf, der auf [Freigabe](docs/features/approvals.md#review-and-recover) wartet, **Show screenshot**. So kannst du das letzte verfügbare Bild vor der Pause mit dem Ergebnis der Vorbereitung und den vorgeschlagenen Schritten vergleichen. Auf schmalen Bildschirmen stehen die Schritte unter dem Bild.
+- Mit **Enlarge** und **Actual size** kannst du kleine Schrift lesen. **Hide** blendet das Bild aus. Jeder erfolgreiche Abruf wird im Audit-Protokoll erfasst. Beim Vergrößern wird dasselbe Bild verwendet. Der Desktop bleibt während der Prüfung reserviert.
+
+[Upgrade und Rollback](docs/operations/operations.md#upgrade-to-v026) · Kläre beim Wechsel von v0.2.5 offene Freigaben vor dem Serverneustart und lade anschließend die Konsole neu. Es ist keine neue Datenbankmigration nötig. Aktualisiere Agenten mit v0.2.5, wenn die Versionen exakt übereinstimmen müssen.
+
 ## 0.2.5
 
 - Ein Workflow kann für eine [verbindliche Freigabe](docs/features/approvals.md) pausieren und anschließend im selben Fenster auf demselben Rechner weiterlaufen. Der aktualisierte Agent reserviert den Desktop während der Prüfung. Lass die Sitzung entsperrt und das Fenster im Vordergrund.

@@ -1,4 +1,4 @@
-# Relaydesk 0.2.5
+# Relaydesk 0.2.6
 
 Relaydesk is a self-hosted web console for **Computer Use Agents**. Describe a
 task in plain language and choose a computer. The agent reads the screen and uses
@@ -34,9 +34,9 @@ Enter credentials locally and keep them out of chat.
 
 For a local installation, use macOS or Linux, Python 3.9+ and Docker Compose
 with `--wait` support. You can explore the console without an OpenAI key.
-For an existing installation, follow the [upgrade guide](docs/operations/operations.md#upgrade-to-v025).
+For an existing installation, follow the [upgrade guide](docs/operations/operations.md#upgrade-to-v026).
 
-For [v0.2.5](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.5), extract `Relaydesk-v0.2.5-source.zip` or run `git switch --detach v0.2.5` in a fresh clone.
+For [v0.2.6](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.6), extract `Relaydesk-v0.2.6-source.zip` or run `git switch --detach v0.2.6` in a fresh clone.
 Run these commands in the directory containing `compose.yaml`.
 
 ```sh

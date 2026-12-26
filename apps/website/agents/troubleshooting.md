@@ -1,4 +1,4 @@
-# Troubleshoot Relaydesk v0.2.5
+# Troubleshoot Relaydesk v0.2.6
 
 Confirm the target machine, installed version and requested scope. Explain the plan and ask before changes. If access or permission is missing, give the operator the next local step and wait. Never read or request secrets, environment file contents, screenshots or raw logs. Pause while the operator enters credentials locally. Do not start polling, run workflows or make paid calls. Report verified results separately from pending steps.
 

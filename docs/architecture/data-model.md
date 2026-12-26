@@ -22,5 +22,5 @@ backends. Treat model output, screenshots and browser input as untrusted.
 Review [operations](../operations/operations.md) before backup or recovery.
 
 Deploy one complete revision of the server, console and migrations. Follow
-the [version-specific upgrade and rollback procedure](../operations/operations.md#upgrade-to-v025)
+the [version-specific upgrade and rollback procedure](../operations/operations.md#upgrade-to-v026)
 before changing images or restoring a database.

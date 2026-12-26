@@ -159,7 +159,7 @@ docker compose up --build -d --wait
 ```
 
 4. Verify accounts and history. Starting the app can process overdue schedules and previously unseen email. Keep workers offline and the mail provider disabled until those triggers have been reviewed. Reconcile queued and interrupted work, rotate credentials as appropriate, then connect workers to only one deployment. Test restoration before relying on backups.
-5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [current upgrade procedure](#upgrade-to-v025) or the [v0.2.0 migration](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
+5. For upgrades back up first and test a separate copy. The migration service initializes the schema idempotently at startup. Repeatable migrations can still remove columns. See the [current upgrade procedure](#upgrade-to-v026) or the [v0.2.0 migration](#upgrade-from-v010-to-v020). To roll back a schema change restore the previous backup into a clean instance with the matching application revision.
 
 ## Troubleshooting
 
@@ -251,6 +251,16 @@ From v0.2.4, plan downtime for the console, API and workers. For earlier install
 5. **Convert existing approval rules before resuming triggers.** Historical simulations and separate actions stay in the run history. New runs using those rules are blocked. Under **Required approval → Set up continuation**, review the live steps, keep preparation read-only and save a new workflow version. Check reviewer assignments, including group membership. Assigned requesters can now approve their own actions. Keep the window focused during review. Check the [approval recovery steps](../features/approvals.md#review-and-recover) and queue before reconnecting workers.
 
 **Rollback to v0.2.4** requires a consistent pre-upgrade backup. Stop submissions, resolve or cancel paused runs and drain work. If 2FA was paused, [resume it and verify administrator access](../features/identity.md#upgrade-and-rollback). Stop workers and the app. Preserve newer audit evidence and reconcile changes in the target systems. Restore the matching database, configuration, exports, images and agents in isolation. Invalidate restored sessions and review account, factor, credential and trigger changes since the backup. Never start the older server with an outstanding continuation.
+
+## Upgrade to v0.2.6
+
+From v0.2.5, the [approval preview](../features/approvals.md#review-and-recover) changes only the console. There is no new database migration or agent protocol change. For older installations, follow the [v0.2.5 upgrade steps](#upgrade-to-v025) first, including the conversion of existing approval rules.
+
+1. Pause triggers and submissions. Resolve pending approvals before restarting the app. A restart can discard the last screenshot. Drain the queue, stop workers and [back up](#backup-restore-and-upgrades) PostgreSQL, skill exports and protected configuration. Retain the previous images and agent packages.
+2. Keep the Compose project, overrides, configuration and volumes. From v0.2.6 run `python3 scripts/init.py`, then `docker compose up --build -d --wait`. Check `docker compose ps -a` for exit code 0 on `migrate` and healthy `app` and `db` services. Verify `curl -fsS http://127.0.0.1:8787/api/health` on your configured port and reload the console.
+3. Agents running v0.2.5 remain compatible unless exact version matching is enabled. In that case, install the matching v0.2.6 agents. Reconnect workers and check **Settings → System overview** before resuming triggers and submissions.
+
+**Rollback to v0.2.5** follows the same pause, drain and backup steps. Redeploy the previous app and matching agents with the same configuration and volumes. No database downgrade is needed for this patch. Repeat the health checks and reload the console before resuming work.
 
 ## Workflow run limits
 
