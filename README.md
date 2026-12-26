@@ -12,6 +12,8 @@ that requires another person’s approval. Relaydesk records the decision in the
 
 [Try the invoice simulation](https://www.relaydesk.johannes-bauer.dev/en/) with sample data. No installation or API key required.
 
+![Relaydesk invoice simulation showing a computer use agent looking up order PO-391 before comparing totals and waiting for approval](docs/assets/images/computer-use-agents.jpg)
+
 ## How it works
 
 1. **Define a workflow.** Choose the instructions and eligible computers. Start it manually, on a schedule, by email or through a signed webhook.
