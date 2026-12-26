@@ -23,14 +23,6 @@ SERVER = f"{PREFIX}-source.zip"
 AGENTS = {f"{PREFIX}-{t}-source.zip": t for t in [*NATIVE, "cli"]}
 GROUPS = {"SHA256SUMS": [SERVER], "SHA256SUMS-agents": sorted(AGENTS)}
 PAGES = {
-    ("", "demo"): (
-        "Relaydesk Demo · Workflow-Editor",
-        "Sieh dir im Workflow-Editor an, wie du Auslöser, Aufgaben und Rechner für einen Desktop-Workflow auswählst.",
-    ),
-    ("en/", "demo"): (
-        "Relaydesk demo · Workflow editor",
-        "Explore triggers, task instructions and computer selection in a guided tour of the Relaydesk workflow editor.",
-    ),
     ("", "downloads"): (
         "Relaydesk Downloads · Server und Agenten",
         "Lade den Relaydesk-Server für Docker Compose und die Agenten für macOS, Windows, Linux X11 und die CLI mit Prüfsummen herunter.",
@@ -43,7 +35,7 @@ PAGES = {
 
 
 def sync_pages(write=False):
-    """Render the editor tour and download list with the shared website shell."""
+    """Render the download list with the shared website shell."""
     sources = Path(__file__).resolve().parents[2] / "docs/website"
     for (prefix, route), (title, description) in PAGES.items():
         language = "en" if prefix else "de"

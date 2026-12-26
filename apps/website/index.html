@@ -29,9 +29,9 @@
       }
     </script>
     <link rel="icon" href="/logo.png" />
-    <link rel="stylesheet" href="/style.css?v=5" />
-    <link rel="stylesheet" href="/home.css?v=3" />
-    <script defer src="/site.js?v=5"></script>
+    <link rel="stylesheet" href="/style.css?v=6" />
+    <link rel="stylesheet" href="/home.css?v=5" />
+    <script defer src="/site.js?v=6"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -53,8 +53,7 @@
       <a class="brand" href="/"><img src="/logo.png" alt="" />Relaydesk</a>
       <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menü</button>
       <nav id="navigation">
-        <a href="/" aria-current="page">Startseite</a>
-        <a href="/demo/">Demo</a>
+        <a href="/" aria-current="page">Home</a>
         <a href="/docs/">Dokumentation</a>
         <a href="/downloads/">Download</a>
         <a href="/changelog/">Changelog</a>
@@ -107,6 +106,7 @@
           <p>Beschreibe deine Aufgabe einmal. Computer Use bedient deine Apps. Relaydesk führt denselben Workflow parallel auf mehreren Rechnern aus.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Beispiel abspielen</span></button>
+            <a class="btn" href="#workflow">Browser-Demo</a>
             <a class="btn" href="/docs/">Einrichten</a>
           </div>
         </section>
@@ -327,6 +327,67 @@
         </section>
         <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>Was sieht der Agent und was geht an OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>Am Rechner legst du fest, welche Apps der Agent bedienen darf. Bei echten Läufen sendet dein Server Bildschirmaufnahmen, Anweisungen, Eingaben und letzte Aktionen an OpenAI. Die Simulation nutzt nur Beispieldaten und ruft kein Modell auf. <a href="/docs/#openai">Daten und Kosten</a></p></details>
       </div>
+      <section id="workflow" class="wrap">
+        <span class="eyebrow">Interaktive Demo · Beispieldaten</span>
+        <h2>Support-Tickets im Browser zuweisen</h2>
+        <p>Ein Webhook meldet ein neues Ticket. Der Agent öffnet es im Helpdesk und schlägt ein Team vor. Erst nach deiner Freigabe speichert ein zweiter Auftrag die Zuordnung.</p>
+        <div class="ticket-demo">
+          <div class="ticket-flow">
+            <h3>Dein Auftrag</h3>
+            <p>„Ordne doppelte Abbuchungen der Buchhaltung zu. Lass den Fall offen und antworte nicht.“</p>
+            <ol>
+              <li>Ticket #4821 lesen</li>
+              <li>Team vorschlagen</li>
+              <li>Zuweisung bestätigen</li>
+            </ol>
+            <button type="button" class="btn primary" aria-controls="ticket" hidden>Demo starten</button>
+            <button type="button" class="btn" aria-controls="ticket" hidden>Ablehnen</button>
+          </div>
+          <div class="ticket-screen">
+            <div class="cu-window" id="ticket">
+              <div class="cu-chrome"><i></i><i></i><i></i><div class="cu-address">helpdesk.example/tickets/4821</div></div>
+              <div class="ticket-body">
+                <div class="ticket-top"><b>Helpdesk &nbsp; / &nbsp; #4821</b><span>Offen</span></div>
+                <h3>Rechnung zweimal abgebucht</h3>
+                <p><b>Mia Berger</b> · 09:14</p>
+                <p>Für Rechnung R-105 wurden mir gestern zweimal 49 € abgebucht. Könnt ihr das bitte prüfen?</p>
+                <div class="ticket-team">Team <strong>Nicht zugewiesen</strong></div>
+                <div role="status">Noch keine Änderungen</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <details class="editor-example" id="editor">
+          <summary>Workflow-Editor ansehen · Uhrzeit in Safari abfragen</summary>
+        <div class="tour">
+          <div class="stages">
+            <section>
+              <h3>Auslöser wählen</h3>
+              <p>Hier startet die Abfrage per Klick. Für eine tägliche Abfrage kannst du im Editor einen Zeitplan wählen.</p>
+            </section>
+            <section>
+              <h3>Aufgabe beschreiben</h3>
+              <p>Der Agent soll die Zeitzone Europe/Berlin prüfen und die Uhrzeit im 24-Stunden-Format zurückgeben. Bei Unklarheiten soll er das melden.</p>
+            </section>
+            <section>
+              <h3>Rechner festlegen</h3>
+              <p>Der Workflow läuft auf dem Mac mini. Erlaube dem Agenten dort den Zugriff auf Safari. Die lokalen App-Rechte gelten für jeden Lauf.</p>
+            </section>
+          </div>
+          <div>
+            <div class="shot">
+              <img loading="lazy" src="/workflow.png" alt="Workflow-Editor für die Abfrage der Berliner Uhrzeit" width="1440" height="950" />
+            </div>
+            <button class="expand" hidden>Gesamten Editor anzeigen</button>
+          </div>
+        </div>
+        <dialog aria-label="Workflow-Editor">
+          <form method="dialog"><button class="btn">Schließen ×</button></form>
+          <img loading="lazy" src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        </details>
+        <a class="btn" href="/docs/#first">Ersten Workflow erstellen</a>
+      </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
           <div>
@@ -335,7 +396,7 @@
             <p>Der Server läuft in Docker. Er nimmt Aufträge per E-Mail, Zeitplan, Webhook oder über die Webkonsole an und speichert sie in der Warteschlange.</p>
             <p>Auf jedem Zielrechner läuft ein Agent. Er verbindet sich mit dem Server, holt seine Aufträge ab und meldet das Ergebnis zurück. Für den ersten Test können beide auf demselben Mac laufen.</p>
             <div class="links">
-              <a href="/demo/">Workflow-Editor ansehen</a>
+              <a href="#editor">Workflow-Editor ansehen</a>
               <a href="/downloads/">Downloads</a>
               <a href="/docs/">Server installieren</a>
               <a href="/docs/#agent">Agent verbinden</a>

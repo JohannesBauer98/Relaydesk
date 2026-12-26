@@ -4,11 +4,8 @@ const localize = (de, en) => (german ? de : en);
 
 // Bookmarks from the single-page site may still point to the old sections.
 function redirectSection() {
-  const route = new Map([
-    ["#workflow", "demo/"],
-    ["#downloads", "downloads/"],
-  ]).get(location.hash);
-  if (route) location.replace(localize("/", "/en/") + route + location.search);
+  if (location.hash === "#downloads")
+    location.replace(localize("/", "/en/") + "downloads/" + location.search);
 }
 
 const menu = document.querySelector(".menu");
@@ -180,8 +177,73 @@ function desktopDemo() {
   });
 }
 
+function ticketDemo() {
+  const demo = document.querySelector(".ticket-demo");
+  const [next, decline] = demo.querySelectorAll("button");
+  const steps = demo.querySelectorAll("li");
+  const team = demo.querySelector(".ticket-team strong");
+  const status = demo.querySelector("[role=status]");
+  const initialTeam = team.textContent;
+  const billing = localize("Buchhaltung", "Billing");
+  const states = {
+    start: [0, initialTeam, status.textContent, next.textContent],
+    review: [
+      1,
+      billing,
+      localize("Vorschlag wegen doppelter Abbuchung. Noch nicht gespeichert.",
+        "Suggested because of the duplicate charge. Not saved yet."),
+      localize("Zuweisung freigeben", "Approve assignment"),
+    ],
+    saved: [
+      2,
+      billing,
+      localize("Zuweisung gespeichert. Keine Antwort gesendet.",
+        "Assignment saved. No reply sent."),
+    ],
+    declined: [
+      2,
+      initialTeam,
+      localize("Abgelehnt. Das Ticket bleibt unverändert.",
+        "Declined. The ticket is unchanged."),
+    ],
+  };
+  function render(state) {
+    const [active, value, message, label] = states[state];
+    demo.dataset.state = state;
+    steps.forEach((item, index) => {
+      if (index === active) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+    steps[2].textContent = state === "declined"
+      ? localize("Zuweisung abgelehnt", "Assignment declined")
+      : state === "saved"
+        ? localize("Zuweisung gespeichert", "Assignment saved")
+        : localize("Zuweisung bestätigen", "Confirm assignment");
+    team.textContent = value;
+    status.textContent = message;
+    next.textContent = label || localize("Zurück zum Start", "Reset demo");
+    decline.hidden = state !== "review";
+  }
+  next.hidden = false;
+  next.addEventListener("click", () => {
+    const state = demo.dataset.state;
+    render(state === "start" ? "review" : state === "review" ? "saved" : "start");
+  });
+  decline.addEventListener("click", () => {
+    render("declined");
+    next.focus({ preventScroll: true });
+  });
+  render("start");
+}
+
 function editorTour() {
-  const shot = document.querySelector(".shot");
+  const editor = document.getElementById("editor");
+  function revealEditor() {
+    if (location.hash === "#editor") editor.open = true;
+  }
+  window.addEventListener("hashchange", revealEditor);
+  revealEditor();
+  const shot = editor.querySelector(".shot");
   const stages = [...document.querySelectorAll(".stages section")];
   const image = shot.querySelector("img");
   const title = image.alt;
@@ -191,10 +253,10 @@ function editorTour() {
       stage.querySelector("button").setAttribute("aria-pressed", index === i);
       stage.querySelector("p").hidden = index !== i;
     });
-    image.alt = title + " · " + stages[index].querySelector("h2").textContent;
+    image.alt = title + " · " + stages[index].querySelector("h3").textContent;
   }
   stages.forEach((stage, index) => {
-    const heading = stage.querySelector("h2");
+    const heading = stage.querySelector("h3");
     const button = document.createElement("button");
     button.textContent = index + 1 + ". " + heading.textContent;
     heading.replaceChildren(button);
@@ -435,5 +497,8 @@ if (document.getElementById("desktop")) {
   window.addEventListener("hashchange", redirectSection);
   desktopDemo();
 }
-if (document.querySelector("#workflow")) editorTour();
+if (document.querySelector("#workflow")) {
+  ticketDemo();
+  editorTour();
+}
 if (document.querySelector(".guide")) manual();

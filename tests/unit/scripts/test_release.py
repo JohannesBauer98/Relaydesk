@@ -80,7 +80,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(update(old, "0.2.4"), new)
         self.assertEqual(update(new, "0.2.4"), new)
 
-    def test_generated_demo_and_downloads_detect_drift_and_missing_assets(self):
+    def test_generated_downloads_detect_drift_and_missing_assets(self):
         sync = self.sync["sync_pages"]
         for page in ("index.html", "en/index.html"):
             source = Path("apps/website") / page
@@ -90,7 +90,7 @@ class ReleaseTests(unittest.TestCase):
         os.chdir(self.folder)
         sync(write=True)
         sync()
-        for name in ("demo", "en/downloads"):
+        for name in ("downloads", "en/downloads"):
             page = Path("apps/website") / name / "index.html"
             page.write_text("stale")
             with self.assertRaisesRegex(ValueError, "stale"):

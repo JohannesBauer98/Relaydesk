@@ -5,11 +5,6 @@ body {
 .wrap {
   width: min(1160px, 91%);
 }
-@media (min-width: 801px) {
-  header nav [aria-current="page"] {
-    display: none;
-  }
-}
 @media (max-width: 800px) {
   header .menu {
     font-size: 0;
@@ -827,5 +822,124 @@ body {
   }
   nav {
     gap: 18px;
+  }
+}
+
+/* Help desk simulation */
+#workflow {
+  border-top: 1px solid var(--line);
+}
+#workflow > p {
+  max-width: 76ch;
+}
+.ticket-demo {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  margin-block: 28px;
+}
+.ticket-flow {
+  padding: clamp(20px, 3vw, 42px);
+  align-self: center;
+}
+.ticket-flow h3 {
+  margin: 0 0 8px;
+}
+.ticket-flow ol {
+  margin-block: 24px;
+  padding-left: 1.5em;
+  color: #64657b;
+}
+.ticket-flow li {
+  padding: 5px;
+}
+.ticket-flow [aria-current] {
+  color: var(--v);
+  font-weight: 650;
+}
+.ticket-flow button {
+  display: inline-flex;
+  margin: 4px 4px 0 0;
+}
+.ticket-screen {
+  display: grid;
+  align-items: center;
+  background: linear-gradient(130deg, #8273ee, #e6deff 60%, #ad98ff);
+  padding: clamp(14px, 4vw, 48px);
+  container-type: inline-size;
+}
+#ticket .cu-address {
+  width: auto;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ticket-body {
+  padding: 1.5em;
+}
+.ticket-top,
+.ticket-team {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.94em;
+}
+.ticket-top {
+  color: var(--v);
+  margin-bottom: 1.25em;
+}
+.ticket-top span {
+  border-radius: 20px;
+  background: #e4f7ef;
+  color: #126044;
+  padding: 3px 12px;
+}
+.ticket-body p {
+  margin: 0.65em 0;
+  font-size: 1em;
+}
+.ticket-team {
+  margin-top: 1.3em;
+  padding-top: 1em;
+  border-top: 1px solid var(--line);
+}
+.ticket-team strong {
+  padding: 0.45em 0.85em;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+[data-state="review"] .ticket-team strong {
+  color: var(--v);
+  background: #f5f2ff;
+  border-color: currentColor;
+  box-shadow: 0 0 0 3px #6042ce20;
+}
+.ticket-body [role="status"] {
+  margin-top: 1em;
+  min-height: 3.2em;
+  font-size: 0.94em;
+  color: #545569;
+}
+[data-state="saved"] :is(.ticket-team strong, [role="status"]) {
+  color: #126044;
+}
+.editor-example {
+  margin-bottom: 24px;
+}
+.editor-example .tour {
+  margin-top: 20px;
+}
+@media (max-width: 800px) {
+  .ticket-demo {
+    grid-template-columns: 1fr;
+  }
+  .ticket-screen {
+    grid-row: 1;
+  }
+  .ticket-flow ol {
+    margin-block: 12px;
   }
 }

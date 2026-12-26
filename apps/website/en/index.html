@@ -29,9 +29,9 @@
       }
     </script>
     <link rel="icon" href="/logo.png" />
-    <link rel="stylesheet" href="/style.css?v=5" />
-    <link rel="stylesheet" href="/home.css?v=3" />
-    <script defer src="/site.js?v=5"></script>
+    <link rel="stylesheet" href="/style.css?v=6" />
+    <link rel="stylesheet" href="/home.css?v=5" />
+    <script defer src="/site.js?v=6"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -54,7 +54,6 @@
       <button class="menu" aria-expanded="false" aria-controls="navigation" hidden>Menu</button>
       <nav id="navigation">
         <a href="/en/" aria-current="page">Home</a>
-        <a href="/en/demo/">Demo</a>
         <a href="/en/docs/">Documentation</a>
         <a href="/en/downloads/">Downloads</a>
         <a href="/en/changelog/">Changelog</a>
@@ -107,6 +106,7 @@
           <p>Describe a task once. Computer Use works across your desktop apps. Relaydesk runs the same workflow on multiple computers in parallel.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Play example</span></button>
+            <a class="btn" href="#workflow">Browser demo</a>
             <a class="btn" href="/en/docs/">Get started</a>
           </div>
         </section>
@@ -327,6 +327,67 @@
         </section>
         <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>What does the agent see and send to OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>On each computer, you decide which apps the agent can use. During a real run your server sends screenshots, instructions, task inputs and recent actions to OpenAI. This simulation uses sample data and makes no model calls. <a href="/en/docs/#openai">Data and costs</a></p></details>
       </div>
+      <section id="workflow" class="wrap">
+        <span class="eyebrow">Interactive demo · Sample data</span>
+        <h2>Route support tickets in the browser</h2>
+        <p>A webhook signals a new ticket. The agent opens it in the help desk and suggests a team. Once you approve, a second job saves the assignment.</p>
+        <div class="ticket-demo">
+          <div class="ticket-flow">
+            <h3>Your instructions</h3>
+            <p>“Route duplicate charges to Billing. Leave the ticket open and don’t reply.”</p>
+            <ol>
+              <li>Read ticket #4821</li>
+              <li>Suggest a team</li>
+              <li>Confirm assignment</li>
+            </ol>
+            <button type="button" class="btn primary" aria-controls="ticket" hidden>Start demo</button>
+            <button type="button" class="btn" aria-controls="ticket" hidden>Decline</button>
+          </div>
+          <div class="ticket-screen">
+            <div class="cu-window" id="ticket">
+              <div class="cu-chrome"><i></i><i></i><i></i><div class="cu-address">helpdesk.example/tickets/4821</div></div>
+              <div class="ticket-body">
+                <div class="ticket-top"><b>Helpdesk &nbsp; / &nbsp; #4821</b><span>Open</span></div>
+                <h3>Charged twice for one invoice</h3>
+                <p><b>Mia Berger</b> · 09:14</p>
+                <p>I was charged €49 twice yesterday for invoice R-105. Could you check what happened?</p>
+                <div class="ticket-team">Team <strong>Unassigned</strong></div>
+                <div role="status">No changes yet</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <details class="editor-example" id="editor">
+          <summary>Explore the workflow editor · Check the time in Safari</summary>
+        <div class="tour">
+          <div class="stages">
+            <section>
+              <h3>Choose a trigger</h3>
+              <p>This workflow starts with a click. For a daily check, you can choose a schedule in the editor.</p>
+            </section>
+            <section>
+              <h3>Describe the task</h3>
+              <p>Ask the agent to verify the Europe/Berlin time zone, return the time in 24-hour format and report any uncertainty.</p>
+            </section>
+            <section>
+              <h3>Choose a computer</h3>
+              <p>The workflow runs on the Mac mini. Grant the agent access to Safari on that Mac. Local app permissions apply to every run.</p>
+            </section>
+          </div>
+          <div>
+            <div class="shot">
+              <img loading="lazy" src="/workflow.png" alt="Workflow editor for a Berlin time lookup" width="1440" height="950" />
+            </div>
+            <button class="expand" hidden>View full editor</button>
+          </div>
+        </div>
+        <dialog aria-label="Workflow editor">
+          <form method="dialog"><button class="btn">Close ×</button></form>
+          <img loading="lazy" src="/workflow.png" alt="Relaydesk Workflow Editor" />
+        </dialog>
+        </details>
+        <a class="btn" href="/en/docs/#first">Create your first workflow</a>
+      </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
           <div>
@@ -335,7 +396,7 @@
             <p>The server runs in Docker. It accepts jobs from email, schedules, webhooks or the web console and stores them in a queue.</p>
             <p>An agent on each target computer connects to the server, picks up jobs and reports results. For a first test, both can run on the same Mac.</p>
             <div class="links">
-              <a href="/en/demo/">Explore the workflow editor</a>
+              <a href="#editor">Explore the workflow editor</a>
               <a href="/en/downloads/">Downloads</a>
               <a href="/en/docs/">Install the server</a>
               <a href="/en/docs/#agent">Connect an agent</a>

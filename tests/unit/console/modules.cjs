@@ -45,7 +45,7 @@ test("rejects unresolved imports, layer violations, cycles and orphan modules", 
   }
 });
 
-test("every website redirect preserves the route and only replaces the bare hostname", () => {
+test("website redirects canonicalize the host and move legacy demos to the localized homepage", () => {
   const { runInNewContext } = require("node:vm");
   const bare = "relaydesk.johannes-bauer.dev";
   const root = path.resolve("apps/website");
@@ -61,7 +61,13 @@ test("every website redirect preserves the route and only replaces the bare host
       const calls = [];
       runInNewContext(scripts[0][1], { URL, location: { hostname, href, replace: url => calls.push(url) } },
         { filename: path.join(root, page), timeout: 1000 });
-      assert.deepEqual(calls, hostname === bare ? ["https://www." + bare + route] : []);
+      const canonical = hostname === bare ? "www." + bare : hostname;
+      if (route.startsWith("/demo/") || route.startsWith("/en/demo/")) {
+        const home = route.startsWith("/en/") ? "/en/" : "/";
+        assert.deepEqual(calls, ["https://" + canonical + home + "?lang=test#workflow"]);
+      } else {
+        assert.deepEqual(calls, hostname === bare ? ["https://www." + bare + route] : []);
+      }
     }
   }
 });

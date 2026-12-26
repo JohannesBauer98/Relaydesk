@@ -72,8 +72,8 @@ class LocalReleaseTests(unittest.TestCase):
             self.assertEqual(downloads.count("/releases/download/v99.1.0/"), 7)
             self.assertIn("changelog/#v99.1.0", downloads)
             self.assertNotIn(f"download/v{old}/", downloads)
-            demo = (local.SITE / prefix / "demo/index.html").read_text()
-            self.assertIn("/blob/v99.1.0/LICENSE", demo)
+            home = (local.SITE / prefix / "index.html").read_text()
+            self.assertIn("/blob/v99.1.0/LICENSE", home)
         with self.assertRaisesRegex(ValueError, "newer"):
             local.prepare(data)
 

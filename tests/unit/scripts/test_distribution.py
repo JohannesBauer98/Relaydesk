@@ -92,6 +92,10 @@ class DistributionTests(unittest.TestCase):
         pages = {}
         for path in root.rglob("index.html"):
             route = path.relative_to(root).as_posix().removesuffix("index.html")
+            if route in ("demo/", "en/demo/"):
+                home = "/" if route == "demo/" else "/en/"
+                self.assertIn(f'content="0;url={home}#workflow"', path.read_text())
+                continue
             pages[f"{origin}/{route}"] = Page(path)
         sitemap = ET.parse(root / "sitemap.xml")
         ns = {"": "http://www.sitemaps.org/schemas/sitemap/0.9"}
