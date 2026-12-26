@@ -1,5 +1,35 @@
 <main>
 <section data-group="Getting started">
+<article id="ai" data-label="Set up with AI">
+<h1>Set up with AI</h1>
+<p>Choose a task, then paste the prompt into your AI assistant.</p>
+<div class="choices">
+<section id="ai-setup" data-tab="Full setup" data-prompt="Help me set up Relaydesk v{version} using this guide."></section>
+<section id="ai-server" data-tab="Server only" data-prompt="Install only the Relaydesk v{version} server using this guide."></section>
+<section id="ai-desktop" data-tab="Desktop agent" data-prompt="Connect only the Relaydesk v{version} desktop agent using this guide."></section>
+<div class="handoff">
+<strong>Prompt for your assistant</strong>
+<p class="prompt">
+<span></span>
+Check prerequisites first. Ask before making changes. Let me enter secrets locally. Verify the setup when done.</p>
+<div class="handoff-actions">
+<button class="btn primary" hidden="hidden">Copy prompt</button>
+<button class="btn" hidden="hidden">Copy link</button>
+<a href="" target="_blank" rel="noopener">View Markdown ↗</a>
+</div>
+</div>
+</div>
+<p class="ai-safety">The link contains only public instructions. Never paste passwords or API keys into chat.</p>
+<h2>What the guide covers</h2>
+<details data-scope="server"><summary>Install and verify the server</summary>
+<p>Check Docker and Python, start the services and test the API. Change the initial password locally. <a href="#server">Install the server</a></p></details>
+<details data-scope="desktop"><summary>Connect a desktop agent</summary>
+<p>Register the computer and choose the matching macOS, Windows or Linux X11 package. <a href="#agent">Connect an agent</a></p></details>
+<details data-scope="desktop"><summary>Review permissions and test the connection</summary>
+<p>Allow only selected apps and verify the connection without taking work. <a href="#permissions">App access</a></p></details>
+<p class="ai-links"><a href="{agents}configuration.md">Configuration</a> · <a href="{agents}troubleshooting.md">Troubleshooting</a> · <a href="/llms.txt">llms.txt</a></p>
+</article>
+
 <article id="server" data-label="Install the server">
 <h1>Install the server</h1>
 <p>Start the web console and PostgreSQL with Docker Compose. You can install both without an OpenAI key.</p>
