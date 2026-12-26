@@ -98,7 +98,7 @@ On the server, use a macOS or Linux shell, Python 3.9 or later (3.12 recommended
 
 ### Start from source
 
-If you received a source ZIP, extract it and open the directory containing `compose.yaml`. Keep hidden files such as `.env.example`. With repository access, you can instead clone the source.
+If you received a source ZIP, extract it and open the directory containing `compose.yaml`. Keep hidden files such as `.dockerignore`. With repository access, you can instead clone the source.
 
 ```sh
 git clone https://github.com/JohannesBauer98/Relaydesk.git
@@ -107,12 +107,11 @@ cd Relaydesk
 
 For [v0.2.3](https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.3), extract the server source ZIP or run `git switch --detach v0.2.3` in the fresh clone. Use a separate Compose project and an unused local port when testing alongside another installation.
 
-Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration.
+Run the following from the project root. The initializer generates installation-specific credentials under `.relaydesk/`. It preserves existing configuration. The default installation needs no root `.env` file.
 
 ```sh
 docker compose version
 python3 scripts/init.py
-test -e .env || (umask 077 && cp .env.example .env)
 docker compose up --build -d --wait
 docker compose ps -a
 curl -fsS http://127.0.0.1:8787/api/health
@@ -128,7 +127,7 @@ curl -fsS http://127.0.0.1:8787/api/health
 awk -F= '/^BOOTSTRAP_PASSWORD=/{printf "%s",$2}' .relaydesk/app.env | pbcopy
 ```
 
-Keep `.env`, `.relaydesk/`, database backups and resolved Compose configuration private. Distribute only clean source archives. Never copy a configured server checkout to another customer or worker.
+Keep `.relaydesk/`, any local `.env` file, database backups and resolved Compose configuration private. Distribute only clean source archives. Never copy a configured server checkout to another customer or worker.
 
 ### Download the agent
 
@@ -322,7 +321,12 @@ Create individual accounts under **Users**. Role changes and disabling a user in
 
 ## Operations
 
-Set positive integers in `.env` and recreate the app to change capacity.
+Compose uses the defaults in [compose.yaml](compose.yaml). For custom settings,
+supply variables through your deployment environment on every deployment.
+Compose also reads an optional root `.env` file. Keep existing overrides when
+upgrading, especially `COOKIE_SECURE`, SSO settings and `RELAYDESK_PORT`.
+
+To change capacity, set positive integers and recreate the app.
 `RELAYDESK_DB_POOL_SIZE` caps PostgreSQL connections per app process (default 16).
 Budget for all replicas, migrations and administrative access before increasing it.
 `RELAYDESK_INFERENCE_LIMIT` reserves one model slot per running job (default 8).

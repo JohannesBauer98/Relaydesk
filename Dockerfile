@@ -1,6 +1,6 @@
 FROM python:3.12-slim AS packages
 WORKDIR /build
-COPY agent agent
+COPY agent.py ./
 COPY scripts scripts
 COPY docs/operations/diagnostics.md docs/operations/
 COPY apps/agent apps/agent

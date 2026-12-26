@@ -6,7 +6,7 @@
 !LICENSE
 !docs/operations/diagnostics.md
 !VERSION
-!agent/__main__.py
+!agent.py
 !scripts/build/build_worker.py
 !scripts/build/package_agents.py
 !apps/agent/agent/**/*.py

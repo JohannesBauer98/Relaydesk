@@ -12,6 +12,6 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: "/infrastructure/docker"
+    directory: "/"
     schedule:
       interval: weekly

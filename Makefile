@@ -37,7 +37,7 @@ check-ui:
 test-ui:
 	NODE_PATH="$(CURDIR)/.relaydesk/ui-tests/node_modules" node tests/smoke/console.cjs
 check-image:
-	docker build -f infrastructure/docker/Dockerfile -t $(CHECK_IMAGE) .
+	docker build -t $(CHECK_IMAGE) .
 test-server: check-image
 	$(RUN_TEST) $(CONTRACTS):ro $(CHECK_IMAGE) python -m unittest discover -s tests/unit/server -t .
 	$(RUN_TEST) $(CONTRACTS):ro $(CHECK_IMAGE) python -m unittest tests.contracts.test_api
@@ -50,7 +50,7 @@ integration:
 
 .PHONY: fmt lint typecheck test-architecture verify
 export PATH := $(CURDIR)/.venv-dev/bin:$(PATH)
-SOURCES = apps packages agent host scripts tests
+SOURCES = apps packages agent.py host.py scripts tests
 fmt:
 	ruff format $(SOURCES)
 lint:

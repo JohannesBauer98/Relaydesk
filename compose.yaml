@@ -18,9 +18,7 @@ services:
       retries: 30
   migrate:
     logging: *log
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile
+    build: .
     volumes:
       - diagnostics:/app/diagnostics
     command: ["python", "-m", "server.migrate"]
@@ -39,9 +37,7 @@ services:
       OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
   app:
     logging: *log
-    build:
-      context: .
-      dockerfile: infrastructure/docker/Dockerfile
+    build: .
     restart: unless-stopped
     env_file:
       - ${RELAYDESK_CONFIG:-.relaydesk}/runtime.env
