@@ -75,6 +75,65 @@ class ReleaseTests(unittest.TestCase):
             website(write=True)
         self.assertIn("/apps/agent/README.md", home.read_text())
 
+    def test_changelog_release_rollover_and_drift(self):
+        for name in ("CHANGELOG.md", "CHANGELOG.de.md", "README.md"):
+            (self.folder / name).write_bytes(Path(name).read_bytes())
+        for page in Path("apps/website").rglob("*.html"):
+            dest = self.folder / page
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(page.read_bytes())
+        os.chdir(self.folder)
+        website = self.sync["website"]
+        home = Path("apps/website/index.html")
+        original = home.read_text()
+        home.write_text(original.replace("/changelog/", "/missing/"))
+        with self.assertRaisesRegex(ValueError, "Missing changelog links"):
+            website()
+        home.write_text(original)
+        readme = Path("README.md")
+        title = readme.read_text()
+        readme.write_text(title + "\n## What's new in 1.0.0\n")
+        with self.assertRaisesRegex(ValueError, "release notes"):
+            website()
+        readme.write_text(title)
+        sync = self.sync["sync_changelog"]
+        en, de = Path("CHANGELOG.md"), Path("CHANGELOG.de.md")
+        release = "https://github.com/JohannesBauer98/Relaydesk/releases/tag/v99.0.0"
+        heading = f"## [99.0.0]({release}) — 2027-01-01"
+        en.write_text(
+            en.read_text().replace("## [", f"{heading}\n\n- A & <B>\n\n## [", 1)
+        )
+        with self.assertRaisesRegex(ValueError, "Missing changelog translation"):
+            sync("99.0.0")
+        de.write_text(de.read_text().replace("## ", "## 99.0.0\n\n- Neu\n\n## ", 1))
+        with self.assertRaisesRegex(ValueError, "stale"):
+            sync("99.0.0")
+        sync("99.0.0", write=True)
+        sync("99.0.0")
+        html = Path("apps/website/en/changelog/index.html").read_text()
+        self.assertIn("A &amp; &lt;B&gt;", html)
+        self.assertIn(f"/releases/tag/v{self.version}", html)
+        self.assertEqual(html.count("<small>Latest</small>"), 1)
+        self.assertIn('href="/changelog/"', html)
+        good = en.read_text()
+        for old, new, error in [
+            ("# Changelog", "History", "structure"),
+            (heading, "## Next", "heading"),
+            ("- A & <B>", "No bullet", "bullets"),
+            ("- A & <B>", "- One\n\n- Two", "upgrade note"),
+            (release, release + "1", "release link"),
+            ("- A & <B>", "- More\n- Items", "translation"),
+            ("- A & <B>", "- [Bad](javascript:alert)", "Unsupported"),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                en.write_text(good.replace(old, new))
+                sync("99.0.0")
+        en.write_text(good)
+        with self.assertRaisesRegex(ValueError, "newest"):
+            sync(self.version)
+        with self.assertRaisesRegex(ValueError, "Invalid changelog link"):
+            sync.__globals__["inline"]("[Outside](../secret)")
+
     def test_source_packaging_rejects_missing_sources_and_links(self):
         with self.assertRaises(FileNotFoundError):
             package_agents.build(self.folder, set())

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Relaydesk Release Notes"
+  short_description: "Write bilingual changelogs for Relaydesk releases"
