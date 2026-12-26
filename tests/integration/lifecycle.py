@@ -28,7 +28,7 @@ class EndToEnd(unittest.TestCase):
             "macos": "apps/agent/native/macos/build.sh",
             "windows": "apps/agent/native/windows/Relaydesk.csproj",
             "linux": "apps/agent/native/linux/relaydesk-agent",
-            "cli": "agent/__main__.py",
+            "cli": "agent.py",
         }.items():
             with owner.opener.open(f"{URL}/api/{download}{target}?source=true", timeout=10) as response:
                 self.assertEqual(response.headers.get_filename(), f"Relaydesk-{target}-source.zip")

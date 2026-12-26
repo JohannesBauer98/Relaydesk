@@ -1,6 +1,8 @@
 """Verify site navigation and downloadable worker archives offline."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
@@ -60,6 +62,14 @@ class DistributionTests(unittest.TestCase):
                     self.subTest(target=target),
                     ZipFile(folder / f"{target}-source.zip") as archive,
                 ):
+                    checkout = folder / target
+                    archive.extractall(checkout)
+                    result = subprocess.run(
+                        [sys.executable, "-E", "-S", "-m", "agent", "--help"],
+                        cwd=checkout, capture_output=True, text=True, timeout=10,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("--token-file", result.stdout)
                     names = archive.namelist()
                     self.assertEqual(len(names), len(set(names)))
                     self.assertEqual(
@@ -67,7 +77,7 @@ class DistributionTests(unittest.TestCase):
                         dict(version=version, source=True, target=target),
                     )
                     for file in (
-                        "agent/__main__.py",
+                        "agent.py",
                         "packages/relaydesk_client/api.py",
                         "packages/relaydesk_diagnostics/__init__.py",
                         "apps/agent/agent/runtime/worker.py",

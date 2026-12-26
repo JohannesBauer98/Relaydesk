@@ -1,14 +1,14 @@
 # Repository map
 
 The five applications live in `apps/`. Each Python process has an importable
-package under its application directory. The root `agent/` and `host/`
-directories are launchers for uninstalled checkouts. Only the two outbound
+package under its application directory. The root `agent.py` and `host.py`
+files launch the local packages without installation. Only the two outbound
 processes use `packages/relaydesk_client/`.
 
 The server serves `apps/console/`. Deploy the independent public site from
 `apps/website/`. Update external hosting settings that still point to
-`src/website/`. Compose uses `infrastructure/docker/Dockerfile` with the
-repository root as its build context. Keep operator commands in `scripts/`,
+`src/website/`. Compose uses the root `Dockerfile` and builds from the
+repository root. Keep operator commands in `scripts/`,
 archive builders in `scripts/build/`, checks in `scripts/checks/` and
 version synchronization in `scripts/release/`.
 

@@ -153,7 +153,7 @@
               <small>Server · Docker Compose</small>
             </div>
             <p>
-              Komplettes Paket mit Dockerfile, compose.yaml, .env.example und
+              Komplettes Paket mit Dockerfile, compose.yaml und
               Startskript.
             </p>
             <a
@@ -236,7 +236,6 @@
         <pre>
 docker compose version
 python3 scripts/init.py
-test -e .env || (umask 077 &amp;&amp; cp .env.example .env)
 docker compose up --build -d --wait
 docker compose ps -a
 curl -fsS http://127.0.0.1:8787/api/health</pre

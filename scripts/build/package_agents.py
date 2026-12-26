@@ -8,7 +8,7 @@ COMMON = [
     "LICENSE",
     "docs/operations/diagnostics.md",
     "VERSION",
-    "agent/__main__.py",
+    "agent.py",
     "apps/agent/agent/**/*.py",
     "apps/agent/requirements/*.txt",
     "apps/agent/README.md",

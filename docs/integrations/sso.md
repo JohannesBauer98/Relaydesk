@@ -28,7 +28,7 @@ Tenant-specific Entra issuers work directly. For another trusted OIDC issuer, th
 
 ### Deployment configuration
 
-Set these variables in the server's ignored `.env` file or your deployment's secret injection system. Replace the placeholders. Use the tenant GUID in lower case. Relaydesk rejects the Entra aliases `common`, `organizations` and `consumers`.
+Supply these variables to Compose through your deployment’s secret injection system or an optional, protected `.env` file in the project root. Replace the placeholders. Use the tenant GUID in lower case. Relaydesk rejects the Entra aliases `common`, `organizations` and `consumers`.
 
 ```dotenv
 COOKIE_SECURE=true

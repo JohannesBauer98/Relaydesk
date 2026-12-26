@@ -8,8 +8,8 @@ fixture tests install the Pillow version in apps/agent/requirements/desktop.txt
 into the same environment. No live desktop or API key is needed.
 
 Application code lives under `apps/` and `packages/`. Keep imports such as `from agent`
-and `from server` unchanged. The checkout launchers in `agent/` and
-`host/` preserve `python -m agent` and `python -m host` without installation.
+and `from server` unchanged. The checkout launchers in `agent.py` and
+`host.py` preserve `python -m agent` and `python -m host` without installation.
 For direct imports outside Make, install with `python -m pip install -e .`
 in your virtual environment. Install runtime dependencies separately for
 the component you use. Update scripts that reference source files to use

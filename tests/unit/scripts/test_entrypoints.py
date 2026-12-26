@@ -25,11 +25,12 @@ class EntryPoints(unittest.TestCase):
         for name in ("agent", "host"):
             with (
                 self.subTest(name=name),
-                patch.dict(sys.modules, {name: None}),
+                patch.dict(sys.modules),
                 patch.object(sys, "path", sys.path.copy()),
                 patch("runpy.run_module") as launch,
             ):
-                runpy.run_path(f"{name}/__main__.py")
+                sys.modules.pop(name, None)
+                runpy.run_path(f"{name}.py", run_name="__main__")
                 launch.assert_called_once_with(
                     name, run_name="__main__", alter_sys=True
                 )
@@ -38,6 +39,20 @@ class EntryPoints(unittest.TestCase):
                     [str(self.root / "apps" / name), str(self.root / "packages")],
                 )
                 self.assertNotIn(name, sys.modules)
+
+    def test_checkout_imports_resolve_to_packages(self):
+        for name in ("agent", "host"):
+            with (
+                self.subTest(name=name),
+                patch.dict(sys.modules),
+                patch.object(sys, "path", sys.path.copy()),
+            ):
+                sys.modules.pop(name, None)
+                sys.path.insert(0, str(self.root))
+                package = __import__(name)
+                expected = self.root / "apps" / name / name
+                self.assertEqual(Path(package.__file__), expected / "__init__.py")
+                self.assertIs(package, sys.modules[name])
 
     def test_freezer_options_follow_target(self):
         for platform, identity in [
