@@ -3,6 +3,7 @@ from server.core.controls import controls
 from .core.audit import audit
 from .core.database import pool
 from .runs.approvals import expire
+from .runs.previews import discard_closed
 from .runs.lifecycle import interrupt
 
 
@@ -13,6 +14,13 @@ def cleanup():
             "status='running' AND (expires<=now() OR deadline<=now())",
             (),
             "Lease expired. Check the target before rerunning.",
+        )
+        interrupt(
+            c,
+            "status='awaiting_approval' AND (lease IS NULL OR expires IS NULL OR expires<=now())",
+            (),
+            "Desktop disconnected while awaiting approval. Start a new run.",
+            status="cancelled",
         )
         if controls.queue_seconds:
             interrupt(
@@ -26,6 +34,7 @@ def cleanup():
 
         reconcile(c, "system")
         expire(c)
+        discard_closed(c)
         c.execute("DELETE FROM sso_logins WHERE expires<now()")
         for row in c.execute(
             """UPDATE sessions SET enrollment=NULL,enroll_until=NULL WHERE enroll_until<=now()

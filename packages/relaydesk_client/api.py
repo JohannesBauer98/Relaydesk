@@ -34,6 +34,18 @@ class Api(Transport):
     def report_action(self, payload):
         require(self.post("action", payload).get("ok") is True)
 
+    def pause(self, auth, result, image):
+        status = self.post("pause", {**auth, "result": result, "image": image}).get("status")
+        require(status in ("awaiting_approval", "failed"))
+        return status
+
+    def continuation(self, auth):
+        reply = self.post("continuation", auth)
+        require(reply.get("status") in ("running", "waiting", "stopped"))
+        if reply["status"] == "running":
+            require(type(reply.get("timeout")) is int and 0 < reply["timeout"] <= 1800)
+        return reply
+
     def finish(self, payload):
         status = self.post("finish", payload).get("status")
         require(status in ("failed", "pending", "succeeded"))

@@ -13,7 +13,7 @@ module.exports = async function commandContracts(browser) {
       id: 8, actor: "requester", agent_id: 3, input: "Review", status: "awaiting_approval",
       approval: {
         requester: 7, stage: 1, fingerprint: "fixture", proposal: "Draft", apps: ["Reader"],
-        rule: { mode: "desktop", action: "Example", instructions: "Review",
+        rule: { mode: "continue", action: "Example", instructions: "Review",
           on_timeout: "escalate", reviewers: ["user:1"], escalators: ["user:1"], recipients: ["user:3"] },
       },
     }],

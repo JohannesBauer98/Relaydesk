@@ -39,7 +39,7 @@ function fields(d) {
   rows.set("Expected result", d.plan.result || "");
   for (const [label, value] of runSummary(d)) rows.set(label, value);
   for (const [key, value] of Object.entries(d.approval || {})) {
-    rows.set("Required approval · " + key.replaceAll("_"," "), Array.isArray(value) ? value.join(", ") : String(value));
+    rows.set("Required approval · " + key.replaceAll("_"," "), key === "steps" ? value.map(s => s.name + " · " + s.instructions).join("\n") : Array.isArray(value) ? value.join(", ") : String(value));
   }
   return rows;
 }

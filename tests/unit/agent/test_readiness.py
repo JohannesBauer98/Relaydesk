@@ -75,7 +75,7 @@ class ReadinessTests(unittest.TestCase):
             api.return_value.claim.return_value = {"job": None}
             self.assertEqual(main(), 0)
         api.return_value.claim.assert_called_once_with(
-            {"agent_version": VERSION, "platform": "macos", "mode": "desktop", "readiness": "locked"}
+            {"approval_pause": True, "agent_version": VERSION, "platform": "macos", "mode": "desktop", "readiness": "locked"}
         )
 
     @patch("sys.argv", ["agent", "--managed-apps", "--allow-app", "/bin/editor", "--once"])

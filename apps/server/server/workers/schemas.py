@@ -16,6 +16,7 @@ class VersionedAgent(BaseModel):
 
 
 class Poll(VersionedAgent):
+    approval_pause: StrictBool = False
     path_filter: bool = Field(default=False, strict=True)
     readiness: Readiness | None = None
     desktop_readiness: Readiness | None = None
@@ -27,6 +28,11 @@ class Poll(VersionedAgent):
 class Lease(BaseModel):
     id: int
     lease: str = Field(max_length=100)
+
+
+class Pause(Lease):
+    result: str = Field(min_length=1, max_length=12000)
+    image: str = Field(max_length=policy.MAX_IMAGE_CHARS)
 
 
 class Finish(Lease):

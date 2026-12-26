@@ -49,6 +49,8 @@ export function poolSummary(machines, flow) {
 function blockedReason(a, flow) {
   if (!a.enabled) return "Disabled";
   if (a.busy && a.online) return "Busy";
+  if ((flow?.approval || flow?.approval_preview) && a.approval_pause === false)
+    return "Agent update required for approvals";
   if (a.online && a.compatible === false) return "Update required";
   const power = powerFor(a);
   if (power?.phase === "stopping") return "Stopping";

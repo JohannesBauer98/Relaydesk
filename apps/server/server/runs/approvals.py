@@ -9,8 +9,11 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, model_validator
 
 from server.core.audit import audit
+from server.core.controls import controls
 from server.core.database import digest, one, pool
 from server.core.schemas import Label
+
+from . import previews
 
 Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
 Principal = Annotated[
@@ -18,9 +21,15 @@ Principal = Annotated[
 ]
 
 
+class NextStep(BaseModel, extra="forbid", str_strip_whitespace=True):
+    name: Label
+    instructions: str = Field(min_length=1, max_length=4000)
+
+
 class Approval(BaseModel, extra="forbid", str_strip_whitespace=True):
     action: Label
-    mode: Literal["simulate", "desktop"]
+    mode: Literal["continue"]
+    steps: list[NextStep] = Field(default_factory=list, max_length=99)
     instructions: str = Field(min_length=1, max_length=4000)
     reviewers: list[Principal] = Field(min_length=1, max_length=50)
     minutes: Minutes
@@ -32,12 +41,18 @@ class Approval(BaseModel, extra="forbid", str_strip_whitespace=True):
 
     @model_validator(mode="after")
     def consistent(self):
+        if len(continuation_text(self.model_dump())) > 4000:
+            raise ValueError("Limit approved instructions to 4000 characters")
         if self.on_timeout == "escalate":
             if not self.recipients or set(self.recipients).intersection(self.reviewers):
                 raise ValueError("Choose distinct escalation recipients")
         elif self.recipients or self.escalators:
             raise ValueError("Unexpected escalation settings")
         return self
+
+
+def continuation_text(rule):
+    return "\n\n".join([rule["instructions"], *(s["instructions"] for s in rule.get("steps", []))])
 
 
 class Decision(BaseModel, extra="forbid", str_strip_whitespace=True):
@@ -157,7 +172,7 @@ def pin(c, rid):
     )
 
 
-def prepare(c, rid, steps):
+def prepare(c, rid, steps, image):
     ctx = context(c, rid)
     before = {k: v for k, v in ctx.items() if k != "result"}
     if (
@@ -168,7 +183,7 @@ def prepare(c, rid, steps):
         ).fetchone()
     ):
         c.execute(
-            "UPDATE runs SET status='failed',result='',error='Preparation context changed.' WHERE id=%s",
+            "UPDATE runs SET status='failed',result='',lease=NULL,history='[]',finished_at=now(),error='Preparation context changed.' WHERE id=%s",
             (rid,),
         )
         audit(
@@ -177,12 +192,12 @@ def prepare(c, rid, steps):
         )
         return {"status": "failed"}
     rule = ctx["rule"]
-    if rule["mode"] == "desktop" and steps >= one(
+    if steps >= one(
         c, "SELECT max_steps FROM workflows WHERE id=%s", ctx["workflow_id"]
     )["max_steps"]:
         reason = "Preparation used the entire decision budget."
         c.execute(
-            "UPDATE runs SET status='failed',result='',error=%s WHERE id=%s", (reason, rid)
+            "UPDATE runs SET status='failed',result='',lease=NULL,history='[]',finished_at=now(),error=%s WHERE id=%s", (reason, rid)
         )
         audit(
             c, "system", "run.failed", rid, reason=reason,
@@ -204,7 +219,7 @@ def prepare(c, rid, steps):
     )
     row = one(
         c,
-        """UPDATE runs SET status='awaiting_approval',finished_at=NULL,expires=NULL,
+        """UPDATE runs SET status='awaiting_approval',finished_at=NULL,action_cursor=0,
         approval=%s::jsonb || jsonb_build_object('remaining',floor(extract(epoch from deadline-clock_timestamp()))::int),
         deadline=NULL, approval_until=clock_timestamp()+%s*interval '1 minute'
         WHERE id=%s RETURNING approval_until""",
@@ -221,8 +236,8 @@ def prepare(c, rid, steps):
         until=row["approval_until"].isoformat(),
         outcome="requested",
     )
-    # Keep the existing agent acknowledgement. The preparation lease is complete.
-    return {"status": "pending"}
+    previews.remember(rid, g["fingerprint"], image)
+    return {"status": "awaiting_approval"}
 
 
 def current_context(c, r):
@@ -246,7 +261,7 @@ def current_context(c, r):
 
 def stop(c, r, reason, actor="system", status="approval_expired"):
     c.execute(
-        """UPDATE runs SET status=%s,error=%s,finished_at=clock_timestamp()
+        """UPDATE runs SET status=%s,error=%s,finished_at=clock_timestamp(),lease=NULL,history='[]'
         WHERE id=%s""",
         (status, reason, r["id"]),
     )
@@ -293,6 +308,7 @@ def expire(c):
         g = r["approval"]
         if (
             r["status"] == "awaiting_approval"
+            and "approved_by" not in g
             and g["stage"] == 1
             and g["rule"]["on_timeout"] == "escalate"
         ):
@@ -308,6 +324,8 @@ def decide(rid, data, u):
         g = r["approval"]
         if (
             r["status"] != "awaiting_approval"
+            or not r["lease"] or "approved_by" in g
+            or g["rule"]["mode"] != "continue"
             or g["stage"] != data.stage
             or g["fingerprint"] != data.fingerprint
         ):
@@ -318,7 +336,7 @@ def decide(rid, data, u):
         if not current_context(c, r):
             raise HTTPException(409, "Context changed. Cancel and prepare a new run.")
         r["instant"] = one(c, "SELECT clock_timestamp() AS t")["t"]
-        if r["instant"] >= r["approval_until"]:
+        if r["instant"] >= r["approval_until"] or r["instant"] >= r["expires"]:
             raise HTTPException(410, "Review window closed")
         actor = u["username"]
         if data.decision == "escalate":
@@ -328,58 +346,49 @@ def decide(rid, data, u):
                 raise HTTPException(422, "Enter a rejection reason")
             stop(c, r, data.reason, actor, "action_rejected")
         else:
+            if g["remaining"] < 1:
+                raise HTTPException(409, "Execution budget exhausted")
             g["approved_by"] = u["id"]
             g["approver"] = actor
             event(c, actor, rid, g, "approved", outcome="approved")
-            if g["rule"]["mode"] == "simulate":
-                # The receipt is the entire simulated effect. No external I/O.
-                g["receipt"] = f"SIM-{rid}"
-                result = one(
-                    c,
-                    """UPDATE runs SET approval=%s,result=%s,finished_at=clock_timestamp(),
-                    status=CASE WHEN (SELECT require_approval FROM workflows WHERE id=workflow_id)
-                    THEN 'pending' ELSE 'succeeded' END WHERE id=%s RETURNING status""",
-                    Jsonb(g),
-                    g["receipt"],
-                    rid,
-                )
-                event(c, "system", rid, g, "consumed", receipt=g["receipt"])
-                audit(c, "system", "run." + result["status"], rid)
-            else:
-                if g["remaining"] < 1:
-                    raise HTTPException(409, "Execution budget exhausted")
-                c.execute(
-                    "UPDATE runs SET approval=%s,status='queued' WHERE id=%s",
-                    (Jsonb(g), rid),
-                )
-                audit(c, "system", "run.queued", rid, phase="approved")
+            # Keep the desktop reserved until the original lease acknowledges the decision.
+            c.execute("UPDATE runs SET approval=%s WHERE id=%s", (Jsonb(g), rid))
         return one(c, "SELECT id,status FROM runs WHERE id=%s", rid)
 
 
-def resume(c, job):
-    r = one(c, "SELECT * FROM runs WHERE id=%s", job["id"])
+def resume(c, rid, aid, lease):
+    r = c.execute(
+        """SELECT * FROM runs WHERE id=%s AND agent_id=%s AND lease=%s
+           AND status='awaiting_approval' AND expires>clock_timestamp() FOR UPDATE""",
+        (rid, aid, lease),
+    ).fetchone()
+    if not r:
+        return {"status": "stopped"}
     g = r["approval"]
-    uid = g["approved_by"]
-    if not current_context(c, r) or "approve" not in rights(
-        g, identities(c, r["workspace_id"], uid)
+    if not (uid := g.get("approved_by")):
+        return {"status": "waiting"}
+    if (
+        controls.simulation_only
+        or g["rule"]["mode"] != "continue"
+        or not current_context(c, r)
+        or "approve" not in rights(g, identities(c, r["workspace_id"], uid))
     ):
         stop(c, r, "Approval context or permissions changed.")
-        return False
-    # Older approvals may already be queued with no decisions left.
-    if job["remaining_steps"] <= 0:
-        stop(c, r, "Decision budget exhausted before dispatch.")
-        return False
-    # Keep the run-wide counter. The proposal lives in the approval snapshot.
+        return {"status": "stopped"}
+    seconds = g["remaining"]
+    if seconds < 1:
+        stop(c, r, "Execution budget exhausted before continuation.")
+        return {"status": "stopped"}
     if not c.execute(
-        """UPDATE runs SET result='',action_cursor=0 WHERE id=%s AND
-        approval_until>clock_timestamp()""",
-        (r["id"],),
+        """UPDATE runs SET result='',status='running',action_cursor=0,
+           deadline=clock_timestamp()+%s*interval '1 second'
+           WHERE id=%s AND expires>clock_timestamp() AND approval_until>clock_timestamp()""",
+        (seconds, rid),
     ).rowcount:
-        stop(c, r, "Approval expired before dispatch.")
-        return False
-    job.update(timeout=g["remaining"], instructions=g["rule"]["instructions"])
-    event(c, "system", r["id"], g, "consumed")
-    return True
+        stop(c, r, "Approval expired before continuation.")
+        return {"status": "stopped"}
+    event(c, f"agent:{aid}", rid, g, "consumed")
+    return {"status": "running", "timeout": seconds}
 
 
 _REQUEST = """id,workflow_id,actor,approval_until,approval->'rule'->>'action' AS action,
@@ -395,6 +404,7 @@ def inbox(c, u):
         c.execute(
             f"""SELECT {_REQUEST}
         FROM runs WHERE status='awaiting_approval' AND approval_until>clock_timestamp()
+        AND expires>clock_timestamp() AND NOT (approval ? 'approved_by')
         AND ((approval->'rule'->(CASE WHEN approval->>'stage'='1' THEN 'reviewers' ELSE 'recipients' END)) ?| %s::text[]
          OR (approval->>'stage'='1' AND approval->'rule'->'escalators' ?| %s::text[]))
         ORDER BY approval_until,id LIMIT 100""",
@@ -406,6 +416,7 @@ def inbox(c, u):
     mine = c.execute(
         f"""SELECT {_REQUEST} FROM runs WHERE status='awaiting_approval'
         AND approval_until>clock_timestamp() AND approval->>'requester'=%s
+        AND expires>clock_timestamp() AND NOT (approval ? 'approved_by')
         ORDER BY approval_until,id LIMIT 100""",
         (str(u["id"]),),
     ).fetchall()

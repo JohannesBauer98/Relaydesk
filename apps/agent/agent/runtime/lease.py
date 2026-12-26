@@ -5,9 +5,15 @@ from relaydesk_client.errors import Stop
 from relaydesk_diagnostics import event
 
 
+class ApprovalEnded(Stop):
+    """The server has already closed the request."""
+
+
 class Lease:
     def __init__(self, api, job, stop_file):
         self.api = api
+        self.pause_for_approval = job.get("pause_for_approval", False)
+        self.notify = lambda _message: None
         self.remaining_steps = job.get("remaining_steps", 30)
         self.loop_detection = job.get("loop_detection", 0)
         self.tracing = job.get("trace_actions", False)
@@ -16,6 +22,27 @@ class Lease:
         self.stop_file = stop_file
         self.halt = threading.Event()
         self.thread = threading.Thread(target=self.monitor, daemon=True)
+
+    def wait_for_approval(self, result, image):
+        self.check()
+        if self.api.pause(self.auth, result, image) != "awaiting_approval":
+            raise ApprovalEnded("Preparation failed.")
+        # Heartbeats and the local stop guard remain active. Only the server
+        # can restore the unused execution time on this exact lease.
+        self.deadline = float("inf")
+        self.notify("Paused · Waiting for approval")
+        while True:
+            self.check()
+            reply = self.api.continuation(self.auth)
+            self.check()
+            if reply["status"] == "stopped":
+                raise ApprovalEnded("Approval closed.")
+            if reply["status"] == "running":
+                self.deadline = time.monotonic() + reply["timeout"]
+                self.pause_for_approval = False
+                self.notify("Running a job")
+                return
+            self.halt.wait(2)
 
     def report(self, phase, **fields):
         if self.tracing:

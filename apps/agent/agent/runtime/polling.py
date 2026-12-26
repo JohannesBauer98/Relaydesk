@@ -38,7 +38,7 @@ def readiness(opts: WorkerOptions, apps=None):
 
 def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
     """Use the same claim, readiness and lease logic for CLI and desktop apps."""
-    poll = {"agent_version": VERSION, "platform": platform, "mode": "desktop"}
+    poll = {"approval_pause": True, "agent_version": VERSION, "platform": platform, "mode": "desktop"}
     if opts.mode is ExecutionMode.FULL_DESKTOP:
         poll["mode"] = "full"
     apps = dict(opts.local_apps)
@@ -115,7 +115,7 @@ def poll_jobs(api, opts, platform, notify=lambda status: None, wait=None):
                     reconcile(opts.revision, inventory)
                     offered = set(apps.values())
                     apps = {k: v for k, v in inventory.items() if v in offered}
-                status = handle(api, opts, job, apps)
+                status = handle(api, opts, job, apps, notify)
                 if opts.once:
                     return status
                 continue

@@ -45,6 +45,11 @@
       ],
       "default": null
     },
+    "approval_pause": {
+      "default": false,
+      "title": "Approval Pause",
+      "type": "boolean"
+    },
     "desktop_readiness": {
       "anyOf": [
         {

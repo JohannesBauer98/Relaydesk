@@ -8,7 +8,7 @@ module.exports = async function approvalInbox(browser) {
   const group = "group:" + "a".repeat(64);
   const team = { key: group, name: "Team <Review>", available: false };
   const rule = {
-    action: "Record the receipt", instructions: "Check the tab title.", mode: "simulate",
+    action: "Read the second title", instructions: "Check the tab title.", mode: "continue",
     reviewers: [group], recipients: [], escalators: [], minutes: 30, on_timeout: "stop",
   };
   const flow = { id: 7, name: "Firefox test", enabled: true, skill_id: 1, agent_ids: [1], approval: rule };

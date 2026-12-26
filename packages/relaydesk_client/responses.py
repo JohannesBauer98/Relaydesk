@@ -29,6 +29,7 @@ def claim(reply):
             and type(job.get("timeout")) is int
             and 0 < job["timeout"] <= 1800
             and job.get("kind") == "computer"
+            and type(job.get("pause_for_approval", False)) is bool
             and type(job.get("trace_actions", False)) is bool
             and (job.get("app_paths") is None or paths(job["app_paths"], 64))
         )

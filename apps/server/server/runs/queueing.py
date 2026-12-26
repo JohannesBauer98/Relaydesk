@@ -31,7 +31,7 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
         raise HTTPException(409, "Workflow disabled")
     if flow["kind"] != "computer":
         raise HTTPException(409, "Retired skill")
-    if controls.simulation_only and (flow["approval"] or {}).get("mode") != "simulate":
+    if controls.simulation_only:
         raise HTTPException(403, "Deployment requires simulated approval")
     # Check after acquiring the workflow and skill locks, in a fresh statement
     # snapshot. Workers execute the live definition, never a historical copy.
@@ -47,6 +47,8 @@ def enqueue(c, wid, data, actor, request_id=None, *, source="manual", retry=None
         ).fetchone():
             raise HTTPException(409, "Workflow changed. Review it before starting a new run.")
     admit(c, wid, flow["workspace_id"], request_id)
+    if flow["approval"] and flow["approval"].get("mode") != "continue":
+        raise HTTPException(409, "Review and replace the old approval before starting a run.")
     if flow["approval"] and not can_route(c, flow["workspace_id"], flow["approval"]):
         # A replay returns the prior run even if its recipients have since lost access.
         if not request_id or not c.execute(

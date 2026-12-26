@@ -28,6 +28,11 @@ export function refreshRunPool() {
   const edit = admin() && location.hash !== "#" + editRoute
     ? link(editRoute, "Edit reviewers", "users") : "";
   const check = routeCheck(workflow?.approval || workflow?.approval_preview, edit);
+  const assigned = workflow?.agent_ids.map(id => find("agents", id)).filter(Boolean);
+  if (!check.blocked && check.html && assigned?.length && assigned.every(a => a.approval_pause === false)) {
+    check.blocked = true;
+    check.html = note("Update an assigned agent to support pausing in the same desktop session.");
+  }
   const status = dlg.querySelector("#run-approval");
   if (status.dataset.report !== check.html) {
     status.dataset.report = check.html;

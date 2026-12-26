@@ -11,6 +11,12 @@ const delay = (g) =>
 
 export function approvalError(g) {
   if (!g) return "";
+  if (g.mode && g.mode !== "continue") return "Replace the old approval before saving.";
+  const steps = g.steps || [];
+  if (steps.some(s => !s.name.trim() || !s.instructions.trim()))
+    return "Give each step after approval a name and instructions.";
+  if ([g.instructions, ...steps.map(s => s.instructions)].join("\n\n").length > 4000)
+    return "Limit instructions after approval to 4000 characters.";
   if (!g.action.trim() || !g.instructions.trim())
     return "Enter the proposed action and instructions.";
   if (!g.reviewers.length) return "Choose at least one reviewer.";
@@ -43,12 +49,14 @@ export function approvalGraph(g, mode, result) {
       <div class="connector"></div>
       <button class="node" data-path="${kind}">${tile(symbol)}<strong>${esc(action)}</strong><span class="sub">${esc(detail)}</span></button>
       <div class="connector"></div>
+      ${kind === "ok" ? (g.steps || []).map((s, i) =>
+        `<button class="node" data-path="ok" data-focus="next-name-${i}">${tile("mouse-pointer-2")}<strong>${esc(s.name || "Untitled step")}</strong><span class="sub">Computer Use</span></button><div class="connector"></div>`).join("") : ""}
       <button class="node end" data-path="${kind === "ok" ? "completion" : kind}"><strong>${esc(end)}</strong><span class="sub">${esc(info)}</span></button></div>`;
   return `<button class="node ${mode === "approval" ? "selected" : ""}" data-path="gate" aria-pressed="${mode === "approval"}">
     ${tile("shield-check")}<span><strong class="step-title">Required approval</strong>
     <span class="sub">${esc(names(g.reviewers) || "Choose reviewers")} · ${g.minutes} min</span></span>${icon("chevron-right")}</button>
     <div class="paths">
-    ${lane("ok", "check", "Approved", g.action, g.mode === "simulate" ? "Simulation only" : "Computer Use", "Completion", result ? "Result review" : "Automatic")}
+    ${lane("ok", "check", "Approved", g.action, g.mode === "continue" ? "Same desktop" : "Review required", "Completion", result ? "Result review" : "Automatic")}
     ${lane("wait", "clock", delay(g), escalates ? "Escalate once" : "Close request", escalates ? names(g.recipients) : "Approval expired", escalates ? "Final review · " + g.final_minutes + " min" : "Stop run", escalates ? "Then stop if unanswered" : "No action executed")}
     ${lane("stop", "x", "Rejected", "Block action", g.notify ? "Notify requester" : "Record reason", "Stop run", "Rejected")}</div>`;
 }
@@ -73,11 +81,19 @@ export function approvalPanel(g) {
     ${picker(g, "reviewers", "Who can approve")}
     <div id="approval-route" aria-live="polite">${routeCheck(g).html}</div>
     <label>Time to approve (minutes)<input id="gate-minutes" data-rule="minutes" type="number" min="1" max="1440" value="${g.minutes}"></label>
-    <div class="outcome ok" id="gate-ok"><div class="title">${icon("check")}Approved</div>
-    <label>Action name<input id="gate-action" data-rule="action" maxlength="100" value="${esc(g.action)}"></label>
-    <label>Execution<select id="gate-mode" data-rule="mode"><option value="simulate">Simulation only</option><option value="desktop" ${g.mode === "desktop" ? "selected" : ""}>New desktop session</option></select></label>
-    <label>${g.mode === "desktop" ? "Approved instructions" : "Simulated action details"}<textarea rows="3" maxlength="4000" id="gate-instructions" data-rule="instructions">${esc(g.instructions)}</textarea></label>
-    <small>${g.mode === "desktop" ? "Authorizes the next task on the same computer, not individual clicks." : "Records a simulated receipt. No external submission."} Earlier steps run before approval. Restrict their access.</small></div>
+    <div class="outcome ok" id="gate-ok"><div class="title">${icon("check")}Continue workflow</div>
+    ${g.mode !== "continue" ? `<p>This older approval cannot run. Review the saved instructions and replace them with a live step.</p>
+      ${note(g.instructions)}<button id="replace-gate">Set up continuation</button>` :
+      `<small>The agent pauses in the current window. These steps run only after approval.</small>
+      <label>Step name<input id="gate-action" data-rule="action" maxlength="100" value="${esc(g.action)}"></label>
+      <label>Instructions<textarea rows="3" maxlength="4000" id="gate-instructions" data-rule="instructions">${esc(g.instructions)}</textarea></label>
+      ${(g.steps || []).map((step, i) => `<div class="next-step">
+        <div class="between"><b>Step ${i + 2}</b><button type="button" class="bare danger" data-remove-next="${i}" aria-label="Remove step ${i + 2}">${icon("trash-2")}</button></div>
+        <label>Step name<input id="next-name-${i}" data-next="${i}" data-field="name" maxlength="100" value="${esc(step.name)}"></label>
+        <label>Instructions<textarea id="next-instructions-${i}" data-next="${i}" data-field="instructions" maxlength="4000" rows="3">${esc(step.instructions)}</textarea></label>
+      </div>`).join("")}
+      ${g.steps?.length >= 99 ? "" : `<button type="button" id="add-next">${icon("plus")}Add step</button>`}`}
+    </div>
     <div class="outcome wait" id="gate-wait"><div class="title">${icon("clock")}<span id="gate-delay">${delay(g)}</span></div>
     <select aria-label="On timeout" id="gate-timeout" data-rule="on_timeout"><option value="stop">Stop run</option><option value="escalate" ${g.on_timeout === "escalate" ? "selected" : ""}>Escalate once</option></select>
     ${
@@ -90,7 +106,7 @@ export function approvalPanel(g) {
     }</div>
     <div class="outcome stop" id="gate-stop"><div class="title">${icon("x")}Rejected</div>
     <select aria-label="On rejection" id="gate-reject" data-rule="notify"><option value="yes">Stop and notify requester</option><option value="no" ${g.notify ? "" : "selected"}>Stop run</option></select></div>
-    <button id="delete-gate" class="danger">Remove approval and action</button></div>`;
+    <button id="delete-gate" class="danger">Remove approval and following steps</button></div>`;
 }
 
 export function bindApproval(root, editor, show, update) {
@@ -103,6 +119,7 @@ export function bindApproval(root, editor, show, update) {
     const path = button.dataset.path;
     if (path === "completion") return show(n + 1);
     open();
+    if (button.dataset.focus) return document.getElementById(button.dataset.focus)?.focus();
     const area = document.getElementById("gate-" + path);
     if (area) {
       area.classList.add("focus");
@@ -113,8 +130,9 @@ export function bindApproval(root, editor, show, update) {
   if (add)
     add.onclick = () => {
       data.approval = {
-        mode: "simulate",
-        action: "New action",
+        mode: "continue",
+        steps: [],
+        action: "Continue on the same desktop",
         instructions: "",
         minutes: 14,
         reviewers: [],
@@ -130,7 +148,7 @@ export function bindApproval(root, editor, show, update) {
   const remove = root.querySelector("#delete-gate");
   if (remove)
     remove.onclick = () => {
-      if (!window.confirm("Remove both the approval and its protected action?"))
+      if (!window.confirm("Remove this approval and every step after it?"))
         return;
       data.approval = null;
       update();
@@ -138,6 +156,23 @@ export function bindApproval(root, editor, show, update) {
     };
   const g = data.approval;
   if (!g) return;
+  const refresh = (field) => {
+    update();
+    open();
+    document.getElementById(field)?.focus();
+  };
+  root.querySelector("#replace-gate")?.addEventListener("click", () => {
+    Object.assign(g, { mode: "continue", action: "", instructions: "", steps: [] });
+    refresh("gate-action");
+  });
+  root.querySelector("#add-next")?.addEventListener("click", () => {
+    (g.steps ??= []).push({ name: "", instructions: "" });
+    refresh("next-name-" + (g.steps.length - 1));
+  });
+  root.querySelectorAll("[data-remove-next]").forEach(b => b.onclick = () => {
+    g.steps.splice(Number(b.dataset.removeNext), 1);
+    refresh("add-next");
+  });
   root.querySelector(".gate-panel")?.addEventListener("input", (e) => {
     const el = e.target,
       field = el.dataset.principal;
@@ -146,6 +181,7 @@ export function bindApproval(root, editor, show, update) {
         el.closest("details").querySelectorAll(":checked"),
         (i) => i.value,
       );
+    else if (el.dataset.next !== undefined) g.steps[el.dataset.next][el.dataset.field] = el.value;
     else if (el.dataset.rule)
       g[el.dataset.rule] =
         el.type === "number"

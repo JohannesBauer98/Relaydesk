@@ -14,7 +14,7 @@ function reviewers(r) {
 }
 
 function execution(rule) {
-  return rule.mode === "desktop" ? "New desktop session" : "Simulation only";
+  return rule.mode === "simulate" ? "Past simulation" : rule.mode === "desktop" ? "Past desktop task" : "Same desktop";
 }
 
 export function approvalFacts(r) {
@@ -48,7 +48,7 @@ function context(r) {
 export function approvalProgress(r) {
   const g = r.approval;
   const waiting = r.status === "awaiting_approval";
-  const simulated = g.rule.mode === "simulate";
+  const simulated = !!g.receipt;
   const finished = g.receipt || ["succeeded", "pending", "approved", "rejected"].includes(r.status);
   const errors = {
     action_rejected: "Rejected", approval_expired: "Expired", cancelled: "Cancelled",
@@ -61,20 +61,50 @@ export function approvalProgress(r) {
     ? reviewers(r).mine ? "Your decision" : g.stage === 2 ? "Escalated" : "Waiting"
     : error || "Closed";
   const end = finished ? simulated ? "Recorded" : "Completed"
-    : waiting ? "Waiting" : !g.approved_by ? "Not started"
+    : waiting ? g.approved_by ? "Resuming" : "Paused" : !g.approved_by ? "Not started"
       : error || (r.status === "running" ? "Running" : "Queued");
   return `<ol class="approval-progress" aria-label="Run progress">
     ${phase("check", "green", "Preparation", "Completed")}
     ${phase(g.approved_by ? "check" : waiting ? "clock-3" : "x",
       g.approved_by ? "green" : waiting ? "gold" : "red", "Approval", decision)}
     ${phase(finished ? "check" : waiting ? "lock-keyhole" : error ? "ban" : "monitor",
-      finished ? "green" : waiting ? "idle" : error ? "red" : "blue", simulated ? "Receipt" : "Desktop task", end)}
+      finished ? "green" : waiting ? "idle" : error ? "red" : "blue", simulated ? "Receipt" : "Continue workflow", end)}
   </ol>`;
 }
 
 function proposal(g) {
-  return `<h3>${esc(g.rule.action)}</h3>${textBlock(g.rule.instructions)}
-    <h3>Preparation result</h3>${textBlock(g.proposal)}`;
+  const steps = [{ name: g.rule.action, instructions: g.rule.instructions }, ...(g.rule.steps || [])];
+  return `<h3>Preparation result</h3>${textBlock(g.proposal)}
+    <h3>After approval</h3><ol class="approved-steps">${steps.map(step =>
+      `<li><strong>${esc(step.name)}</strong>${textBlock(step.instructions)}</li>`).join("")}</ol>`;
+}
+
+function sessionSummary(r) {
+  const agent = find("agents", r.agent_id);
+  const connected = agent?.online && agent?.enabled;
+  const rows = [
+    ["Desktop session", connected ? "Connected" : "Disconnected"],
+    ["Execution", r.approval.approved_by ? "Resuming" : "Paused"],
+    ["Time remaining", "—", "approval-clock"],
+  ];
+  return `<div class="approval-session" data-until="${esc(r.approval_until)}">${details(rows)}</div>`;
+}
+
+let clock;
+export function bindApprovalClock() {
+  clearInterval(clock);
+  const target = document.getElementById("approval-clock");
+  if (!target) return;
+  const until = Date.parse(target.closest("[data-until]").dataset.until);
+  if (!Number.isFinite(until)) return;
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const pad = n => String(n).padStart(2, "0");
+    target.textContent = pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
+    if (!seconds || !target.isConnected) clearInterval(clock);
+  };
+  clock = setInterval(tick, 1000);
+  tick();
 }
 
 export function approvalDetail(r) {
@@ -82,16 +112,21 @@ export function approvalDetail(r) {
   if (!g) return "";
   const actions = [];
   let message = "";
-  if (r.status === "awaiting_approval") {
-    const assigned = reviewers(r);
+  const paused = r.status === "awaiting_approval";
+  const assigned = reviewers(r);
+  const canPreview = paused && !g.approved_by && (assigned.mine || g.requester === session.me.id ||
+    (g.stage === 1 && g.rule.escalators?.some(k => session.state.approval_keys?.includes(k))));
+  if (paused && g.approved_by) {
+    message = approvalNotice("Approved", "Waiting for the original agent to resume.", "green");
+  } else if (paused) {
     if (assigned.mine) {
       actions.push(
         btn("rejectAction:" + r.id, "Reject", "x", "danger"),
-        btn("approveAction:" + r.id, "Approve action", "check", "primary"),
+        btn("approveAction:" + r.id, "Approve & continue", "check", "primary"),
       );
       if (g.requester === session.me.id)
         message = approvalNotice("You can approve your own request",
-          "You are an assigned reviewer for this action.", "green");
+          "Check the preparation result and the steps that will run in this window.", "green");
     } else if (assigned.available) {
       message = approvalNotice("Waiting for " + assigned.names,
         "Only assigned reviewers can approve or reject at this stage.");
@@ -110,7 +145,9 @@ export function approvalDetail(r) {
   return `<section class="approval-card">
     <div class="between"><h2>${icon("shield-check")}Required approval</h2>
       ${tag(execution(g.rule), "approval-mode", g.rule.mode === "simulate" ? "flask-conical" : "monitor")}</div>
-    ${message}${proposal(g)}
+    ${paused ? sessionSummary(r) : ""}${message}
+    ${canPreview ? btn("approvalPreview:" + r.id, "View last screenshot", "image") : ""}
+    ${proposal(g)}
     <details><summary>Execution details</summary>${details(context(r))}</details>
     ${actions.length ? `<div class="buttons">${actions.join("")}</div>` : ""}
   </section>`;
@@ -118,11 +155,11 @@ export function approvalDetail(r) {
 
 export function decideApproval(id, decision) {
   const r = find("runs", id) || view.outsideRun;
-  if (!r?.approval || r.id !== id || r.status !== "awaiting_approval")
+  if (!r?.approval || r.approval.approved_by || r.id !== id || r.status !== "awaiting_approval")
     throw new Error("Refresh this run.");
   const { fingerprint, stage, rule } = r.approval;
   const label = {
-    approve: "Approve action",
+    approve: "Approve & continue",
     reject: "Reject action",
     escalate: "Escalate now",
   }[decision];
@@ -139,9 +176,7 @@ export function decideApproval(id, decision) {
         : note(
             decision === "escalate"
               ? "Close this request and start final review now."
-              : rule.mode === "desktop"
-                ? "This authorizes a desktop task. Check the target before approving."
-                : "This will record a simulated receipt only.",
+              : "The agent will continue in this window. Check the target and all following steps before approving.",
           )),
     decision === "approve" ? "Confirm approval" : label,
     async (values) => {

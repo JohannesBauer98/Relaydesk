@@ -31,7 +31,7 @@ module.exports = async function workflowBoundaries(browser) {
   assert.match(gate.graph, /Pay &lt;b&gt;/);
   assert.match(gate.graph, /No decision after 1 minute</);
   assert.match(gate.panel, /No eligible workspace reviewers/);
-  assert.match(gate.panel, /Approved instructions/);
+  assert.match(gate.panel, /Set up continuation/);
 
   const history = await page.evaluate(async () => {
     const { historyPanel, comparison } = await import("/features/workflows/versions.js");

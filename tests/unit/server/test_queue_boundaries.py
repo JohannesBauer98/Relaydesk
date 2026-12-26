@@ -94,10 +94,10 @@ class QueueBoundaries(unittest.TestCase):
 
     def test_review_expiry_and_exhaustion(self):
         grant = dict(
-            stage=1, fingerprint="fixture", remaining=0, rule=dict(mode="desktop")
+            stage=1, fingerprint="fixture", remaining=0, rule=dict(mode="continue")
         )
         row = dict(
-            id=5, status="queued", approval=grant, approval_until=10, workspace_id=1
+            id=5, status="queued", lease="active", expires=20, approval=grant, approval_until=10, workspace_id=1
         )
         self.result.fetchall.return_value = [row]
         with patch.object(approvals, "stop") as stop:
@@ -232,7 +232,7 @@ class QueueBoundaries(unittest.TestCase):
             openai_model="sample",
             approval=None,
             input="sample",
-            history=[],
+            phase="execution", history=[],
         )
         self.result.fetchone.return_value = job
         with (

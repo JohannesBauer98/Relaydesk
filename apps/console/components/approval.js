@@ -26,6 +26,9 @@ export function approvalNotice(title, description, kind = "", action = "") {
 
 export function routeCheck(rule, edit = "") {
   if (!rule) return { blocked: false, html: "" };
+  if (rule.mode && rule.mode !== "continue")
+    return { blocked: true, html: approvalNotice("Review this older workflow",
+      "Replace its old approval with steps for the same desktop before running it.", "gold", edit) };
   const first = assignments(rule.reviewers, rule);
   const later = rule.on_timeout === "escalate" && assignments(rule.recipients, rule).available;
   if (!first.available) {
@@ -36,7 +39,6 @@ export function routeCheck(rule, edit = "") {
           "Assign a person or group with active review access before starting a run.", "gold", edit) };
   }
   const title = first.mine ? "You can approve this run" : "Approval required";
-  const mode = rule.mode === "simulate" ? "Simulation only" : "New desktop session";
   return { blocked: false, html: approvalNotice(title,
-    `${first.names} · ${rule.minutes} min · ${mode}`, "green") };
+    `${first.names} · ${rule.minutes} min · Same desktop reserved`, "green") };
 }

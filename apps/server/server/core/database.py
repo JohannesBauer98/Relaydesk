@@ -29,9 +29,9 @@ RUN_DETAIL = RUN + """,CASE WHEN status='failed' THEN
  (SELECT child.id FROM runs child WHERE child.workflow_id=runs.workflow_id
   AND child.request_id='@retry:' || runs.id) END AS retry_id"""
 USER = "id,username,role,enabled,sso"
-AGENT = """id,name,platform,enabled,last_seen,poll_mode,
+AGENT = """id,name,platform,approval_pause,enabled,last_seen,poll_mode,
  coalesce(enabled AND last_seen > now()-interval '30 seconds',false) AS online,
- EXISTS(SELECT FROM runs r WHERE r.agent_id=agents.id AND status='running') AS busy"""
+ EXISTS(SELECT FROM runs r WHERE r.agent_id=agents.id AND status IN ('running','awaiting_approval')) AS busy"""
 FLOW = """id,name,(SELECT max(version) FROM workflow_versions WHERE workflow_id=workflows.id) AS version,approval,app_paths,skill_id,enabled,salt IS NOT NULL AS webhook,require_approval,timeout,max_steps,loop_detection,
  (SELECT jsonb_build_object('enabled',true,'cron',cron,'timezone',timezone,
    'input',input,'next_at',next_at,'error',error) FROM schedules WHERE workflow_id=workflows.id) AS schedule,
