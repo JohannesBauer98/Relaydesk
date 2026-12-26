@@ -91,6 +91,8 @@ For capacity planning divide peak jobs/hour × mean occupied seconds by 3600 × 
 
 ## Audit history
 
+Local sign-in asks for an authenticator or recovery code only after a correct password for an account with MFA enabled. The prompt leaves the failed-attempt count unchanged. A wrong password or invalid code records `login.failed`. Only completed sign-ins record `login` and create a session.
+
 For workflow email changes, `email.saved` records the workflow ID, input mode and whether the connection or secret changed. `email.removed` and `workflow.deleted` also cover removal of the associated private feed. Credentials and message contents stay out of these records.
 
 Open **Runs** to search the entire history by run ID (for example, `#123`), workflow, computer or user. Combine status, source and date filters. Date ranges include today in your browser’s time zone. **Started** shows the creation time marked **Created** when a run has no start time. Select a column heading to sort, choose 10, 25, 50, 100 or 250 rows per page and use the page numbers to browse. Choose **Details** to inspect a run. The timeline orders receipts by database ID. Expand a row to compare UTC timestamps, actor, step and request ID. **OpenAI requests** isolates API attempts and their outcomes. Check **Refresh** for late results. A model decision can arrive after cancellation. Only an agent receipt indicates local execution. A successful click does not establish that the business system accepted a change. Reconcile missing receipts with that system before retrying.

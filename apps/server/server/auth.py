@@ -170,12 +170,17 @@ def login(data: Login, response: Response):
             f"SELECT {USER},password_hash,totp,last_counter,recovery_codes FROM users WHERE username=%s AND NOT sso FOR UPDATE",
             (name,),
         ).fetchone()
-        if (
+        valid = (
             check(u["password_hash"] if u else DUMMY, data.password)
             and u
             and u["enabled"]
-            and consume(c, u, data.code.strip())
-        ):
+        )
+        if valid and u["totp"] and not data.code:
+            # Roll back the provisional attempt without clearing prior failures.
+            raise HTTPException(
+                401, "Verification required", headers={"X-Relaydesk-MFA": "required"}
+            )
+        if valid and consume(c, u, data.code.strip()):
             c.execute("DELETE FROM login_limits WHERE username=%s", (name,))
             issue_session(c, response, u["id"])
             audit(c, name, "login", "session")
