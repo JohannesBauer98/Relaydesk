@@ -77,7 +77,8 @@
           <div>
             <ul>
               <li>Configure a separate OpenAI key and model for each workspace. The initial workspace keeps the existing settings. Other workspaces need their own key and model before they can run workflows.</li>
-              <li><strong>Reconnect mailboxes after upgrading.</strong> Manage Microsoft 365 and IMAP connections in Settings in the initial workspace. Relaydesk ignores the old mail environment variables. Reconnecting can deliver messages received during downtime.</li>
+              <li><strong>Reconnect environment-only mailboxes</strong> under Triggers in each workflow in the initial workspace. Microsoft 365 and IMAP connections now have separate credentials and cursors per workflow. Existing shared connections remain active. Check for missed messages during the switch.</li>
+              <li>Retry a failed run after checking for partial changes. The new run starts from the beginning with fresh approvals and may incur additional API costs. Linux X11 now lists additional desktop apps and explains why some cannot be allowed.</li>
               <li>Compare <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/workflow-versions.md">workflow versions</a> and restore a definition as a new, paused version. Current computer assignments and triggers stay in place. Set a limit of 1–200 model decisions per run. Updated agents stop after three identical cycles by default.</li>
               <li>Search all supported apps on macOS, Windows and Linux X11 and allow up to 64 per managed profile. The agent checks window changes after clicks and shortcuts. Review local grants before rolling back to an older agent.</li>
               <li>Configure single sign-on in the console, protect local accounts with an authenticator and revoke sessions. Sessions expire after 30 minutes of inactivity by default. <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/features/identity.md">Identity controls</a> include access reviews, password recovery and directory deactivation.</li>
@@ -85,7 +86,7 @@
               <li>Set <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/controls.md">deployment controls</a> for queue length, parallel runs and per-decision reservations. Use <a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/diagnostics.md">local diagnostic logs</a> to trace requests and runs independently of the audit history.</li>
               <li>Update custom build paths for the new repository layout. Operators can require signatures for prebuilt agent packages. Source ZIPs remain available as a fallback. The optional macOS release mount serves Apple Silicon builds only.</li>
             </ul>
-            <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v024">Upgrade and rollback</a> · Back up PostgreSQL, skill exports and the original storage key before applying migrations 008–014. Update the server and agents together.</p>
+            <p><a href="https://github.com/JohannesBauer98/Relaydesk/blob/main/docs/operations/operations.md#upgrade-to-v024">Upgrade and rollback</a> · Back up PostgreSQL, skill exports and the original storage key before applying migrations 008–015. Update the server and agents together.</p>
             <a class="release-link" href="https://github.com/JohannesBauer98/Relaydesk/releases/tag/v0.2.4">GitHub release ↗</a>
           </div>
         </article>

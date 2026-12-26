@@ -3,7 +3,8 @@
 ## 0.2.4
 
 - Richte für jeden Arbeitsbereich einen eigenen OpenAI-Schlüssel und ein Modell ein. Nur der erste Arbeitsbereich behält die bisherigen Einstellungen. In allen anderen ist die Einrichtung vor dem ersten Lauf erforderlich.
-- **Verbinde die Postfächer nach dem Upgrade erneut.** Verwalte Microsoft-365- und IMAP-Verbindungen im ersten Arbeitsbereich unter Settings. Relaydesk ignoriert die bisherigen Umgebungsvariablen für E-Mail. Beim erneuten Verbinden können Nachrichten aus der Zeit der Unterbrechung eintreffen.
+- **Verbinde bisher nur über Umgebungsvariablen eingerichtete Postfächer erneut** unter Triggers im jeweiligen Workflow des ersten Arbeitsbereichs. Microsoft-365- und IMAP-Verbindungen haben jetzt je Workflow eigene Zugangsdaten und Abrufstände. Bestehende gemeinsame Verbindungen bleiben aktiv. Prüfe, ob bei der Umstellung Nachrichten übersehen wurden.
+- Prüfe nach einem Fehler, ob bereits Änderungen erfolgt sind, bevor du den Lauf wiederholst. Der neue Lauf beginnt von vorn, erfordert erneute Genehmigungen und kann zusätzliche API-Kosten verursachen. Linux X11 zeigt weitere Desktop-Apps an und erklärt, warum sich manche nicht freigeben lassen.
 - Vergleiche [Workflow-Versionen](docs/features/workflow-versions.md) und stelle eine frühere Definition als neue, pausierte Version wieder her. Rechnerzuweisungen und Auslöser bleiben erhalten. Pro Lauf sind 1–200 Modellentscheidungen einstellbar. Aktualisierte Agenten stoppen standardmäßig nach drei identischen Zyklen.
 - Durchsuche auf macOS, Windows und Linux X11 alle unterstützten Apps und erlaube bis zu 64 pro verwaltetem Profil. Der Agent prüft Fensterwechsel nach Klicks und Tastenkürzeln. Kontrolliere lokale Freigaben vor der Rückkehr zu einem älteren Agenten.
 - Richte Single Sign-on in der Konsole ein, schütze lokale Konten mit einer Authenticator-App und widerrufe Sitzungen. Sitzungen enden standardmäßig nach 30 Minuten Inaktivität. Die [Kontoverwaltung](docs/features/identity.md) unterstützt Zugriffsprüfungen, das Zurücksetzen von Passwörtern und die Deaktivierung über den Verzeichnisdienst.
@@ -11,7 +12,7 @@
 - Lege über die [Servereinstellungen](docs/operations/controls.md) die Warteschlangenlänge, parallele Läufe und Reservierungen je Modellentscheidung fest. Verfolge Anfragen und Läufe über [lokale Diagnoseprotokolle](docs/operations/diagnostics.md) unabhängig vom Audit-Protokoll.
 - Passe eigene Build-Pfade an die neue Verzeichnisstruktur an. Betreiber können für fertige Agentenpakete Signaturen verlangen. Als Ersatz bleiben Quellcode-ZIPs verfügbar. Über das optionale macOS-Release-Verzeichnis werden nur Pakete für Apple Silicon bereitgestellt.
 
-[Upgrade und Rollback](docs/operations/operations.md#upgrade-to-v024) · Sichere PostgreSQL, die Skill-Exporte und den ursprünglichen Speicherschlüssel vor den Migrationen 008–014. Aktualisiere Server und Agenten gemeinsam.
+[Upgrade und Rollback](docs/operations/operations.md#upgrade-to-v024) · Sichere PostgreSQL, die Skill-Exporte und den ursprünglichen Speicherschlüssel vor den Migrationen 008–015. Aktualisiere Server und Agenten gemeinsam.
 
 ## 0.2.3
 

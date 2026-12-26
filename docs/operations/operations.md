@@ -188,11 +188,11 @@ Rebuild the native apps with their matching helpers or reinstall the CLI. Rechec
 
 ## Upgrade to v0.2.4
 
-From v0.2.3, schedule downtime for the server and workers. Migrations 008–014 change how Relaydesk stores credentials, sessions and workflow history.
+From v0.2.3, schedule downtime for the server and workers. Migrations 008–015 change how Relaydesk stores credentials, sessions and workflow history.
 
 1. Pause triggers, drain jobs and resolve outstanding action approvals. Stop agents, host brokers and app replicas. Back up PostgreSQL, skill exports and protected configuration, including the original `runtime.env`. Keep the key separately from the database. Record mailbox identities and retain credentials for reconnection.
 2. Keep the existing Compose project and volumes. Update custom paths from `src/` using the [repository map](../architecture/repository-map.md). Run `python3 scripts/init.py`, then `docker compose up --build -d --wait`. Check `docker compose ps -a` for a successful migration and a healthy app. If a stored connection cannot be decrypted, restore the matching `OPENAI_STORAGE_KEY` before retrying.
-3. Reload the console. The initial workspace keeps its [OpenAI settings](#openai-settings). Configure a separate key and model for each other workspace. **Reconnect mailboxes** in the initial workspace. The server ignores old `MAIL_*` variables. Reusing the same identity can deliver mail from the gap. Review [inbox recovery](../integrations/mail.md) before resuming triggers.
+3. Reload the console. The initial workspace keeps its [OpenAI settings](#openai-settings). Configure a separate key and model for each other workspace. **Reconnect environment-only mailboxes** under **Triggers** in each workflow in the initial workspace. The server ignores old `MAIL_*` variables. Existing shared connections keep their cursors. New connections start a fresh baseline. Reconcile missed messages manually. Review [inbox recovery](../integrations/mail.md) before resuming triggers.
 4. Verify [sign-in and recovery](../features/identity.md). Existing SSO configuration remains in effect from the environment. The default idle timeout is 30 minutes. Review [workflow limits](#workflow-run-limits) and [version history](../features/workflow-versions.md). Existing workflows start at v1. Earlier runs have no version number.
 5. Rebuild or reinstall the agents and broker from the same revision. Check desktop modes and local app permissions before starting. Confirm versions in **Settings → System overview** and compare the four bundled downloads with `python3 scripts/release/sync.py --container "$(docker compose ps -q app)"`. Review the queue before resuming work.
 
