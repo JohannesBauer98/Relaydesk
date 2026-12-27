@@ -6,12 +6,13 @@ from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StrictBool, model_validator
 
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, one, pool
 from server.core.schemas import Label
+from . import cleanup
 
 Minutes = Annotated[int, Field(strict=True, ge=1, le=1440)]
 Principal = Annotated[
@@ -36,6 +37,8 @@ class Approval(BaseModel, extra="forbid", str_strip_whitespace=True):
     escalators: list[Principal] = Field(default_factory=list, max_length=50)
     final_minutes: Minutes = 15
     notify: bool = True
+    close_on_rejection: StrictBool = Field(default=False, exclude_if=lambda value: not value)
+    close_on_timeout: StrictBool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def consistent(self):
@@ -262,12 +265,7 @@ def current_context(c, r):
     )
 
 
-def stop(c, r, reason, actor="system", status="approval_expired"):
-    c.execute(
-        """UPDATE runs SET status=%s,error=%s,finished_at=clock_timestamp(),lease=NULL,history='[]'
-        WHERE id=%s""",
-        (status, reason, r["id"]),
-    )
+def stop(c, r, reason, actor="system", status="approval_expired", *, allow_cleanup=False):
     event(
         c,
         actor,
@@ -277,6 +275,13 @@ def stop(c, r, reason, actor="system", status="approval_expired"):
         reason=reason,
         outcome="rejected" if status == "action_rejected" else "failed",
     )
+    if allow_cleanup and cleanup.schedule(c, r, status, reason, actor):
+        return
+    c.execute(
+        """UPDATE runs SET status=%s,error=%s,finished_at=clock_timestamp(),lease=NULL,
+        history='[]',approval=%s WHERE id=%s""",
+        (status, reason, Jsonb(r["approval"]), r["id"]),
+    )
 
 
 def escalate(c, r, actor, automatic):
@@ -285,7 +290,7 @@ def escalate(c, r, actor, automatic):
         minutes=g["rule"]["final_minutes"]
     )
     if until <= r["instant"]:
-        stop(c, r, "Both review windows expired.")
+        stop(c, r, "Both review windows expired.", allow_cleanup=True)
         return
     g["stage"] = 2
     c.execute(
@@ -317,6 +322,8 @@ def expire(c):
         ):
             event(c, "system", r["id"], g, "expired", outcome="failed")
             escalate(c, r, "system", True)
+        elif r["status"] == "awaiting_approval" and "approved_by" not in g:
+            stop(c, r, "Approval expired before dispatch.", allow_cleanup=True)
         else:
             stop(c, r, "Approval expired before dispatch.")
 
@@ -347,7 +354,7 @@ def decide(rid, data, u):
         elif data.decision == "reject":
             if not data.reason:
                 raise HTTPException(422, "Enter a rejection reason")
-            stop(c, r, data.reason, actor, "action_rejected")
+            stop(c, r, data.reason, actor, "action_rejected", allow_cleanup=True)
         else:
             if g["remaining"] < 1:
                 raise HTTPException(409, "Execution budget exhausted")
@@ -361,12 +368,16 @@ def decide(rid, data, u):
 
 def resume(c, rid, aid, lease):
     r = c.execute(
-        """SELECT * FROM runs WHERE id=%s AND agent_id=%s AND lease=%s
-           AND status='awaiting_approval' AND expires>clock_timestamp() FOR UPDATE""",
-        (rid, aid, lease),
+        """SELECT *,floor(extract(epoch from deadline-clock_timestamp()))::int AS cleanup_seconds
+           FROM runs WHERE id=%s AND agent_id=%s AND lease=%s AND expires>clock_timestamp()
+           AND (status='awaiting_approval' OR (status='running' AND step_token=%s
+                AND approval#>>'{cleanup,state}'='pending')) FOR UPDATE""",
+        (rid, aid, lease, cleanup.TOKEN),
     ).fetchone()
     if not r:
         return {"status": "stopped"}
+    if r["status"] == "running":
+        return cleanup.resume(c, r, aid, current_context(c, r))
     g = r["approval"]
     if not (uid := g.get("approved_by")):
         return {"status": "waiting"}

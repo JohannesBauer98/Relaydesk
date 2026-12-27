@@ -43,6 +43,13 @@ export function approvalError(g) {
 
 export function approvalGraph(g, mode, result) {
   const escalates = g.on_timeout === "escalate";
+  const cleanup = (kind) => {
+    const timeout = kind === "wait";
+    if (!(timeout ? g.close_on_timeout : g.close_on_rejection)) return "";
+    return `<button class="node" data-path="${kind}" data-focus="close-${kind}">${tile("panel-top-close")}
+      <strong>Close window</strong><span class="sub">${timeout && escalates ? "After final timeout" : "If unchanged"}</span></button>
+      <div class="connector"></div>`;
+  };
   const lane = (kind, symbol, title, action, detail, end, info) =>
     `<div class="lane ${kind}">
       <button class="route" data-path="${kind}">${icon(symbol)}${esc(title)}</button>
@@ -50,14 +57,14 @@ export function approvalGraph(g, mode, result) {
       <button class="node" data-path="${kind}">${tile(symbol)}<strong>${esc(action)}</strong><span class="sub">${esc(detail)}</span></button>
       <div class="connector"></div>
       ${kind === "ok" ? (g.steps || []).map((s, i) =>
-        `<button class="node" data-path="ok" data-focus="next-name-${i}">${tile("mouse-pointer-2")}<strong>${esc(s.name || "Untitled step")}</strong><span class="sub">Computer Use</span></button><div class="connector"></div>`).join("") : ""}
+        `<button class="node" data-path="ok" data-focus="next-name-${i}">${tile("mouse-pointer-2")}<strong>${esc(s.name || "Untitled step")}</strong><span class="sub">Computer Use</span></button><div class="connector"></div>`).join("") : cleanup(kind)}
       <button class="node end" data-path="${kind === "ok" ? "completion" : kind}"><strong>${esc(end)}</strong><span class="sub">${esc(info)}</span></button></div>`;
   return `<button class="node ${mode === "approval" ? "selected" : ""}" data-path="gate" aria-pressed="${mode === "approval"}">
     ${tile("shield-check")}<span><strong class="step-title">Required approval</strong>
     <span class="sub">${esc(names(g.reviewers) || "Choose reviewers")} · ${g.minutes} min</span></span>${icon("chevron-right")}</button>
     <div class="paths">
     ${lane("ok", "check", "Approved", g.action, g.mode === "continue" ? "Same desktop" : "Review required", "Completion", result ? "Result review" : "Automatic")}
-    ${lane("wait", "clock", delay(g), escalates ? "Escalate once" : "Close request", escalates ? names(g.recipients) : "Approval expired", escalates ? "Final review · " + g.final_minutes + " min" : "Stop run", escalates ? "Then stop if unanswered" : "No action executed")}
+    ${lane("wait", "clock", delay(g), escalates ? "Escalate once" : "Close request", escalates ? names(g.recipients) + " · " + g.final_minutes + " min" : "Approval expired", "Stop run", escalates ? "If still unanswered" : "Approval expired")}
     ${lane("stop", "x", "Rejected", "Block action", g.notify ? "Notify requester" : "Record reason", "Stop run", "Rejected")}</div>`;
 }
 
@@ -76,6 +83,10 @@ function picker(g, field, title) {
 }
 
 export function approvalPanel(g) {
+  const cleanup = (kind, field, label) => g.mode === "continue"
+    ? `<label class="check"><input type="checkbox" id="close-${kind}" data-rule="${field}" ${g[field] ? "checked" : ""}>
+        <span>${label}<small>Only if this run opened the window and the view is unchanged.</small></span></label>`
+    : "";
   return `<div class="gate-panel">
     <small>After preparation</small><h2>Required approval</h2>
     ${picker(g, "reviewers", "Who can approve")}
@@ -103,9 +114,10 @@ export function approvalPanel(g) {
           picker(g, "escalators", "Who can escalate early") +
           "<small>Leave empty for automatic escalation only.</small>"
         : ""
-    }</div>
+    }${cleanup("wait", "close_on_timeout", g.on_timeout === "escalate" ? "Close window after final timeout" : "Close window on timeout")}</div>
     <div class="outcome stop" id="gate-stop"><div class="title">${icon("x")}Rejected</div>
-    <select aria-label="On rejection" id="gate-reject" data-rule="notify"><option value="yes">Stop and notify requester</option><option value="no" ${g.notify ? "" : "selected"}>Stop run</option></select></div>
+    <select aria-label="On rejection" id="gate-reject" data-rule="notify"><option value="yes">Stop and notify requester</option><option value="no" ${g.notify ? "" : "selected"}>Stop run</option></select>
+    ${cleanup("stop", "close_on_rejection", "Close window on rejection")}</div>
     <button id="delete-gate" class="danger">Remove approval and following steps</button></div>`;
 }
 
@@ -182,6 +194,7 @@ export function bindApproval(root, editor, show, update) {
         (i) => i.value,
       );
     else if (el.dataset.next !== undefined) g.steps[el.dataset.next][el.dataset.field] = el.value;
+    else if (el.dataset.rule && el.type === "checkbox") g[el.dataset.rule] = el.checked;
     else if (el.dataset.rule)
       g[el.dataset.rule] =
         el.type === "number"
@@ -197,7 +210,7 @@ export function bindApproval(root, editor, show, update) {
       el.closest("details").querySelector("small").textContent =
         names(g[field]) || "Select people or groups";
     root.querySelector("#gate-delay").textContent = delay(g);
-    if (field || el.dataset.rule === "minutes")
+    if (field || el.dataset.rule === "minutes" || el.type === "checkbox")
       root.querySelector("#approval-route").innerHTML = routeCheck(g).html;
     root.querySelector(".gate-flow").innerHTML = approvalGraph(
       g,

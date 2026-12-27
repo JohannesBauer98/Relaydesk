@@ -91,6 +91,13 @@ For capacity planning divide peak jobs/hour × mean occupied seconds by 3600 × 
 
 ## Audit history
 
+For [optional window cleanup](../features/approvals.md#close-a-temporary-window),
+`run.cleanup_requested`, `run.cleanup_checking` and `run.cleanup_issued`
+track progress after rejection or final expiry. Check `run.cleanup_closed`,
+`run.cleanup_skipped`, `run.cleanup_failed` or `run.cleanup_interrupted`
+alongside the action receipts. Only a confirmed close records `closed`.
+The original decision and rejection reason remain on the run.
+
 The `run.approval_` events record requests, escalations, decisions, expiry and consumption. `run.approval_preview` records the reader, workspace, run and stage before returning the image. No image enters the audit log. Approval records the reviewer’s decision. Consumption means the original agent resumed the lease. Verify the result separately.
 
 When organization MFA is available, local sign-in asks for an authenticator or recovery code only after a correct password for an enrolled account. The prompt leaves the failed-attempt count unchanged. A wrong password or invalid code records `login.failed`. Only completed sign-ins record `login` and create a session. The `mfa_skipped` flag identifies local sessions that skipped an enrolled factor during a pause.

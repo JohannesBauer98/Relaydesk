@@ -24,6 +24,14 @@ export function approvalNotice(title, description, kind = "", action = "") {
     <p>${esc(description)}</p>${action}</div></div>`;
 }
 
+export function cleanupSummary(rule) {
+  const paths = [
+    rule.close_on_rejection && "rejection",
+    rule.close_on_timeout && (rule.on_timeout === "escalate" ? "final timeout" : "timeout"),
+  ].filter(Boolean);
+  return paths.length ? "Close the unchanged window opened by this run on " + paths.join(" or ") + "." : "";
+}
+
 export function routeCheck(rule, edit = "") {
   if (!rule) return { blocked: false, html: "" };
   if (rule.mode && rule.mode !== "continue")
@@ -39,6 +47,7 @@ export function routeCheck(rule, edit = "") {
           "Assign a person or group with active review access before starting a run.", "gold", edit) };
   }
   const title = first.mine ? "You can approve this run" : "Approval required";
+  const notice = `${first.names} · ${rule.minutes} min · Same desktop reserved`;
   return { blocked: false, html: approvalNotice(title,
-    `${first.names} · ${rule.minutes} min · Same desktop reserved`, "green") };
+    [notice, cleanupSummary(rule)].filter(Boolean).join(". "), "green") };
 }

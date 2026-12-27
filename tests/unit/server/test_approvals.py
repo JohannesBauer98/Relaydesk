@@ -86,7 +86,8 @@ class ApprovalTests(unittest.TestCase):
 
         c = Mock()
         c.execute.return_value.rowcount = 0
-        row = dict(id=9, workspace_id=1, approval=dict(approved_by=2, rule=self.rule))
+        row = dict(id=9, workspace_id=1, status="awaiting_approval",
+                   approval=dict(approved_by=2, rule=self.rule))
         with (
             patch.object(c.execute.return_value, "fetchone", return_value=row),
             patch.object(approvals, "current_context", return_value=True),

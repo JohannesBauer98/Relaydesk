@@ -312,6 +312,12 @@ struct Tests {
     assert(fixture.running && fixture.checks == ["Screen Recording": false])
     fixture.stop()
     waitFor { fixture.worker == nil }
+    try scenario("cleanup")
+    fixture.launch(.start)
+    waitFor { fixture.status == "Checking window for cleanup" }
+    assert(fixture.running)
+    fixture.stop()
+    waitFor { fixture.worker == nil }
     try scenario("no-apps")
     fixture.access()
     waitFor { !fixture.accessBusy }

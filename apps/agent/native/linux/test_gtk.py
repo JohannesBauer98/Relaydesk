@@ -379,6 +379,8 @@ else:
                 window.revision = "fixture"
                 window.launch("start")
                 wait_until(lambda: window.status.get_text() == "Paused · Waiting for approval")
+                window.progress("Checking window for cleanup")
+                self.assertEqual(window.status.get_text(), "Checking window for cleanup")
                 window.quit_button.clicked()
                 wait_until(lambda: not app.get_windows())
 

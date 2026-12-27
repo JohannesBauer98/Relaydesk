@@ -158,6 +158,8 @@ internal static class WindowChecks
                 if (!args.SequenceEqual(new[] { "start", "managed", "rev" })) return 2;
                 Console.WriteLine("""{"status":"Online"}""");
                 Console.WriteLine("""{"status":"Paused \u00b7 Waiting for approval"}""");
+                if (System.Environment.GetEnvironmentVariable("RELAYDESK_FIXTURE_CLEANUP") == "1")
+                    Console.WriteLine("""{"status":"Checking window for cleanup"}""");
                 Console.ReadLine();
                 Console.WriteLine("""{"status":"Stopped"}""");
                 break;
@@ -249,6 +251,13 @@ public partial class MainWindow
         window.Stop();
         window.Stop();
         Require(await running && window.Status.Text == "Stopped", "Stop by closing input");
+        System.Environment.SetEnvironmentVariable("RELAYDESK_FIXTURE_CLEANUP", "1");
+        var cleanup = window.Execute("start");
+        while (!cleanup.IsCompleted && window.Status.Text != "Checking window for cleanup") await Task.Delay(10);
+        Require(window.running, "Cleanup keeps the worker active");
+        window.Stop();
+        Require(await cleanup && window.Status.Text == "Stopped", "Stop during cleanup");
+        System.Environment.SetEnvironmentVariable("RELAYDESK_FIXTURE_CLEANUP", null);
         var marker = Path.Combine(Environment.Home, ".relaydesk-helper-failure");
         Require(!await window.Execute("invalid") && File.ReadAllText(marker) == "255", "Malformed output");
         Require(!await window.Execute("error") && File.ReadAllText(marker) == "3", "Helper exit status");
