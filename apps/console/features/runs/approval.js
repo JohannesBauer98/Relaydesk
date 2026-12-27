@@ -1,6 +1,6 @@
 import { session, view } from "../../core/state.js";
 import { find, fmt, nameOf } from "../../core/selectors.js";
-import { approvalNotice, assignments } from "../../components/approval.js";
+import { approvalNotice, assignments, cleanupSummary } from "../../components/approval.js";
 import { btn, esc, icon, note, tag, textBlock, tile } from "../../components/markup.js";
 import { details } from "../../components/list.js";
 import { form } from "../../components/modal.js";
@@ -32,6 +32,7 @@ export function approvalFacts(r) {
     ["On timeout", g.stage === 1 && g.rule.on_timeout === "escalate"
       ? "Escalate once · " + g.rule.final_minutes + " min" : "Stop run"],
     ...(g.approved_by ? [["Approved by", g.approver]] : []),
+    ...(g.cleanup ? [["Window cleanup", g.cleanup.state]] : []),
   ];
 }
 
@@ -55,7 +56,7 @@ export function approvalProgress(r) {
     action_rejected: "Rejected", approval_expired: "Expired", cancelled: "Cancelled",
     uncertain: "Check outcome", failed: "Failed",
   };
-  const error = errors[r.status];
+  const error = errors[g.cleanup?.outcome || r.status];
   const phase = (symbol, tone, name, state) =>
     `<li>${tile(symbol, tone)}<div><strong>${name}</strong><small>${esc(state)}</small></div></li>`;
   const decision = g.approved_by ? "Approved" : waiting
@@ -75,7 +76,9 @@ export function approvalProgress(r) {
 
 function proposal(g) {
   const steps = [{ name: g.rule.action, instructions: g.rule.instructions }, ...(g.rule.steps || [])];
+  const cleanup = cleanupSummary(g.rule);
   return `<h3>Preparation result</h3>${textBlock(g.proposal)}
+    ${cleanup ? note(cleanup) : ""}
     <h3>After approval</h3><ol class="approved-steps">${steps.map(step =>
       `<li><strong>${esc(step.name)}</strong>${textBlock(step.instructions)}</li>`).join("")}</ol>`;
 }
@@ -146,6 +149,15 @@ export function approvalDetail(r) {
     }
     if (canEscalate)
       actions.unshift(btn("escalateAction:" + r.id, "Escalate now", "arrow-up-right"));
+  } else if (g.cleanup) {
+    const state = g.cleanup.state;
+    const closed = state === "closed";
+    const working = ["pending", "checking", "issued"].includes(state);
+    message = approvalNotice(closed ? "Window closed" : working ? "Checking the window" : "Check the window",
+      closed ? "The agent verified closure. The protected steps stayed blocked."
+        : working ? "Only window cleanup is allowed. The protected steps are blocked."
+        : "Closure was not confirmed. Inspect the desktop before starting another run.",
+      closed ? "green" : "gold");
   } else if (g.receipt) {
     message = approvalNotice("Simulation receipt " + g.receipt, "No external action was sent.", "green");
   }

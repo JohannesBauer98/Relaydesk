@@ -125,6 +125,10 @@ module.exports = async function approvals(browser, capture, before) {
     await summary.click();
   };
   await choose("reviewers", "user:1");
+  assert.equal(await p.isChecked("#close-stop"), false);
+  assert.equal(await p.isChecked("#close-wait"), false);
+  await p.check("#close-stop");
+  await p.check("#close-wait");
   await p.selectOption("#gate-timeout", "escalate");
   await choose("recipients", group);
   await choose("escalators", "user:1");
@@ -136,6 +140,10 @@ module.exports = async function approvals(browser, capture, before) {
   await p.reload();
   await p.click('[data-path="gate"]');
   assert.equal(await p.inputValue("#gate-action"), "Submit transfer");
+  assert.ok(await p.isChecked("#close-stop"));
+  assert.ok(await p.isChecked("#close-wait"));
+  assert.equal(await p.locator(".gate-flow [data-focus^=close-]").count(), 2);
+  assert.match(await p.locator(".lane.wait").innerText(), /After final timeout/);
   const width = async (selector) =>
     (await p.locator(selector).boundingBox()).width;
   const ratio = (await width(".canvas")) / (await width(".editor .panel"));

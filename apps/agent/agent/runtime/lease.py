@@ -13,6 +13,7 @@ class Lease:
     def __init__(self, api, job, stop_file):
         self.api = api
         self.pause_for_approval = job.get("pause_for_approval", False)
+        self.cleanup_only = False
         self.notify = lambda _message: None
         self.remaining_steps = job.get("remaining_steps", 30)
         self.loop_detection = job.get("loop_detection", 0)
@@ -40,7 +41,8 @@ class Lease:
             if reply["status"] == "running":
                 self.deadline = time.monotonic() + reply["timeout"]
                 self.pause_for_approval = False
-                self.notify("Running a job")
+                self.cleanup_only = reply.get("cleanup_only", False)
+                self.notify("Checking window for cleanup" if self.cleanup_only else "Running a job")
                 return
             self.halt.wait(2)
 

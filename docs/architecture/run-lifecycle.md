@@ -25,6 +25,10 @@
    lets that worker request continuation before the deadline. The server
    rechecks access and the pinned context. The agent checks focus and takes
    a fresh observation. Rejection, expiry or lease loss blocks continuation.
+   On explicit rejection or final timeout an opted-in rule can reserve the
+   same lease for one verified window close. The reserved step token blocks
+   model inference and regular completion. The original decision remains
+   the run outcome even if the close fails.
 6. A valid finish clears lease and history. The result is failed, succeeded
    or pending review. Only pending results can receive a completion review.
    Cancellation, expiry and revocation interrupt active work. A lost lease

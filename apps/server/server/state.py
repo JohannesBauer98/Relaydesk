@@ -60,6 +60,8 @@ def state(
             flows += """, CASE WHEN approval IS NOT NULL THEN jsonb_build_object(
                 'reviewers',approval->'reviewers','recipients',approval->'recipients',
                 'mode',approval->'mode','minutes',approval->'minutes',
+                'close_on_rejection',approval->'close_on_rejection',
+                'close_on_timeout',approval->'close_on_timeout',
                 'on_timeout',approval->'on_timeout') END AS approval_preview"""
         # Only return IDs for blocked assignments. Members need no app paths.
         flows += """, CASE WHEN workflows.app_paths IS NULL THEN ARRAY[]::integer[]

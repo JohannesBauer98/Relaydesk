@@ -28,6 +28,12 @@ if [[ -f "$0.mode" ]]; then
     invalid) echo 'invalid'; exit 0 ;;
     overflow) head -c 100000 /dev/zero; exit 0 ;;
     empty) exit 0 ;;
+    cleanup)
+      [[ "$1" == start ]]
+      echo '{"status":"Checking window for cleanup"}'
+      if read -r line; then exit 1; fi
+      echo '{"status":"Stopped"}'
+      exit 0 ;;
     saved)
       if [[ "$1" == load ]]; then
         echo '{"status":"Ready","revision":"fixture","profile":{"url":"https://example.test","mode":"managed"}}'

@@ -11,7 +11,7 @@ from server.agents.release import VERSION, compatible
 from server.core.audit import audit
 from server.core.controls import controls
 from server.core.database import digest, one, pool
-from server.runs import approvals, lifecycle, previews
+from server.runs import approvals, cleanup, lifecycle, previews
 from server.runs.lifecycle import ACTIVE, active
 
 from .inference import decide
@@ -225,9 +225,11 @@ def report(data: ActionReport, request: Request):
         row = one(
             c,
             f"""SELECT history, action_cursor, steps FROM runs WHERE {ACTIVE}
-            AND jsonb_array_length(history)=%s AND step_token IS NULL FOR UPDATE""",
+            AND jsonb_array_length(history)=%s AND (step_token IS NULL OR
+                (step_token=%s AND approval#>>'{{cleanup,state}}'='issued')) FOR UPDATE""",
             *active(data, aid),
             data.step,
+            cleanup.TOKEN,
             code=409,
             detail="Inactive step",
         )

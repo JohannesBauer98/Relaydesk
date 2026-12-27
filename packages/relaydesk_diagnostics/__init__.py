@@ -31,6 +31,8 @@ ENUMS = {
         """queued started pending approved rejected cancelled failed succeeded uncertain
         step duplicate reserved model_failed redacted approval_requested approval_expired
         approval_rejected approval_escalated approval_approved approval_consumed
+        cleanup_requested cleanup_checking cleanup_issued cleanup_closed
+        cleanup_skipped cleanup_failed cleanup_interrupted
         power_target_unavailable power_failed power_stopped power_timeout power_accepted
         power_released power_requested""".split()
     ),

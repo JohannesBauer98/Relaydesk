@@ -42,6 +42,8 @@ class Api(Transport):
     def continuation(self, auth):
         reply = self.post("continuation", auth)
         require(reply.get("status") in ("running", "waiting", "stopped"))
+        require(type(reply.get("cleanup_only", False)) is bool)
+        require(not reply.get("cleanup_only") or reply["status"] == "running")
         if reply["status"] == "running":
             require(type(reply.get("timeout")) is int and 0 < reply["timeout"] <= 1800)
         return reply

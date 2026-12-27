@@ -69,6 +69,10 @@ def handle(api, options, job, apps, notify=lambda _message: None):
             "error": message[:1000],
         },
     )
+    if lease.cleanup_only is True:
+        event("INTERRUPTED", "WARN", phase="step", run=job["id"])
+        print(f"Run {job['id']}: approval closed, {message or 'window closed'}", flush=True)
+        return 1
     if not message:
         event("RUN_FINISHED", run=job["id"])
     print(f"Run {job['id']}: {message or 'result submitted'}", flush=True)

@@ -45,6 +45,7 @@ def computer(target, lease):
     feedback = ""
     resuming = False
     paused_focus = None
+    cleanup_image = None
     focus_failures = 0
     budget, threshold = lease.remaining_steps, lease.loop_detection
     if type(budget) is not int or not 1 <= budget <= 200:
@@ -58,7 +59,7 @@ def computer(target, lease):
         try:
             image, width, height = target.capture()
         except FocusChanged:
-            if resuming or not multi_app or focus_failures >= 2:
+            if resuming or cleanup_image is not None or not multi_app or focus_failures >= 2:
                 raise
             focus_failures += 1
             history.clear()
@@ -84,8 +85,10 @@ def computer(target, lease):
         owned = bool(modifier and getattr(target, "can_close", False) is True)
         can_close = owned and not preparing
         if resuming:
-            if direct and target.focus != paused_focus:
+            if (direct or cleanup_image is not None) and target.focus != paused_focus:
                 raise Stop("Desktop window changed during approval.")
+            if cleanup_image is not None and (not can_close or image != cleanup_image):
+                raise Stop("Window changed before cleanup.")
             target.verify_focus()
             resuming = False
         encoded = base64.b64encode(image).decode("ascii")
@@ -107,6 +110,11 @@ def computer(target, lease):
         )
         lease.check()
         try:
+            if cleanup_image is not None and (
+                step.get("close_window") is not True or not step["result"]
+                or step["actions"] != [{"type": "keypress", "keys": [modifier, "w"]}]
+            ):
+                raise Stop("Only verified window closure is allowed during cleanup.")
             if step["result"] is not None:
                 if preparing:
                     if step.get("close_window") or step["actions"]:
@@ -114,13 +122,19 @@ def computer(target, lease):
                     if multi_app and not target.focus:
                         raise Stop("Select an approved application before pausing.")
                     target.verify_focus()
-                    paused_focus = target.focus if direct else None
+                    paused_focus = target.focus if direct or multi_app else None
                     lease.wait_for_approval(step["result"], encoded)
                     target.verify_focus()
                     # Reobserve the same window before the next decision. Never
                     # execute an action from the old observation after a pause.
                     resuming = True
-                    feedback = "Approval granted. Verify the target on this fresh screenshot."
+                    if lease.cleanup_only is True:
+                        if not owned:
+                            raise Stop("Cannot close a pre-existing window.")
+                        cleanup_image = image
+                        feedback = "Window cleanup only."
+                    else:
+                        feedback = "Approval granted. Verify the target on this fresh screenshot."
                     history.clear()
                     continue
                 if step.get("close_window") is True:
@@ -151,7 +165,7 @@ def computer(target, lease):
                             # does not prove that input can reach the target.
                             focus_failures = 0
         except FocusChanged:
-            if (preparing and step["result"] is not None) or not (direct or multi_app) or focus_failures >= 2:
+            if cleanup_image is not None or (preparing and step["result"] is not None) or not (direct or multi_app) or focus_failures >= 2:
                 raise
             focus_failures += 1
             history.clear()

@@ -26,6 +26,7 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 | Saved registration | Read current profile on invocation | Check displayed revision | Check displayed revision | Check displayed revision |
 | Start with saved credentials | `profile start` | Start agent | Start agent | Start agent |
 | [Required approval](../../docs/features/approvals.md) | Report window ownership without allowing closure, pause on the active lease and verify focus on resume | Shared worker | Shared worker | Shared worker |
+| [Close a temporary window](../../docs/features/approvals.md#close-a-temporary-window) on rejection or final timeout | Automatic when configured, same owned window and unchanged image, no retry | Command-W | Control-W | Control-W |
 | Report version on each poll and stop on incompatibility | Exit 1 with installation guidance | Shared helper | Shared helper | Shared helper |
 | Stop work | Ctrl+C or stop file | Stop agent | Stop agent | Stop agent |
 | Delete saved credentials | `profile forget` | Forget | Forget | Forget |
@@ -44,6 +45,8 @@ The CLI, macOS SwiftUI, Windows WPF and Linux GTK clients share both desktop mod
 Verification checks the version before replacing credentials or clearing app permissions. A mismatch leaves the existing profile intact. A legacy server can verify credentials without confirming compatibility. Check **Settings → System overview** and **Computers** after starting. The server shows the agent version, desktop readiness and compatibility. Use matching major and minor versions. An unknown version indicates a missing report or an older agent. An incompatible agent stops before taking work. Replace it with a download from the same console and start it again.
 
 ### Verifying a new window
+
+Use the existing CLI invocation, for example `python -m agent profile start`. During optional cleanup the shared worker reports **Checking window for cleanup**. An interrupted or rejected workflow still returns a nonzero exit code with `--once`. A successful close does not approve any steps. Keep the verified window focused with a single disposable tab. Use the run’s cleanup status to check the outcome.
 
 The worker sends Command-N on macOS or Control-N on Windows and Linux X11 once. It observes the foreground without sending input for up to eight seconds. Two consecutive samples must identify the same new window. A different process qualifies only if the driver can verify the same application path for both processes. The selected-app mode also rechecks the approved app and window. Existing windows, including windows in the same process, cannot acquire ownership through this shortcut. The closer still requires ownership and verifies that the window disappeared.
 

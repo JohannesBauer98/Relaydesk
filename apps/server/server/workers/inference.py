@@ -9,7 +9,8 @@ from server.core.controls import controls
 from server.core.database import one, pool, token
 from server.integrations.openai import model
 from server.integrations.openai.settings import credentials
-from server.runs.approvals import continuation_text
+from server.runs import cleanup
+from server.runs.approvals import continuation_text, current_context
 from server.runs.lifecycle import ACTIVE, RUN_PHASE, active, interrupt
 from server.runs.limits import reserve
 
@@ -19,6 +20,15 @@ from .schemas import Step
 
 # Workflow edits are locked out while a run is queued, active or awaiting approval.
 STEP_LIMIT = "(SELECT max_steps FROM workflows WHERE id=runs.workflow_id)"
+
+
+def permitted(agent, data, wid):
+    return (
+        (not controls.exact_version or compatible(agent["agent_version"]))
+        and not controls.simulation_only
+        and (not controls.managed_only or (not data.full_desktop and agent["poll_mode"] == "managed"))
+        and (controls.workflows is None or wid in controls.workflows)
+    )
 
 
 def decide(data: Step, request: Request):
@@ -34,6 +44,16 @@ def decide(data: Step, request: Request):
             (marker, *active(data, aid)),
         ).fetchone()
         if job is None:
+            closing = c.execute(
+                f"""SELECT id,workflow_id,workspace_id,source,approval,history FROM runs
+                    WHERE {ACTIVE} AND step_token=%s AND steps<{STEP_LIMIT} FOR UPDATE""",
+                (*active(data, aid), cleanup.TOKEN),
+            ).fetchone()
+            if closing:
+                allowed = permitted(agent, data, closing["workflow_id"]) and current_context(c, closing)
+                decision = cleanup.step(c, closing, data, aid, allowed)
+                if decision:
+                    return decision
             # The worker stops on 409. Commit the interruption before replying,
             # without disturbing another lease or a decision still in flight.
             interrupt(
@@ -43,19 +63,7 @@ def decide(data: Step, request: Request):
                 "Decision budget exhausted. Check the target before rerunning.",
                 failure_code="STEP_LIMIT_REACHED",
             )
-        elif (
-            (controls.exact_version and not compatible(agent["agent_version"]))
-            or controls.simulation_only
-            or (
-                controls.managed_only
-                and (data.full_desktop or agent["poll_mode"] != "managed")
-            )
-            or (
-                controls.workflows is not None
-                and job["workflow_id"] not in controls.workflows
-            )
-            or not reserve(c, data.id, job["workspace_id"])
-        ):
+        elif not permitted(agent, data, job["workflow_id"]) or not reserve(c, data.id, job["workspace_id"]):
             interrupt(
                 c,
                 ACTIVE,
@@ -67,7 +75,10 @@ def decide(data: Step, request: Request):
             _, api_key, _ = credentials(c, job["workspace_id"])
             spec = one(
                 c,
-                """SELECT instructions, w.app_paths FROM skills s JOIN workflows w ON w.skill_id=s.id
+                """SELECT instructions, w.app_paths,
+                   (w.approval->>'close_on_rejection'='true' OR w.approval->>'close_on_timeout'='true')
+                       AS cleanup_enabled
+                   FROM skills s JOIN workflows w ON w.skill_id=s.id
                    WHERE w.id=%s AND kind='computer'""",
                 job["workflow_id"],
                 code=403,
@@ -126,7 +137,10 @@ def decide(data: Step, request: Request):
         if job["phase"] == "preparation" and decision["result"] is not None:
             # Preserve validated, redacted actions. The terminal observation is
             # one decision without a pending tool call or any replayable action.
-            history = [*job["history"], {"actions": []}]
+            boundary = {"actions": []}
+            if spec["cleanup_enabled"] and data.window_owned and (guard := cleanup.observation(data)):
+                boundary["close_guard"] = guard
+            history = [*job["history"], boundary]
     except model.ModelError as exc:
         with pool.connection() as c:
             if c.execute(

@@ -304,3 +304,126 @@ class Approvals(unittest.TestCase):
         admin(route + "/approval", body, 409)
         admin(path, {}, method="DELETE")
         admin("agents/" + str(agent["id"]), {}, method="DELETE")
+
+    def test_window_cleanup(self):
+        """Use a synthetic last preparation observation. Never call a model or a desktop."""
+        import hashlib
+        import json
+
+        admin = Client("admin").call
+        agent = admin("agents", dict(name="Cleanup fixture", platform="linux"))
+        auth = {"Authorization": "Bearer " + agent["token"]}
+        worker = Client().call
+        config = dict(
+            name="Close only the verified window", agent_ids=[agent["id"]],
+            plan=dict(steps=[dict(name="Inspect", instructions="Read the title")]),
+            timeout=180, require_approval=True,
+            approval=dict(action="Protected", instructions="Never dispatched on denial",
+                          mode="continue", reviewers=["user:1"], minutes=30, on_timeout="stop",
+                          close_on_rejection=True, close_on_timeout=True),
+        )
+        wid = admin("workflows", config)["id"]
+        path = f"workflows/{wid}"
+        image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        guard = dict(image_hash=hashlib.sha256(image.encode()).hexdigest(), modifier="ctrl", multi_app=True)
+
+        def run(case):
+            rid = admin(path + "/run", {"input": "fixture"}, 202)["id"]
+            route = f"runs/{rid}"
+            job = worker("agent/claim", dict(platform="linux", approval_pause=True), 200, auth)["job"]
+            self.assertEqual(job["id"], rid)
+            lease = dict(id=rid, lease=job["lease"])
+
+            def send(endpoint, expected=200, **values):
+                return worker("agent/" + endpoint, {**lease, **values}, expected, auth)
+
+            entry = {"actions": []}
+            if case != "unowned":
+                entry["close_guard"] = guard
+            sql(f"UPDATE runs SET steps=1,history='{json.dumps([entry])}'::jsonb WHERE id={rid}")
+            send("pause", image=image, result="Example Domain")
+            rule = admin(route)["approval"]
+            body = dict(stage=1, fingerprint=rule["fingerprint"], decision="reject", reason="Mismatch")
+            if case == "approved":
+                admin(route + "/approval", dict(body, decision="approve", reason=""))
+                reply = send("continuation")
+                self.assertEqual(reply["status"], "running")
+                self.assertFalse(reply.get("cleanup_only"))
+                self.assertNotIn("cleanup", admin(route)["approval"])
+                self.assertEqual(send("finish", result="Wikipedia", error="")["status"], "pending")
+                admin(route + "/review", dict(approve=True))
+                return
+            expected = "approval_expired" if case == "timeout" else "action_rejected"
+            if case == "timeout":
+                sql(f"UPDATE runs SET approval_until=now()-interval '1 second' WHERE id={rid}")
+                for _ in range(35):
+                    if admin(route)["status"] != "awaiting_approval":
+                        break
+                    time.sleep(0.2)
+            else:
+                admin(route + "/approval", body)
+            admin(route + "/approval", dict(body, decision="approve"), 409)
+            self.assertNotIn(rid, [item["id"] for item in admin("state")["action_requests"]])
+            if case == "unowned":
+                self.assertEqual(send("continuation")["status"], "stopped")
+            else:
+                self.assertEqual(admin(route)["status"], "running")
+                self.assertEqual(admin(route)["approval"]["cleanup"]["state"], "pending")
+                self.assertFalse(send("heartbeat")["cancel"])
+                params = dict(multi_app=True, can_close_window=True, shortcut_modifier="ctrl",
+                              image=image, feedback="fixture")
+                send("step", 409, **params)
+                reply = send("continuation")
+                self.assertTrue(reply["cleanup_only"])
+                self.assertLessEqual(reply["timeout"], 20)
+                self.assertEqual(send("continuation")["status"], "stopped")
+                send("finish", 409, result="Premature", error="")
+                if case == "lost":
+                    sql(f"UPDATE runs SET expires=now()-interval '1 second' WHERE id={rid}")
+                    send("step", 409, **params)
+                    for _ in range(35):
+                        if admin(route)["status"] != "running":
+                            break
+                        time.sleep(0.2)
+                elif case == "cancel":
+                    admin(route + "/cancel", {})
+                    send("step", 409, **params)
+                elif case == "changed":
+                    send("step", 409, **dict(params, image="changed"))
+                else:
+                    decision = send("step", **params)
+                    self.assertTrue(decision["close_window"])
+                    self.assertEqual(decision["actions"], [{"type": "keypress", "keys": ["ctrl", "w"]}])
+                    send("step", 409, **params)
+                    receipt = dict(step=2, index=1)
+                    send("action", **receipt, phase="started")
+                    send("action", 409, **receipt, phase="started")
+                    send("finish", 409, result="Premature", error="")
+                    if case == "failed":
+                        send("action", **receipt, phase="failed")
+                        send("finish", result="", error="Fixture error")
+                    else:
+                        send("action", **receipt, phase="completed")
+                        self.assertEqual(send("finish", result="Window cleanup", error="")["run_status"], expected)
+            result = admin(route)
+            self.assertEqual(result["status"], expected)
+            self.assertEqual(result["result"], "Example Domain")
+            self.assertNotIn("approved_by", result["approval"])
+            if case != "timeout":
+                self.assertEqual(result["error"], "Mismatch")
+            state = {"cancel": "interrupted", "lost": "interrupted", "changed": "skipped", "unowned": "skipped",
+                     "failed": "failed"}.get(case, "closed")
+            self.assertEqual(result["approval"]["cleanup"], dict(state=state, outcome=expected))
+            names = [e["action"] for e in admin(route + "/events")]
+            self.assertIn("run.cleanup_" + state, names)
+            self.assertNotIn("run.approval_consumed", names)
+            self.assertNotIn("run.succeeded", names)
+            self.assertFalse(any(name.startswith("openai.") for name in names))
+            self.assertTrue(send("heartbeat")["cancel"])
+            send("finish", 409, result="Late", error="")
+
+        for case in ("approved", "reject", "timeout", "changed", "unowned", "cancel", "lost", "failed"):
+            with self.subTest(case=case):
+                run(case)
+        admin(path, {}, method="DELETE")
+        admin("agents/" + str(agent["id"]), {}, method="DELETE")
