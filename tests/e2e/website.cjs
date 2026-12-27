@@ -81,7 +81,7 @@ module.exports = async function website(chrome) {
   const routes = ["/", "/en/"].flatMap(home => sections.map(section => home + section));
   routes.push("/rechtliches/", "/en/legal/");
   const screenshots = readdirSync(path.join(root, "screenshots")).map(file => "/screenshots/" + file).sort();
-  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/downloads.svg", "/logo.png", "/workflow.png", ...screenshots];
+  const assets = ["/style.css", "/home.css", "/site.js", "/network.svg", "/pool.svg", "/downloads.svg", "/logo.png", "/workflow.png", ...screenshots];
   await page.route("**/*", (route, req) => {
     const url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
@@ -123,6 +123,19 @@ module.exports = async function website(chrome) {
       if (route === home) {
         const pool = page.locator(".cu-pool");
         assert.ok(await pool.evaluate(el => el.scrollWidth <= el.clientWidth), "Pool overflow at " + width);
+        const jobs = page.locator(".pool-jobs li:visible strong");
+        const computers = ["Finance-01", "Finance-02", "Finance-03"];
+        const single = page.locator("#pool-single");
+        assert.deepEqual(await jobs.allTextContents(), computers);
+        await single.check();
+        assert.deepEqual(await jobs.allTextContents(), ["INV-2049", "Finance-02", "INV-2050"]);
+        assert.ok(await page.locator("#workflow p .when-single").isVisible());
+        assert.ok(await pool.locator(".when-single").isVisible());
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await single.press("ArrowRight");
+        assert.deepEqual(await jobs.allTextContents(), computers);
+        assert.ok(await page.locator("#workflow p .when-parallel").isVisible());
+        assert.ok(await pool.locator(".when-parallel").isVisible());
       }
       if (route.endsWith("/changelog/")) {
         const releases = page.locator(".history details");
@@ -152,7 +165,9 @@ module.exports = async function website(chrome) {
     }
     if (route === home) {
       assert.equal(await page.locator("#downloads").count(), 0);
-      assert.equal(await page.locator(".actions a[href='#workflow']").count(), 1);
+      assert.equal(await page.locator(".actions a").count(), 1);
+      assert.equal(await page.locator(".ticket-demo, #ticket").count(), 0);
+      assert.equal(await page.locator(".pool-start").getAttribute("href"), home + "docs/#first");
       assert.equal(await page.locator(".actions a").last().getAttribute("href"), home + "docs/");
       await page.locator(".menu").click();
       await page.locator("#navigation").waitFor();
@@ -212,20 +227,6 @@ module.exports = async function website(chrome) {
       await art.scrollIntoViewIfNeeded();
       await art.evaluate(img => img.decode());
       assert.ok(await art.isVisible());
-      const demo = page.locator(".ticket-demo");
-      const next = demo.locator(".primary");
-      const team = demo.locator(".ticket-team strong");
-      const initial = await team.textContent();
-      for (const result of ["saved", "declined"]) {
-        await next.click();
-        assert.equal(await demo.getAttribute("data-state"), "review");
-        assert.equal(await team.textContent(), english ? "Billing" : "Buchhaltung");
-        await (result === "saved" ? next : demo.locator("button:not(.primary)")).click();
-        assert.equal(await demo.getAttribute("data-state"), result);
-        assert.equal((await team.textContent()) === initial, result === "declined");
-        await next.click();
-        assert.equal(await team.textContent(), initial);
-      }
       await page.locator("#editor summary").click();
       for (const step of [1, 2, 0]) {
         await page.locator(".stages button").nth(step).click();
@@ -309,7 +310,7 @@ module.exports = async function website(chrome) {
   for (const home of ["/", "/en/"]) {
     await page.goto(origin + home + "demo/?from=bookmark", { waitUntil: "commit" });
     await page.waitForURL(origin + home + "?from=bookmark#workflow");
-    assert.ok(await page.locator("#ticket").isVisible());
+    assert.ok(await page.locator("#workflow .pool-choice").isVisible());
     await page.goto(origin + home + "?from=bookmark#downloads", { waitUntil: "commit" });
     await page.waitForURL(origin + home + "downloads/?from=bookmark");
   }

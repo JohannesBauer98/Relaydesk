@@ -177,65 +177,6 @@ function desktopDemo() {
   });
 }
 
-function ticketDemo() {
-  const demo = document.querySelector(".ticket-demo");
-  const [next, decline] = demo.querySelectorAll("button");
-  const steps = demo.querySelectorAll("li");
-  const team = demo.querySelector(".ticket-team strong");
-  const status = demo.querySelector("[role=status]");
-  const initialTeam = team.textContent;
-  const billing = localize("Buchhaltung", "Billing");
-  const states = {
-    start: [0, initialTeam, status.textContent, next.textContent],
-    review: [
-      1,
-      billing,
-      localize("Vorschlag wegen doppelter Abbuchung. Noch nicht gespeichert.",
-        "Suggested because of the duplicate charge. Not saved yet."),
-      localize("Zuweisung freigeben", "Approve assignment"),
-    ],
-    saved: [
-      2,
-      billing,
-      localize("Zuweisung gespeichert. Keine Antwort gesendet.",
-        "Assignment saved. No reply sent."),
-    ],
-    declined: [
-      2,
-      initialTeam,
-      localize("Abgelehnt. Das Ticket bleibt unverändert.",
-        "Declined. The ticket is unchanged."),
-    ],
-  };
-  function render(state) {
-    const [active, value, message, label] = states[state];
-    demo.dataset.state = state;
-    steps.forEach((item, index) => {
-      if (index === active) item.setAttribute("aria-current", "step");
-      else item.removeAttribute("aria-current");
-    });
-    steps[2].textContent = state === "declined"
-      ? localize("Zuweisung abgelehnt", "Assignment declined")
-      : state === "saved"
-        ? localize("Zuweisung gespeichert", "Assignment saved")
-        : localize("Zuweisung bestätigen", "Confirm assignment");
-    team.textContent = value;
-    status.textContent = message;
-    next.textContent = label || localize("Zurück zum Start", "Reset demo");
-    decline.hidden = state !== "review";
-  }
-  next.hidden = false;
-  next.addEventListener("click", () => {
-    const state = demo.dataset.state;
-    render(state === "start" ? "review" : state === "review" ? "saved" : "start");
-  });
-  decline.addEventListener("click", () => {
-    render("declined");
-    next.focus({ preventScroll: true });
-  });
-  render("start");
-}
-
 function editorTour() {
   const editor = document.getElementById("editor");
   function revealEditor() {
@@ -526,8 +467,5 @@ if (document.getElementById("desktop")) {
   window.addEventListener("hashchange", redirectSection);
   desktopDemo();
 }
-if (document.querySelector("#workflow")) {
-  ticketDemo();
-  editorTour();
-}
+if (document.getElementById("editor")) editorTour();
 if (document.querySelector(".guide")) manual();

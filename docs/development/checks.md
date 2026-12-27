@@ -102,7 +102,7 @@ Translate the body in [CHANGELOG.de.md](../../CHANGELOG.de.md) under `## X.Y.Z`.
 
 Edit the public setup guides in [German](../website/de.html) and [English](../website/en.html). Use XML-compatible HTML and keep chapter IDs, platform tabs, definition terms and command keys aligned. The generator in [guides.py](../../scripts/release/guides.py) copies named command examples from the operator and agent guides. Update the original fenced block when a command changes. Keep the matching first line unique.
 
-Edit the browser demo and editor tour in both home pages. Keep the old demo routes as redirects to `#workflow`. Edit the package list in `docs/website/downloads.de.html` and `downloads.en.html`. Keep the version, package and language placeholders intact. These pages share the home page header and footer with the guides and changelog. Keep the legal pages’ navigation in sync.
+Edit the desktop examples, computer pool comparison and editor tour in both home pages. Keep the old demo routes as redirects to `#workflow`. Edit the package list in `docs/website/downloads.de.html` and `downloads.en.html`. Keep the version, package and language placeholders intact. These pages share the home page header and footer with the guides and changelog. Keep the legal pages’ navigation in sync.
 
 Run `make sync-release` to update the home and legal pages and regenerate both translations of the downloads, changelog and setup guides. Review and include the generated pages. Run `make test-parity` to check version order, translation structure, generated pages, download links and agent setup guidance. Check translation accuracy separately.
 

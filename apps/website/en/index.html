@@ -30,8 +30,8 @@
     </script>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css?v=6" />
-    <link rel="stylesheet" href="/home.css?v=5" />
-    <script defer src="/site.js?v=6"></script>
+    <link rel="stylesheet" href="/home.css?v=6" />
+    <script defer src="/site.js?v=7"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -106,7 +106,6 @@
           <p>Describe a task once. Computer Use works across your desktop apps. Relaydesk runs the same workflow on multiple computers in parallel.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Play example</span></button>
-            <a class="btn" href="#workflow">Browser demo</a>
             <a class="btn" href="/en/docs/">Get started</a>
           </div>
         </section>
@@ -319,8 +318,11 @@
           </div>
           <div class="cu-pool">
             <strong><svg aria-hidden="true"><use href="#icon-screen"/></svg><span data-field="pool">Finance pool</span></strong>
-            <span class="running">8 running</span>
-            <span class="waiting">3 awaiting approval</span>
+            <span class="running">
+              <span class="when-parallel">2 running</span>
+              <span class="when-single">2 queued</span>
+            </span>
+            <span class="waiting">1 awaiting approval</span>
             <span class="completed">42 completed</span>
             <small>Simulation</small>
           </div>
@@ -328,35 +330,48 @@
         <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>What does the agent see and send to OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>On each computer, you decide which apps the agent can use. During a real run your server sends screenshots, instructions, task inputs and recent actions to OpenAI. This simulation uses sample data and makes no model calls. <a href="/en/docs/#openai">Data and costs</a></p></details>
       </div>
       <section id="workflow" class="wrap">
-        <span class="eyebrow">Interactive demo · Sample data</span>
-        <h2>Route support tickets in the browser</h2>
-        <p>A webhook signals a new ticket. The agent opens it in the help desk and suggests a team. Once you approve, a second job saves the assignment.</p>
-        <div class="ticket-demo">
-          <div class="ticket-flow">
-            <h3>Your instructions</h3>
-            <p>“Route duplicate charges to Billing. Leave the ticket open and don’t reply.”</p>
-            <ol>
-              <li>Read ticket #4821</li>
-              <li>Suggest a team</li>
-              <li>Confirm assignment</li>
-            </ol>
-            <button type="button" class="btn primary" aria-controls="ticket" hidden>Start demo</button>
-            <button type="button" class="btn" aria-controls="ticket" hidden>Decline</button>
-          </div>
-          <div class="ticket-screen">
-            <div class="cu-window" id="ticket">
-              <div class="cu-chrome"><i></i><i></i><i></i><div class="cu-address">helpdesk.example/tickets/4821</div></div>
-              <div class="ticket-body">
-                <div class="ticket-top"><b>Helpdesk &nbsp; / &nbsp; #4821</b><span>Open</span></div>
-                <h3>Charged twice for one invoice</h3>
-                <p><b>Mia Berger</b> · 09:14</p>
-                <p>I was charged €49 twice yesterday for invoice R-105. Could you check what happened?</p>
-                <div class="ticket-team">Team <strong>Unassigned</strong></div>
-                <div role="status">No changes yet</div>
-              </div>
-            </div>
+        <span class="eyebrow">Computer pools</span>
+        <div class="pool-heading">
+          <h2>One workflow. Many computers.</h2>
+          <div class="pool-choice" role="radiogroup" aria-label="Computers in the pool">
+            <label><input type="radio" name="pool-size" id="pool-single" value="1" /><span>1 computer</span></label>
+            <label><input type="radio" name="pool-size" value="3" checked /><span>3 computers</span></label>
           </div>
         </div>
+        <p aria-live="polite">
+          <span class="when-parallel">While one computer waits for your approval, the others keep checking invoices.</span>
+          <span class="when-single">While this computer waits for your approval, the next two invoices stay in the queue.</span>
+        </p>
+        <div class="pool-scene">
+          <div class="pool-task">
+            <svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-logo"/></svg>
+            <strong>Check invoices</strong>
+            <small class="when-single">2 queued</small>
+          </div>
+          <ul class="pool-jobs">
+            <li class="when-parallel">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#reader"/></svg>
+              <div><strong>Finance-01</strong><span>Reading invoice</span></div>
+            </li>
+            <li class="when-single">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#paper-stack"/></svg>
+              <div><strong>INV-2049</strong><span>Queued</span></div>
+            </li>
+            <li class="pool-approval">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#reviewer"/></svg>
+              <div><strong>Finance-02</strong><span>Awaiting approval</span></div>
+            </li>
+            <li class="when-parallel">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#match"/></svg>
+              <div><strong>Finance-03</strong><span>Matching order</span></div>
+            </li>
+            <li class="when-single">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#paper-stack"/></svg>
+              <div><strong>INV-2050</strong><span>Queued</span></div>
+            </li>
+          </ul>
+        </div>
+        <a class="pool-start" href="/en/docs/#first">Create your first workflow</a>
         <details class="editor-example" id="editor">
           <summary>Explore the workflow editor · Check the time in Safari</summary>
         <div class="tour">
@@ -386,7 +401,6 @@
           <img loading="lazy" src="/workflow.png" alt="Relaydesk Workflow Editor" />
         </dialog>
         </details>
-        <a class="btn" href="/en/docs/#first">Create your first workflow</a>
       </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">
