@@ -30,8 +30,8 @@
     </script>
     <link rel="icon" href="/logo.png" />
     <link rel="stylesheet" href="/style.css?v=6" />
-    <link rel="stylesheet" href="/home.css?v=5" />
-    <script defer src="/site.js?v=6"></script>
+    <link rel="stylesheet" href="/home.css?v=6" />
+    <script defer src="/site.js?v=7"></script>
     <link
       rel="alternate"
       hreflang="de"
@@ -106,7 +106,6 @@
           <p>Beschreibe deine Aufgabe einmal. Computer Use bedient deine Apps. Relaydesk führt denselben Workflow parallel auf mehreren Rechnern aus.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="cu-play" hidden aria-controls="desktop"><svg aria-hidden="true"><use href="#icon-play"/></svg><span>Beispiel abspielen</span></button>
-            <a class="btn" href="#workflow">Browser-Demo</a>
             <a class="btn" href="/docs/">Einrichten</a>
           </div>
         </section>
@@ -319,8 +318,11 @@
           </div>
           <div class="cu-pool">
             <strong><svg aria-hidden="true"><use href="#icon-screen"/></svg><span data-field="pool">Finanzpool</span></strong>
-            <span class="running">8 aktiv</span>
-            <span class="waiting">3 warten auf Freigabe</span>
+            <span class="running">
+              <span class="when-parallel">2 aktiv</span>
+              <span class="when-single">2 in der Warteschlange</span>
+            </span>
+            <span class="waiting">1 wartet auf Freigabe</span>
             <span class="completed">42 abgeschlossen</span>
             <small>Simulation</small>
           </div>
@@ -328,35 +330,48 @@
         <details class="privacy"><summary><svg aria-hidden="true"><use href="#icon-shield"/></svg><span>Was sieht der Agent und was geht an OpenAI?</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg></summary><p>Am Rechner legst du fest, welche Apps der Agent bedienen darf. Bei echten Läufen sendet dein Server Bildschirmaufnahmen, Anweisungen, Eingaben und letzte Aktionen an OpenAI. Die Simulation nutzt nur Beispieldaten und ruft kein Modell auf. <a href="/docs/#openai">Daten und Kosten</a></p></details>
       </div>
       <section id="workflow" class="wrap">
-        <span class="eyebrow">Interaktive Demo · Beispieldaten</span>
-        <h2>Support-Tickets im Browser zuweisen</h2>
-        <p>Ein Webhook meldet ein neues Ticket. Der Agent öffnet es im Helpdesk und schlägt ein Team vor. Erst nach deiner Freigabe speichert ein zweiter Auftrag die Zuordnung.</p>
-        <div class="ticket-demo">
-          <div class="ticket-flow">
-            <h3>Dein Auftrag</h3>
-            <p>„Ordne doppelte Abbuchungen der Buchhaltung zu. Lass den Fall offen und antworte nicht.“</p>
-            <ol>
-              <li>Ticket #4821 lesen</li>
-              <li>Team vorschlagen</li>
-              <li>Zuweisung bestätigen</li>
-            </ol>
-            <button type="button" class="btn primary" aria-controls="ticket" hidden>Demo starten</button>
-            <button type="button" class="btn" aria-controls="ticket" hidden>Ablehnen</button>
-          </div>
-          <div class="ticket-screen">
-            <div class="cu-window" id="ticket">
-              <div class="cu-chrome"><i></i><i></i><i></i><div class="cu-address">helpdesk.example/tickets/4821</div></div>
-              <div class="ticket-body">
-                <div class="ticket-top"><b>Helpdesk &nbsp; / &nbsp; #4821</b><span>Offen</span></div>
-                <h3>Rechnung zweimal abgebucht</h3>
-                <p><b>Mia Berger</b> · 09:14</p>
-                <p>Für Rechnung R-105 wurden mir gestern zweimal 49 € abgebucht. Könnt ihr das bitte prüfen?</p>
-                <div class="ticket-team">Team <strong>Nicht zugewiesen</strong></div>
-                <div role="status">Noch keine Änderungen</div>
-              </div>
-            </div>
+        <span class="eyebrow">Rechnerpools</span>
+        <div class="pool-heading">
+          <h2>Ein Workflow. Viele Rechner.</h2>
+          <div class="pool-choice" role="radiogroup" aria-label="Rechner im Pool">
+            <label><input type="radio" name="pool-size" id="pool-single" value="1" /><span>1 Rechner</span></label>
+            <label><input type="radio" name="pool-size" value="3" checked /><span>3 Rechner</span></label>
           </div>
         </div>
+        <p aria-live="polite">
+          <span class="when-parallel">Während ein Rechner auf deine Freigabe wartet, prüfen die anderen die nächsten Rechnungen.</span>
+          <span class="when-single">Während dieser Rechner auf deine Freigabe wartet, bleiben die nächsten beiden Rechnungen in der Warteschlange.</span>
+        </p>
+        <div class="pool-scene">
+          <div class="pool-task">
+            <svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-logo"/></svg>
+            <strong>Rechnungen prüfen</strong>
+            <small class="when-single">2 warten</small>
+          </div>
+          <ul class="pool-jobs">
+            <li class="when-parallel">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#reader"/></svg>
+              <div><strong>Finance-01</strong><span>Liest Rechnung</span></div>
+            </li>
+            <li class="when-single">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#paper-stack"/></svg>
+              <div><strong>INV-2049</strong><span>In der Warteschlange</span></div>
+            </li>
+            <li class="pool-approval">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#reviewer"/></svg>
+              <div><strong>Finance-02</strong><span>Wartet auf Freigabe</span></div>
+            </li>
+            <li class="when-parallel">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#match"/></svg>
+              <div><strong>Finance-03</strong><span>Gleicht Bestellung ab</span></div>
+            </li>
+            <li class="when-single">
+              <svg aria-hidden="true" viewBox="0 0 216 160"><use href="/pool.svg#paper-stack"/></svg>
+              <div><strong>INV-2050</strong><span>In der Warteschlange</span></div>
+            </li>
+          </ul>
+        </div>
+        <a class="pool-start" href="/docs/#first">Ersten Workflow erstellen</a>
         <details class="editor-example" id="editor">
           <summary>Workflow-Editor ansehen · Uhrzeit in Safari abfragen</summary>
         <div class="tour">
@@ -386,7 +401,6 @@
           <img loading="lazy" src="/workflow.png" alt="Relaydesk Workflow Editor" />
         </dialog>
         </details>
-        <a class="btn" href="/docs/#first">Ersten Workflow erstellen</a>
       </section>
       <section class="tint" id="setup">
         <div class="wrap setup-grid">

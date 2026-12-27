@@ -825,121 +825,280 @@ body {
   }
 }
 
-/* Help desk simulation */
+/* The desktop summary and the pool diagram share one native radio choice. */
+main:has(#pool-single:checked) .when-parallel,
+main:not(:has(#pool-single:checked)) .when-single {
+  display: none;
+}
 #workflow {
   border-top: 1px solid var(--line);
-}
-#workflow > p {
-  max-width: 76ch;
-}
-.ticket-demo {
-  display: grid;
-  grid-template-columns: 2fr 3fr;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  overflow: hidden;
-  margin-block: 28px;
-}
-.ticket-flow {
-  padding: clamp(20px, 3vw, 42px);
-  align-self: center;
-}
-.ticket-flow h3 {
-  margin: 0 0 8px;
-}
-.ticket-flow ol {
-  margin-block: 24px;
-  padding-left: 1.5em;
-  color: #64657b;
-}
-.ticket-flow li {
-  padding: 5px;
-}
-.ticket-flow [aria-current] {
-  color: var(--v);
-  font-weight: 650;
-}
-.ticket-flow button {
-  display: inline-flex;
-  margin: 4px 4px 0 0;
-}
-.ticket-screen {
-  display: grid;
-  align-items: center;
-  background: linear-gradient(130deg, #8273ee, #e6deff 60%, #ad98ff);
-  padding: clamp(14px, 4vw, 48px);
   container-type: inline-size;
 }
-#ticket .cu-address {
-  width: auto;
-  flex: 1;
-  overflow-wrap: anywhere;
-}
-.ticket-body {
-  padding: 1.5em;
-}
-.ticket-top,
-.ticket-team {
+.pool-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
-  font-size: 0.94em;
+  gap: 16px;
 }
-.ticket-top {
-  color: var(--v);
-  margin-bottom: 1.25em;
+.pool-heading h2 {
+  margin: 0;
+  text-wrap: balance;
 }
-.ticket-top span {
-  border-radius: 20px;
-  background: #e4f7ef;
-  color: #126044;
-  padding: 3px 12px;
-}
-.ticket-body p {
-  margin: 0.65em 0;
-  font-size: 1em;
-}
-.ticket-team {
-  margin-top: 1.3em;
-  padding-top: 1em;
-  border-top: 1px solid var(--line);
-}
-.ticket-team strong {
-  padding: 0.45em 0.85em;
+.pool-choice {
+  display: flex;
+  background: #f2f1f8;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 3px;
+  border-radius: 10px;
 }
-[data-state="review"] .ticket-team strong {
-  color: var(--v);
-  background: #f5f2ff;
-  border-color: currentColor;
-  box-shadow: 0 0 0 3px #6042ce20;
+.pool-choice label {
+  position: relative;
+  cursor: pointer;
 }
-.ticket-body [role="status"] {
-  margin-top: 1em;
-  min-height: 3.2em;
-  font-size: 0.94em;
+.pool-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.pool-choice span {
+  display: block;
+  padding: 6px 15px;
+  font-size: 0.9rem;
+  font-weight: 600;
   color: #545569;
+  border-radius: 7px;
 }
-[data-state="saved"] :is(.ticket-team strong, [role="status"]) {
-  color: #126044;
+.pool-choice label:hover span,
+.pool-choice input:checked + span {
+  color: var(--v);
 }
-.editor-example {
-  margin-bottom: 24px;
+.pool-choice input:checked + span {
+  background: white;
+  box-shadow: 0 1px 5px #19192820;
+}
+.pool-choice input:focus-visible + span {
+  outline: 3px solid var(--v);
+  outline-offset: 2px;
+}
+#workflow > p {
+  margin-top: 16px;
+  max-width: none;
+  text-wrap: pretty;
+}
+.pool-scene {
+  --wire: #b2a1ed;
+  --pause: #d78c20;
+  --branch: solid;
+  margin-top: 24px;
+  padding: 20px 2%;
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(ellipse, #eae5ff, #f8f6ff 55%, white 90%);
+}
+#workflow:has(#pool-single:checked) .pool-scene {
+  --branch: dashed;
+}
+.pool-scene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(#c3b9eb88 0.85px, transparent 1.2px) center / 15px 15px;
+  mask-image: radial-gradient(ellipse, black, transparent 78%);
+}
+.pool-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin: auto;
+  padding: 8px 17px 8px 8px;
+  font-size: 1.1rem;
+  letter-spacing: -0.025em;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #d6ccfa;
+  box-shadow: 0 6px 21px #2c215011, 0 2px 4px #2c215011;
+}
+.pool-task svg {
+  color: white;
+  background: linear-gradient(145deg, #9378ff, #6241cf 51%, #4a2dba);
+  width: 2em;
+  height: 2em;
+  padding: 0.3em;
+  border-radius: 27%;
+  flex: none;
+}
+.pool-task small {
+  color: #525365;
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+.pool-jobs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+  list-style: none;
+  padding: 68px 0 0;
+  margin: 0;
+  position: relative;
+}
+.pool-jobs::before,
+.pool-jobs::after,
+.pool-jobs li::before {
+  content: "";
+  position: absolute;
+}
+/* The middle computer holds its job while the other two can keep working. */
+.pool-jobs::before {
+  left: 50%;
+  top: 0;
+  height: 68px;
+  width: 2px;
+  background: linear-gradient(var(--wire) 28px, var(--pause) 28px);
+  transform: translateX(-50%);
+}
+.pool-jobs::after {
+  inset: 28px calc(100% / 6) auto;
+  height: 36px;
+  border: 2px var(--branch) var(--wire);
+  border-bottom: 0;
+  border-radius: 18px 18px 0 0;
+}
+.pool-jobs li {
+  --dot: var(--pause);
+  position: relative;
+}
+.pool-jobs .when-parallel {
+  --dot: var(--v);
+}
+.pool-jobs .when-single {
+  --dot: #9390ac;
+}
+@container (min-width: 581px) {
+  .pool-jobs li::before {
+    left: 50%;
+    top: -5px;
+    transform: translate(-50%, -50%);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--dot);
+    border: 2px solid white;
+    box-shadow: 0 0 0 1px var(--dot);
+    z-index: 1;
+  }
+}
+.pool-jobs svg {
+  display: block;
+  width: min(81%, 216px);
+  margin: auto;
+  filter: drop-shadow(0 6px 6px #2c215011);
+}
+.pool-jobs strong {
+  display: block;
+  font-size: 1.05rem;
+  letter-spacing: -0.025em;
+}
+.pool-jobs span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: #525365;
+  font-size: 0.9rem;
+}
+.pool-jobs .pool-approval span {
+  color: #905108;
+}
+.pool-jobs span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--dot);
+  border-radius: 50%;
+}
+.pool-start {
+  display: block;
+  margin: 9px auto 24px;
+  width: fit-content;
+  padding: 10px;
+  font-weight: 600;
+  color: var(--v);
+}
+.pool-start:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .editor-example .tour {
   margin-top: 20px;
 }
-@media (max-width: 800px) {
-  .ticket-demo {
-    grid-template-columns: 1fr;
+@media (pointer: coarse) {
+  .pool-choice span {
+    min-height: 44px;
+    align-content: center;
   }
-  .ticket-screen {
-    grid-row: 1;
+}
+@container (max-width: 580px) {
+  .pool-scene {
+    padding: 12px 0;
   }
-  .ticket-flow ol {
-    margin-block: 12px;
+  .pool-task {
+    margin: 0;
+    font-size: 1rem;
+    gap: 7px;
+    padding-right: 10px;
+  }
+  .pool-jobs {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    padding: 12px 0 0 46px;
+  }
+  .pool-jobs::before,
+  .pool-jobs::after {
+    display: none;
+  }
+  .pool-jobs li {
+    display: grid;
+    grid-template-columns: min(45%, 160px) 1fr;
+    align-items: center;
+    gap: 12px;
+    padding-block: 6px;
+  }
+  .pool-jobs svg {
+    width: 100%;
+  }
+  .pool-jobs li::before {
+    inset: -1px calc(100% + 3px) 59% -21px;
+    border: solid var(--wire);
+    border-width: 0 0 1.5px 1.5px;
+    border-bottom-style: var(--branch);
+    border-bottom-left-radius: 9px;
+  }
+  .pool-jobs .pool-approval::before {
+    border-bottom: 1.5px solid var(--pause);
+  }
+  .pool-jobs li:has(~ .pool-approval)::before {
+    top: -12px;
+  }
+  .pool-jobs :is(.pool-approval, li:has(~ .pool-approval))::after {
+    content: "";
+    position: absolute;
+    top: calc(41% - 10px);
+    left: -21px;
+    bottom: 0;
+    width: 1.5px;
+    background: var(--wire);
+  }
+  .pool-jobs span {
+    line-height: 1.32;
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
 }
