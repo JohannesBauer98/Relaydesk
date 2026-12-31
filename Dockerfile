@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS packages
+FROM python:3.15-slim AS packages
 WORKDIR /build
 COPY agent.py ./
 COPY scripts scripts
@@ -10,7 +10,7 @@ COPY apps/console/vendor/LUCIDE-LICENSE.txt apps/console/vendor/
 COPY LICENSE VERSION ./
 RUN python scripts/build/package_agents.py
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY apps/server/requirements.txt VERSION ./
